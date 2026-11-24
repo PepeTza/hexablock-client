@@ -1917,6 +1917,20 @@ One entry per significant use. Copy the template.
     warning that the debug key lets anyone sign an "update" was kept as a
     documented choice.
 
+### 2026-11-24 — Fit level validation against the proposed format
+
+- **Tool / model:** Codex, Antigravity (Gemini 4 Neon).
+- **Issue / PR:** #72 and #165 (validator).
+- **Prompt:** Connect the validator to the shared solver and check its payload.
+- **Result:** The generic validator accepts injected geometry, catalog and
+  coordinate parser. It rejects unknown spec, cell and threshold fields and
+  non-object specs via `validateSpec(unknown)`. Moved validator tests under
+  `test/domain/variants/hexa-fit/`.
+- **Team modifications:** The #139 review requested injected dependencies.
+- **Lessons / limitations:** The previous validator accepted the three
+  unknown-field fixtures. Those now fail validation, and the valid
+  catalog example still produces a solution. Aligned with backend #66.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
