@@ -1524,6 +1524,29 @@ One entry per significant use. Copy the template.
   dependencies. `CONTRIBUTING.md` and `aaa-test` are shared with
   `hexablock-backend`, so a twin update is needed there.
 
+### 2026-11-28 — Constrain merge rules with `IMergeable<T>` (issue #221)
+
+- **Tool / model:** Antigravity (Gemini 4 Neon).
+- **Issue / PR:** #221.
+- **Prompt (paraphrase):** explain `IMergeable<T>` from `docs/architecture.md`,
+  open a GitHub issue, and implement full `TCell extends IMergeable<TCell>`
+  genericity across `MergeRules` and its helpers through the harness.
+- **Result:** added `IMergeable<TSelf>` (`canMergeWith`, `mergeWith`) in
+  `src/domain/engine/board/mergeable.ts`, implemented it in `Tile`,
+  parameterized `MergeRules`, `mergeTiles`, `hasValidMove`, `spawnTile` and
+  `MergeEvent` over `TCell` with an injected `IMergeTargetSpec<TCell, TTarget>`
+  Strategy, wired `tileTargetSpec` in `merge-game.ts`, and added a session-level
+  test with a non-numeric `LetterTile` (`480 / 480` app tests passing).
+- **Team modifications:** the owner chose full cell-type genericity over a
+  partial refactor limited to helper functions, and approved creating `#221`
+  first to keep branch traceability.
+- **Lessons / limitations:** the Gate 4 second-opinion `review` subagent caught
+  three small polish items missed in the first commit: `MergeTargetSpec` lacked
+  the `I` Strategy prefix (`IMergeTargetSpec`), `merge-rules.ts` and
+  `merge-tiles.ts` still carried `import type { Tile }` defaults despite
+  claiming `merge-game.ts` was the sole chooser of `Tile`, and the new test
+  name omitted `_when_<condition>`. All three were fixed before opening the PR.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
