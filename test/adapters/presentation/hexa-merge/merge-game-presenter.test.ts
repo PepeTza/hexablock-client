@@ -6,8 +6,10 @@ import { GameEngine } from '@domain/engine/game/game-engine';
 import { HexDirection } from '@domain/engine/hex/hex-geometry';
 import { SeededRandom } from '@domain/engine/random/seeded-random';
 import { Snapshot } from '@domain/engine/state/snapshot';
+import { tileTargetSpec } from '@domain/variants/hexa-merge/merge-game';
 import { MergeRules } from '@domain/variants/hexa-merge/merge-rules';
 import { MergeScoringPolicy } from '@domain/variants/hexa-merge/merge-scoring-policy';
+import { DEFAULT_MERGE_SPAWN_WEIGHTS } from '@domain/variants/hexa-merge/spawn-tile';
 import type { SlideMove } from '@domain/variants/hexa-merge/slide-tiles';
 import { Tile } from '@domain/variants/hexa-merge/tile';
 import { HexaMergeTestBuilder } from '@test/builders/hexa-merge-test-builder';
@@ -177,7 +179,11 @@ describe('MergeGamePresenter', () => {
         targetReached: false,
         source: Snapshot.of(new SeededRandom(7)),
       },
-      rules: new MergeRules<SquareCoord>(new MergeScoringPolicy<SquareCoord>()),
+      rules: new MergeRules<SquareCoord, Tile>(
+        new MergeScoringPolicy<SquareCoord>(),
+        DEFAULT_MERGE_SPAWN_WEIGHTS,
+        tileTargetSpec(),
+      ),
       seed: 7,
       history: new CommandHistory<SlideMove>({
         allowancePerMove: 1,

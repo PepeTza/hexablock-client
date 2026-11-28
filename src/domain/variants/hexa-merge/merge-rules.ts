@@ -1,4 +1,5 @@
 import type { Board } from '../../engine/board/board';
+import type { IMergeable } from '../../engine/board/mergeable';
 import type {
   DomainEvent,
   GameOutcome,
@@ -21,42 +22,55 @@ import {
 } from './merge-tiles';
 import { slideTiles, type SlideMove } from './slide-tiles';
 import {
-  DEFAULT_MERGE_SPAWN_WEIGHTS,
   spawnTile,
   validateSpawnWeights,
   type TileSpawned,
 } from './spawn-tile';
-import { Tile } from './tile';
+import type { Tile } from './tile';
 
-/** Default tile value that triggers `TargetReached` (RN-30). */
+/** Default tile value that triggers `TargetReached` in Hexa Merge (RN-30). */
 export const DEFAULT_MERGE_TARGET_TILE = 2048;
 
-/** Observer event (RF-06, RN-30, D-22): the target tile was reached; play continues. */
-export interface TargetReached extends DomainEvent {
-  readonly type: 'TargetReached';
-  readonly target: number;
+/** Strategy: defines when a cell satisfies the session's target milestone (RN-30). */
+export interface MergeTargetSpec<TCell, TTarget> {
+  readonly target: TTarget;
+  readonly isReached: (cell: TCell) => boolean;
 }
 
-/** State of a Hexa Merge game: score, move count, target flag and random snapshot. */
+/** Observer event (RF-06, RN-30, D-22): the target was reached; play continues. */
+export interface TargetReached<TTarget = number> extends DomainEvent {
+  readonly type: 'TargetReached';
+  readonly target: TTarget;
+}
+
+/** State of a merge game: score, move count, target flag and random snapshot. */
 export interface MergeState extends SourcedState<IRandomSource> {
-  /** Whether the target tile has already been reached in this session (RN-30). */
+  /** Whether the target has already been reached in this session (RN-30). */
   readonly targetReached: boolean;
 }
 
-/** Domain events emitted by Hexa Merge rules during a move (RF-06). */
-export type MergeEvent<TCoord extends ICoord> =
-  TileMerged<TCoord> | TileSpawned<TCoord> | TargetReached;
+/** Domain events emitted by merge rules during a move (RF-06). */
+export type MergeEvent<
+  TCoord extends ICoord,
+  TCell extends IMergeable<TCell> = Tile,
+  TTarget = number,
+> =
+  | TileMerged<TCoord, TCell>
+  | TileSpawned<TCoord, TCell>
+  | TargetReached<TTarget>;
 
 /**
  * Whether at least one direction can still change `board` (RN-30).
  *
  * A move can change the board if and only if some occupied cell has an
- * in-board neighbour that is empty (slide) or holds an equal tile (merge).
- * Uses only the board geometry (RNF-14) and short-circuits on the first move.
+ * in-board neighbour that is empty (slide) or holds a mergeable tile (merge).
+ * Uses only the board geometry (RNF-14) and `IMergeable.canMergeWith`,
+ * short-circuiting on the first valid move.
  */
-export function hasValidMove<TCoord extends ICoord>(
-  board: Board<Tile, TCoord>,
-): boolean {
+export function hasValidMove<
+  TCell extends IMergeable<TCell>,
+  TCoord extends ICoord,
+>(board: Board<TCell, TCoord>): boolean {
   for (const cell of board.shape.coords) {
     const tile = board.cellAt(cell);
     if (tile === undefined) {
@@ -68,7 +82,7 @@ export function hasValidMove<TCoord extends ICoord>(
         continue;
       }
       const neighbourTile = board.cellAt(neighbour);
-      if (neighbourTile === undefined || tile.equals(neighbourTile)) {
+      if (neighbourTile === undefined || tile.canMergeWith(neighbourTile)) {
         return true;
       }
     }
@@ -78,37 +92,43 @@ export function hasValidMove<TCoord extends ICoord>(
 
 /**
  * Template Method + Memento (`SourcedGameRules`): slide tiles in one of the
- * board geometry's directions (RN-26, RN-28), merge the equal tiles that
+ * board geometry's directions (RN-26, RN-28), merge compatible tiles that
  * collide (RN-27), spawn a new tile on a random empty cell (RN-28), emit
- * `TargetReached` once when the target tile is reached (RN-30, D-22), and
+ * `TargetReached` once when `targetSpec.isReached` holds (RN-30, D-22), and
  * end the game as a defeat when no move can change the board (RN-30).
- * Generic over the coordinate (RNF-14): only `merge-game.ts` chooses the
- * hexagonal geometry.
+ *
+ * Generic over both the coordinate (`TCoord extends ICoord`, RNF-14) and the
+ * cell value (`TCell extends IMergeable<TCell>`): only `merge-game.ts` chooses
+ * `HexCoord` and `Tile`.
  */
-export class MergeRules<TCoord extends ICoord> extends SourcedGameRules<
-  Tile,
+export class MergeRules<
+  TCoord extends ICoord,
+  TCell extends IMergeable<TCell> = Tile,
+  TTarget = number,
+> extends SourcedGameRules<
+  TCell,
   TCoord,
   SlideMove,
   MergeState,
-  MergeResolution<TCoord>,
+  MergeResolution<TCoord, TCell>,
   IRandomSource,
-  MergeEvent<TCoord>
+  MergeEvent<TCoord, TCell, TTarget>
 > {
-  private readonly spawnWeights: readonly WeightedEntry<Tile>[];
-  private readonly targetTile: number;
+  private readonly spawnWeights: readonly WeightedEntry<TCell>[];
+  private readonly targetSpec: MergeTargetSpec<TCell, TTarget>;
 
   constructor(
-    scoring: IScoringPolicy<MergeResolution<TCoord>>,
-    spawnWeights: readonly WeightedEntry<Tile>[] = DEFAULT_MERGE_SPAWN_WEIGHTS,
-    targetTile: number = DEFAULT_MERGE_TARGET_TILE,
+    scoring: IScoringPolicy<MergeResolution<TCoord, TCell>>,
+    spawnWeights: readonly WeightedEntry<TCell>[],
+    targetSpec: MergeTargetSpec<TCell, TTarget>,
   ) {
     super(scoring);
     this.spawnWeights = validateSpawnWeights(spawnWeights);
-    this.targetTile = new Tile(targetTile).value;
+    this.targetSpec = targetSpec;
   }
 
   protected validate(
-    board: Board<Tile, TCoord>,
+    board: Board<TCell, TCoord>,
     _state: MergeState,
     move: SlideMove,
   ): string | null {
@@ -125,7 +145,7 @@ export class MergeRules<TCoord extends ICoord> extends SourcedGameRules<
   }
 
   protected apply(
-    board: Board<Tile, TCoord>,
+    board: Board<TCell, TCoord>,
     _state: MergeState,
     move: SlideMove,
   ): void {
@@ -133,27 +153,33 @@ export class MergeRules<TCoord extends ICoord> extends SourcedGameRules<
   }
 
   protected resolveWith(
-    board: Board<Tile, TCoord>,
+    board: Board<TCell, TCoord>,
     state: MergeState,
     move: SlideMove,
     source: IRandomSource,
-  ): Resolved<MergeState, MergeResolution<TCoord>, MergeEvent<TCoord>> {
+  ): Resolved<
+    MergeState,
+    MergeResolution<TCoord, TCell>,
+    MergeEvent<TCoord, TCell, TTarget>
+  > {
     const merges = mergeTiles(board, move.direction);
     const spawned = spawnTile(board, source, this.spawnWeights);
-    const events: MergeEvent<TCoord>[] = merges.map(({ cell, value }) => ({
-      type: 'TileMerged',
-      cell,
-      value,
-    }));
+    const events: MergeEvent<TCoord, TCell, TTarget>[] = merges.map(
+      ({ cell, tile }) => ({
+        type: 'TileMerged',
+        cell,
+        tile,
+      }),
+    );
     if (spawned !== null) {
       events.push(spawned);
     }
     const reachedNow =
       !state.targetReached &&
-      (merges.some((merge) => merge.value >= this.targetTile) ||
-        (spawned !== null && spawned.value >= this.targetTile));
+      (merges.some((merge) => this.targetSpec.isReached(merge.tile)) ||
+        (spawned !== null && this.targetSpec.isReached(spawned.tile)));
     if (reachedNow) {
-      events.push({ type: 'TargetReached', target: this.targetTile });
+      events.push({ type: 'TargetReached', target: this.targetSpec.target });
     }
     return {
       state: reachedNow ? { ...state, targetReached: true } : state,
@@ -163,10 +189,10 @@ export class MergeRules<TCoord extends ICoord> extends SourcedGameRules<
   }
 
   /**
-   * RN-30 & D-22: reaching the target tile emits `TargetReached` and keeps
+   * RN-30 & D-22: reaching the target emits `TargetReached` and keeps
    * the session in `PlayingState`; only running out of moves ends the game.
    */
-  protected evaluateEnd(board: Board<Tile, TCoord>): GameOutcome | null {
+  protected evaluateEnd(board: Board<TCell, TCoord>): GameOutcome | null {
     return hasValidMove(board) ? null : 'defeat';
   }
 }

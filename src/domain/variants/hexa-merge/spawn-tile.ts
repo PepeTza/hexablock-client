@@ -20,21 +20,24 @@ export const DEFAULT_MERGE_SPAWN_WEIGHTS: readonly WeightedEntry<Tile>[] = [
 /** Default number of starting tiles placed on non-border cells (RN-44). */
 export const DEFAULT_MERGE_INITIAL_TILE_COUNT = 2;
 
-/** Observer event (RF-06): a new tile with `value` appeared at `cell`. */
-export interface TileSpawned<TCoord extends ICoord> extends DomainEvent {
+/** Observer event (RF-06): a new `tile` appeared at `cell`. */
+export interface TileSpawned<
+  TCoord extends ICoord,
+  TCell = Tile,
+> extends DomainEvent {
   readonly type: 'TileSpawned';
   readonly cell: TCoord;
-  readonly value: number;
+  readonly tile: TCell;
 }
 
 /** Validates that a spawn pool is non-empty and every weight is positive and finite. */
-export function validateSpawnWeights(
-  entries: readonly WeightedEntry<Tile>[],
-): readonly WeightedEntry<Tile>[] {
+export function validateSpawnWeights<TCell>(
+  entries: readonly WeightedEntry<TCell>[],
+): readonly WeightedEntry<TCell>[] {
   if (entries.length === 0) {
     throw new RangeError('Merge spawn weights need at least one entry');
   }
-  const validated: WeightedEntry<Tile>[] = [];
+  const validated: WeightedEntry<TCell>[] = [];
   for (const entry of entries) {
     if (!Number.isFinite(entry.weight) || entry.weight <= 0) {
       throw new RangeError(
@@ -50,9 +53,10 @@ export function validateSpawnWeights(
  * Cells that are not on the border of `board`: every direction of the board
  * geometry leads to another cell inside the board (RNF-14, RN-44).
  */
-export function interiorCells<TCoord extends ICoord>(
-  board: Board<Tile, TCoord>,
-): TCoord[] {
+export function interiorCells<
+  TCell extends NonNullable<unknown>,
+  TCoord extends ICoord,
+>(board: Board<TCell, TCoord>): TCoord[] {
   const directionCount = board.geometry.directions.length;
   return board.shape.coords.filter(
     (cell) => board.neighbours(cell).length === directionCount,
@@ -64,11 +68,14 @@ export function interiorCells<TCoord extends ICoord>(
  * using the injected `IRandomSource` (RN-28, RN-05). Returns `null` if the
  * board has no empty cells.
  */
-export function spawnTile<TCoord extends ICoord>(
-  board: Board<Tile, TCoord>,
+export function spawnTile<
+  TCell extends NonNullable<unknown>,
+  TCoord extends ICoord,
+>(
+  board: Board<TCell, TCoord>,
   random: IRandomSource,
-  weights: readonly WeightedEntry<Tile>[] = DEFAULT_MERGE_SPAWN_WEIGHTS,
-): TileSpawned<TCoord> | null {
+  weights: readonly WeightedEntry<TCell>[],
+): TileSpawned<TCoord, TCell> | null {
   const validatedWeights = validateSpawnWeights(weights);
   const emptyCells = board.shape.coords.filter((cell) => board.isEmpty(cell));
   if (emptyCells.length === 0) {
@@ -77,7 +84,7 @@ export function spawnTile<TCoord extends ICoord>(
   const cell = random.pick(emptyCells);
   const tile = random.pickWeighted(validatedWeights);
   board.place(cell, tile);
-  return { type: 'TileSpawned', cell, value: tile.value };
+  return { type: 'TileSpawned', cell, tile };
 }
 
 /**
@@ -85,12 +92,15 @@ export function spawnTile<TCoord extends ICoord>(
  * every direction is available for the first move (RN-44). Throws a
  * `RangeError` if `count` is invalid or exceeds the available non-border cells.
  */
-export function spawnInitialTiles<TCoord extends ICoord>(
-  board: Board<Tile, TCoord>,
+export function spawnInitialTiles<
+  TCell extends NonNullable<unknown>,
+  TCoord extends ICoord,
+>(
+  board: Board<TCell, TCoord>,
   random: IRandomSource,
-  count: number = DEFAULT_MERGE_INITIAL_TILE_COUNT,
-  weights: readonly WeightedEntry<Tile>[] = DEFAULT_MERGE_SPAWN_WEIGHTS,
-): TileSpawned<TCoord>[] {
+  count: number,
+  weights: readonly WeightedEntry<TCell>[],
+): TileSpawned<TCoord, TCell>[] {
   if (!Number.isInteger(count) || count < 0) {
     throw new RangeError(
       `Initial tile count must be a non-negative integer: ${count}`,
@@ -103,7 +113,7 @@ export function spawnInitialTiles<TCoord extends ICoord>(
       `Initial tile count (${count}) exceeds available non-border cells (${available.length})`,
     );
   }
-  const spawned: TileSpawned<TCoord>[] = [];
+  const spawned: TileSpawned<TCoord, TCell>[] = [];
   for (let i = 0; i < count; i++) {
     const index = random.nextInt(0, available.length - 1);
     const cell = available[index];
@@ -113,7 +123,7 @@ export function spawnInitialTiles<TCoord extends ICoord>(
     available.splice(index, 1);
     const tile = random.pickWeighted(validatedWeights);
     board.place(cell, tile);
-    spawned.push({ type: 'TileSpawned', cell, value: tile.value });
+    spawned.push({ type: 'TileSpawned', cell, tile });
   }
   return spawned;
 }

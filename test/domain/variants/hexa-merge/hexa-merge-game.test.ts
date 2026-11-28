@@ -1,5 +1,6 @@
 import { Board } from '@domain/engine/board/board';
 import { BoardShape } from '@domain/engine/board/board-shape';
+import type { IMergeable } from '@domain/engine/board/mergeable';
 import { CommandHistory } from '@domain/engine/commands/command-history';
 import type { DomainEvent } from '@domain/engine/events/domain-event';
 import { GameEngine } from '@domain/engine/game/game-engine';
@@ -8,6 +9,7 @@ import { HexDirection } from '@domain/engine/hex/hex-geometry';
 import { SeededRandom } from '@domain/engine/random/seeded-random';
 import { Snapshot } from '@domain/engine/state/snapshot';
 import { emptyProgress } from '@domain/progress/player-progress';
+import { tileTargetSpec } from '@domain/variants/hexa-merge/merge-game';
 import { MergeRules } from '@domain/variants/hexa-merge/merge-rules';
 import { MergeScoringPolicy } from '@domain/variants/hexa-merge/merge-scoring-policy';
 import { MergeVariantFactory } from '@domain/variants/hexa-merge/merge-variant-factory';
@@ -354,9 +356,10 @@ describe('Hexa Merge game session', () => {
           targetReached: false,
           source: Snapshot.of(new SeededRandom(7)),
         },
-        rules: new MergeRules<SquareCoord>(
+        rules: new MergeRules<SquareCoord, Tile>(
           new MergeScoringPolicy<SquareCoord>(),
           [{ item: new Tile(4), weight: 1 }],
+          tileTargetSpec(),
         ),
         seed: 7,
         history: new CommandHistory<SlideMove>({
@@ -373,6 +376,77 @@ describe('Hexa Merge game session', () => {
       expect(result.kind).toBe('applied');
       expect(engine.board.cellAt(new SquareCoord(2, 0))?.value).toBe(4);
       expect(engine.state.score).toBe(4);
+    });
+
+    it('should_run_merge_rules_with_a_custom_mergeable_cell_type_without_touching_rules', () => {
+      // Arrange: a non-numeric IMergeable cell type (A + A -> B, B + B -> C)
+      class LetterTile implements IMergeable<LetterTile> {
+        constructor(readonly letter: string) {}
+
+        canMergeWith(other: LetterTile): boolean {
+          return this.letter === other.letter;
+        }
+
+        mergeWith(other: LetterTile): LetterTile {
+          if (!this.canMergeWith(other)) {
+            throw new RangeError(
+              `Cannot merge ${this.letter} with ${other.letter}`,
+            );
+          }
+          return new LetterTile(
+            String.fromCharCode(this.letter.charCodeAt(0) + 1),
+          );
+        }
+      }
+
+      const geometry = new LineSquareGeometry();
+      const board = new Board<LetterTile, SquareCoord>(
+        BoardShape.of([
+          new SquareCoord(0, 0),
+          new SquareCoord(1, 0),
+          new SquareCoord(2, 0),
+        ]),
+        geometry,
+      );
+      board.place(new SquareCoord(0, 0), new LetterTile('B'));
+      board.place(new SquareCoord(1, 0), new LetterTile('B'));
+      const events: DomainEvent[] = [];
+      const engine = GameEngine.start({
+        board,
+        state: {
+          score: 0,
+          moveCount: 0,
+          targetReached: false,
+          source: Snapshot.of(new SeededRandom(11)),
+        },
+        rules: new MergeRules<SquareCoord, LetterTile, string>(
+          {
+            pointsFor: ({ merges }) => merges.length * 10,
+          },
+          [{ item: new LetterTile('A'), weight: 1 }],
+          {
+            target: 'C',
+            isReached: (tile) => tile.letter === 'C',
+          },
+        ),
+        seed: 11,
+        history: new CommandHistory<SlideMove>({
+          allowancePerMove: 1,
+          allowRedo: false,
+        }),
+        listeners: [(event) => events.push(event)],
+      });
+
+      // Act
+      const result = engine.applyMove({ direction: SQUARE_RIGHT });
+      engine.resolutionDone();
+
+      // Assert
+      expect(result.kind).toBe('applied');
+      expect(engine.board.cellAt(new SquareCoord(2, 0))?.letter).toBe('C');
+      expect(engine.state.score).toBe(10);
+      expect(engine.state.targetReached).toBe(true);
+      expect(events.some((event) => event.type === 'TargetReached')).toBe(true);
     });
 
     it('should_create_a_seeded_session_and_evaluate_high_score_progress_through_the_variant_factory', () => {
