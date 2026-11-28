@@ -1,10 +1,12 @@
+import type { IMergeable } from '../../engine/board/mergeable';
+
 /**
  * Value object: an immutable numbered tile in Hexa Merge.
  *
  * Every tile holds a positive power of two (2, 4, 8, ..., 2048, ...),
  * preserving the domain-model invariant.
  */
-export class Tile {
+export class Tile implements IMergeable<Tile> {
   readonly value: number;
 
   constructor(value: number) {
@@ -16,6 +18,21 @@ export class Tile {
 
   equals(other: Tile): boolean {
     return this.value === other.value;
+  }
+
+  /** Two numbered tiles can merge when they hold the same value (RN-27). */
+  canMergeWith(other: Tile): boolean {
+    return this.equals(other);
+  }
+
+  /** Merges two equal tiles into one of double value (RN-27). */
+  mergeWith(other: Tile): Tile {
+    if (!this.canMergeWith(other)) {
+      throw new RangeError(
+        `Cannot merge unequal tiles: ${this.value} and ${other.value}`,
+      );
+    }
+    return this.doubled();
   }
 
   /** The new tile that two equal tiles merge into (RN-27). */

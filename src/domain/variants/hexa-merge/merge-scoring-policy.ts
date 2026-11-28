@@ -1,6 +1,7 @@
 import type { ICoord } from '../../engine/geometry/coord';
 import type { IScoringPolicy } from '../../engine/scoring/scoring-policy';
 import type { MergeResolution } from './merge-tiles';
+import type { Tile } from './tile';
 
 /**
  * Strategy: Hexa Merge points (RN-29). A move is worth the sum of the values
@@ -10,8 +11,8 @@ import type { MergeResolution } from './merge-tiles';
  */
 export class MergeScoringPolicy<
   TCoord extends ICoord,
-> implements IScoringPolicy<MergeResolution<TCoord>> {
-  pointsFor({ merges }: MergeResolution<TCoord>): number {
-    return merges.reduce((sum, merge) => sum + merge.value, 0);
+> implements IScoringPolicy<MergeResolution<TCoord, Tile>> {
+  pointsFor({ merges }: MergeResolution<TCoord, Tile>): number {
+    return merges.reduce((sum, merge) => sum + merge.tile.value, 0);
   }
 }

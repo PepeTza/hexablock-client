@@ -14,6 +14,7 @@ import {
   MergeRules,
   type MergeEvent,
   type MergeState,
+  type MergeTargetSpec,
 } from './merge-rules';
 import { MergeScoringPolicy } from './merge-scoring-policy';
 import type { SlideMove } from './slide-tiles';
@@ -68,6 +69,17 @@ export function createMergeBoard(
   return board;
 }
 
+/** Target specification for Hexa Merge's numbered `Tile` cells (RN-30). */
+export function tileTargetSpec(
+  targetValue: number = DEFAULT_MERGE_TARGET_TILE,
+): MergeTargetSpec<Tile, number> {
+  const target = new Tile(targetValue).value;
+  return {
+    target,
+    isReached: (tile) => tile.value >= target,
+  };
+}
+
 /**
  * Starts a seeded Hexa Merge session (RN-05, RN-28, RN-30, RN-44). When
  * `options.initialTiles` is omitted, places `initialTileCount` (default 2)
@@ -80,8 +92,9 @@ export function startMergeGame(
   const spawnWeights = validateSpawnWeights(
     options.spawnWeights ?? DEFAULT_MERGE_SPAWN_WEIGHTS,
   );
-  const targetTile = new Tile(options.targetTile ?? DEFAULT_MERGE_TARGET_TILE)
-    .value;
+  const targetSpec = tileTargetSpec(
+    options.targetTile ?? DEFAULT_MERGE_TARGET_TILE,
+  );
   const random = new SeededRandom(seed);
   const board = createMergeBoard(options.initialTiles ?? [], options);
   if (options.initialTiles === undefined) {
@@ -94,7 +107,7 @@ export function startMergeGame(
   }
   const targetReached = board.shape.coords.some((cell) => {
     const tile = board.cellAt(cell);
-    return tile !== undefined && tile.value >= targetTile;
+    return tile !== undefined && targetSpec.isReached(tile);
   });
   const state: MergeState = {
     score: 0,
@@ -109,10 +122,10 @@ export function startMergeGame(
   return GameEngine.start({
     board,
     state,
-    rules: new MergeRules<HexCoord>(
+    rules: new MergeRules<HexCoord, Tile>(
       new MergeScoringPolicy<HexCoord>(),
       spawnWeights,
-      targetTile,
+      targetSpec,
     ),
     seed,
     history,
