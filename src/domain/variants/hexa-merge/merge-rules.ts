@@ -26,13 +26,12 @@ import {
   validateSpawnWeights,
   type TileSpawned,
 } from './spawn-tile';
-import type { Tile } from './tile';
 
 /** Default tile value that triggers `TargetReached` in Hexa Merge (RN-30). */
 export const DEFAULT_MERGE_TARGET_TILE = 2048;
 
 /** Strategy: defines when a cell satisfies the session's target milestone (RN-30). */
-export interface MergeTargetSpec<TCell, TTarget> {
+export interface IMergeTargetSpec<TCell, TTarget> {
   readonly target: TTarget;
   readonly isReached: (cell: TCell) => boolean;
 }
@@ -52,7 +51,7 @@ export interface MergeState extends SourcedState<IRandomSource> {
 /** Domain events emitted by merge rules during a move (RF-06). */
 export type MergeEvent<
   TCoord extends ICoord,
-  TCell extends IMergeable<TCell> = Tile,
+  TCell extends IMergeable<TCell>,
   TTarget = number,
 > =
   | TileMerged<TCoord, TCell>
@@ -103,7 +102,7 @@ export function hasValidMove<
  */
 export class MergeRules<
   TCoord extends ICoord,
-  TCell extends IMergeable<TCell> = Tile,
+  TCell extends IMergeable<TCell>,
   TTarget = number,
 > extends SourcedGameRules<
   TCell,
@@ -115,12 +114,12 @@ export class MergeRules<
   MergeEvent<TCoord, TCell, TTarget>
 > {
   private readonly spawnWeights: readonly WeightedEntry<TCell>[];
-  private readonly targetSpec: MergeTargetSpec<TCell, TTarget>;
+  private readonly targetSpec: IMergeTargetSpec<TCell, TTarget>;
 
   constructor(
     scoring: IScoringPolicy<MergeResolution<TCoord, TCell>>,
     spawnWeights: readonly WeightedEntry<TCell>[],
-    targetSpec: MergeTargetSpec<TCell, TTarget>,
+    targetSpec: IMergeTargetSpec<TCell, TTarget>,
   ) {
     super(scoring);
     this.spawnWeights = validateSpawnWeights(spawnWeights);

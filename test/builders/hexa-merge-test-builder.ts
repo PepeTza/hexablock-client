@@ -21,7 +21,7 @@ export type HexaMergeEngine = GameEngine<
   HexCoord,
   SlideMove,
   MergeState,
-  MergeEvent<HexCoord>
+  MergeEvent<HexCoord, Tile>
 >;
 
 /**

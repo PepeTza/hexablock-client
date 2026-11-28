@@ -12,9 +12,9 @@ import { Snapshot } from '../../engine/state/snapshot';
 import {
   DEFAULT_MERGE_TARGET_TILE,
   MergeRules,
+  type IMergeTargetSpec,
   type MergeEvent,
   type MergeState,
-  type MergeTargetSpec,
 } from './merge-rules';
 import { MergeScoringPolicy } from './merge-scoring-policy';
 import type { SlideMove } from './slide-tiles';
@@ -72,7 +72,7 @@ export function createMergeBoard(
 /** Target specification for Hexa Merge's numbered `Tile` cells (RN-30). */
 export function tileTargetSpec(
   targetValue: number = DEFAULT_MERGE_TARGET_TILE,
-): MergeTargetSpec<Tile, number> {
+): IMergeTargetSpec<Tile, number> {
   const target = new Tile(targetValue).value;
   return {
     target,
@@ -88,7 +88,13 @@ export function tileTargetSpec(
 export function startMergeGame(
   seed: number,
   options: MergeGameOptions = {},
-): GameEngine<Tile, HexCoord, SlideMove, MergeState, MergeEvent<HexCoord>> {
+): GameEngine<
+  Tile,
+  HexCoord,
+  SlideMove,
+  MergeState,
+  MergeEvent<HexCoord, Tile>
+> {
   const spawnWeights = validateSpawnWeights(
     options.spawnWeights ?? DEFAULT_MERGE_SPAWN_WEIGHTS,
   );
