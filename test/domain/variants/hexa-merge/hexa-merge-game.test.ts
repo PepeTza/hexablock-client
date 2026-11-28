@@ -378,7 +378,7 @@ describe('Hexa Merge game session', () => {
       expect(engine.state.score).toBe(4);
     });
 
-    it('should_run_merge_rules_with_a_custom_mergeable_cell_type_without_touching_rules', () => {
+    it('should_merge_and_reach_target_when_using_a_custom_mergeable_cell_type', () => {
       // Arrange: a non-numeric IMergeable cell type (A + A -> B, B + B -> C)
       class LetterTile implements IMergeable<LetterTile> {
         constructor(readonly letter: string) {}

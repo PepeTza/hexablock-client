@@ -4,12 +4,11 @@ import type { DomainEvent } from '../../engine/events/domain-event';
 import type { ICoord } from '../../engine/geometry/coord';
 import type { Direction } from '../../engine/geometry/direction';
 import { raysInDirection } from './slide-tiles';
-import type { Tile } from './tile';
 
 /** One merge of a move: the cell of the new tile and the resulting merged tile. */
 export interface MergedTile<
   TCoord extends ICoord,
-  TCell extends IMergeable<TCell> = Tile,
+  TCell extends IMergeable<TCell>,
 > {
   readonly cell: TCoord;
   readonly tile: TCell;
@@ -18,7 +17,7 @@ export interface MergedTile<
 /** What a merge move resolved, for the scoring policy (RN-29). */
 export interface MergeResolution<
   TCoord extends ICoord,
-  TCell extends IMergeable<TCell> = Tile,
+  TCell extends IMergeable<TCell>,
 > {
   readonly merges: readonly MergedTile<TCoord, TCell>[];
 }
@@ -26,7 +25,7 @@ export interface MergeResolution<
 /** Observer event (RF-06): two compatible tiles merged into `tile` at `cell`. */
 export interface TileMerged<
   TCoord extends ICoord,
-  TCell extends IMergeable<TCell> = Tile,
+  TCell extends IMergeable<TCell>,
 > extends DomainEvent {
   readonly type: 'TileMerged';
   readonly cell: TCoord;

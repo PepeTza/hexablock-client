@@ -18,7 +18,7 @@ export type MergeGameSession<TCoord extends ICoord> = GameEngine<
   TCoord,
   SlideMove,
   MergeState,
-  MergeEvent<TCoord>
+  MergeEvent<TCoord, Tile>
 >;
 
 /** Read-only cell snapshot rendered by the Hexa Merge view. */
