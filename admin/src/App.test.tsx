@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from './App';
 import { HttpAuthService } from './http-auth-service';
+import { MemorySessionStore } from './memory-session-store';
 
 const apiBaseUrl = 'http://localhost:3000/api/v1/';
 
@@ -25,7 +26,11 @@ function renderPanel(request = vi.fn<typeof fetch>()) {
   render(
     <App
       login={
-        new LoginUseCase(new HttpAuthService(apiBaseUrl, request), 'admin')
+        new LoginUseCase(
+          new HttpAuthService(apiBaseUrl, request),
+          ['admin'],
+          new MemorySessionStore(),
+        )
       }
     />,
   );

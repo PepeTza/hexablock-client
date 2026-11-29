@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { HttpSeedConfigRepository } from './http-seed-config-repository';
 import { HttpAuthService } from './http-auth-service';
+import { MemorySessionStore } from './memory-session-store';
 import './styles.css';
 
 const root = document.getElementById('root');
@@ -17,7 +18,11 @@ if (!root) {
 }
 
 const apiUrl = String(import.meta.env.VITE_API_URL ?? '/api/v1');
-const login = new LoginUseCase(new HttpAuthService(apiUrl), 'admin');
+const login = new LoginUseCase(
+  new HttpAuthService(apiUrl),
+  ['admin'],
+  new MemorySessionStore(),
+);
 
 createRoot(root).render(
   <StrictMode>
