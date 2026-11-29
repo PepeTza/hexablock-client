@@ -6,7 +6,11 @@ import type {
   LoginResult,
   RegisterResult,
 } from '@application/ports/auth-service';
-import type { IAuthSessionStore } from '@application/ports/auth-session-store';
+import {
+  type IAuthSessionStore,
+  isSessionExpired,
+} from '@application/ports/auth-session-store';
+import type { ISessionProvider } from '@application/ports/session-provider';
 
 /** Object Mother / Test Doubles for the account ports (CU-10, CU-11). */
 
@@ -51,7 +55,10 @@ export class FakeAuthService implements IAuthService, IAccountRegistration {
   }
 }
 
-export class FakeAuthSessionStore implements IAuthSessionStore {
+/** In-memory session store; like the real adapter, it also answers `ISessionProvider`. */
+export class FakeAuthSessionStore
+  implements IAuthSessionStore, ISessionProvider
+{
   constructor(public session: AuthSession | null = null) {}
 
   load(): Promise<AuthSession | null> {
@@ -66,5 +73,11 @@ export class FakeAuthSessionStore implements IAuthSessionStore {
   clear(): Promise<void> {
     this.session = null;
     return Promise.resolve();
+  }
+
+  hasActiveSession(): Promise<boolean> {
+    return Promise.resolve(
+      this.session !== null && !isSessionExpired(this.session, NOW),
+    );
   }
 }
