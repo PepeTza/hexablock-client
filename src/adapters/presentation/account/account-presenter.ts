@@ -38,7 +38,7 @@ const FAILURE_MESSAGES: Readonly<Record<FailureStatus, string>> = {
   'invalid-credentials': 'Invalid username or password.',
   'username-taken': 'That username is taken. Choose another one.',
   forbidden: 'This account cannot log in here.',
-  'rate-limited': 'Too many attempts. Wait a minute and try again.',
+  'rate-limited': 'Too many attempts. Try again in a moment.',
   unavailable:
     'Could not reach the server. Check your connection; you can keep playing as a guest.',
 };
