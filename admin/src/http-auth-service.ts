@@ -44,12 +44,14 @@ export class HttpAuthService implements IAuthService {
       if (!isRecord(data) || !isRecord(data.user))
         return { status: 'unavailable' };
       const { accessToken, expiresAt, user } = data;
-      const { username, role } = user;
+      const { id, username, role } = user;
+      const expiry =
+        typeof expiresAt === 'string' ? Date.parse(expiresAt) : NaN;
       if (
         typeof accessToken !== 'string' ||
+        typeof id !== 'string' ||
         typeof username !== 'string' ||
-        typeof expiresAt !== 'string' ||
-        !(Date.parse(expiresAt) > Date.now()) ||
+        !(expiry > Date.now()) ||
         (role !== 'admin' && role !== 'player')
       ) {
         return { status: 'unavailable' };
@@ -57,7 +59,7 @@ export class HttpAuthService implements IAuthService {
       if (decodeRole(accessToken) !== role) return { status: 'forbidden' };
       return {
         status: 'authenticated',
-        session: { accessToken, username, role },
+        session: { userId: id, accessToken, username, role, expiresAt: expiry },
       };
     } catch {
       return { status: 'unavailable' };

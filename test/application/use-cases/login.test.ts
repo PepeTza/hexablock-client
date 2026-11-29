@@ -1,6 +1,11 @@
 import type { Either } from '@application/common/either';
-import type { IAuthService } from '@application/ports/auth-service';
 import { LoginUseCase } from '@application/use-cases/login';
+import {
+  aSession,
+  FakeAuthService,
+  FakeAuthSessionStore,
+  VALID_CREDENTIALS,
+} from '@test/builders/auth-test-builder';
 
 function expectRight<T>(outcome: Either<Error, T>): T {
   if (outcome.isLeft()) {
@@ -9,64 +14,165 @@ function expectRight<T>(outcome: Either<Error, T>): T {
   return outcome.value;
 }
 
-const credentials = { username: 'test_admin', password: 'synthetic-password' };
-
 describe('LoginUseCase', () => {
-  it('should_return_the_session_when_the_authenticated_role_matches', async () => {
+  it('should_return_the_session_when_the_role_is_allowed', async () => {
     // Arrange
-    const session = {
-      accessToken: 'token',
-      username: 'test_admin',
-      role: 'admin',
-    } as const;
-    const auth: IAuthService = {
-      login: () => Promise.resolve({ status: 'authenticated', session }),
-    };
+    const session = aSession({ role: 'admin' });
+    const auth = new FakeAuthService({ status: 'authenticated', session });
+    const login = new LoginUseCase(auth, ['admin'], new FakeAuthSessionStore());
 
     // Act
-    const result = expectRight(
-      await new LoginUseCase(auth, 'admin').execute(credentials),
-    );
+    const result = expectRight(await login.execute(VALID_CREDENTIALS));
 
     // Assert
     expect(result).toEqual({ status: 'authenticated', session });
   });
 
-  it('should_discard_the_session_when_the_authenticated_role_differs', async () => {
+  it('should_discard_the_session_when_the_role_is_not_allowed', async () => {
     // Arrange
-    const auth: IAuthService = {
-      login: () =>
-        Promise.resolve({
-          status: 'authenticated',
-          session: {
-            accessToken: 'token',
-            username: 'test_player',
-            role: 'player',
-          },
-        }),
-    };
+    const auth = new FakeAuthService({
+      status: 'authenticated',
+      session: aSession({ role: 'player' }),
+    });
+    const sessions = new FakeAuthSessionStore();
+    const login = new LoginUseCase(auth, ['admin'], sessions);
 
     // Act
-    const result = expectRight(
-      await new LoginUseCase(auth, 'admin').execute(credentials),
-    );
+    const result = expectRight(await login.execute(VALID_CREDENTIALS));
 
     // Assert
     expect(result).toEqual({ status: 'forbidden' });
+    expect(sessions.session).toBeNull();
+  });
+
+  it('should_accept_an_admin_when_player_and_admin_are_allowed', async () => {
+    // Arrange
+    const session = aSession({ role: 'admin' });
+    const auth = new FakeAuthService({ status: 'authenticated', session });
+    const login = new LoginUseCase(
+      auth,
+      ['player', 'admin'],
+      new FakeAuthSessionStore(),
+    );
+
+    // Act
+    const result = expectRight(await login.execute(VALID_CREDENTIALS));
+
+    // Assert
+    expect(result).toEqual({ status: 'authenticated', session });
+  });
+
+  it('should_save_the_session_when_login_succeeds', async () => {
+    // Arrange
+    const session = aSession();
+    const sessions = new FakeAuthSessionStore();
+    const login = new LoginUseCase(
+      new FakeAuthService({ status: 'authenticated', session }),
+      ['player'],
+      sessions,
+    );
+
+    // Act
+    await login.execute(VALID_CREDENTIALS);
+
+    // Assert
+    expect(sessions.session).toEqual(session);
+  });
+
+  it('should_not_save_the_session_when_login_fails', async () => {
+    // Arrange
+    const sessions = new FakeAuthSessionStore();
+    const login = new LoginUseCase(
+      new FakeAuthService({ status: 'invalid-credentials' }),
+      ['player'],
+      sessions,
+    );
+
+    // Act
+    await login.execute(VALID_CREDENTIALS);
+
+    // Assert
+    expect(sessions.session).toBeNull();
   });
 
   it('should_forward_the_failure_when_authentication_fails', async () => {
     // Arrange
-    const auth: IAuthService = {
-      login: () => Promise.resolve({ status: 'invalid-credentials' }),
-    };
+    const login = new LoginUseCase(
+      new FakeAuthService({ status: 'invalid-credentials' }),
+      ['player'],
+      new FakeAuthSessionStore(),
+    );
 
     // Act
-    const result = expectRight(
-      await new LoginUseCase(auth, 'admin').execute(credentials),
-    );
+    const result = expectRight(await login.execute(VALID_CREDENTIALS));
 
     // Assert
     expect(result).toEqual({ status: 'invalid-credentials' });
+  });
+
+  it('should_reject_without_calling_the_server_when_the_username_is_too_short', async () => {
+    // Arrange
+    const auth = new FakeAuthService();
+    const login = new LoginUseCase(
+      auth,
+      ['player'],
+      new FakeAuthSessionStore(),
+    );
+
+    // Act
+    const result = expectRight(
+      await login.execute({ ...VALID_CREDENTIALS, username: 'ab' }),
+    );
+
+    // Assert
+    expect(result).toEqual({
+      status: 'invalid-input',
+      issues: [{ field: 'username', rule: 'length' }],
+    });
+    expect(auth.calls).toHaveLength(0);
+  });
+
+  it('should_reject_when_the_username_has_invalid_characters', async () => {
+    // Arrange
+    const auth = new FakeAuthService();
+    const login = new LoginUseCase(
+      auth,
+      ['player'],
+      new FakeAuthSessionStore(),
+    );
+
+    // Act
+    const result = expectRight(
+      await login.execute({ ...VALID_CREDENTIALS, username: 'ronald-g' }),
+    );
+
+    // Assert
+    expect(result).toEqual({
+      status: 'invalid-input',
+      issues: [{ field: 'username', rule: 'characters' }],
+    });
+    expect(auth.calls).toHaveLength(0);
+  });
+
+  it('should_reject_when_the_password_exceeds_72_bytes_but_not_72_characters', async () => {
+    // Arrange: 40 "ñ" are 40 characters but 80 bytes in UTF-8.
+    const auth = new FakeAuthService();
+    const login = new LoginUseCase(
+      auth,
+      ['player'],
+      new FakeAuthSessionStore(),
+    );
+
+    // Act
+    const result = expectRight(
+      await login.execute({ ...VALID_CREDENTIALS, password: 'ñ'.repeat(40) }),
+    );
+
+    // Assert
+    expect(result).toEqual({
+      status: 'invalid-input',
+      issues: [{ field: 'password', rule: 'byteLength' }],
+    });
+    expect(auth.calls).toHaveLength(0);
   });
 });
