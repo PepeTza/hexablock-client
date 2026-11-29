@@ -561,6 +561,15 @@ phone in guest mode.
   knowing.
 - In the backend, NestJS solves it with guards: one for the JWT and another
   for the admin role.
+- The client checks the format before sending with `CredentialPolicy`
+  (`src/domain/account/`), the contract's limits kept as data, so a bad form
+  never reaches the network (#62).
+- `LoginUseCase` takes the list of allowed roles: `['admin']` in the panel,
+  `['player', 'admin']` in the app, because player endpoints accept any valid
+  token. A new role is one more entry.
+- Login and registration store the session (`userId`, token, username, role,
+  expiry) through `IAuthSessionStore`; an expired stored session is not an
+  active session (A5). `userId` is the owner local data can be keyed by (#74).
 - Password recovery by email is future work.
 
 ---

@@ -18,6 +18,7 @@ constraints.
 | Backend | Node.js + TypeScript with NestJS; OpenAPI/Swagger; hosted on Render |
 | Database | PostgreSQL managed on Supabase (used only as a database) |
 | Client local storage | SQLite behind `IProgressRepository` (D-06, provisional) |
+| Client session storage | `expo-secure-store` (Android Keystore) behind `IAuthSessionStore`, for the account JWT only (#62) |
 | CI/CD | GitHub Actions |
 
 TypeScript is the course language and lets both repositories share one
@@ -56,7 +57,9 @@ or in the domain model is listed here; a new port is added here first.
 | `ISeedConfigRepository` | client, backend | `domain-model.md` | CU-01, CU-15, CU-18 |
 | `IAdminSeedConfigRepository` | client (`admin/`) | §2 | CU-18 (admin panel seed configuration read/save) |
 | `ILeaderboardRepository` | client (cache), backend | `domain-model.md` | CU-13, CU-14 |
-| `IAuthService` | client | §2 | CU-10, CU-11 |
+| `IAuthService` | client | §2 | CU-11 (app and admin panel log in) |
+| `IAccountRegistration` | client | §2 | CU-10 (only the app creates accounts; split from `IAuthService` by ISP, #62) |
+| `IAuthSessionStore` | client (secure storage in the app, memory in the panel) | §2 | CU-10, CU-11 (keeps the account session between launches, #62) |
 | `ISessionProvider` | client | CU-07 | CU-07 and the security aspect (RN-35) |
 | `ISyncQueue` | client | CU-07 | CU-07, CU-12, CU-13 |
 | `IEventBus` | client | CU-07 | CU-02, CU-06, CU-07, CU-09 (Observer) |
