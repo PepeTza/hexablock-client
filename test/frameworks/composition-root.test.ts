@@ -1,8 +1,14 @@
 import { createAppServices } from '@frameworks/composition-root';
 import {
   aSession,
+  FakeAuthService,
   FakeAuthSessionStore,
+  VALID_CREDENTIALS,
 } from '@test/builders/auth-test-builder';
+import {
+  FakeIdGenerator,
+  FakeScoreApi,
+} from '@test/builders/score-test-builder';
 
 it('should_log_the_result_once_when_the_same_lines_game_finishes_twice', async () => {
   // Arrange
@@ -69,6 +75,45 @@ it('should_finish_the_game_when_the_player_has_an_active_session', async () => {
 
     // Assert
     expect(result?.isRight()).toBe(true);
+  } finally {
+    info.mockRestore();
+  }
+});
+
+it('should_submit_pending_scores_when_a_session_starts', async () => {
+  // Arrange: the account finishes a game while the server is unreachable.
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const scoreApi = new FakeScoreApi(['retry-later', 'accepted']);
+  try {
+    const services = createAppServices({
+      auth: new FakeAuthService(),
+      authSessions: new FakeAuthSessionStore(aSession()),
+      scoreApi,
+      ids: new FakeIdGenerator(),
+    });
+    const game = services.startLines(7);
+    for (let turn = 0; turn < 100; turn++) {
+      const { board, tray } = game.view;
+      const candidate = tray
+        .flatMap((piece, slot) =>
+          piece === null ? [] : board.map(({ coord }) => ({ coord, slot })),
+        )
+        .find(({ coord, slot }) => game.preview(slot, coord).valid);
+      if (candidate === undefined) break;
+      game.place(candidate.slot, candidate.coord);
+    }
+    await game.finishIfOver();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    // Act: logging in again publishes SessionStarted.
+    await services.account.login(VALID_CREDENTIALS);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    // Assert: the same queued score was sent again, with the same sessionId.
+    expect(scoreApi.calls.map(({ score }) => score.sessionId)).toEqual([
+      'score-1',
+      'score-1',
+    ]);
   } finally {
     info.mockRestore();
   }
