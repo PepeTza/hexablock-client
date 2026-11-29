@@ -87,6 +87,9 @@ level is won, or `GameFinished` (`gameId`, `reason`, `score`, `isNewRecord`)
 otherwise, also when the player quits. They differ from the engine's
 `GameOver`, which only says that the rules ended the game.
 
+**Events (CU-10, CU-11):** logging in or registering publishes
+`SessionStarted` (`userId` only, never the username or token).
+
 **Backend validation:** score plausibility check (RN-39).
 
 **Repository ports (Layer 2):** `IProgressRepository` (local and remote
