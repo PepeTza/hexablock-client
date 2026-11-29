@@ -190,6 +190,7 @@ their code. Each one is also cited in a comment in the file that uses it.
 | Gabriele Cirulli, [2048](https://github.com/gabrielecirulli/2048) (2014, MIT) | Equal tiles merge once per move, starting from the edge being slid towards; new and starting tiles spawn as 2 (90 %) or 4 (10 %) | `src/domain/variants/hexa-merge/merge-tiles.ts`, `spawn-tile.ts` |
 | MDN, ["Error: cause"](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error/cause) (ECMAScript 2022) | The `cause` option of `Error`, which keeps the original thrown value when wrapping it | `src/application/common/unexpected-error.ts` |
 | TypeScript, [2.6 release notes, "Strict function types"](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-2-6.html) | Function-typed properties are checked contravariantly, methods bivariantly; why `IGameSession.applyMove` is a property | `src/domain/engine/game/variant-factory.ts` |
+| IETF, [RFC 3629 §3, "UTF-8 definition"](https://www.rfc-editor.org/rfc/rfc3629#section-3) | Bytes per code point (1 to 4) to count a password's UTF-8 length against bcrypt's 72-byte limit | `src/domain/account/credential-policy.ts` |
 
 ### Third-party assets
 
