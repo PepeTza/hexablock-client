@@ -45,7 +45,10 @@ import { LoadProgressSummaryUseCase } from '@application/use-cases/load-progress
 import { LoginUseCase } from '@application/use-cases/login';
 import { LogoutUseCase } from '@application/use-cases/logout';
 import { RegisterUserUseCase } from '@application/use-cases/register-user';
-import { SubmitPendingScoresUseCase } from '@application/use-cases/submit-pending-scores';
+import {
+  SubmitPendingScoresUseCase,
+  type SubmitPendingScoresReport,
+} from '@application/use-cases/submit-pending-scores';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 
 import { FIT_DEMO_FACTORY, FIT_DEMO_ID, FIT_DEMO_LEVEL } from './fit-demo';
@@ -128,14 +131,17 @@ export function createAppServices(
     logger,
     clock,
   );
-  const scoreQueue = createScoreQueue(
+  const { scoreQueue, submitPendingScores } = createScoreQueue(
     deps.scoreApi ?? configuredScoreApi(),
     deps.ids ?? new ExpoCryptoIdGenerator(),
     authSessions,
-    events,
     logger,
     clock,
   );
+  // A new session sends what that account left queued (CU-13, Observer).
+  events.subscribe('SessionStarted', () => {
+    void submitPendingScores.execute(undefined);
+  });
   const finishGame = new AsyncLoggingCommandServiceDecorator(
     'FinishGame',
     new AsyncExceptionHandlingCommandServiceDecorator(
@@ -239,17 +245,22 @@ function createAccountPresenter(
 
 /**
  * Wires the score outbox (CU-13): finishing a game queues the score and
- * starts sending it; a new session (`SessionStarted`, Observer) sends what
- * that account left queued. The log keeps only the counts.
+ * starts sending it. Returns the submission too, so the caller can run it on
+ * other triggers. The log keeps only the counts.
  */
 function createScoreQueue(
   api: IScoreApi,
   ids: IIdGenerator,
   sessions: IAuthSessionStore,
-  events: InMemoryEventBus,
   logger: ILogger,
   clock: IClock,
-): ScoreSubmissionQueue {
+): {
+  readonly scoreQueue: ScoreSubmissionQueue;
+  readonly submitPendingScores: AsyncCommandService<
+    void,
+    SubmitPendingScoresReport
+  >;
+} {
   const pending = new InMemoryPendingScoreStore();
   const submit = new AsyncLoggingCommandServiceDecorator(
     'SubmitPendingScores',
@@ -260,10 +271,16 @@ function createScoreQueue(
     clock,
     { output: (report) => ({ ...report }) },
   );
-  events.subscribe('SessionStarted', () => {
-    void submit.execute(undefined);
-  });
-  return new ScoreSubmissionQueue({ pending, sessions, ids, clock, submit });
+  return {
+    scoreQueue: new ScoreSubmissionQueue({
+      pending,
+      sessions,
+      ids,
+      clock,
+      submit,
+    }),
+    submitPendingScores: submit,
+  };
 }
 
 function apiUrl(): string | undefined {
