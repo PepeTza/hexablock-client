@@ -4,6 +4,7 @@ import {
   aSession,
   FakeAuthService,
   FakeAuthSessionStore,
+  FakeEventBus,
   VALID_CREDENTIALS,
 } from '@test/builders/auth-test-builder';
 
@@ -22,6 +23,7 @@ describe('RegisterUserUseCase', () => {
     const register = new RegisterUserUseCase(
       new FakeAuthService(undefined, { status: 'authenticated', session }),
       sessions,
+      new FakeEventBus(),
     );
 
     // Act
@@ -38,6 +40,7 @@ describe('RegisterUserUseCase', () => {
     const register = new RegisterUserUseCase(
       new FakeAuthService(undefined, { status: 'username-taken' }),
       sessions,
+      new FakeEventBus(),
     );
 
     // Act
@@ -51,7 +54,11 @@ describe('RegisterUserUseCase', () => {
   it('should_reject_without_calling_the_server_when_the_format_is_invalid', async () => {
     // Arrange
     const auth = new FakeAuthService();
-    const register = new RegisterUserUseCase(auth, new FakeAuthSessionStore());
+    const register = new RegisterUserUseCase(
+      auth,
+      new FakeAuthSessionStore(),
+      new FakeEventBus(),
+    );
 
     // Act
     const result = expectRight(
@@ -67,5 +74,26 @@ describe('RegisterUserUseCase', () => {
       ],
     });
     expect(auth.calls).toHaveLength(0);
+  });
+
+  it('should_publish_session_started_when_registration_succeeds', async () => {
+    // Arrange
+    const events = new FakeEventBus();
+    const register = new RegisterUserUseCase(
+      new FakeAuthService(undefined, {
+        status: 'authenticated',
+        session: aSession({ userId: 'user-7' }),
+      }),
+      new FakeAuthSessionStore(),
+      events,
+    );
+
+    // Act
+    await register.execute(VALID_CREDENTIALS);
+
+    // Assert
+    expect(events.published).toEqual([
+      { type: 'SessionStarted', userId: 'user-7' },
+    ]);
   });
 });

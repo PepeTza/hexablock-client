@@ -7,7 +7,8 @@ import type {
 import type { ILogger } from '@application/ports/logger';
 import type { IProgressRepository } from '@application/ports/progress-repository';
 import type { ISessionProvider } from '@application/ports/session-provider';
-import type { ISyncQueue } from '@application/ports/sync-queue';
+import type { IProgressSyncQueue } from '@application/ports/progress-sync-queue';
+import type { IScoreSubmissionQueue } from '@application/ports/score-submission-queue';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 import type { GameId, PlayerProgress } from '@domain/progress/player-progress';
@@ -64,16 +65,19 @@ export class FakeSessionProvider implements ISessionProvider {
   }
 }
 
-export class FakeSyncQueue implements ISyncQueue {
+export class FakeProgressSyncQueue implements IProgressSyncQueue {
   readonly progressSyncs: GameId[] = [];
-  readonly scoreSubmissions: FinishedGameSummary[] = [];
 
-  enqueueProgressSync(gameId: GameId): Promise<void> {
+  enqueue(gameId: GameId): Promise<void> {
     this.progressSyncs.push(gameId);
     return Promise.resolve();
   }
+}
 
-  enqueueScoreSubmission(summary: FinishedGameSummary): Promise<void> {
+export class FakeScoreSubmissionQueue implements IScoreSubmissionQueue {
+  readonly scoreSubmissions: FinishedGameSummary[] = [];
+
+  enqueue(summary: FinishedGameSummary): Promise<void> {
     this.scoreSubmissions.push(summary);
     return Promise.resolve();
   }

@@ -17,7 +17,8 @@ import type { IEventBus } from '@application/ports/event-bus';
 import type { ILogger, LogContext } from '@application/ports/logger';
 import type { IProgressRepository } from '@application/ports/progress-repository';
 import type { ISessionProvider } from '@application/ports/session-provider';
-import type { ISyncQueue } from '@application/ports/sync-queue';
+import type { IProgressSyncQueue } from '@application/ports/progress-sync-queue';
+import type { IScoreSubmissionQueue } from '@application/ports/score-submission-queue';
 import { FinishGameUseCase } from '@application/use-cases/finish-game';
 
 function expectRight<T>(outcome: Either<Error, T>): T {
@@ -103,15 +104,17 @@ function createHarness(options: {
         ? Promise.reject(new Error('token store unavailable'))
         : Promise.resolve(options.activeSession ?? false),
   };
-  const syncQueue: ISyncQueue = {
-    enqueueProgressSync: (gameId) => {
+  const progressSyncQueue: IProgressSyncQueue = {
+    enqueue: (gameId) => {
       if (options.failProgressSync) {
         return Promise.reject(new Error('queue full'));
       }
       syncedGames.push(gameId);
       return Promise.resolve();
     },
-    enqueueScoreSubmission: (summary) => {
+  };
+  const scoreQueue: IScoreSubmissionQueue = {
+    enqueue: (summary) => {
       if (options.failScoreSubmission) {
         return Promise.reject(new Error('queue full'));
       }
@@ -136,7 +139,8 @@ function createHarness(options: {
     factories,
     progress,
     sessions,
-    syncQueue,
+    scoreQueue,
+    progressSyncQueue,
     eventBus,
     logger,
   });

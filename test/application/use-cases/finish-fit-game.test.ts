@@ -37,10 +37,8 @@ it('should_save_the_fit_stars_for_the_completed_level', async () => {
       },
     },
     sessions: { hasActiveSession: () => Promise.resolve(false) },
-    syncQueue: {
-      enqueueProgressSync: () => Promise.resolve(),
-      enqueueScoreSubmission: () => Promise.resolve(),
-    },
+    scoreQueue: { enqueue: () => Promise.resolve() },
+    progressSyncQueue: { enqueue: () => Promise.resolve() },
     eventBus: { publish: () => undefined },
     logger: {
       info: () => undefined,

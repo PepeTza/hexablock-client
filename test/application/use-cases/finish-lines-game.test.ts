@@ -17,10 +17,8 @@ it('should_save_only_a_new_record_when_lines_finishes', async () => {
     factories,
     progress: { findByGame: () => Promise.resolve(saved), save },
     sessions: { hasActiveSession: () => Promise.resolve(false) },
-    syncQueue: {
-      enqueueProgressSync: () => Promise.resolve(),
-      enqueueScoreSubmission: () => Promise.resolve(),
-    },
+    scoreQueue: { enqueue: () => Promise.resolve() },
+    progressSyncQueue: { enqueue: () => Promise.resolve() },
     eventBus: { publish: () => undefined },
     logger: {
       info: () => undefined,

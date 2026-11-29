@@ -12,6 +12,7 @@ import {
   aSession,
   FakeAuthService,
   FakeAuthSessionStore,
+  FakeEventBus,
   NOW,
   VALID_CREDENTIALS,
 } from '@test/builders/auth-test-builder';
@@ -25,8 +26,13 @@ function presenterWith(
   const sessions = new FakeAuthSessionStore(options.session ?? null);
   const auth = new FakeAuthService(options.loginResult);
   const presenter = new AccountPresenter({
-    login: new LoginUseCase(auth, ['player', 'admin'], sessions),
-    register: new RegisterUserUseCase(auth, sessions),
+    login: new LoginUseCase(
+      auth,
+      ['player', 'admin'],
+      sessions,
+      new FakeEventBus(),
+    ),
+    register: new RegisterUserUseCase(auth, sessions, new FakeEventBus()),
     logout: new LogoutUseCase(sessions),
     sessions,
     clock: { now: () => NOW },

@@ -12,7 +12,8 @@ import type { IEventBus } from '../ports/event-bus';
 import type { ILogger } from '../ports/logger';
 import type { IProgressRepository } from '../ports/progress-repository';
 import type { ISessionProvider } from '../ports/session-provider';
-import type { ISyncQueue } from '../ports/sync-queue';
+import type { IProgressSyncQueue } from '../ports/progress-sync-queue';
+import type { IScoreSubmissionQueue } from '../ports/score-submission-queue';
 import type { AsyncCommandService } from './use-case';
 
 /** Result data returned to the victory or defeat screen (CU-07, RF-16). */
@@ -32,7 +33,8 @@ export interface FinishGameDeps {
   readonly factories: VariantFactoryRegistry;
   readonly progress: IProgressRepository;
   readonly sessions: ISessionProvider;
-  readonly syncQueue: ISyncQueue;
+  readonly scoreQueue: IScoreSubmissionQueue;
+  readonly progressSyncQueue: IProgressSyncQueue;
   readonly eventBus: IEventBus;
   readonly logger: ILogger;
 }
@@ -86,7 +88,7 @@ export class FinishGameUseCase implements AsyncCommandService<
         await this.attempt(
           'Failed to queue progress sync',
           gameId,
-          () => this.deps.syncQueue.enqueueProgressSync(gameId),
+          () => this.deps.progressSyncQueue.enqueue(gameId),
           undefined,
         );
       }
@@ -94,7 +96,7 @@ export class FinishGameUseCase implements AsyncCommandService<
         await this.attempt(
           'Failed to queue score submission',
           gameId,
-          () => this.deps.syncQueue.enqueueScoreSubmission(summary),
+          () => this.deps.scoreQueue.enqueue(summary),
           undefined,
         );
       }

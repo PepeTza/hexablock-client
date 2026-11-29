@@ -72,6 +72,9 @@ const OFFLINE_AUTH: IAuthService & IAccountRegistration = {
   register: () => Promise.resolve({ status: 'unavailable' }),
 };
 
+/** No subscribers yet: the event bus adapter lands in the next commit (#75). */
+const NO_EVENTS = { publish: () => undefined };
+
 /** The app accepts every role: player endpoints take any valid token. */
 const APP_LOGIN_ROLES = ['player', 'admin'] as const;
 
@@ -117,10 +120,9 @@ export function createAppServices(
         factories,
         progress,
         sessions: authSessions,
-        syncQueue: {
-          enqueueProgressSync: () => Promise.resolve(),
-          enqueueScoreSubmission: () => Promise.resolve(),
-        },
+        // Stubs until the queue adapters land (#75) and progress sync (#74).
+        scoreQueue: { enqueue: () => Promise.resolve() },
+        progressSyncQueue: { enqueue: () => Promise.resolve() },
         eventBus: { publish: () => undefined },
         logger,
       }),
@@ -185,7 +187,7 @@ function createAccountPresenter(
   const login = new AsyncLoggingCommandServiceDecorator(
     'Login',
     new AsyncExceptionHandlingCommandServiceDecorator(
-      new LoginUseCase(auth, APP_LOGIN_ROLES, sessions),
+      new LoginUseCase(auth, APP_LOGIN_ROLES, sessions, NO_EVENTS),
     ),
     logger,
     clock,
@@ -194,7 +196,7 @@ function createAccountPresenter(
   const register = new AsyncLoggingCommandServiceDecorator(
     'RegisterUser',
     new AsyncExceptionHandlingCommandServiceDecorator(
-      new RegisterUserUseCase(auth, sessions),
+      new RegisterUserUseCase(auth, sessions, NO_EVENTS),
     ),
     logger,
     clock,
