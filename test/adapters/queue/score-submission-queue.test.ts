@@ -71,4 +71,18 @@ describe('ScoreSubmissionQueue', () => {
     expect(await pending.list()).toEqual([]);
     expect(submit.calls).toBe(0);
   });
+
+  it('should_not_fail_when_the_submission_throws', async () => {
+    // Arrange
+    const { queue, pending } = queueWith(aSession(), () =>
+      Promise.reject(new Error('unexpected')),
+    );
+
+    // Act
+    const enqueued = queue.enqueue(aFinishedGame());
+
+    // Assert
+    await expect(enqueued).resolves.toBeUndefined();
+    expect(await pending.list()).toHaveLength(1);
+  });
 });

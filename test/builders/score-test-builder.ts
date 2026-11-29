@@ -45,6 +45,7 @@ export function aPendingScore(
 /** Answers with the scripted results in order (then the last one) and records each call. */
 export class FakeScoreApi implements IScoreApi {
   readonly calls: { score: PendingScore; accessToken: string }[] = [];
+  private readonly waiters: { count: number; resolve: () => void }[] = [];
 
   constructor(
     private readonly results: readonly ScoreSubmissionResult[] = ['accepted'],
@@ -55,8 +56,16 @@ export class FakeScoreApi implements IScoreApi {
     accessToken: string,
   ): Promise<ScoreSubmissionResult> {
     this.calls.push({ score, accessToken });
+    for (const waiter of this.waiters)
+      if (this.calls.length >= waiter.count) waiter.resolve();
     const index = Math.min(this.calls.length, this.results.length) - 1;
     return Promise.resolve(this.results[index] ?? 'accepted');
+  }
+
+  /** Resolves once the API has received `count` calls, without timers. */
+  waitForCalls(count: number): Promise<void> {
+    if (this.calls.length >= count) return Promise.resolve();
+    return new Promise((resolve) => this.waiters.push({ count, resolve }));
   }
 }
 

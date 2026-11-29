@@ -103,11 +103,11 @@ it('should_submit_pending_scores_when_a_session_starts', async () => {
       game.place(candidate.slot, candidate.coord);
     }
     await game.finishIfOver();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await scoreApi.waitForCalls(1);
 
     // Act: logging in again publishes SessionStarted.
     await services.account.login(VALID_CREDENTIALS);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await scoreApi.waitForCalls(2);
 
     // Assert: the same queued score was sent again, with the same sessionId.
     expect(scoreApi.calls.map(({ score }) => score.sessionId)).toEqual([
