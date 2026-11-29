@@ -1585,6 +1585,44 @@ One entry per significant use. Copy the template.
   pre-commit hook caught it. The secure-store adapter was unit-tested with an
   injected fake storage. The real Keystore still needs a check on a device.
 
+### 2026-11-29 — Submit finished game scores (issue #75)
+
+- **Tool / model:** Claude Code (claude-opus-5-5).
+- **Issue / PR:** #75.
+- **Prompt (paraphrase):** implement T29 (queue and send finished game scores
+  to `POST /scores`, CU-13, RN-39, RN-43) through the harness, explaining
+  each design choice before deciding it.
+- **Result:**
+  - `ISyncQueue` split into `IScoreSubmissionQueue` and `IProgressSyncQueue`.
+  - New ports: `IPendingScoreStore`, `IScoreApi` and `IIdGenerator`.
+  - `SubmitPendingScoresUseCase`, the `ScoreSubmissionQueue` outbox,
+    `HttpScoreApi` and an `expo-crypto` id generator.
+  - The `SessionStarted` domain event and `InMemoryEventBus`.
+  - Docs and 28 new tests.
+- **Team modifications:**
+  - The owner chose to keep the queue in memory behind a port until the local
+    storage of #40, instead of picking a storage library ahead of that issue.
+  - He approved `expo-crypto` for the `sessionId`, so two players never share
+    an id.
+  - He chose splitting the queue port by ISP.
+  - He chose tagging each queued score with its `userId`, so it is only sent
+    with that account.
+  - He decided that logging out also deletes suspended games; this was
+    recorded on #74.
+  - He rejected a callback from the account presenter to the score queue as
+    the way to send scores after logging in. The team's convention is that
+    layers notify each other through events (Observer), so the use cases now
+    publish `SessionStarted` and the composition root subscribes. Callbacks
+    stay limited to UI components.
+- **Lessons / limitations:**
+  - The Gate 4 `review` subagent found that two submissions started together
+    (finishing a game while logging in) could send the same score twice.
+    Submissions now run one at a time.
+  - It also found an untested guard against unhandled rejections and an
+    integration test that waited on a timer instead of a deterministic
+    signal. All three were fixed before the PR.
+  - Pending scores are lost if the app closes before sending, until #40.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
