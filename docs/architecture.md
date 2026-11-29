@@ -60,7 +60,7 @@ or in the domain model is listed here; a new port is added here first.
 | `IAuthService` | client | §2 | CU-11 (app and admin panel log in) |
 | `IAccountRegistration` | client | §2 | CU-10 (only the app creates accounts; split from `IAuthService` by ISP, #62) |
 | `IAuthSessionStore` | client (secure storage in the app, memory in the panel) | §2 | CU-10, CU-11 (keeps the account session between launches, #62) |
-| `ISessionProvider` | client | CU-07 | CU-07 and the security aspect (RN-35) |
+| `ISessionProvider` | client | CU-07 | CU-07 and the security aspect (RN-35); implemented by the secure-store session adapter, where an expired session is no session (CU-11 A5, #62) |
 | `ISyncQueue` | client | CU-07 | CU-07, CU-12, CU-13 |
 | `IEventBus` | client | CU-07 | CU-02, CU-06, CU-07, CU-09 (Observer) |
 | `ILogger` | client, backend | `implementation-plan.md` §4 | Logging aspect (RNF-04) |

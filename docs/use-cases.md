@@ -570,6 +570,10 @@ phone in guest mode.
 - Login and registration store the session (`userId`, token, username, role,
   expiry) through `IAuthSessionStore`; an expired stored session is not an
   active session (A5). `userId` is the owner local data can be keyed by (#74).
+- Login checks the same format rules as registration, although the API only
+  requires non-empty fields there: a deliberate trade-off to keep one
+  standard (#62). Whoever changes a limit must keep existing accounts valid,
+  or they will be rejected before reaching the server.
 - Password recovery by email is future work.
 
 ---
