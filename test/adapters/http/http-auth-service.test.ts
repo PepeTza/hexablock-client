@@ -1,5 +1,5 @@
 import { HttpAuthService } from '@adapters/http/http-auth-service';
-import { VALID_CREDENTIALS } from '@test/builders/auth-test-builder';
+import { NOW, VALID_CREDENTIALS } from '@test/builders/auth-test-builder';
 
 const BASE_URL = 'https://api.test/api/v1/';
 
@@ -17,7 +17,9 @@ describe('HttpAuthService', () => {
         user: { id: 'user-1', username: 'test_player', role: 'player' },
       }),
     );
-    const auth = new HttpAuthService(BASE_URL, request);
+    const auth = new HttpAuthService(BASE_URL, request, 10000, {
+      now: () => NOW,
+    });
 
     // Act
     const result = await auth.login(VALID_CREDENTIALS);
@@ -62,6 +64,46 @@ describe('HttpAuthService', () => {
   it('should_return_unavailable_when_login_gets_a_conflict', async () => {
     // Arrange
     const auth = new HttpAuthService(BASE_URL, answer(409));
+
+    // Act
+    const result = await auth.login(VALID_CREDENTIALS);
+
+    // Assert
+    expect(result).toEqual({ status: 'unavailable' });
+  });
+
+  it('should_return_unavailable_when_the_server_returns_an_expired_token', async () => {
+    // Arrange
+    const auth = new HttpAuthService(
+      BASE_URL,
+      answer(200, {
+        accessToken: 'synthetic-token',
+        expiresAt: new Date(NOW).toISOString(),
+        user: { id: 'user-1', username: 'test_player', role: 'player' },
+      }),
+      10000,
+      { now: () => NOW },
+    );
+
+    // Act
+    const result = await auth.login(VALID_CREDENTIALS);
+
+    // Assert
+    expect(result).toEqual({ status: 'unavailable' });
+  });
+
+  it('should_return_unavailable_when_the_request_times_out', async () => {
+    // Arrange: the fake server never answers; it only rejects once aborted.
+    const auth = new HttpAuthService(
+      BASE_URL,
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () =>
+            reject(new Error('aborted')),
+          );
+        }),
+      1,
+    );
 
     // Act
     const result = await auth.login(VALID_CREDENTIALS);
