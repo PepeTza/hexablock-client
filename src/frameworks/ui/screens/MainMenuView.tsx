@@ -35,8 +35,7 @@ export interface MainMenuViewProps {
 /**
  * Passive view (Humble View): renders the suite title, configured variants in
  * a circular carousel (default) or list mode, and access to the account and
- * settings without
- * holding business or navigation logic (#117).
+ * settings, without holding business or navigation logic (#117).
  */
 export function MainMenuView({
   viewModel,

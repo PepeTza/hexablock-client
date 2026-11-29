@@ -54,9 +54,11 @@ export function AccountScreen() {
         action === 'login'
           ? await account.login(credentials)
           : await account.register(credentials);
-      setPassword('');
       setFeedback(result);
-      if (result.done) setViewModel(await account.load());
+      if (result.done) {
+        setPassword('');
+        setViewModel(await account.load());
+      }
       setBusy(false);
     },
     [account, busy, password, username],
