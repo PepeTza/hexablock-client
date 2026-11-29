@@ -405,8 +405,8 @@ applicable, and the UI has what it needs for the victory or defeat screen.
 - **Strategy:** each variant brings its progress model (`HighScoreProgress`,
   `LevelStarsProgress`, `LevelProgress`); the use case only calls `evaluate`
   and `merge`, with no conditionals per variant.
-- It only depends on ports (`IProgressRepository`, `ISyncQueue`,
-  `ISessionProvider`, `IEventBus`), so it can be tested without database or
+- It only depends on ports (`IProgressRepository`, `IScoreSubmissionQueue`,
+  `IProgressSyncQueue`, `ISessionProvider`, `IEventBus`), so it can be tested without database or
   network (DIP).
 - It does not wait for the network: it only queues tasks for CU-12 and CU-13.
 - Saving, the session check and each queued task are best-effort: if one
@@ -636,6 +636,22 @@ records on registering).
 - **A3. No network:** stays queued.
 - **A4. The same submission arrives twice** (due to a retry): the server
   recognises it by the game identifier and does not count it twice.
+
+**Design notes (#75)**
+
+- The queue is an outbox: `ScoreSubmissionQueue` stores the score first, with
+  a new `sessionId`, `finishedAt` and the `userId` of the account that
+  played, then starts `SubmitPendingScoresUseCase` without waiting for it.
+  The same `sessionId` is sent on every retry, so A4 holds.
+- `SubmitPendingScoresUseCase` sends only the scores of the logged-in
+  account. A `400` is dropped and logged, because retrying cannot fix it;
+  `401`, `429`, `5xx` and no network keep the score queued.
+- Logging in or registering publishes `SessionStarted` (Observer); the
+  composition root subscribes the submission to it, so what an account left
+  queued is sent when it logs in again.
+- Until the local storage of #40 exists, the queue lives in memory and is
+  lost if the app closes before sending. Automatic retries with backoff come
+  with #74.
 
 **Result:** the score is recorded in the leaderboard if valid and the
 player's best, or discarded and logged if implausible.
