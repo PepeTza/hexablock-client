@@ -22,6 +22,8 @@ const login = new LoginUseCase(
   new HttpAuthService(apiUrl),
   ['admin'],
   new MemorySessionStore(),
+  // The panel has no subscribers to `SessionStarted`.
+  { publish: () => undefined },
 );
 
 createRoot(root).render(

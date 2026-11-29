@@ -30,6 +30,7 @@ function renderPanel(request = vi.fn<typeof fetch>()) {
           new HttpAuthService(apiBaseUrl, request),
           ['admin'],
           new MemorySessionStore(),
+          { publish: () => undefined },
         )
       }
     />,

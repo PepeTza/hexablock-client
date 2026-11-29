@@ -4,6 +4,7 @@ import {
   aSession,
   FakeAuthService,
   FakeAuthSessionStore,
+  FakeEventBus,
   VALID_CREDENTIALS,
 } from '@test/builders/auth-test-builder';
 
@@ -19,7 +20,12 @@ describe('LoginUseCase', () => {
     // Arrange
     const session = aSession({ role: 'admin' });
     const auth = new FakeAuthService({ status: 'authenticated', session });
-    const login = new LoginUseCase(auth, ['admin'], new FakeAuthSessionStore());
+    const login = new LoginUseCase(
+      auth,
+      ['admin'],
+      new FakeAuthSessionStore(),
+      new FakeEventBus(),
+    );
 
     // Act
     const result = expectRight(await login.execute(VALID_CREDENTIALS));
@@ -35,7 +41,12 @@ describe('LoginUseCase', () => {
       session: aSession({ role: 'player' }),
     });
     const sessions = new FakeAuthSessionStore();
-    const login = new LoginUseCase(auth, ['admin'], sessions);
+    const login = new LoginUseCase(
+      auth,
+      ['admin'],
+      sessions,
+      new FakeEventBus(),
+    );
 
     // Act
     const result = expectRight(await login.execute(VALID_CREDENTIALS));
@@ -53,6 +64,7 @@ describe('LoginUseCase', () => {
       auth,
       ['player', 'admin'],
       new FakeAuthSessionStore(),
+      new FakeEventBus(),
     );
 
     // Act
@@ -70,6 +82,7 @@ describe('LoginUseCase', () => {
       new FakeAuthService({ status: 'authenticated', session }),
       ['player'],
       sessions,
+      new FakeEventBus(),
     );
 
     // Act
@@ -86,6 +99,7 @@ describe('LoginUseCase', () => {
       new FakeAuthService({ status: 'invalid-credentials' }),
       ['player'],
       sessions,
+      new FakeEventBus(),
     );
 
     // Act
@@ -101,6 +115,7 @@ describe('LoginUseCase', () => {
       new FakeAuthService({ status: 'invalid-credentials' }),
       ['player'],
       new FakeAuthSessionStore(),
+      new FakeEventBus(),
     );
 
     // Act
@@ -117,6 +132,7 @@ describe('LoginUseCase', () => {
       auth,
       ['player'],
       new FakeAuthSessionStore(),
+      new FakeEventBus(),
     );
 
     // Act
@@ -139,6 +155,7 @@ describe('LoginUseCase', () => {
       auth,
       ['player'],
       new FakeAuthSessionStore(),
+      new FakeEventBus(),
     );
 
     // Act
@@ -161,6 +178,7 @@ describe('LoginUseCase', () => {
       auth,
       ['player'],
       new FakeAuthSessionStore(),
+      new FakeEventBus(),
     );
 
     // Act
@@ -174,5 +192,44 @@ describe('LoginUseCase', () => {
       issues: [{ field: 'password', rule: 'byteLength' }],
     });
     expect(auth.calls).toHaveLength(0);
+  });
+
+  it('should_publish_session_started_when_login_succeeds', async () => {
+    // Arrange
+    const events = new FakeEventBus();
+    const login = new LoginUseCase(
+      new FakeAuthService({
+        status: 'authenticated',
+        session: aSession({ userId: 'user-7' }),
+      }),
+      ['player'],
+      new FakeAuthSessionStore(),
+      events,
+    );
+
+    // Act
+    await login.execute(VALID_CREDENTIALS);
+
+    // Assert
+    expect(events.published).toEqual([
+      { type: 'SessionStarted', userId: 'user-7' },
+    ]);
+  });
+
+  it('should_not_publish_session_started_when_login_fails', async () => {
+    // Arrange
+    const events = new FakeEventBus();
+    const login = new LoginUseCase(
+      new FakeAuthService({ status: 'invalid-credentials' }),
+      ['player'],
+      new FakeAuthSessionStore(),
+      events,
+    );
+
+    // Act
+    await login.execute(VALID_CREDENTIALS);
+
+    // Assert
+    expect(events.published).toEqual([]);
   });
 });
