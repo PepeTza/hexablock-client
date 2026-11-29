@@ -1,4 +1,6 @@
+import { HttpAuthService } from '@adapters/http/http-auth-service';
 import { HttpSeedConfigReader } from '@adapters/http/http-seed-config-reader';
+import { AccountPresenter } from '@adapters/presentation/account/account-presenter';
 import type { BoardProjectionFactory } from '@adapters/presentation/board/board-projection';
 import { HexBoardProjection } from '@adapters/presentation/board/hex-board-projection';
 import type { ISeedConfigRepository } from '@application/ports/seed-config-repository';
@@ -18,22 +20,34 @@ import { InMemoryProgressRepository } from '@adapters/persistence/in-memory-prog
 import { GameResultPresenter } from '@adapters/presentation/game-result/game-result-presenter';
 import { MainMenuPresenter } from '@adapters/presentation/main-menu/main-menu-presenter';
 import { MENU_VARIANTS } from '@adapters/presentation/main-menu/menu-variants';
+import type {
+  IAccountRegistration,
+  IAuthService,
+} from '@application/ports/auth-service';
+import type { IAuthSessionStore } from '@application/ports/auth-session-store';
 import type { ILevelRepository } from '@application/ports/level-repository';
+import type { IClock, ILogger } from '@application/ports/logger';
 import type { IProgressRepository } from '@application/ports/progress-repository';
+import type { ISessionProvider } from '@application/ports/session-provider';
 import {
   LoadLevelsUseCase,
   type LevelSelection,
   type LoadLevelsInput,
 } from '@application/use-cases/load-levels';
 import { LoadProgressSummaryUseCase } from '@application/use-cases/load-progress-summary';
+import { LoginUseCase } from '@application/use-cases/login';
+import { LogoutUseCase } from '@application/use-cases/logout';
+import { RegisterUserUseCase } from '@application/use-cases/register-user';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 
 import { FIT_DEMO_FACTORY, FIT_DEMO_ID, FIT_DEMO_LEVEL } from './fit-demo';
+import { SecureStoreAuthSessionStore } from './storage/secure-store-auth-session-store';
 
 /** Services exposed to UI screens through `ServicesProvider`. */
 export interface AppServices {
   readonly mainMenu: MainMenuPresenter;
   readonly gameResult: GameResultPresenter;
+  readonly account: AccountPresenter;
   readonly loadLevels?: AsyncCommandService<LoadLevelsInput, LevelSelection>;
   readonly createBoardProjection: BoardProjectionFactory<HexCoord>;
   readonly startFit: () => FitGamePresenter<HexCoord>;
@@ -48,7 +62,18 @@ export interface AppServiceDependencies {
   readonly progress?: IProgressRepository;
   readonly levels?: Pick<ILevelRepository, 'findByGame'>;
   readonly seedConfigs?: ISeedConfigRepository;
+  readonly auth?: IAuthService & IAccountRegistration;
+  readonly authSessions?: IAuthSessionStore & ISessionProvider;
 }
+
+/** Used when no API URL is configured: every account action is `unavailable`. */
+const OFFLINE_AUTH: IAuthService & IAccountRegistration = {
+  login: () => Promise.resolve({ status: 'unavailable' }),
+  register: () => Promise.resolve({ status: 'unavailable' }),
+};
+
+/** The app accepts every role: player endpoints take any valid token. */
+const APP_LOGIN_ROLES = ['player', 'admin'] as const;
 
 const DEFAULT_LEVELS: Pick<ILevelRepository, 'findByGame'> = {
   findByGame: (gameId) =>
@@ -76,13 +101,22 @@ export function createAppServices(
   factories.register(mergeFactory.gameId, mergeFactory);
   factories.register(FIT_DEMO_FACTORY.gameId, FIT_DEMO_FACTORY);
   const logger = console;
+  const clock = { now: Date.now };
+  const authSessions =
+    deps.authSessions ?? new SecureStoreAuthSessionStore(clock);
+  const account = createAccountPresenter(
+    deps.auth ?? configuredAuthService(),
+    authSessions,
+    logger,
+    clock,
+  );
   const finishGame = new AsyncLoggingCommandServiceDecorator(
     'FinishGame',
     new AsyncExceptionHandlingCommandServiceDecorator(
       new FinishGameUseCase({
         factories,
         progress,
-        sessions: { hasActiveSession: () => Promise.resolve(false) },
+        sessions: authSessions,
         syncQueue: {
           enqueueProgressSync: () => Promise.resolve(),
           enqueueScoreSubmission: () => Promise.resolve(),
@@ -92,7 +126,7 @@ export function createAppServices(
       }),
     ),
     logger,
-    { now: Date.now },
+    clock,
     {
       input: ({ gameId, reason }) => ({ gameId, reason }),
       output: ({ saveFailed }) => ({ saveFailed }),
@@ -125,6 +159,7 @@ export function createAppServices(
   return {
     mainMenu,
     gameResult,
+    account,
     loadLevels,
     createBoardProjection,
     startLines,
@@ -135,9 +170,58 @@ export function createAppServices(
   };
 }
 
-function configuredSeedReader(): ISeedConfigRepository | undefined {
+/**
+ * Wires the account use cases (CU-10, CU-11) with their aspects. The log
+ * keeps only the outcome's status: never the username, password or token
+ * (decision 22).
+ */
+function createAccountPresenter(
+  auth: IAuthService & IAccountRegistration,
+  sessions: IAuthSessionStore,
+  logger: ILogger,
+  clock: IClock,
+): AccountPresenter {
+  const describe = { output: ({ status }: { status: string }) => ({ status }) };
+  const login = new AsyncLoggingCommandServiceDecorator(
+    'Login',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new LoginUseCase(auth, APP_LOGIN_ROLES, sessions),
+    ),
+    logger,
+    clock,
+    describe,
+  );
+  const register = new AsyncLoggingCommandServiceDecorator(
+    'RegisterUser',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new RegisterUserUseCase(auth, sessions),
+    ),
+    logger,
+    clock,
+    describe,
+  );
+  const logout = new AsyncLoggingCommandServiceDecorator(
+    'Logout',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new LogoutUseCase(sessions),
+    ),
+    logger,
+    clock,
+  );
+  return new AccountPresenter({ login, register, logout, sessions, clock });
+}
+
+function apiUrl(): string | undefined {
   const url: unknown = process.env.EXPO_PUBLIC_API_URL;
-  return typeof url === 'string' && url.length > 0
-    ? new HttpSeedConfigReader(url)
-    : undefined;
+  return typeof url === 'string' && url.length > 0 ? url : undefined;
+}
+
+function configuredAuthService(): IAuthService & IAccountRegistration {
+  const url = apiUrl();
+  return url === undefined ? OFFLINE_AUTH : new HttpAuthService(url);
+}
+
+function configuredSeedReader(): ISeedConfigRepository | undefined {
+  const url = apiUrl();
+  return url === undefined ? undefined : new HttpSeedConfigReader(url);
 }
