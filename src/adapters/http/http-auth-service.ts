@@ -6,13 +6,17 @@ import type {
   LoginResult,
   RegisterResult,
 } from '@application/ports/auth-service';
+import type { IClock } from '@application/ports/logger';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Reads the `{ accessToken, expiresAt, user }` body of register and login. */
-function readSession(data: unknown): AuthSession | null {
+/**
+ * Reads the `{ accessToken, expiresAt, user }` body of register and login.
+ * A token that has already expired is no session.
+ */
+function readSession(data: unknown, now: number): AuthSession | null {
   if (!isRecord(data) || !isRecord(data.user)) return null;
   const { accessToken, expiresAt, user } = data;
   const { id, username, role } = user;
@@ -21,7 +25,7 @@ function readSession(data: unknown): AuthSession | null {
     typeof accessToken !== 'string' ||
     typeof id !== 'string' ||
     typeof username !== 'string' ||
-    Number.isNaN(expiry) ||
+    !(expiry > now) ||
     (role !== 'admin' && role !== 'player')
   )
     return null;
@@ -43,6 +47,7 @@ export class HttpAuthService implements IAuthService, IAccountRegistration {
       init?: RequestInit,
     ) => Promise<Response> = (url, init) => fetch(url, init),
     private readonly timeoutMs = 10000,
+    private readonly clock: IClock = { now: Date.now },
   ) {}
 
   login(credentials: Credentials): Promise<LoginResult> {
@@ -77,7 +82,7 @@ export class HttpAuthService implements IAuthService, IAccountRegistration {
       if (response.status === 429) return { status: 'rate-limited' };
       if (!response.ok) return { status: 'unavailable' };
 
-      const session = readSession(await response.json());
+      const session = readSession(await response.json(), this.clock.now());
       return session === null
         ? { status: 'unavailable' }
         : { status: 'authenticated', session };
