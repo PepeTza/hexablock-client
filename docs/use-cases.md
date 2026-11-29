@@ -405,9 +405,9 @@ applicable, and the UI has what it needs for the victory or defeat screen.
 - **Strategy:** each variant brings its progress model (`HighScoreProgress`,
   `LevelStarsProgress`, `LevelProgress`); the use case only calls `evaluate`
   and `merge`, with no conditionals per variant.
-- It only depends on ports (`IProgressRepository`, `IScoreSubmissionQueue`,
-  `IProgressSyncQueue`, `ISessionProvider`, `IEventBus`), so it can be tested without database or
-  network (DIP).
+- It only depends on ports (`IProgressRepository`,
+  `IScoreSubmissionQueue`, `IProgressSyncQueue`, `ISessionProvider`,
+  `IEventBus`), so it can be tested without database or network (DIP).
 - It does not wait for the network: it only queues tasks for CU-12 and CU-13.
 - Saving, the session check and each queued task are best-effort: if one
   fails, a warning is logged and the result is still returned. Progress sync
