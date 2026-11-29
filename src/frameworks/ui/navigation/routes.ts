@@ -7,5 +7,6 @@ export type RootStackParamList = {
   LevelSelection: { gameId: GameId; name: string; showStars: boolean };
   Variant: { gameId: GameId; name: string; levelId?: string | null };
   Settings: undefined;
+  Account: undefined;
   GameResult: GameResultInput;
 };

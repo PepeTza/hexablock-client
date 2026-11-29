@@ -7,6 +7,7 @@ import {
   type NativeStackScreenProps,
 } from '@react-navigation/native-stack';
 
+import { AccountScreen } from '../screens/AccountScreen';
 import { GameResultScreen } from '../screens/GameResultScreen';
 import { HomeScreen } from '../screens/HomeScreen';
 import { LevelSelectionScreen } from '../screens/LevelSelectionScreen';
@@ -25,7 +26,7 @@ export interface RootNavigatorProps {
   >;
 }
 
-/** Application stack navigator declaring home, level selection, variant, settings and result routes (D-20). */
+/** Application stack navigator declaring home, level selection, variant, settings, account and result routes (D-20). */
 export function RootNavigator({
   initialRouteName = 'Home',
   initialResultParams,
@@ -53,6 +54,11 @@ export function RootNavigator({
           name="Settings"
           component={SettingsScreen}
           options={{ title: 'Settings' }}
+        />
+        <Stack.Screen
+          name="Account"
+          component={AccountScreen}
+          options={{ title: 'Account' }}
         />
         <Stack.Screen
           name="GameResult"

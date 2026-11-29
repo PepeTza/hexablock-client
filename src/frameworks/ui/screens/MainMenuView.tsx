@@ -29,17 +29,20 @@ export interface MainMenuViewProps {
   readonly viewModel: MainMenuViewModel;
   readonly onSelectVariant: (gameId: GameId, name: string) => void;
   readonly onOpenSettings: () => void;
+  readonly onOpenAccount: () => void;
 }
 
 /**
  * Passive view (Humble View): renders the suite title, configured variants in
- * a circular carousel (default) or list mode, and access to settings without
+ * a circular carousel (default) or list mode, and access to the account and
+ * settings without
  * holding business or navigation logic (#117).
  */
 export function MainMenuView({
   viewModel,
   onSelectVariant,
   onOpenSettings,
+  onOpenAccount,
 }: MainMenuViewProps) {
   const [mode, setMode] = useState<MainMenuMode>('carousel');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -297,6 +300,18 @@ export function MainMenuView({
           ))}
         </View>
       )}
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Account"
+        onPress={onOpenAccount}
+        style={({ pressed }) => [
+          styles.settingsButton,
+          pressed && styles.settingsButtonPressed,
+        ]}
+      >
+        <Text style={styles.settingsLabel}>Account</Text>
+      </Pressable>
 
       <Pressable
         accessibilityRole="button"

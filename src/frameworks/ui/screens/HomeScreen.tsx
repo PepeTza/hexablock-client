@@ -66,6 +66,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
         navigation.navigate('Variant', { gameId, name });
       }}
       onOpenSettings={() => navigation.navigate('Settings')}
+      onOpenAccount={() => navigation.navigate('Account')}
     />
   );
 }
