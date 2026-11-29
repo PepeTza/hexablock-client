@@ -1,5 +1,9 @@
 import { HttpAuthService } from '@adapters/http/http-auth-service';
+import { HttpScoreApi } from '@adapters/http/http-score-api';
 import { HttpSeedConfigReader } from '@adapters/http/http-seed-config-reader';
+import { InMemoryEventBus } from '@adapters/events/in-memory-event-bus';
+import { InMemoryPendingScoreStore } from '@adapters/persistence/in-memory-pending-score-store';
+import { ScoreSubmissionQueue } from '@adapters/queue/score-submission-queue';
 import { AccountPresenter } from '@adapters/presentation/account/account-presenter';
 import type { BoardProjectionFactory } from '@adapters/presentation/board/board-projection';
 import { HexBoardProjection } from '@adapters/presentation/board/hex-board-projection';
@@ -25,9 +29,12 @@ import type {
   IAuthService,
 } from '@application/ports/auth-service';
 import type { IAuthSessionStore } from '@application/ports/auth-session-store';
+import type { IEventBus } from '@application/ports/event-bus';
+import type { IIdGenerator } from '@application/ports/id-generator';
 import type { ILevelRepository } from '@application/ports/level-repository';
 import type { IClock, ILogger } from '@application/ports/logger';
 import type { IProgressRepository } from '@application/ports/progress-repository';
+import type { IScoreApi } from '@application/ports/score-api';
 import type { ISessionProvider } from '@application/ports/session-provider';
 import {
   LoadLevelsUseCase,
@@ -38,9 +45,11 @@ import { LoadProgressSummaryUseCase } from '@application/use-cases/load-progress
 import { LoginUseCase } from '@application/use-cases/login';
 import { LogoutUseCase } from '@application/use-cases/logout';
 import { RegisterUserUseCase } from '@application/use-cases/register-user';
+import { SubmitPendingScoresUseCase } from '@application/use-cases/submit-pending-scores';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 
 import { FIT_DEMO_FACTORY, FIT_DEMO_ID, FIT_DEMO_LEVEL } from './fit-demo';
+import { ExpoCryptoIdGenerator } from './ids/expo-crypto-id-generator';
 import { SecureStoreAuthSessionStore } from './storage/secure-store-auth-session-store';
 
 /** Services exposed to UI screens through `ServicesProvider`. */
@@ -64,6 +73,8 @@ export interface AppServiceDependencies {
   readonly seedConfigs?: ISeedConfigRepository;
   readonly auth?: IAuthService & IAccountRegistration;
   readonly authSessions?: IAuthSessionStore & ISessionProvider;
+  readonly scoreApi?: IScoreApi;
+  readonly ids?: IIdGenerator;
 }
 
 /** Used when no API URL is configured: every account action is `unavailable`. */
@@ -72,8 +83,10 @@ const OFFLINE_AUTH: IAuthService & IAccountRegistration = {
   register: () => Promise.resolve({ status: 'unavailable' }),
 };
 
-/** No subscribers yet: the event bus adapter lands in the next commit (#75). */
-const NO_EVENTS = { publish: () => undefined };
+/** Used when no API URL is configured: scores stay queued. */
+const OFFLINE_SCORES: IScoreApi = {
+  submit: () => Promise.resolve('retry-later'),
+};
 
 /** The app accepts every role: player endpoints take any valid token. */
 const APP_LOGIN_ROLES = ['player', 'admin'] as const;
@@ -107,9 +120,19 @@ export function createAppServices(
   const clock = { now: Date.now };
   const authSessions =
     deps.authSessions ?? new SecureStoreAuthSessionStore(clock);
+  const events = new InMemoryEventBus(logger);
   const account = createAccountPresenter(
     deps.auth ?? configuredAuthService(),
     authSessions,
+    events,
+    logger,
+    clock,
+  );
+  const scoreQueue = createScoreQueue(
+    deps.scoreApi ?? configuredScoreApi(),
+    deps.ids ?? new ExpoCryptoIdGenerator(),
+    authSessions,
+    events,
     logger,
     clock,
   );
@@ -120,10 +143,10 @@ export function createAppServices(
         factories,
         progress,
         sessions: authSessions,
-        // Stubs until the queue adapters land (#75) and progress sync (#74).
-        scoreQueue: { enqueue: () => Promise.resolve() },
+        scoreQueue,
+        // Progress sync arrives with #74.
         progressSyncQueue: { enqueue: () => Promise.resolve() },
-        eventBus: { publish: () => undefined },
+        eventBus: events,
         logger,
       }),
     ),
@@ -180,6 +203,7 @@ export function createAppServices(
 function createAccountPresenter(
   auth: IAuthService & IAccountRegistration,
   sessions: IAuthSessionStore,
+  events: IEventBus,
   logger: ILogger,
   clock: IClock,
 ): AccountPresenter {
@@ -187,7 +211,7 @@ function createAccountPresenter(
   const login = new AsyncLoggingCommandServiceDecorator(
     'Login',
     new AsyncExceptionHandlingCommandServiceDecorator(
-      new LoginUseCase(auth, APP_LOGIN_ROLES, sessions, NO_EVENTS),
+      new LoginUseCase(auth, APP_LOGIN_ROLES, sessions, events),
     ),
     logger,
     clock,
@@ -196,7 +220,7 @@ function createAccountPresenter(
   const register = new AsyncLoggingCommandServiceDecorator(
     'RegisterUser',
     new AsyncExceptionHandlingCommandServiceDecorator(
-      new RegisterUserUseCase(auth, sessions, NO_EVENTS),
+      new RegisterUserUseCase(auth, sessions, events),
     ),
     logger,
     clock,
@@ -213,6 +237,35 @@ function createAccountPresenter(
   return new AccountPresenter({ login, register, logout, sessions, clock });
 }
 
+/**
+ * Wires the score outbox (CU-13): finishing a game queues the score and
+ * starts sending it; a new session (`SessionStarted`, Observer) sends what
+ * that account left queued. The log keeps only the counts.
+ */
+function createScoreQueue(
+  api: IScoreApi,
+  ids: IIdGenerator,
+  sessions: IAuthSessionStore,
+  events: InMemoryEventBus,
+  logger: ILogger,
+  clock: IClock,
+): ScoreSubmissionQueue {
+  const pending = new InMemoryPendingScoreStore();
+  const submit = new AsyncLoggingCommandServiceDecorator(
+    'SubmitPendingScores',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new SubmitPendingScoresUseCase({ pending, api, sessions, clock, logger }),
+    ),
+    logger,
+    clock,
+    { output: (report) => ({ ...report }) },
+  );
+  events.subscribe('SessionStarted', () => {
+    void submit.execute(undefined);
+  });
+  return new ScoreSubmissionQueue({ pending, sessions, ids, clock, submit });
+}
+
 function apiUrl(): string | undefined {
   const url: unknown = process.env.EXPO_PUBLIC_API_URL;
   return typeof url === 'string' && url.length > 0 ? url : undefined;
@@ -221,6 +274,11 @@ function apiUrl(): string | undefined {
 function configuredAuthService(): IAuthService & IAccountRegistration {
   const url = apiUrl();
   return url === undefined ? OFFLINE_AUTH : new HttpAuthService(url);
+}
+
+function configuredScoreApi(): IScoreApi {
+  const url = apiUrl();
+  return url === undefined ? OFFLINE_SCORES : new HttpScoreApi(url);
 }
 
 function configuredSeedReader(): ISeedConfigRepository | undefined {
