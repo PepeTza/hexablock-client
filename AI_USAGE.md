@@ -1547,6 +1547,44 @@ One entry per significant use. Copy the template.
   claiming `merge-game.ts` was the sole chooser of `Tile`, and the new test
   name omitted `_when_<condition>`. All three were fixed before opening the PR.
 
+### 2026-11-28 — Register and log in from the app (issue #62)
+
+- **Tool / model:** Claude Code (claude-opus-5-5).
+- **Issue / PR:** #62.
+- **Prompt (paraphrase):** implement HU30 (register and log in from the app,
+  CU-10, CU-11, RN-32, decision 22) through the harness, explaining each design
+  choice before deciding it.
+- **Result:** `CredentialPolicy` in `src/domain/account/` (contract limits as
+  data, UTF-8 byte count per RFC 3629), the `IAccountRegistration` and
+  `IAuthSessionStore` ports, `LoginUseCase` with a list of allowed roles,
+  `RegisterUserUseCase` and `LogoutUseCase`, `HttpAuthService` for the app,
+  a `SecureStoreAuthSessionStore` adapter on `expo-secure-store`,
+  `AccountPresenter` and `AccountScreen`, the panel's `MemorySessionStore`,
+  docs, and 33 new tests.
+- **Team modifications:**
+  - The owner chose a list of allowed roles over a single optional role, so a
+    future role is one more entry.
+  - He approved `expo-secure-store` after checking that it ships inside the
+    APK and is not limited to Expo Go.
+  - He checked how the account session relates to local progress and saved
+    games, and decided to keep them separate but keyed by an owner. This added
+    `userId` to `AuthSession` and an open question on #74 about in-progress
+    games on logout.
+  - He added `expiresAt` to the session, so a stored session can be resumed
+    after closing the app and an expired one is not treated as active.
+  - He chose splitting the auth port by ISP over a placeholder `register` in
+    the admin panel.
+  - He kept the strict format rules on login against the review's suggestion to
+    check only non-empty fields, as a deliberate standard; the trade-off is
+    written in `use-cases.md`.
+- **Lessons / limitations:** the Gate 4 `review` subagent found that the app
+  adapter accepted a token the server returned already expired, which the
+  panel adapter rejected. It also found that the request timeout had no test
+  and that a success test depended on the real date. All were fixed before the
+  PR. `npx expo install` left `app.json` in a format Prettier rejected, and the
+  pre-commit hook caught it. The secure-store adapter was unit-tested with an
+  injected fake storage. The real Keystore still needs a check on a device.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
