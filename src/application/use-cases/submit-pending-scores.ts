@@ -29,14 +29,26 @@ export interface SubmitPendingScoresDeps {
  * (`400`, logged) leave the queue; the rest stay for a later attempt (A2, A3).
  * Without an active session nothing is sent; another account's scores wait
  * for that account (#74: logout settles them, RN-42).
+ *
+ * Runs one at a time: a call made while another is sending waits for it and
+ * then reads the queue again, so finishing a game and logging in at the same
+ * moment never send the same score twice.
  */
 export class SubmitPendingScoresUseCase implements AsyncCommandService<
   void,
   SubmitPendingScoresReport
 > {
+  private latest: Promise<unknown> = Promise.resolve();
+
   constructor(private readonly deps: SubmitPendingScoresDeps) {}
 
-  async execute(): Promise<Either<Error, SubmitPendingScoresReport>> {
+  execute(): Promise<Either<Error, SubmitPendingScoresReport>> {
+    const run = this.latest.then(() => this.submitAll());
+    this.latest = run.catch(() => undefined);
+    return run;
+  }
+
+  private async submitAll(): Promise<Either<Error, SubmitPendingScoresReport>> {
     const queued = await this.deps.pending.list();
     const session = await this.deps.sessions.load();
     if (session === null || isSessionExpired(session, this.deps.clock.now()))

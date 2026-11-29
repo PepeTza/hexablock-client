@@ -153,4 +153,15 @@ describe('SubmitPendingScoresUseCase', () => {
       'score-1',
     ]);
   });
+
+  it('should_send_each_score_once_when_two_submissions_start_together', async () => {
+    // Arrange
+    const { useCase, api } = await submitWith();
+
+    // Act
+    await Promise.all([useCase.execute(), useCase.execute()]);
+
+    // Assert
+    expect(api.calls).toHaveLength(1);
+  });
 });
