@@ -1836,6 +1836,47 @@ One entry per significant use. Copy the template.
   - The other six Hexa Sort specs still use their own setup; they were out
     of the issue's scope.
 
+### 2026-11-30 — Leaderboard screen per variant and level (issue #85)
+
+- **Tool / model:** Antigravity (Claude Opus 5.5, Gemini 4 Neon).
+- **Issue / PR:** #85 (`HU32`, CU-14).
+- **Prompt (paraphrase):** check whether #85 is unblocked by backend #33, plan
+  it through gate 1 of the harness with explicit design choices, implement the
+  leaderboard port, use case, AOP aspects, HTTP adapter, presenter, passive
+  view and navigation wiring, and run the gate 4 review.
+- **Result:**
+  - `ILeaderboardApi` and `HttpLeaderboardApi` (Anti-Corruption Layer reading
+    `GET /leaderboard/{gameId}?levelId=`, validating every field and mapping
+    `401` / `400` / `404` / timeout without reading server text, decision 22).
+  - `GetLeaderboardUseCase` (CU-14), `AsyncAuthorizationCommandServiceDecorator`
+    (RN-35) and `AsyncCachingCommandServiceDecorator` (1-minute TTL, caching
+    only `ok` results), wired in `composition-root.ts` with authorization
+    outside the cache and `SessionStarted` clearing the cache.
+  - `LeaderboardPresenter`, passive `LeaderboardView`, `LeaderboardScreen`,
+    `Leaderboard` stack route, and entry buttons from both the main menu and
+    the game result screen.
+  - 34 new unit and integration tests (`636 / 636` app) plus `architecture.md`
+    and `use-cases.md` updates.
+- **Team modifications:**
+  - Chose online + short in-memory cache aspect (~1 min) and deferred the
+    CU-14 A2 dated SQLite copy.
+  - Chose to introduce `AsyncAuthorizationCommandServiceDecorator` scoped to
+    `GetLeaderboardUseCase` without refactoring Sync/Pull/SubmitScores.
+  - Confirmed both entry points (main menu button next to Account/Settings
+    and post-game button on `GameResultScreen`) and renamed the planned port
+    from `ILeaderboardRepository` to `ILeaderboardApi` for consistency with
+    `IScoreApi` and `IProgressApi`.
+  - Gate 4 `review` subagent caught that swapping authorization and caching
+    in `composition-root.ts` had no logout regression test, plus four untested
+    presenter branches (`session-expired`, `not-found`, empty table, `Left`);
+    all five tests were added before opening the PR.
+- **Lessons / limitations:**
+  - Ordering authorization *outside* the cache is load-bearing for RN-35
+    after logout and needs an explicit composition-root test.
+  - `Array.isArray` on a `T | readonly T[]` union widened to `any[]` under
+    strict ESLint (`no-unsafe-assignment`); narrowing via `'status' in answers`
+    kept full type safety without casts.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
