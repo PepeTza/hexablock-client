@@ -17,6 +17,7 @@ import type { ISeedConfigRepository } from '@application/ports/seed-config-repos
 import { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-presenter';
 import { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines-game-presenter';
 import { MergeGamePresenter } from '@adapters/presentation/hexa-merge/merge-game-presenter';
+import { SortGamePresenter } from '@adapters/presentation/hexa-sort/sort-game-presenter';
 import { AsyncExceptionHandlingCommandServiceDecorator } from '@application/aspects/exception-handling-decorator';
 import { AsyncCoalescingCommandServiceDecorator } from '@application/aspects/coalescing-decorator';
 import { AsyncLoggingCommandServiceDecorator } from '@application/aspects/logging-use-case-decorator';
@@ -67,6 +68,11 @@ import {
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 
 import { FIT_DEMO_FACTORY, FIT_DEMO_ID, FIT_DEMO_LEVEL } from './fit-demo';
+import {
+  SORT_DEMO_FACTORY,
+  SORT_DEMO_LEVEL,
+  SORT_DEMO_SPEC,
+} from './sort-demo';
 import { ExpoCryptoIdGenerator } from './ids/expo-crypto-id-generator';
 import { ExpoSqliteDatabase } from './storage/expo-sqlite-database';
 import { SecureStoreAuthSessionStore } from './storage/secure-store-auth-session-store';
@@ -82,6 +88,11 @@ export interface AppServices {
   readonly startFit: () => FitGamePresenter<HexCoord>;
   readonly startLines: (seed?: number) => LinesGamePresenter<HexCoord>;
   readonly startMerge: (seed?: number) => MergeGamePresenter<HexCoord>;
+  /** Starts a Hexa Sort level; the demo level until #89 bundles the 10. */
+  readonly startSort: (
+    levelId: string,
+    seed?: number,
+  ) => SortGamePresenter<HexCoord>;
   readonly loadLinesSeed?: () => Promise<number | undefined>;
   readonly loadMergeSeed?: () => Promise<number | undefined>;
   /** Called once when the app opens: sends what an earlier launch left queued (CU-12). */
@@ -132,7 +143,13 @@ const APP_LOGIN_ROLES = ['player', 'admin'] as const;
 
 const DEFAULT_LEVELS: Pick<ILevelRepository, 'findByGame'> = {
   findByGame: (gameId) =>
-    Promise.resolve(gameId === 'hexa-fit' ? [FIT_DEMO_LEVEL] : []),
+    Promise.resolve(
+      gameId === 'hexa-fit'
+        ? [FIT_DEMO_LEVEL]
+        : gameId === 'hexa-sort'
+          ? [SORT_DEMO_LEVEL]
+          : [],
+    ),
 };
 
 /**
@@ -157,6 +174,7 @@ export function createAppServices(
   factories.register(linesFactory.gameId, linesFactory);
   factories.register(mergeFactory.gameId, mergeFactory);
   factories.register(FIT_DEMO_FACTORY.gameId, FIT_DEMO_FACTORY);
+  factories.register(SORT_DEMO_FACTORY.gameId, SORT_DEMO_FACTORY);
   const logger = console;
   const clock = { now: Date.now };
   const authSessions =
@@ -227,6 +245,14 @@ export function createAppServices(
       finishGame,
       () => performance.now(),
     );
+  const startSort = (levelId: string, seed?: number) =>
+    new SortGamePresenter(
+      SORT_DEMO_FACTORY.createEngine({ seed: seed ?? null }),
+      levelId,
+      SORT_DEMO_SPEC.goalTarget,
+      finishGame,
+      Date.now,
+    );
   const loadSeedFor = (gameId: 'hexa-lines' | 'hexa-merge') =>
     seedConfigs
       ? async () => {
@@ -245,6 +271,7 @@ export function createAppServices(
     startLines,
     startMerge,
     startFit,
+    startSort,
     loadLinesSeed,
     loadMergeSeed,
     onAppOpen: () => {

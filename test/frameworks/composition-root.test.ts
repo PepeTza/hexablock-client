@@ -212,3 +212,21 @@ it('should_send_progress_queued_in_an_earlier_launch_when_the_app_opens', async 
     info.mockRestore();
   }
 });
+
+it('should_list_the_sort_demo_level_when_sort_levels_are_loaded', async () => {
+  // Arrange
+  const services = createAppServices({ database: new NodeSqliteDatabase() });
+
+  // Act
+  const result = await services.loadLevels?.execute({ gameId: 'hexa-sort' });
+
+  // Assert: the Hexa Sort level list is no longer empty, and its first
+  // level can be played.
+  const levels = result?.fold(
+    () => [],
+    (selection) => selection.levels,
+  );
+  expect(levels).toEqual([
+    expect.objectContaining({ id: 'sort-demo', order: 1, locked: false }),
+  ]);
+});
