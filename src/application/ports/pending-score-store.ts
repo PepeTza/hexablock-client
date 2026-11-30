@@ -24,6 +24,7 @@ export interface PendingScore {
  * SQLite database (D-06), so it survives closing the app.
  */
 export interface IPendingScoreStore {
+  /** A score whose `sessionId` is already queued is kept as it is. */
   add(score: PendingScore): Promise<void>;
   list(): Promise<readonly PendingScore[]>;
   remove(sessionId: string): Promise<void>;

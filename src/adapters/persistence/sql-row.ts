@@ -41,6 +41,25 @@ export function nullableTextColumn(row: SqlRow, column: string): string | null {
   return row[column] === null ? null : textColumn(row, column);
 }
 
+/**
+ * Checks a number before it is stored as an `INTEGER` column. SQLite would
+ * keep a decimal as a real number, which `integerColumn` then reads as
+ * corrupt, so the bad value is refused where it comes in instead.
+ */
+export function integerValue(value: number, field: string): number {
+  if (!Number.isInteger(value)) {
+    throw new Error(`Cannot store "${field}": ${value} is not a whole number`);
+  }
+  return value;
+}
+
+export function nullableIntegerValue(
+  value: number | null,
+  field: string,
+): number | null {
+  return value === null ? null : integerValue(value, field);
+}
+
 function corrupt(column: string): Error {
   return new Error(`Corrupt local data in column "${column}"`);
 }

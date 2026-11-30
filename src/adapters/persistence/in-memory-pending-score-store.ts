@@ -11,6 +11,9 @@ export class InMemoryPendingScoreStore implements IPendingScoreStore {
   private scores: readonly PendingScore[] = [];
 
   add(score: PendingScore): Promise<void> {
+    if (this.scores.some((each) => each.sessionId === score.sessionId)) {
+      return Promise.resolve();
+    }
     this.scores = [...this.scores, score];
     return Promise.resolve();
   }

@@ -69,6 +69,10 @@ export class SqliteSchema {
 
   private async migrate(): Promise<ISqlDatabase> {
     const current = await this.currentVersion();
+    if (current > this.migrations.length) {
+      // An older app on a newer database would misread data it does not know.
+      throw new Error('The local database is newer than this app');
+    }
     for (let version = current; version < this.migrations.length; version++) {
       const statements = this.migrations[version] ?? [];
       await this.db.transaction(async (tx) => {

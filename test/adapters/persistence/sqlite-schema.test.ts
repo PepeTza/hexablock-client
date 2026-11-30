@@ -24,4 +24,17 @@ describe('SqliteSchema', () => {
     expect(listed).toEqual([aPendingScore()]);
     expect(await db.all('PRAGMA user_version')).toEqual([{ user_version: 1 }]);
   });
+
+  it('should_fail_when_the_database_is_newer_than_the_app', async () => {
+    // Arrange: a newer app already moved the file to version 2.
+    const { db } = anInMemorySchema();
+    await db.run('PRAGMA user_version = 2');
+    const store = new SqlitePendingScoreStore(new SqliteSchema(db));
+
+    // Act
+    const listing = store.list();
+
+    // Assert
+    await expect(listing).rejects.toThrow('newer than this app');
+  });
 });
