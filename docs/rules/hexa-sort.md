@@ -153,7 +153,27 @@ squares or triangles:
 With squares the tie-break follows the square geometry's own neighbour order,
 so RN-22 holds without change.
 
-## 5. Not yet implemented
+## 5. How the screen shows the cascade
+
+The engine resolves the whole cascade inside one `applyMove` and only reports
+events (#61). The screen replays them so the player sees each step (#88):
+
+1. `cascadeFrames` (`hexa-sort/cascade-frames.ts`) builds a first frame with
+   the board before the move plus the placed stack, then one frame per
+   event: a `StackMerged` moves `count` chips of `color` from the top of
+   `from` onto `to`, and a `GoalCompleted` empties `at`. The last frame always
+   equals the board the engine kept.
+2. `SortGamePresenter` returns those frames from `place(cell)`, or `null` when
+   the move is rejected, and does not call `resolutionDone()`: the session
+   stays `resolving` (D-22) and ignores any other move (RN-06).
+3. `SortGameScreen` shows one frame every 350 ms (`FRAME_MS`, animation
+   timing only), then calls `resolutionDone()`, refreshes the view and checks
+   the end of the game. It also ignores taps while `isResolving` is true.
+
+Until the 10 bundled levels arrive (#89), Level Selection lists one demo level
+(`frameworks/sort-demo.ts`), with a new random seed per game.
+
+## 6. Not yet implemented
 
 - A goal size per level: the level spec v1 (API contract §6) has no field
   for it, so every level uses `DEFAULT_CLEAR_AT`. Adding one changes the
@@ -162,7 +182,7 @@ so RN-22 holds without change.
 The goal decisions of #73 (top run only, every chip of the stack scores,
 checked after each step) are in RN-23 and RN-40.
 
-## 6. Known duplication
+## 7. Known duplication
 
 `SortStackSource` checks the tray limits of the level spec (2 to 8 colours,
 heights 1 to 9) with its own constants, as the backend does in

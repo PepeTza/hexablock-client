@@ -131,6 +131,11 @@ or in the domain model is listed here; a new port is added here first.
   move the session is already `resolving` (RN-06), and a listener that throws
   does not stop the others (`onListenerError`, #113). `preview(move)` answers
   CU-03 without changing the game. It does not know the variant.
+  The Lines, Fit and Merge presenters call `resolutionDone()` right after
+  an applied move, since their result needs no animation. The Hexa Sort
+  presenter leaves the session `resolving` and the screen calls
+  `resolutionDone()` once the last cascade frame is shown, so a tap during
+  the cascade is rejected by the session itself (RN-06, #88).
 - **`IScoringPolicy<TResolution>`** (`engine/scoring/`): `pointsFor(resolution)`,
   where the resolution is what happened in the move as the rules describe it
   (for example cells placed, lines cleared and streak in Hexa Lines). It is
