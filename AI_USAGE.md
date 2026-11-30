@@ -1651,6 +1651,47 @@ One entry per significant use. Copy the template.
     the open decision 8 (check 4), and reminded the reviewer to write their
     own finding first.
 
+### 2026-11-29 — Save progress and records locally in SQLite (issue #40)
+
+- **Tool / model:** Claude Code (claude-opus-5-5).
+- **Issue / PR:** #40 (HU29, D-06), taken over from KeneFu with his agreement.
+- **Prompt (paraphrase):** implement local persistence with SQLite through
+  the harness, explaining each design choice before deciding it.
+- **Result:**
+  - `ISqlDatabase` (the part of SQLite the adapters use) and `SqliteSchema`,
+    which migrates once per phone with `PRAGMA user_version`.
+  - `SqliteProgressRepository` (tables `progress` and `level_progress`,
+    `save` in one transaction) and `SqlitePendingScoreStore` (the score
+    outbox of #75, now kept across launches).
+  - `ExpoSqliteDatabase` on `expo-sqlite`, wired in the composition root.
+  - D-06 recorded as taken in plan §7 and architecture §10.
+  - 20 new tests: integration tests on Node's built-in SQLite, in memory and
+    in a temporary file for "survives closing the app".
+- **Team modifications:**
+  - The owner chose two tables over one JSON column, so the data uses
+    SQLite as a relational database.
+  - He checked the integration tests against the course's testing
+    standard (Fast Feedback, Khorikov): repositories are tested against a
+    real database in memory, while use cases keep their fakes. The 13
+    SQLite tests run in under a second.
+  - He approved `expo-sqlite`, `expo-asset` (needed by `expo-sqlite` and only
+    nested inside `expo`) and `@types/node` for the tests.
+  - He approved running statements in turns with `withTransactionAsync`
+    instead of the planned `withExclusiveTransactionAsync`, which makes other
+    writes fail while it is open.
+  - From the gate 4 review he chose to refuse decimal numbers when storing,
+    so one bad value can never block the outbox.
+- **Lessons / limitations:**
+  - `expo-sqlite` needs the native module, so the composition tests now
+    receive Node's SQLite; the phone's file is only exercised by hand.
+  - The gate 4 `review` subagent found the two pending score stores
+    disagreeing on a repeated `sessionId`, a newer database accepted
+    silently and decimals blocking the outbox; all were fixed.
+  - One test first waited on timing instead of a signal and hung; it was
+    rewritten to wait until the transaction was open.
+  - `InMemoryPendingScoreStore` is now used only by tests and should move to
+    `test/builders` (follow-up).
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.

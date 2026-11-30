@@ -191,6 +191,8 @@ their code. Each one is also cited in a comment in the file that uses it.
 | MDN, ["Error: cause"](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error/cause) (ECMAScript 2022) | The `cause` option of `Error`, which keeps the original thrown value when wrapping it | `src/application/common/unexpected-error.ts` |
 | TypeScript, [2.6 release notes, "Strict function types"](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-2-6.html) | Function-typed properties are checked contravariantly, methods bivariantly; why `IGameSession.applyMove` is a property | `src/domain/engine/game/variant-factory.ts` |
 | IETF, [RFC 3629 §3, "UTF-8 definition"](https://www.rfc-editor.org/rfc/rfc3629#section-3) | Bytes per code point (1 to 4) to count a password's UTF-8 length against bcrypt's 72-byte limit | `src/domain/account/credential-policy.ts` |
+| SQLite, ["PRAGMA user_version"](https://www.sqlite.org/pragma.html#pragma_user_version) | The schema version kept in the database file, so each migration runs once per phone | `src/adapters/persistence/sqlite-schema.ts` |
+| Expo, ["SQLite"](https://docs.expo.dev/versions/latest/sdk/sqlite/) (`withTransactionAsync`, `withExclusiveTransactionAsync`) | Other queries can enter an open transaction, and the exclusive one fails writes that arrive meanwhile; why statements take turns | `src/frameworks/storage/expo-sqlite-database.ts` |
 
 ### Third-party assets
 
