@@ -58,7 +58,8 @@ or in the domain model is listed here; a new port is added here first.
 | `ILevelRepository` | client, backend | §2, `domain-model.md` | CU-01, CU-08, CU-15, CU-17 |
 | `ISeedConfigRepository` | client, backend | `domain-model.md` | CU-01, CU-15, CU-18 |
 | `IAdminSeedConfigRepository` | client (`admin/`) | §2 | CU-18 (admin panel seed configuration read/save) |
-| `ILeaderboardRepository` | client (cache), backend | `domain-model.md` | CU-13, CU-14 |
+| `ILeaderboardRepository` | client (future offline cache, CU-14 A2), backend | `domain-model.md` | CU-13, CU-14 |
+| `ILeaderboardApi` | client | CU-14 | CU-14 (`GET /leaderboard/{gameId}?levelId=`; translates to the application shape, #85) |
 | `IAuthService` | client | §2 | CU-11 (app and admin panel log in) |
 | `IAccountRegistration` | client | §2 | CU-10 (only the app creates accounts; split from `IAuthService` by ISP, #62) |
 | `IAuthSessionStore` | client (secure storage in the app, memory in the panel) | §2 | CU-10, CU-11 (keeps the account session between launches, #62) |
@@ -264,9 +265,15 @@ UI boundary:
   that arrives while the wrapped command runs gets that run's result and asks
   for one more pass at the end, so several triggers share one retry cycle
   instead of each starting its own (progress sync, #74).
-- **Other planned aspects:** security / authorization
-  (session check before CU-12, CU-13, CU-14 per RN-35); short-lived cache on
-  the leaderboard (CU-14); profiling of the Hexa Sort cascade.
+- **Authorization (`AsyncAuthorizationCommandServiceDecorator`):** checks
+  `ISessionProvider.hasActiveSession()` before running the wrapped use case
+  (RN-35, #85). Without an active session it returns an injected `denied`
+  result without running the inner service or inspecting `TResult`.
+- **Short-lived cache (`AsyncCachingCommandServiceDecorator`):** keeps `Right`
+  results accepted by an injected policy (`ttlMs`, `keyOf`, `shouldCache`)
+  for a short interval (1 minute on `GetLeaderboardUseCase`, CU-14, #85) and
+  exposes `clear()` for when the active session changes (`SessionStarted`).
+- **Other planned aspects:** profiling of the Hexa Sort cascade.
 - **Backend:** NestJS interceptors, guards and exception filters.
 
 ## 7. Persistence and sync
