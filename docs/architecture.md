@@ -64,7 +64,10 @@ or in the domain model is listed here; a new port is added here first.
 | `IAuthSessionStore` | client (secure storage in the app, memory in the panel) | §2 | CU-10, CU-11 (keeps the account session between launches, #62) |
 | `ISessionProvider` | client | CU-07 | CU-07 and the security aspect (RN-35); implemented by the secure-store session adapter, where an expired session is no session (CU-11 A5, #62) |
 | `IScoreSubmissionQueue` | client | CU-07 | CU-07, CU-13 (outbox: stores the score, then starts sending it; split from progress sync by ISP, #75) |
-| `IProgressSyncQueue` | client | CU-07 | CU-07, CU-12 (#74) |
+| `IProgressSyncQueue` | client | CU-07 | CU-07, CU-12 (outbox: queues the variant for the account, then starts the sync, #74) |
+| `IPendingProgressSyncStore` | client (local SQLite, D-06, #74) | CU-12 | CU-12 (variants waiting to be synced, one entry per account and variant) |
+| `IProgressApi` | client | CU-12 | CU-11, CU-12 (`PUT /progress/{gameId}` and `GET /progress`; translates to the contract's shape, #74) |
+| `IDelay` | client | §6 | The waits of the retry aspect, so tests never wait (#74) |
 | `IPendingScoreStore` | client (local SQLite, D-06, #40) | CU-13 | CU-13 (scores not sent yet, each with its `sessionId` and `userId`, #75) |
 | `IScoreApi` | client | CU-13 | CU-13 (`POST /scores`, #75) |
 | `IIdGenerator` | client (`expo-crypto`) | CU-13 | CU-13 (`sessionId` of each queued score, #75) |
@@ -246,7 +249,13 @@ UI boundary:
   into `Either.left(new UnexpectedError(error))`: the message is
   `String(error)` and the original value stays in `cause`, so nothing thrown
   is inspected with `instanceof` (#172).
-- **Other planned aspects:** retries on sync; security / authorization
+- **Retries (`AsyncRetryCommandServiceDecorator`):** runs the use case again
+  while an injected condition asks for it, waiting longer each time through
+  the `IDelay` port (statement 3.5, CU-12 A1). The waits are data: the
+  progress sync retries after 2, 4, 8, 16 and 32 s while the server cannot be
+  reached, then its queue waits for the next trigger (#74). The condition is
+  injected, so the aspect inspects no result type.
+- **Other planned aspects:** security / authorization
   (session check before CU-12, CU-13, CU-14 per RN-35); short-lived cache on
   the leaderboard (CU-14); profiling of the Hexa Sort cascade.
 - **Backend:** NestJS interceptors, guards and exception filters.
@@ -304,7 +313,7 @@ comfort; affinity with the course language (TypeScript).
 | D-02 | Backend stack and database: NestJS + PostgreSQL on Supabase (ADR-01) |
 | D-03 | AI tooling: Claude as the common tool; `AI-Assisted` commit footer; `AGENTS.md` and the harness |
 | D-05 | Test coverage: 80 % in domain and use cases; Pact contract tests between client and backend |
-| D-06 | Client local storage (taken 2026-11-29, #40; provisional since 2026-11-11): SQLite (`expo-sqlite`, file `hexablock.db`) behind `IProgressRepository` and `IPendingScoreStore`. Two tables for progress: `progress` (one row per variant, its high score) and `level_progress` (one row per level played); `save` replaces both in one transaction. `pending_scores` holds the score outbox. The schema is versioned with `PRAGMA user_version` (`sqlite-schema.ts`): a new requirement adds a migration. The adapters use a small `ISqlDatabase` interface, so their integration tests run on Node's built-in SQLite in memory. `ExpoSqliteDatabase` runs statements one at a time and a transaction takes one turn (`withTransactionAsync`): `expo-sqlite` lets other queries into an open transaction, and its exclusive transaction makes writes arriving meanwhile fail with "database is locked". A key-value JSON store was the alternative; changing it only touches the storage adapters |
+| D-06 | Client local storage (taken 2026-11-29, #40; provisional since 2026-11-11): SQLite (`expo-sqlite`, file `hexablock.db`) behind `IProgressRepository` and `IPendingScoreStore`. Two tables for progress: `progress` (one row per variant, its high score) and `level_progress` (one row per level played); `save` replaces both in one transaction. `pending_scores` holds the score outbox and `pending_progress_syncs` the progress sync outbox (#74). Migration 2 (#74) makes `level_progress.stars` nullable: a completed level of a variant without stars (Hexa Sort) is stored as NULL, like the API contract, while the domain keeps 0 (a completed level always earns at least one star where stars exist, RN-18, RN-19). The schema is versioned with `PRAGMA user_version` (`sqlite-schema.ts`): a new requirement adds a migration. The adapters use a small `ISqlDatabase` interface, so their integration tests run on Node's built-in SQLite in memory. `ExpoSqliteDatabase` runs statements one at a time and a transaction takes one turn (`withTransactionAsync`): `expo-sqlite` lets other queries into an open transaction, and its exclusive transaction makes writes arriving meanwhile fail with "database is locked". A key-value JSON store was the alternative; changing it only touches the storage adapters |
 | D-07 | Piece catalog (2026-11-11): the 15 poly-hex shapes of 1 to 4 cells plus about 6 shapes of 5 cells, kept as data. Hexa Lines gives each shape a spawn weight and may spawn a piece already rotated; the player still cannot rotate it (RN-11). Format (T12, 2026-11-20): `src/domain/engine/hex/hex-pieces.json`, one entry per shape with a stable `id` (`p<cells>-<nn>`) and its axial cells relative to the piece's centre `[0, 0]`, the cell it turns around (the cell closest to all the others). The 5-cell selection is `p5-01`, `p5-07`, `p5-16`, `p5-22`, `p5-26` and `p5-33`; [`piece-catalog.md`](./piece-catalog.md) draws every shape and the 27 alternatives. Spawn weights are not in the catalog: they belong to Hexa Lines |
 | D-08 | Scoring and stars: Hexa Lines and Hexa Fit formulas decided (see "D-08 — Hexa Lines scoring" and "D-08 — Hexa Fit scoring" below; client #129, #181); server plausibility in backend `api-contracts.md` §5 (backend #43); final values of RN-29 (Merge) and RN-40 (Sort) remain pending |
 | D-10 | Backend deployed online on Render (free plan), with the database on Supabase (free plan). Known limits: the service sleeps after 15 minutes idle (first request takes 30–60 s) and Supabase pauses a project after 7 days without use |
