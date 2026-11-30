@@ -164,13 +164,12 @@ events (#61). The screen replays them so the player sees each step (#88):
    `from` onto `to`, and a `GoalCompleted` empties `at`. The last frame always
    equals the board the engine kept.
 2. `SortGamePresenter` returns those frames as steps from `place(cell)`, or
-   `null` when the move is rejected. A transfer step also says which chips
+   the session's reason when the move is rejected. A transfer step also says which chips
    moved, from which cell to which (`SortTransferView`). The presenter does
    not call `resolutionDone()`: the session stays `resolving` (D-22) and
    ignores any other move (RN-06).
 3. `SortGameScreen` lets the player drag the tray stack onto a cell
-   (`react-native-gesture-handler`, D-24); a drop outside the board does
-   nothing. It shows one step every 350 ms (`FRAME_MS`, animation timing
+   (`react-native-gesture-handler`, D-24); a drop outside the board places nothing and shows a hint. It shows one step every 350 ms (`FRAME_MS`, animation timing
    only); in a transfer the moved chips fly along a small arc to the target
    for 250 ms (`FLY_MS`), so the player sees where they go and why a cell
    empties. Then it calls `resolutionDone()`, refreshes the view and checks

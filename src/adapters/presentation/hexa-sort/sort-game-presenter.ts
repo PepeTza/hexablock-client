@@ -53,6 +53,14 @@ export interface SortStepView<TCoord extends ICoord> {
   readonly transfer: SortTransferView<TCoord> | null;
 }
 
+/**
+ * What a placement did: the steps of its cascade, or the reason the session
+ * rejected it, so the screen never guesses.
+ */
+export type SortPlacementView<TCoord extends ICoord> =
+  | { readonly kind: 'placed'; readonly steps: readonly SortStepView<TCoord>[] }
+  | { readonly kind: 'rejected'; readonly reason: string };
+
 /** Read-only view model rendered by `SortGameScreen`. */
 export interface SortGameViewModel<TCoord extends ICoord> {
   readonly board: SortFrameView<TCoord>;
@@ -110,10 +118,10 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
 
   /**
    * Places the tray stack on `cell` (RN-20). Returns the steps of the
-   * cascade, first the board with the placed stack, or `null` when the
-   * session rejected the move (an occupied cell, or one still resolving).
+   * cascade, first the board with the placed stack, or the session's reason
+   * when it rejected the move (an occupied cell, or one still resolving).
    */
-  place(cell: TCoord): readonly SortStepView<TCoord>[] | null {
+  place(cell: TCoord): SortPlacementView<TCoord> {
     const before = this.cells();
     const stack = this.game.state.tray;
     const events: SortEvent<TCoord>[] = [];
@@ -124,14 +132,17 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
     });
     const result = this.game.applyMove({ cell });
     stopListening();
-    if (result.kind !== 'applied') return null;
+    if (result.kind === 'rejected') {
+      return { kind: 'rejected', reason: result.reason };
+    }
     // Frame 0 is the placement; frame i + 1 is the board after event i.
-    return cascadeFrames(before, { cell, stack }, events).map(
+    const steps = cascadeFrames(before, { cell, stack }, events).map(
       (frame, index) => ({
         board: toFrameView(frame),
         transfer: index === 0 ? null : toTransferView(events[index - 1]),
       }),
     );
+    return { kind: 'placed', steps };
   }
 
   /** The screen finished showing the cascade: input is accepted again. */

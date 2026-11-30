@@ -127,8 +127,9 @@ function SortGameView<TCoord extends ICoord>({
           result,
         });
       }
-      return clearTimers;
-    }, [clearTimers, levelId, navigation, result, variantName]),
+      // Cascade timers keep running on blur: the last one releases the lock
+      // (D-22). They are cleared only when the screen unmounts.
+    }, [levelId, navigation, result, variantName]),
   );
 
   const finish = useCallback(() => {
@@ -144,11 +145,12 @@ function SortGameView<TCoord extends ICoord>({
   const place = useCallback(
     (coord: TCoord) => {
       if (game.view.isResolving || game.view.isOver) return;
-      const steps = game.place(coord);
-      if (steps === null) {
-        setMessage('That cell is taken. Choose an empty one.');
+      const placement = game.place(coord);
+      if (placement.kind === 'rejected') {
+        setMessage(placement.reason);
         return;
       }
+      const { steps } = placement;
       setView(game.view);
       setMessage('Sorting…');
       const at = (ms: number, action: () => void) =>
