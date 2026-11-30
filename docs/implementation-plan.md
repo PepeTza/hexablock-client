@@ -449,6 +449,7 @@ Each one needs the team's approval before it is added (`AGENTS.md`).
 | `@react-navigation/native`, `native-stack` (+ `react-native-screens`, `react-native-safe-area-context`) | cl | Navigation between screens | I1 |
 | `expo-sqlite`, `expo-asset` | cl | Local storage behind `IProgressRepository` and `IPendingScoreStore` (D-06); `expo-sqlite` imports `expo-asset` | Installed in HU29 (#40) |
 | `@types/node` | cl | Types of Node's built-in SQLite in the storage integration tests | Installed in HU29 (#40), dev only |
+| `react-native-web`, `react-dom`, `@expo/metro-runtime` | cl | Web build for iOS (D-24) | Not installed: added by the web build issue |
 | `expo-localization` | cl | Phone language (RN-41) | I4 |
 | `expo-audio` | cl | Sound effects and music | I4 |
 | `expo-crypto` | cl | `randomUUID` for `sessionId` | I3 |
@@ -544,7 +545,7 @@ resolved by a pull request.
 | 20 | State pattern in the engine | Six state classes (`MenuState` … `VictoryState`) / a `GameStatus` value checked by the engine | **`GameStatus` value** plus the RN-06 lock in the engine; the six classes stay only if HU08 shows a real benefit. If dropped, the CU-06 design note and the `architecture.md` §4 row change in the same PR | 11-16 | Taken: D-22, State limited to four session states (`PlayingState`, `ResolvingState`, `PausedState`, `FinishedState`) |
 | 21 | Proposed values of the API contract | Accept the *(proposed)* values (username 3–20, password 8–72, rate limits) / change them | **Accept them** and mark them decided in `api-contracts.md`: HU30-be, T26 and the `bcrypt` row already assume them | 11-16 | Taken: api-contracts.md §1 and §3 (backend #40), password at most 72 bytes |
 | 22 | Error security (information disclosure) | Return the server's messages as they are / generic messages with the detail only in the log | **Generic outside, detailed inside.** Backend (T17, Track C): a global filter turns any unmapped error into a generic `500` with a `requestId`; no stack, SQL or Prisma detail in responses; logs never hold `/auth/*` bodies, the `Authorization` header or secrets; Swagger off in production; no `X-Powered-By`. Accepted risks: `409` on register reveals a username exists (mitigated by `429`), `/health` reports the database state. Client (HU30, HU31, T29, HU32, HU33, Track A): the HTTP adapter maps status codes to application errors (`InvalidCredentials`, `RateLimited`, `Offline`, `Unexpected`); the UI shows its own translated text and at most the `requestId`; the local `ILogger` never writes tokens or passwords. The contract (`api-contracts.md` §1) gets the `500` row and an "Error security" subsection, with approval | 11-22 (backend, with T17); I3 (client) | Backend done in `api-contracts.md` §1 (backend #39; follow-up backend #50); client part in I3 |
-| 23 | Web build (PWA / Expo Web) for iOS | Skia WASM / SVG across platforms / Skia mobile + SVG web / mobile-only (Expo Go for iOS) | Evaluate web rendering and web persistence behind `IProgressRepository` so the game runs on iPhone / Safari without an Apple Developer account (client #107) | 12-06 | Open: proposed by Ronald (11-24, needed because the professor uses iPhone); pending Jesus and Kenneth (client #107) |
+| 23 | Web build (PWA / Expo Web) for iOS | Skia on the web too / SVG across platforms / Skia mobile + SVG web / no web build | **Skia on the web too:** the web spike of 11-29 ran at about 60 FPS on WebKit and on Safari on an iPhone, so one renderer serves every platform; web storage gets its own adapters behind the storage ports | 12-06 | Taken (11-29, client #107, by the task owner; iPhone test by Kenneth): architecture §10 D-24 |
 
 ### Possible over-engineering
 
@@ -616,7 +617,8 @@ resolved by guessing.
     conflicts with fixed UUIDs in `levels/*.json` (decision 9, proposed by
     Ronald, pending Jesus and Kenneth).
 
-Other open inconsistencies are tracked in GitHub (issue client #107 for
-`requirements.md` §1 vs. web build; PR client #196 for RNF-12 Lucidchart vs.
-Mermaid). The Hexa Sort rule mismatches of client #164 were resolved in
+Other open inconsistencies are tracked in GitHub (PR client #196 for RNF-12
+Lucidchart vs. Mermaid). `requirements.md` §1 vs. web build (client #107) is
+**resolved**: §1 and S-02 name the web build as the way to reach iOS (D-24).
+The Hexa Sort rule mismatches of client #164 were resolved in
 client #169.

@@ -6,12 +6,13 @@ requirements (RNF). Terms follow the [glossary](./glossary.md).
 
 ## 1. Purpose and scope
 
-A mobile app (Android or iOS) with four casual puzzle games on hexagonal
-boards, plus a REST backend, in two independent GitHub repositories (client
-and backend). Quality target: a game that could be published on Google Play as
-delivered, that applies the course content (design patterns, generics,
-subtype polymorphism, Clean Architecture, aspects and testing), and that
-the team can explain and defend.
+A mobile app (Android or iOS) with four casual puzzle games on hexagonal boards
+(iOS is reached through the web build, played in Safari: D-24), plus a REST
+backend, in two independent GitHub repositories (client and backend). Quality
+target: a game that could be published on Google Play as delivered, that
+applies the course content (design patterns, generics, subtype polymorphism,
+Clean Architecture, aspects and testing), and that the team can explain and
+defend.
 
 **In scope:** generic engine, four variants, menu and level selection, local
 persistence, sync, leaderboard, audio, two languages, automated tests, CI/CD,
@@ -24,8 +25,9 @@ multiplayer, purchases or ads, password recovery by email.
 ### Assumptions
 
 - **S-01:** the client stack supports generics with constraints.
-- **S-02:** an executable (APK or iOS equivalent) is delivered as a GitHub
-  release.
+- **S-02:** an executable (APK) is delivered as a GitHub release; iOS players
+  use the web build in Safari, since a signed iOS build needs a Mac and a paid
+  Apple Developer account (D-24).
 - **S-03:** sync is deferred; the game never depends on the network to play.
 - **S-04:** scoring policies and exact star rules are defined by the team (as
   the statement requires) and documented in the README.
