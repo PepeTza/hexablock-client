@@ -3,13 +3,11 @@ import type {
   ProgressPullResult,
   ProgressPushResult,
 } from '@application/ports/progress-api';
-import type {
-  LevelProgressEntry,
-  PlayerProgress,
+import {
+  NO_STARS,
+  type LevelProgressEntry,
+  type PlayerProgress,
 } from '@domain/progress/player-progress';
-
-/** How the domain writes "this variant has no stars" (Hexa Sort). */
-const NO_STARS = 0;
 
 /** A level as the API contract writes it (`api-contracts.md` §4). */
 interface ContractLevel {

@@ -18,6 +18,7 @@ import { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-prese
 import { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines-game-presenter';
 import { MergeGamePresenter } from '@adapters/presentation/hexa-merge/merge-game-presenter';
 import { AsyncExceptionHandlingCommandServiceDecorator } from '@application/aspects/exception-handling-decorator';
+import { AsyncCoalescingCommandServiceDecorator } from '@application/aspects/coalescing-decorator';
 import { AsyncLoggingCommandServiceDecorator } from '@application/aspects/logging-use-case-decorator';
 import { AsyncRetryCommandServiceDecorator } from '@application/aspects/retry-decorator';
 import { FinishGameUseCase } from '@application/use-cases/finish-game';
@@ -83,6 +84,8 @@ export interface AppServices {
   readonly startMerge: (seed?: number) => MergeGamePresenter<HexCoord>;
   readonly loadLinesSeed?: () => Promise<number | undefined>;
   readonly loadMergeSeed?: () => Promise<number | undefined>;
+  /** Called once when the app opens: sends what an earlier launch left queued (CU-12). */
+  readonly onAppOpen: () => void;
 }
 
 /** Optional overrides used in integration and navigation tests. */
@@ -189,8 +192,6 @@ export function createAppServices(
     void submitPendingScores.execute(undefined);
     void pullProgress.execute(undefined);
   });
-  // Opening the app sends progress left queued in an earlier launch (CU-12).
-  void syncProgress.execute(undefined);
   const finishGame = new AsyncLoggingCommandServiceDecorator(
     'FinishGame',
     new AsyncExceptionHandlingCommandServiceDecorator(
@@ -246,6 +247,9 @@ export function createAppServices(
     startFit,
     loadLinesSeed,
     loadMergeSeed,
+    onAppOpen: () => {
+      void syncProgress.execute(undefined);
+    },
   };
 }
 
@@ -333,8 +337,9 @@ function createScoreQueue(
 
 /**
  * Wires the progress sync (CU-12): the queue the finish of a game feeds, the
- * sync wrapped in its aspects (logging, exception handling, retries with
- * growing waits while the server is unreachable) and the pull run when a
+ * sync wrapped in its aspects (logging, exception handling, one cycle at a
+ * time, retries with growing waits while the server is unreachable) and the
+ * pull run when a
  * session starts.
  */
 function createProgressSync(
@@ -353,21 +358,23 @@ function createProgressSync(
   const syncProgress = new AsyncLoggingCommandServiceDecorator(
     'SyncProgress',
     new AsyncExceptionHandlingCommandServiceDecorator(
-      new AsyncRetryCommandServiceDecorator(
-        new SyncProgressUseCase({
-          pending,
-          progress,
-          api,
-          sessions,
-          clock,
-          logger,
-        }),
-        delay,
-        {
-          waitsMs: PROGRESS_SYNC_WAITS_MS,
-          shouldRetry: (result) =>
-            result.isRight() && result.value.unreachable > 0,
-        },
+      new AsyncCoalescingCommandServiceDecorator(
+        new AsyncRetryCommandServiceDecorator(
+          new SyncProgressUseCase({
+            pending,
+            progress,
+            api,
+            sessions,
+            clock,
+            logger,
+          }),
+          delay,
+          {
+            waitsMs: PROGRESS_SYNC_WAITS_MS,
+            shouldRetry: (result) =>
+              result.isRight() && result.value.unreachable > 0,
+          },
+        ),
       ),
     ),
     logger,

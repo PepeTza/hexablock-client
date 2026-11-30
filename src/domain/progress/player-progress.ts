@@ -6,6 +6,13 @@
  */
 export type GameId = string;
 
+/**
+ * The `stars` of a completed level in a variant without stars (Hexa Sort).
+ * Where stars exist a completed level earns at least one (RN-18, RN-19), so
+ * 0 never means "earned none".
+ */
+export const NO_STARS = 0;
+
 /** Saved progress for one level of a level-based variant (Hexa Fit, Hexa Sort). */
 export interface LevelProgressEntry {
   readonly completed: boolean;

@@ -255,6 +255,10 @@ UI boundary:
   progress sync retries after 2, 4, 8, 16 and 32 s while the server cannot be
   reached, then its queue waits for the next trigger (#74). The condition is
   injected, so the aspect inspects no result type.
+- **One run at a time (`AsyncCoalescingCommandServiceDecorator`):** a call
+  that arrives while the wrapped command runs gets that run's result and asks
+  for one more pass at the end, so several triggers share one retry cycle
+  instead of each starting its own (progress sync, #74).
 - **Other planned aspects:** security / authorization
   (session check before CU-12, CU-13, CU-14 per RN-35); short-lived cache on
   the leaderboard (CU-14); profiling of the Hexa Sort cascade.

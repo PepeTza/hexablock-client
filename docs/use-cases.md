@@ -620,7 +620,12 @@ connection.
 - A1 is the retry aspect: 2, 4, 8, 16 and 32 s while the server cannot be
   reached. A `401` is not retried (A2).
 - The server only knows completed levels, so the stored result is merged with
-  the local one: levels started on this phone are kept.
+  the local one: levels started on this phone are kept. It is merged into the
+  progress saved after the answer, not the copy that was sent: if a game
+  finished meanwhile, the entry stays queued and the newer progress is sent
+  too.
+- Several triggers at once share one run and its retries (one-run-at-a-time
+  aspect); an expired token stops the run, since every entry would fail.
 - Progress the server rejects as malformed (`400`, for example a level it does
   not know) leaves the queue and is logged, because sending it again cannot
   help.

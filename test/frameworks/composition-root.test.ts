@@ -1,3 +1,6 @@
+import { SqlitePendingProgressSyncStore } from '@adapters/persistence/sqlite-pending-progress-sync-store';
+import { SqliteProgressRepository } from '@adapters/persistence/sqlite-progress-repository';
+import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import { createAppServices } from '@frameworks/composition-root';
 import {
   aSession,
@@ -6,7 +9,10 @@ import {
   VALID_CREDENTIALS,
 } from '@test/builders/auth-test-builder';
 import { NodeSqliteDatabase } from '@test/builders/node-sqlite-database';
-import { FakeProgressApi } from '@test/builders/progress-sync-test-builder';
+import {
+  aLinesProgress,
+  FakeProgressApi,
+} from '@test/builders/progress-sync-test-builder';
 import {
   FakeIdGenerator,
   FakeScoreApi,
@@ -167,6 +173,41 @@ it('should_send_the_progress_when_an_account_finishes_a_game', async () => {
     expect(progressApi.pushed.map((each) => each.gameId)).toEqual([
       'hexa-lines',
     ]);
+  } finally {
+    info.mockRestore();
+  }
+});
+
+it('should_send_progress_queued_in_an_earlier_launch_when_the_app_opens', async () => {
+  // Arrange: the database already holds Lines progress waiting to be sent.
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const database = new NodeSqliteDatabase();
+  const schema = new SqliteSchema(database);
+  await new SqliteProgressRepository(schema).save(aLinesProgress());
+  await new SqlitePendingProgressSyncStore(schema).add({
+    userId: aSession().userId,
+    gameId: 'hexa-lines',
+  });
+  const progressApi = new FakeProgressApi();
+  const firstPush = new Promise<void>((resolve) => {
+    progressApi.pushAnswer = (progress) => {
+      resolve();
+      return { status: 'merged', progress };
+    };
+  });
+  try {
+    const services = createAppServices({
+      authSessions: new FakeAuthSessionStore(aSession()),
+      database,
+      progressApi,
+    });
+
+    // Act
+    services.onAppOpen();
+    await firstPush;
+
+    // Assert
+    expect(progressApi.pushed).toEqual([aLinesProgress()]);
   } finally {
     info.mockRestore();
   }

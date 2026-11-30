@@ -1,4 +1,4 @@
-import type { PlayerProgress } from '../../progress/player-progress';
+import { NO_STARS, type PlayerProgress } from '../../progress/player-progress';
 import type {
   FinishedGameSummary,
   IProgressModel,
@@ -16,7 +16,7 @@ const NO_CHANGE: ProgressEvaluation = {
 /**
  * Strategy: Hexa Sort progress (CU-07). A victory completes the level, keeps
  * its best score and unlocks the next level the first time (RN-25); Hexa
- * Sort has no stars, so they are saved as `0` and reported as `null`. A
+ * Sort has no stars, so they are saved as `NO_STARS` and reported as `null`. A
  * defeat or a quit changes nothing and sends no score (CU-07 A1).
  * The API expects `stars: null` for Hexa Sort and rejects a value (API
  * contract, `PUT /progress`), so the progress sync must send `null`.
@@ -52,7 +52,7 @@ export class SortProgressModel implements IProgressModel {
         ...current,
         levels: {
           ...current.levels,
-          [levelId]: { completed: true, bestScore, stars: 0 },
+          [levelId]: { completed: true, bestScore, stars: NO_STARS },
         },
       },
       isNewRecord,
