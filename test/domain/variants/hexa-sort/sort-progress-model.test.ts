@@ -1,38 +1,17 @@
-import {
-  emptyProgress,
-  type PlayerProgress,
-} from '@domain/progress/player-progress';
-import type { FinishedGameSummary } from '@domain/progress/progress-model';
 import { SortProgressModel } from '@domain/variants/hexa-sort/sort-progress-model';
+import { aSortProgress, aSortWin } from '@test/builders/progress-test-builder';
 
-const summary: FinishedGameSummary = {
-  gameId: 'hexa-sort',
-  levelId: 'sort-01',
-  reason: 'victory',
-  score: 120,
-  moveCount: 14,
-  durationMs: 90_000,
-  seed: 7,
-};
 const model = new SortProgressModel((id) =>
   id === 'sort-01' ? 'sort-02' : null,
 );
 
-/** Progress where `sort-01` is already completed with `bestScore`. */
-function completedWith(bestScore: number): PlayerProgress {
-  return {
-    ...emptyProgress('hexa-sort'),
-    levels: { 'sort-01': { completed: true, bestScore, stars: 0 } },
-  };
-}
-
 describe('SortProgressModel', () => {
   it('should_complete_the_level_and_unlock_the_next_when_first_won', () => {
     // Arrange
-    const before = emptyProgress('hexa-sort');
+    const before = aSortProgress();
 
     // Act
-    const result = model.evaluate(before, summary);
+    const result = model.evaluate(before, aSortWin());
 
     // Assert: Hexa Sort has no stars (RN-25).
     expect(result).toEqual({
@@ -50,7 +29,10 @@ describe('SortProgressModel', () => {
 
   it('should_keep_the_best_score_without_unlocking_again_when_won_again', () => {
     // Act
-    const result = model.evaluate(completedWith(200), summary);
+    const result = model.evaluate(
+      aSortProgress({ bestScore: 200 }),
+      aSortWin(),
+    );
 
     // Assert
     expect(result).toEqual({
@@ -64,7 +46,10 @@ describe('SortProgressModel', () => {
 
   it('should_change_nothing_when_won_again_with_an_equal_score', () => {
     // Act
-    const result = model.evaluate(completedWith(120), summary);
+    const result = model.evaluate(
+      aSortProgress({ bestScore: 120 }),
+      aSortWin({ score: 120 }),
+    );
 
     // Assert: an equal score is not a new record.
     expect(result.progress).toBeNull();
@@ -74,7 +59,10 @@ describe('SortProgressModel', () => {
 
   it('should_submit_the_score_when_it_is_a_new_record', () => {
     // Act
-    const result = model.evaluate(completedWith(100), summary);
+    const result = model.evaluate(
+      aSortProgress({ bestScore: 100 }),
+      aSortWin({ score: 120 }),
+    );
 
     // Assert
     expect(result.progress?.levels['sort-01']).toEqual({
@@ -89,10 +77,10 @@ describe('SortProgressModel', () => {
 
   it('should_change_nothing_when_the_level_is_lost', () => {
     // Act
-    const result = model.evaluate(emptyProgress('hexa-sort'), {
-      ...summary,
-      reason: 'defeat',
-    });
+    const result = model.evaluate(
+      aSortProgress(),
+      aSortWin({ reason: 'defeat' }),
+    );
 
     // Assert: CU-07 A1.
     expect(result).toEqual({
@@ -106,10 +94,10 @@ describe('SortProgressModel', () => {
 
   it('should_change_nothing_when_the_player_quits', () => {
     // Act
-    const result = model.evaluate(completedWith(100), {
-      ...summary,
-      reason: 'quit',
-    });
+    const result = model.evaluate(
+      aSortProgress({ bestScore: 100 }),
+      aSortWin({ reason: 'quit' }),
+    );
 
     // Assert: CU-07 A1.
     expect(result.progress).toBeNull();
