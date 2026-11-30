@@ -10,6 +10,8 @@ export type Migration = readonly string[];
  *
  * Version 1: one row per variant (`progress`), one row per played level
  * (`level_progress`) and the outbox of scores not sent yet (`pending_scores`).
+ * Version 2: optional stars in `level_progress` and the progress sync outbox
+ * (`pending_progress_syncs`, #74).
  * Rule values (stars, limits) are not checked here: the domain owns them.
  */
 export const MIGRATIONS: readonly Migration[] = [
@@ -36,6 +38,31 @@ export const MIGRATIONS: readonly Migration[] = [
       move_count INTEGER NOT NULL,
       duration_ms INTEGER NOT NULL,
       finished_at INTEGER NOT NULL
+    )`,
+  ],
+  [
+    // Stars become optional in storage: a completed level of a variant
+    // without stars (Hexa Sort) is stored with NULL instead of 0, like the
+    // API contract. SQLite cannot change a column, so the table is rebuilt.
+    `CREATE TABLE level_progress_next (
+      game_id TEXT NOT NULL,
+      level_id TEXT NOT NULL,
+      completed INTEGER NOT NULL,
+      best_score INTEGER NOT NULL,
+      stars INTEGER,
+      PRIMARY KEY (game_id, level_id)
+    )`,
+    `INSERT INTO level_progress_next
+       SELECT game_id, level_id, completed, best_score,
+              CASE WHEN completed = 1 AND stars = 0 THEN NULL ELSE stars END
+         FROM level_progress`,
+    'DROP TABLE level_progress',
+    'ALTER TABLE level_progress_next RENAME TO level_progress',
+    // The progress sync outbox (CU-12): one entry per account and variant.
+    `CREATE TABLE pending_progress_syncs (
+      user_id TEXT NOT NULL,
+      game_id TEXT NOT NULL,
+      PRIMARY KEY (user_id, game_id)
     )`,
   ],
 ];

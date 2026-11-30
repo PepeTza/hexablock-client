@@ -9,9 +9,24 @@ import {
   booleanColumn,
   integerColumn,
   integerValue,
+  nullableIntegerColumn,
   textColumn,
 } from './sql-row';
 import type { SqliteSchema } from './sqlite-schema';
+
+/** How the domain writes "this variant has no stars" (Hexa Sort). */
+const NO_STARS = 0;
+
+/**
+ * A completed level always earns at least one star where stars exist
+ * (RN-18, RN-19), so a completed level with none belongs to a variant
+ * without stars: storage keeps NULL for it, like the API contract, while the
+ * domain keeps 0.
+ */
+function storedStars(level: LevelProgressEntry): number | null {
+  const stars = integerValue(level.stars, 'stars');
+  return level.completed && stars === NO_STARS ? null : stars;
+}
 
 /**
  * Adapter: `IProgressRepository` on the local SQLite database (D-06, RF-20,
@@ -40,7 +55,7 @@ export class SqliteProgressRepository implements IProgressRepository {
       levels[textColumn(row, 'level_id')] = {
         completed: booleanColumn(row, 'completed'),
         bestScore: integerColumn(row, 'best_score'),
-        stars: integerColumn(row, 'stars'),
+        stars: nullableIntegerColumn(row, 'stars') ?? NO_STARS,
       };
     }
     return { gameId, highScore: integerColumn(game, 'high_score'), levels };
@@ -71,7 +86,7 @@ export class SqliteProgressRepository implements IProgressRepository {
             levelId,
             level.completed ? 1 : 0,
             integerValue(level.bestScore, 'bestScore'),
-            integerValue(level.stars, 'stars'),
+            storedStars(level),
           ],
         );
       }

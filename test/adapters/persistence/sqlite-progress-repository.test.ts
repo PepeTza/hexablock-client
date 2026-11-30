@@ -189,4 +189,25 @@ describe('SqliteProgressRepository', () => {
     await expect(saving).rejects.toThrow('stars');
     expect(await repository.findByGame('hexa-fit')).toEqual(aFitProgress());
   });
+
+  it('should_store_null_stars_when_a_completed_level_has_none', async () => {
+    // Arrange: Hexa Sort has no stars; the domain writes them as 0.
+    const { db, schema } = anInMemorySchema();
+    const repository = new SqliteProgressRepository(schema);
+    const sort = aFitProgress({
+      gameId: 'hexa-sort',
+      levels: { 'sort-01': { completed: true, bestScore: 300, stars: 0 } },
+    });
+
+    // Act
+    await repository.save(sort);
+
+    // Assert: NULL in storage, 0 again in the domain.
+    expect(
+      await db.all('SELECT stars FROM level_progress WHERE level_id = ?', [
+        'sort-01',
+      ]),
+    ).toEqual([{ stars: null }]);
+    expect(await repository.findByGame('hexa-sort')).toEqual(sort);
+  });
 });
