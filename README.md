@@ -193,6 +193,7 @@ their code. Each one is also cited in a comment in the file that uses it.
 | IETF, [RFC 3629 §3, "UTF-8 definition"](https://www.rfc-editor.org/rfc/rfc3629#section-3) | Bytes per code point (1 to 4) to count a password's UTF-8 length against bcrypt's 72-byte limit | `src/domain/account/credential-policy.ts` |
 | SQLite, ["PRAGMA user_version"](https://www.sqlite.org/pragma.html#pragma_user_version) | The schema version kept in the database file, so each migration runs once per phone | `src/adapters/persistence/sqlite-schema.ts` |
 | Expo, ["SQLite"](https://docs.expo.dev/versions/latest/sdk/sqlite/) (`withTransactionAsync`, `withExclusiveTransactionAsync`) | Other queries can enter an open transaction, and the exclusive one fails writes that arrive meanwhile; why statements take turns | `src/frameworks/storage/expo-sqlite-database.ts` |
+| React Native Skia, ["Web Support"](https://github.com/Shopify/react-native-skia/blob/main/apps/docs/docs/getting-started/web.mdx) | How Skia runs on the web: `canvaskit.wasm` (2.9 MB gzipped), `setup-skia-web`, loading Skia before the screens that use it | `docs/architecture.md` §10 D-24 |
 
 ### Third-party assets
 

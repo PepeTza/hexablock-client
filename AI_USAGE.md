@@ -1692,6 +1692,38 @@ One entry per significant use. Copy the template.
   - `InMemoryPendingScoreStore` is now used only by tests and should move to
     `test/builders` (follow-up).
 
+### 2026-11-29 — Decision 23: web build for iOS with Skia (issue #107)
+
+- **Tool / model:** Claude Code (claude-opus-5-5).
+- **Issue / PR:** #107.
+- **Prompt (paraphrase):** evaluate how iOS players can play the game, test
+  Skia on the web, and record decision 23.
+- **Result:**
+  - A local web spike, not pushed: the Skia spike of #130 on
+    `react-native-web`, with Skia loaded before its screen and a web
+    placeholder for storage.
+  - A temporary public link, so a teammate could test it on an iPhone.
+  - D-24 in architecture §10, decision 23 taken in plan §7, requirements §1
+    and S-02 updated.
+- **Team modifications:**
+  - The owner kept the web build as part of the delivery: it is the team's
+    way to reach iOS, which the statement requires.
+  - He pointed out that the Skia measurement on Android (#11) was already
+    done, which corrected a draft that treated it as pending.
+  - He chose to test the web build himself and decide as task owner,
+    instead of waiting for answers; he ran it on GNOME Web and on his phone,
+    and KeneFu ran it on an iPhone.
+  - He reported that the main menu carousel does not swipe on the mobile web
+    and that the dragged piece disappears at the canvas edge; both became
+    rules in D-24.
+- **Lessons / limitations:**
+  - The first draft of the decision assumed the board did not use Skia yet
+    and proposed keeping plain `View`s; it was rewritten once the #11 result
+    was checked.
+  - `expo-sqlite` does not bundle on the web without extra Metro setup, so
+    the web build needs its own storage adapters.
+  - The iPhone test had short drags and no device model or iOS version.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
