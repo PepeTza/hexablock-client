@@ -1,7 +1,12 @@
-import type { BoardProjectionFactory } from '@adapters/presentation/board/board-projection';
+import type {
+  BoardPoint,
+  BoardProjectionFactory,
+} from '@adapters/presentation/board/board-projection';
 import type {
   SortFrameView,
   SortGamePresenter,
+  SortStepView,
+  SortTransferView,
 } from '@adapters/presentation/hexa-sort/sort-game-presenter';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type { ICoord } from '@domain/engine/geometry/coord';
@@ -9,22 +14,48 @@ import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Pressable,
+  Animated,
+  type HostInstance,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 
-import { ColorStackCell } from '../components/ColorStackCell';
+import { ChipStack, ColorStackCell } from '../components/ColorStackCell';
 import type { RootStackParamList } from '../navigation/routes';
 import { useServices } from '../services/ServicesContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Variant'>;
 
-/** How long each cascade frame stays on screen: animation timing only. */
+/** How long each cascade step stays on screen: animation timing only. */
 const FRAME_MS = 350;
-const PLACE_INSTRUCTIONS = 'Tap an empty cell to place the stack.';
+/** How long the moved chips take to fly to their target, within a step. */
+const FLY_MS = 250;
+const PLACE_INSTRUCTIONS = 'Drag the stack onto an empty cell.';
+
+/** What the board shows now: a step, with the chips still in flight. */
+interface ShownStep<TCoord extends ICoord> {
+  readonly board: SortFrameView<TCoord>;
+  readonly flight: SortTransferView<TCoord> | null;
+}
+
+/**
+ * The board while a transfer flies: the source already without its chips and
+ * the target still as it was before the step.
+ */
+function boardInFlight<TCoord extends ICoord>(
+  step: SortStepView<TCoord>,
+  previous: SortFrameView<TCoord>,
+  target: TCoord,
+): SortFrameView<TCoord> {
+  return step.board.map((cell) =>
+    cell.coord.key() === target.key()
+      ? (previous.find((before) => before.coord.key() === target.key()) ?? cell)
+      : cell,
+  );
+}
 
 interface SortGameViewProps<TCoord extends ICoord> {
   readonly navigation: Props['navigation'];
@@ -54,9 +85,12 @@ export function SortGameScreen({ navigation, route }: Props) {
 }
 
 /**
- * Shows each placement as its cascade frames, one every `FRAME_MS`, then
- * tells the presenter the resolution was shown (D-22). Taps are ignored
- * while a cascade is on screen (RN-06), and the session rejects them too.
+ * The player drags the tray stack onto a cell. Each placement is shown as its
+ * cascade steps, one every `FRAME_MS`; in a transfer the moved chips fly from
+ * their stack to the target (`FLY_MS`). Then the screen tells the presenter
+ * the resolution was shown (D-22). Dragging is off while a cascade is on
+ * screen (RN-06), and the session rejects moves too. The drag uses
+ * `react-native-gesture-handler`, which also works on the web build (D-24).
  */
 function SortGameView<TCoord extends ICoord>({
   navigation,
@@ -66,10 +100,16 @@ function SortGameView<TCoord extends ICoord>({
   createProjection,
 }: SortGameViewProps<TCoord>) {
   const [view, setView] = useState(() => game.view);
-  const [frame, setFrame] = useState<SortFrameView<TCoord> | null>(null);
+  const [shown, setShown] = useState<ShownStep<TCoord> | null>(null);
+  const flightProgress = useRef(new Animated.Value(0)).current;
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   const [message, setMessage] = useState(PLACE_INSTRUCTIONS);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const boardRef = useRef<HostInstance>(null);
+  const boardOrigin = useRef<BoardPoint | null>(null);
+  const dragOffset = useRef(new Animated.ValueXY()).current;
+  // Updated every render, so the gesture always drops on the current board.
+  const drop = useRef<(finger: BoardPoint) => void>(() => undefined);
 
   const clearTimers = useCallback(() => {
     timers.current.forEach(clearTimeout);
@@ -104,33 +144,69 @@ function SortGameView<TCoord extends ICoord>({
   const place = useCallback(
     (coord: TCoord) => {
       if (game.view.isResolving || game.view.isOver) return;
-      const frames = game.place(coord);
-      if (frames === null) {
+      const steps = game.place(coord);
+      if (steps === null) {
         setMessage('That cell is taken. Choose an empty one.');
         return;
       }
       setView(game.view);
       setMessage('Sorting…');
-      frames.forEach((shown, index) => {
-        timers.current.push(
-          setTimeout(() => setFrame(shown), index * FRAME_MS),
+      const at = (ms: number, action: () => void) =>
+        timers.current.push(setTimeout(action, ms));
+      steps.forEach((step, index) => {
+        const start = index * FRAME_MS;
+        const { transfer } = step;
+        const previous = steps[index - 1]?.board;
+        if (transfer !== null && previous !== undefined) {
+          at(start, () => {
+            setShown({
+              board: boardInFlight(step, previous, transfer.to),
+              flight: transfer,
+            });
+            flightProgress.setValue(0);
+            Animated.timing(flightProgress, {
+              toValue: 1,
+              duration: FLY_MS,
+              useNativeDriver: true,
+            }).start();
+          });
+        }
+        at(transfer === null ? start : start + FLY_MS, () =>
+          setShown({ board: step.board, flight: null }),
         );
       });
       timers.current.push(
         setTimeout(() => {
           game.resolutionDone();
-          setFrame(null);
+          setShown(null);
           setView(game.view);
           setMessage(PLACE_INSTRUCTIONS);
           finish();
-        }, frames.length * FRAME_MS),
+        }, steps.length * FRAME_MS),
       );
     },
-    [finish, game],
+    [finish, flightProgress, game],
   );
 
+  const pan = usePanGesture({
+    runOnJS: true,
+    enabled: !view.isResolving && !view.isOver,
+    onActivate: () => {
+      boardRef.current?.measureInWindow((x, y) => {
+        boardOrigin.current = { x, y };
+      });
+    },
+    onUpdate: ({ translationX, translationY }) =>
+      dragOffset.setValue({ x: translationX, y: translationY }),
+    onDeactivate: ({ absoluteX, absoluteY, canceled }) => {
+      if (!canceled) drop.current({ x: absoluteX, y: absoluteY });
+    },
+    onFinalize: () => dragOffset.setValue({ x: 0, y: 0 }),
+  });
+
   const { width, height } = useWindowDimensions();
-  const board = frame ?? view.board;
+  const board = shown?.board ?? view.board;
+  const flight = shown?.flight ?? null;
   const unitProjection = createProjection({ x: 0, y: 0 }, 1);
   const unitPoints = board.map(({ coord }) => unitProjection.centerOf(coord));
   const xs = unitPoints.map((p) => p.x);
@@ -155,6 +231,21 @@ function SortGameView<TCoord extends ICoord>({
   );
   const cellSize = size * 0.92;
 
+  drop.current = (finger) => {
+    const origin = boardOrigin.current;
+    if (origin === null) return;
+    const coord = projection.coordAt({
+      x: finger.x - origin.x,
+      y: finger.y - origin.y,
+    });
+    const onBoard = board.some((cell) => cell.coord.key() === coord.key());
+    if (!onBoard) {
+      setMessage('Drop the stack on a cell of the board.');
+      return;
+    }
+    place(coord);
+  };
+
   return (
     <View style={styles.screen}>
       <View style={styles.stats}>
@@ -165,21 +256,20 @@ function SortGameView<TCoord extends ICoord>({
         <Text style={styles.detail}>Moves: {view.moveCount}</Text>
       </View>
       <View
+        ref={boardRef}
         testID="sort-board"
         style={{ width: boardWidth, height: boardHeight }}
       >
         {board.map(({ coord, chips }) => {
           const center = projection.centerOf(coord);
           return (
-            <Pressable
+            <View
               key={coord.key()}
-              accessibilityRole="button"
               accessibilityLabel={
                 chips === null ? 'Empty cell' : `Stack of ${chips.length} chips`
               }
-              onPress={() => place(coord)}
               style={[
-                styles.cellTarget,
+                styles.cell,
                 {
                   left: center.x - cellSize,
                   top: center.y - cellSize,
@@ -193,24 +283,98 @@ function SortGameView<TCoord extends ICoord>({
                 size={cellSize}
                 chips={chips}
               />
-            </Pressable>
+            </View>
           );
         })}
+        {flight !== null && (
+          <FlyingChips
+            from={projection.centerOf(flight.from)}
+            to={projection.centerOf(flight.to)}
+            size={cellSize}
+            chips={flight.chips}
+            progress={flightProgress}
+          />
+        )}
       </View>
       <View style={styles.tray}>
         <Text style={styles.trayLabel}>Next stack</Text>
-        <View style={{ width: size * 2, height: size * 2 }}>
-          <ColorStackCell
-            point={{ x: size, y: size }}
-            size={size * 0.92}
-            chips={view.tray}
-          />
-        </View>
+        <GestureDetector gesture={pan}>
+          <Animated.View
+            accessibilityLabel="Next stack, drag it onto the board"
+            style={{
+              width: size * 2,
+              height: size * 2,
+              transform: dragOffset.getTranslateTransform(),
+            }}
+          >
+            <ColorStackCell
+              point={{ x: size, y: size }}
+              size={size * 0.92}
+              chips={view.tray}
+            />
+          </Animated.View>
+        </GestureDetector>
       </View>
       <Text accessibilityLiveRegion="polite" style={styles.status}>
         {message}
       </Text>
     </View>
+  );
+}
+
+/**
+ * The chips of one transfer, flying from their stack to the target along a
+ * small arc while `progress` goes from 0 to 1.
+ */
+function FlyingChips({
+  from,
+  to,
+  size,
+  chips,
+  progress,
+}: {
+  from: BoardPoint;
+  to: BoardPoint;
+  size: number;
+  chips: readonly number[];
+  progress: Animated.Value;
+}) {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.cell,
+        {
+          left: from.x - size,
+          top: from.y - size,
+          width: size * 2,
+          height: size * 2,
+          transform: [
+            {
+              translateX: progress.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0, dx],
+              }),
+            },
+            {
+              translateY: progress.interpolate({
+                inputRange: [0, 0.5, 1],
+                outputRange: [0, dy / 2 - size * 0.6, dy],
+              }),
+            },
+          ],
+        },
+      ]}
+    >
+      <ChipStack
+        point={{ x: size, y: size }}
+        size={size}
+        chips={chips}
+        showCount={false}
+      />
+    </Animated.View>
   );
 }
 
@@ -234,7 +398,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
-  cellTarget: { position: 'absolute' },
+  cell: { position: 'absolute' },
   tray: { alignItems: 'center', marginTop: 12 },
   trayLabel: { fontSize: 14, color: '#465671', fontWeight: '600' },
   status: {

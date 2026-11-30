@@ -37,10 +37,6 @@ export function ColorStackCell({
   size: number;
   chips: readonly number[] | null;
 }) {
-  const barWidth = size * 1.1;
-  const space = size * 1.3;
-  const barHeight =
-    chips === null ? 0 : Math.min(size * 0.2, space / chips.length);
   return (
     <>
       <HexCell
@@ -48,42 +44,65 @@ export function ColorStackCell({
         size={size}
         color={chips === null ? EMPTY_CELL_COLOR : STACK_CELL_COLOR}
       />
-      {chips !== null && (
+      {chips !== null && <ChipStack point={point} size={size} chips={chips} />}
+    </>
+  );
+}
+
+/**
+ * Chips drawn bottom to top around `point`, without a cell: on a stack, or
+ * flying between stacks during a cascade (then without the count).
+ */
+export function ChipStack({
+  point,
+  size,
+  chips,
+  showCount = true,
+}: {
+  point: BoardPoint;
+  size: number;
+  chips: readonly number[];
+  showCount?: boolean;
+}) {
+  const barWidth = size * 1.1;
+  const space = size * 1.3;
+  const barHeight = Math.min(size * 0.2, space / Math.max(1, chips.length));
+  return (
+    <View
+      pointerEvents="none"
+      style={[
+        styles.stack,
+        {
+          left: point.x - barWidth / 2,
+          top: point.y - space / 2,
+          width: barWidth,
+          height: space,
+        },
+      ]}
+    >
+      {chips.map((color, index) => (
         <View
-          pointerEvents="none"
+          key={index}
           style={[
-            styles.stack,
+            styles.chip,
             {
-              left: point.x - barWidth / 2,
-              top: point.y - space / 2,
-              width: barWidth,
-              height: space,
+              height: Math.max(1, barHeight - 1),
+              backgroundColor: chipColor(color),
             },
           ]}
+        />
+      ))}
+      {showCount && (
+        <Text
+          style={[
+            styles.count,
+            { fontSize: Math.max(10, Math.round(size * 0.32)) },
+          ]}
         >
-          {chips.map((color, index) => (
-            <View
-              key={index}
-              style={[
-                styles.chip,
-                {
-                  height: Math.max(1, barHeight - 1),
-                  backgroundColor: chipColor(color),
-                },
-              ]}
-            />
-          ))}
-          <Text
-            style={[
-              styles.count,
-              { fontSize: Math.max(10, Math.round(size * 0.32)) },
-            ]}
-          >
-            {chips.length}
-          </Text>
-        </View>
+          {chips.length}
+        </Text>
       )}
-    </>
+    </View>
   );
 }
 

@@ -445,7 +445,7 @@ Each one needs the team's approval before it is added (`AGENTS.md`).
 | `expo`, `expo-status-bar`, `react`, `react-native`, `typescript` | cl | App base (template) | Setup |
 | `@shopify/react-native-skia` | cl | Draw the board (GPU) | Setup (spike): not installed, in open PR client #130 |
 | `react-native-reanimated` | cl | Animations on the UI thread | Setup (spike): not installed, in open PR client #130 |
-| `react-native-gesture-handler` | cl | Drag and swipe | Setup (spike): not installed, in open PR client #130 |
+| `react-native-gesture-handler` | cl | Drag and swipe | Installed in #88 (drag of the Hexa Sort stack, D-24), same version as the spike in open PR client #130 |
 | `@react-navigation/native`, `native-stack` (+ `react-native-screens`, `react-native-safe-area-context`) | cl | Navigation between screens | I1 |
 | `expo-sqlite`, `expo-asset` | cl | Local storage behind `IProgressRepository` and `IPendingScoreStore` (D-06); `expo-sqlite` imports `expo-asset` | Installed in HU29 (#40) |
 | `@types/node` | cl | Types of Node's built-in SQLite in the storage integration tests | Installed in HU29 (#40), dev only |
