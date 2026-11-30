@@ -2,6 +2,7 @@ import type { Either } from '@application/common/either';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import {
   SortGamePresenter,
+  type SortPlacementView,
   type SortStepView,
   type SortGameViewModel,
 } from '@adapters/presentation/hexa-sort/sort-game-presenter';
@@ -53,6 +54,13 @@ export class ColorStackMother {
   ];
 }
 
+/** The cascade steps of a placement, or none when it was rejected. */
+export function stepsOf<TCoord extends ICoord>(
+  placement: SortPlacementView<TCoord>,
+): readonly SortStepView<TCoord>[] {
+  return placement.kind === 'placed' ? placement.steps : [];
+}
+
 /** Testing API handle for a Hexa Sort session behind its presenter. */
 export class HexaSortScenario<TCoord extends ICoord> {
   constructor(
@@ -69,7 +77,7 @@ export class HexaSortScenario<TCoord extends ICoord> {
     return LEVEL_ID;
   }
 
-  whenPlacing(cell: TCoord): readonly SortStepView<TCoord>[] | null {
+  whenPlacing(cell: TCoord): SortPlacementView<TCoord> {
     return this.presenter.place(cell);
   }
 
@@ -93,14 +101,9 @@ export class HexaSortScenario<TCoord extends ICoord> {
  * and the finish-game stub.
  */
 export class HexaSortTestBuilder {
-  private seed = 7;
+  private readonly seed = 7;
   private goalTarget = UNREACHABLE_GOALS;
   private readonly stacks: { cell: HexCoord; chips: readonly number[] }[] = [];
-
-  givenSeed(seed: number): this {
-    this.seed = seed;
-    return this;
-  }
 
   givenGoalTarget(goals: number): this {
     this.goalTarget = goals;

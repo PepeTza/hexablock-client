@@ -2,6 +2,7 @@ import { HexCoord } from '@domain/engine/hex/hex-coord';
 import {
   ColorStackMother,
   HexaSortTestBuilder,
+  stepsOf,
 } from '@test/builders/hexa-sort-test-builder';
 import { SquareCoord } from '@test/builders/square-geometry';
 
@@ -17,14 +18,14 @@ describe('SortGamePresenter', () => {
       .build();
 
     // Act
-    const frames = sort.whenPlacing(CENTER);
+    const first = sort.whenPlacing(CENTER);
     const second = sort.whenPlacing(FAR_WEST);
 
     // Assert: the cascade is being shown, so the next placement is ignored
     // (RN-06).
-    expect(frames).not.toBeNull();
+    expect(first.kind).toBe('placed');
     expect(sort.view.isResolving).toBe(true);
-    expect(second).toBeNull();
+    expect(second.kind).toBe('rejected');
     expect(sort.view.moveCount).toBe(1);
   });
 
@@ -40,19 +41,19 @@ describe('SortGamePresenter', () => {
     const next = sort.whenPlacing(FAR_WEST);
 
     // Assert
-    expect(next).not.toBeNull();
+    expect(next.kind).toBe('placed');
     expect(sort.view.moveCount).toBe(2);
   });
 
-  it('should_return_one_frame_per_cascade_step_when_a_placement_merges', () => {
+  it('should_start_with_the_placed_stack_and_end_on_the_kept_board_when_a_placement_merges', () => {
     // Arrange
-    const builder = new HexaSortTestBuilder();
-    const tray = builder.trayTop();
-    const sort = builder.givenStack(EAST, ColorStackMother.matching).build();
+    const sort = new HexaSortTestBuilder()
+      .givenStack(EAST, ColorStackMother.matching)
+      .build();
     const trayChips = sort.view.tray;
 
     // Act
-    const frames = sort.whenPlacing(CENTER) ?? [];
+    const frames = stepsOf(sort.whenPlacing(CENTER));
 
     // Assert: first the placed stack, at least one merge, and the last
     // frame is the board the session kept.
@@ -62,7 +63,6 @@ describe('SortGamePresenter', () => {
     );
     expect(first?.chips).toEqual(trayChips);
     expect(frames.at(-1)?.board).toEqual(sort.view.board);
-    expect(trayChips.at(-1)).toBe(tray);
   });
 
   it('should_say_which_chips_move_where_when_a_placement_merges', () => {
@@ -73,7 +73,7 @@ describe('SortGamePresenter', () => {
     const sort = builder.givenStack(EAST, ColorStackMother.matching).build();
 
     // Act
-    const frames = sort.whenPlacing(CENTER) ?? [];
+    const frames = stepsOf(sort.whenPlacing(CENTER));
 
     // Assert: the placement itself moves nothing; the merge says where its
     // chips come from and go to, so the screen can animate them.
@@ -84,17 +84,21 @@ describe('SortGamePresenter', () => {
     expect(transfer?.chips).toEqual([tray]);
   });
 
-  it('should_reject_a_placement_on_an_occupied_cell', () => {
+  it('should_reject_the_placement_with_its_reason_when_the_cell_is_occupied', () => {
     // Arrange
     const sort = new HexaSortTestBuilder()
       .givenStack(EAST, ColorStackMother.otherThan)
       .build();
 
     // Act
-    const frames = sort.whenPlacing(EAST);
+    const placement = sort.whenPlacing(EAST);
 
-    // Assert: nothing changed and input is still accepted (RN-20).
-    expect(frames).toBeNull();
+    // Assert: the screen gets the session's reason, nothing changed and
+    // input is still accepted (RN-20).
+    expect(placement).toEqual({
+      kind: 'rejected',
+      reason: 'Cell already holds a stack',
+    });
     expect(sort.view.isResolving).toBe(false);
     expect(sort.view.moveCount).toBe(0);
   });
@@ -129,12 +133,12 @@ describe('SortGamePresenter', () => {
     ]);
   });
 
-  it('should_place_on_a_square_board', () => {
+  it('should_place_the_stack_when_the_board_is_square', () => {
     // Arrange
     const sort = new HexaSortTestBuilder().buildOnASquareRow(3);
 
     // Act
-    const frames = sort.whenPlacing(new SquareCoord(1, 0));
+    const frames = stepsOf(sort.whenPlacing(new SquareCoord(1, 0)));
 
     // Assert: the presenter never assumes hexagons; with no neighbour of
     // its colour the placed stack stays where it was placed.
@@ -144,6 +148,6 @@ describe('SortGamePresenter', () => {
       true,
       false,
     ]);
-    expect(frames?.[0]?.board).toEqual(sort.view.board);
+    expect(frames[0]?.board).toEqual(sort.view.board);
   });
 });
