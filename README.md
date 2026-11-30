@@ -130,6 +130,18 @@ npm start       # starts Expo; scan the QR code with Expo Go
 npm run android # starts Expo and opens an Android emulator or device
 ```
 
+### Android APK
+
+Every release has an installable APK, built by
+[`release-apk.yml`](./.github/workflows/release-apk.yml) when a tag `v*` is
+pushed (`expo prebuild` + Gradle). Download `hexablock-suite-vX.Y.Z.apk` from
+the [Releases](https://github.com/PepeTza/hexablock-client/releases) page,
+open it on the phone and allow installing apps from that source. It talks to
+the deployed API; without network the games still work offline.
+
+The APK is signed with the debug key of Expo's template, so it needs no
+secrets and installs on any phone, but it is not meant for Google Play.
+
 ### Admin panel
 
 The admin web panel lives in [`admin/`](./admin): a separate Vite + React app

@@ -38,7 +38,7 @@ Late on 2026-11-24: the date of the iteration has passed and the issue is open.
 |---|---|---|---|
 | I0 | T08 Skia spike | client #11 | Jesus; measurement by Ronald |
 | I1 | HU14, HU03, HU04, T13 (Hexa Lines) | client #33, #34, #35, #37 | Jesus |
-| I1 | T15 Android APK | client #39 | Kenneth |
+| I1 | T15 Android APK | client #39 | Kenneth; done 11-30 |
 | I1 | HU29 local persistence | client #40 | Kenneth; done by Ronald (11-29, agreed with Kenneth) |
 | I1 | T19 diagrams v1 | client #41, backend #21 | All |
 
@@ -429,7 +429,8 @@ Run in I0, one branch per repository and small commits per tool.
     - Backend: a `postgres:16` service, `prisma migrate deploy`, lint, types,
       unit and e2e tests.
     - T18 is not a workflow: Render deploys `main` after the checks pass
-      (backend #55). The APK workflow (T15) is pending.
+      (backend #55). The APK workflow (T15) is `release-apk.yml`: a tag
+      `v*` builds the APK and attaches it to the release (client #39).
 6. **`.vscode/extensions.json`:** in both `dbaeumer.vscode-eslint`,
    `esbenp.prettier-vscode`, `editorconfig.editorconfig`, `orta.vscode-jest`;
    client `expo.vscode-expo-tools`; backend `prisma.prisma`.
