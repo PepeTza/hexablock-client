@@ -1,11 +1,14 @@
 import { HttpAuthService } from '@adapters/http/http-auth-service';
+import { HttpProgressApi } from '@adapters/http/http-progress-api';
 import { HttpScoreApi } from '@adapters/http/http-score-api';
 import { HttpSeedConfigReader } from '@adapters/http/http-seed-config-reader';
 import { InMemoryEventBus } from '@adapters/events/in-memory-event-bus';
 import type { ISqlDatabase } from '@adapters/persistence/sql-database';
+import { SqlitePendingProgressSyncStore } from '@adapters/persistence/sqlite-pending-progress-sync-store';
 import { SqlitePendingScoreStore } from '@adapters/persistence/sqlite-pending-score-store';
 import { SqliteProgressRepository } from '@adapters/persistence/sqlite-progress-repository';
 import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
+import { ProgressSyncQueue } from '@adapters/queue/progress-sync-queue';
 import { ScoreSubmissionQueue } from '@adapters/queue/score-submission-queue';
 import { AccountPresenter } from '@adapters/presentation/account/account-presenter';
 import type { BoardProjectionFactory } from '@adapters/presentation/board/board-projection';
@@ -16,6 +19,7 @@ import { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines-game
 import { MergeGamePresenter } from '@adapters/presentation/hexa-merge/merge-game-presenter';
 import { AsyncExceptionHandlingCommandServiceDecorator } from '@application/aspects/exception-handling-decorator';
 import { AsyncLoggingCommandServiceDecorator } from '@application/aspects/logging-use-case-decorator';
+import { AsyncRetryCommandServiceDecorator } from '@application/aspects/retry-decorator';
 import { FinishGameUseCase } from '@application/use-cases/finish-game';
 import { VariantFactoryRegistry } from '@domain/engine/game/variant-factory';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
@@ -32,10 +36,12 @@ import type {
 } from '@application/ports/auth-service';
 import type { IAuthSessionStore } from '@application/ports/auth-session-store';
 import type { IEventBus } from '@application/ports/event-bus';
+import type { IDelay } from '@application/ports/delay';
 import type { IIdGenerator } from '@application/ports/id-generator';
 import type { IPendingScoreStore } from '@application/ports/pending-score-store';
 import type { ILevelRepository } from '@application/ports/level-repository';
 import type { IClock, ILogger } from '@application/ports/logger';
+import type { IProgressApi } from '@application/ports/progress-api';
 import type { IProgressRepository } from '@application/ports/progress-repository';
 import type { IScoreApi } from '@application/ports/score-api';
 import type { ISessionProvider } from '@application/ports/session-provider';
@@ -47,17 +53,23 @@ import {
 import { LoadProgressSummaryUseCase } from '@application/use-cases/load-progress-summary';
 import { LoginUseCase } from '@application/use-cases/login';
 import { LogoutUseCase } from '@application/use-cases/logout';
+import { PullProgressUseCase } from '@application/use-cases/pull-progress';
 import { RegisterUserUseCase } from '@application/use-cases/register-user';
 import {
   SubmitPendingScoresUseCase,
   type SubmitPendingScoresReport,
 } from '@application/use-cases/submit-pending-scores';
+import {
+  SyncProgressUseCase,
+  type SyncProgressReport,
+} from '@application/use-cases/sync-progress';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 
 import { FIT_DEMO_FACTORY, FIT_DEMO_ID, FIT_DEMO_LEVEL } from './fit-demo';
 import { ExpoCryptoIdGenerator } from './ids/expo-crypto-id-generator';
 import { ExpoSqliteDatabase } from './storage/expo-sqlite-database';
 import { SecureStoreAuthSessionStore } from './storage/secure-store-auth-session-store';
+import { TimeoutDelay } from './timers/timeout-delay';
 
 /** Services exposed to UI screens through `ServicesProvider`. */
 export interface AppServices {
@@ -84,6 +96,8 @@ export interface AppServiceDependencies {
   readonly authSessions?: IAuthSessionStore & ISessionProvider;
   readonly scoreApi?: IScoreApi;
   readonly ids?: IIdGenerator;
+  readonly progressApi?: IProgressApi;
+  readonly delay?: IDelay;
 }
 
 /** Used when no API URL is configured: every account action is `unavailable`. */
@@ -96,6 +110,19 @@ const OFFLINE_AUTH: IAuthService & IAccountRegistration = {
 const OFFLINE_SCORES: IScoreApi = {
   submit: () => Promise.resolve('retry-later'),
 };
+
+/** Used when no API URL is configured: progress stays queued. */
+const OFFLINE_PROGRESS: IProgressApi = {
+  push: () => Promise.resolve({ status: 'retry-later' }),
+  pull: () => Promise.resolve({ status: 'retry-later' }),
+};
+
+/**
+ * Waits between progress sync attempts while the server cannot be reached
+ * (CU-12 A1): about a minute in all, then the queue waits for the next
+ * trigger (finishing a game, logging in, opening the app).
+ */
+const PROGRESS_SYNC_WAITS_MS = [2000, 4000, 8000, 16000, 32000];
 
 /** The app accepts every role: player endpoints take any valid token. */
 const APP_LOGIN_ROLES = ['player', 'admin'] as const;
@@ -147,10 +174,23 @@ export function createAppServices(
     logger,
     clock,
   );
-  // A new session sends what that account left queued (CU-13, Observer).
+  const { progressSyncQueue, syncProgress, pullProgress } = createProgressSync(
+    new SqlitePendingProgressSyncStore(schema),
+    progress,
+    deps.progressApi ?? configuredProgressApi(),
+    deps.delay ?? new TimeoutDelay(),
+    authSessions,
+    logger,
+    clock,
+  );
+  // A new session sends what that account left queued and brings its
+  // progress from other phones (CU-11, CU-13, Observer).
   events.subscribe('SessionStarted', () => {
     void submitPendingScores.execute(undefined);
+    void pullProgress.execute(undefined);
   });
+  // Opening the app sends progress left queued in an earlier launch (CU-12).
+  void syncProgress.execute(undefined);
   const finishGame = new AsyncLoggingCommandServiceDecorator(
     'FinishGame',
     new AsyncExceptionHandlingCommandServiceDecorator(
@@ -159,8 +199,7 @@ export function createAppServices(
         progress,
         sessions: authSessions,
         scoreQueue,
-        // Progress sync arrives with #74.
-        progressSyncQueue: { enqueue: () => Promise.resolve() },
+        progressSyncQueue,
         eventBus: events,
         logger,
       }),
@@ -290,6 +329,82 @@ function createScoreQueue(
     }),
     submitPendingScores: submit,
   };
+}
+
+/**
+ * Wires the progress sync (CU-12): the queue the finish of a game feeds, the
+ * sync wrapped in its aspects (logging, exception handling, retries with
+ * growing waits while the server is unreachable) and the pull run when a
+ * session starts.
+ */
+function createProgressSync(
+  pending: SqlitePendingProgressSyncStore,
+  progress: IProgressRepository,
+  api: IProgressApi,
+  delay: IDelay,
+  sessions: IAuthSessionStore,
+  logger: ILogger,
+  clock: IClock,
+): {
+  readonly progressSyncQueue: ProgressSyncQueue;
+  readonly syncProgress: AsyncCommandService<void, SyncProgressReport>;
+  readonly pullProgress: AsyncCommandService<void, unknown>;
+} {
+  const syncProgress = new AsyncLoggingCommandServiceDecorator(
+    'SyncProgress',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new AsyncRetryCommandServiceDecorator(
+        new SyncProgressUseCase({
+          pending,
+          progress,
+          api,
+          sessions,
+          clock,
+          logger,
+        }),
+        delay,
+        {
+          waitsMs: PROGRESS_SYNC_WAITS_MS,
+          shouldRetry: (result) =>
+            result.isRight() && result.value.unreachable > 0,
+        },
+      ),
+    ),
+    logger,
+    clock,
+    { output: (report) => ({ ...report }) },
+  );
+  const pullProgress = new AsyncLoggingCommandServiceDecorator(
+    'PullProgress',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new PullProgressUseCase({
+        progress,
+        pending,
+        api,
+        sessions,
+        clock,
+        gameIds: MENU_VARIANTS.map((variant) => variant.gameId),
+        sync: syncProgress,
+      }),
+    ),
+    logger,
+    clock,
+    { output: (report) => ({ ...report }) },
+  );
+  return {
+    progressSyncQueue: new ProgressSyncQueue({
+      pending,
+      sessions,
+      sync: syncProgress,
+    }),
+    syncProgress,
+    pullProgress,
+  };
+}
+
+function configuredProgressApi(): IProgressApi {
+  const url = apiUrl();
+  return url === undefined ? OFFLINE_PROGRESS : new HttpProgressApi(url);
 }
 
 function apiUrl(): string | undefined {

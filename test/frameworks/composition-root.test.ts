@@ -6,6 +6,7 @@ import {
   VALID_CREDENTIALS,
 } from '@test/builders/auth-test-builder';
 import { NodeSqliteDatabase } from '@test/builders/node-sqlite-database';
+import { FakeProgressApi } from '@test/builders/progress-sync-test-builder';
 import {
   FakeIdGenerator,
   FakeScoreApi,
@@ -18,6 +19,7 @@ it('should_log_the_result_once_when_the_same_lines_game_finishes_twice', async (
   try {
     const game = createAppServices({
       database: new NodeSqliteDatabase(),
+      progressApi: new FakeProgressApi(),
     }).startLines();
 
     // Act
@@ -64,6 +66,7 @@ it('should_finish_the_game_when_the_player_has_an_active_session', async () => {
     const game = createAppServices({
       authSessions,
       database: new NodeSqliteDatabase(),
+      progressApi: new FakeProgressApi(),
     }).startLines(7);
 
     // Act
@@ -93,6 +96,7 @@ it('should_submit_pending_scores_when_a_session_starts', async () => {
   try {
     const services = createAppServices({
       database: new NodeSqliteDatabase(),
+      progressApi: new FakeProgressApi(),
       auth: new FakeAuthService(),
       authSessions: new FakeAuthSessionStore(aSession()),
       scoreApi,
@@ -120,6 +124,48 @@ it('should_submit_pending_scores_when_a_session_starts', async () => {
     expect(scoreApi.calls.map(({ score }) => score.sessionId)).toEqual([
       'score-1',
       'score-1',
+    ]);
+  } finally {
+    info.mockRestore();
+  }
+});
+
+it('should_send_the_progress_when_an_account_finishes_a_game', async () => {
+  // Arrange: the server answers each push and tells when the first arrives.
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const progressApi = new FakeProgressApi();
+  const firstPush = new Promise<void>((resolve) => {
+    progressApi.pushAnswer = (progress) => {
+      resolve();
+      return { status: 'merged', progress };
+    };
+  });
+  try {
+    const game = createAppServices({
+      authSessions: new FakeAuthSessionStore(aSession()),
+      database: new NodeSqliteDatabase(),
+      progressApi,
+      scoreApi: new FakeScoreApi(['accepted']),
+      ids: new FakeIdGenerator(),
+    }).startLines(7);
+
+    // Act
+    for (let turn = 0; turn < 100; turn++) {
+      const { board, tray } = game.view;
+      const candidate = tray
+        .flatMap((piece, slot) =>
+          piece === null ? [] : board.map(({ coord }) => ({ coord, slot })),
+        )
+        .find(({ coord, slot }) => game.preview(slot, coord).valid);
+      if (candidate === undefined) break;
+      game.place(candidate.slot, candidate.coord);
+    }
+    await game.finishIfOver();
+    await firstPush;
+
+    // Assert
+    expect(progressApi.pushed.map((each) => each.gameId)).toEqual([
+      'hexa-lines',
     ]);
   } finally {
     info.mockRestore();
