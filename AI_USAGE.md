@@ -1765,6 +1765,50 @@ One entry per significant use. Copy the template.
   - The Fit demo's level ids are not server UUIDs, so the server rejects them
     (logged and dropped) until the real levels arrive with #91.
 
+### 2026-11-30 — Hexa Sort game screen (issue #88)
+
+- **Tool / model:** Claude Code (claude-opus-5-5).
+- **Issue / PR:** #88.
+- **Prompt (paraphrase):** build the Hexa Sort game screen, so a player can
+  place stacks and watch the cascade, following the harness and the
+  course's testing architecture.
+- **Result:**
+  - `cascadeFrames`, which replays the `StackMerged` and `GoalCompleted`
+    events as boards, ending on the board the engine kept.
+  - `SortGamePresenter`, which keeps the session `resolving` until the
+    screen has shown every step (D-22, RN-06), and returns each step with
+    the chips that moved, from which cell to which.
+  - `SortGameScreen` and `ColorStackCell`: drag of the tray stack with
+    `react-native-gesture-handler` (D-24), and the moved chips flying to
+    their target along a small arc.
+  - A temporary demo level, so Level Selection can open Hexa Sort before the
+    10 levels of #89.
+  - Tests through `HexaSortTestBuilder` and `ColorStackMother` (Builder and
+    Object Mother), with RED observed first and mutation checks.
+- **Team modifications:**
+  - The owner noticed that #89 (the levels) is blocked by backend #32 and
+    chose to go on with a demo level instead of waiting.
+  - He asked that every new test use the course's Testing API.
+  - He tested the screen on his iPhone: the cascade was visible and taps
+    were ignored while it resolved. He then asked for drag and drop instead
+    of taps, and chose `react-native-gesture-handler` over `PanResponder`,
+    because D-24 requires it for the web build.
+  - He said the empty cell a cascade leaves between two stacks looked bad.
+    Once it was shown that RN-21 asks for it, he chose to improve the
+    animation (the flying chips) instead of changing the rule.
+- **Lessons / limitations:**
+  - The AI wrote the presenter before its tests; it noticed, removed the
+    code, watched the tests fail and restored it.
+  - Rebasing on `main` after #40 broke one test, because the app now opens
+    Expo SQLite; it passes the Node SQLite database, as #40's tests do.
+  - The gesture-handler 3 API was read from the package's own type
+    definitions. The drag and the flight have no automated test (the project
+    has no component tests); they were checked only on the owner's iPhone.
+  - `expo start --tunnel` did not work on Windows; the phone connected over
+    the LAN once the VPN was off.
+  - The demo level id (`sort-demo`) is not a server UUID, so the progress
+    sync of #74 is rejected for it (logged and dropped) until #89.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
