@@ -1809,6 +1809,33 @@ One entry per significant use. Copy the template.
   - The demo level id (`sort-demo`) is not a server UUID, so the progress
     sync of #74 is rejected for it (logged and dropped) until #89.
 
+### 2026-11-30 — Move the Hexa Sort specs to the Testing API (issue #225)
+
+- **Tool / model:** Claude Code (claude-opus-5-5).
+- **Issue / PR:** #225.
+- **Prompt (paraphrase):** move `hex-sort-game.test.ts` and
+  `sort-progress-model.test.ts` to the course's Testing API (Builder and
+  Object Mother) without deleting or weakening any test.
+- **Result:**
+  - `HexaSortTestBuilder.buildGame()` and `SortGameScenario`, with givens
+    in the game's language (`givenTowerForTheTray`,
+    `givenEveryCellFilledBut`, `givenATwoColourTray`...), replacing the
+    loose helpers.
+  - `ColorStackMother` takes the colour count instead of assuming four.
+  - `aSortProgress` and `aSortWin` Object Mothers.
+  - The two specs rewritten with the same 29 test names.
+- **Team modifications:**
+  - The owner approved extending the existing `HexaSortTestBuilder`
+    instead of the separate `SortGameTestBuilder`, `SortBoardMother` and
+    `PlayerProgressMother` the issue named, so one game has one builder
+    and the mothers follow the repository's style.
+- **Lessons / limitations:**
+  - The proof that no test was weakened is the same count (29) and one
+    mutant per spec file: a victory that needs `>` instead of `>=` and an
+    equal score counted as a record. Both were caught.
+  - The other six Hexa Sort specs still use their own setup; they were out
+    of the issue's scope.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
