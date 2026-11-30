@@ -38,7 +38,7 @@ Late on 2026-11-24: the date of the iteration has passed and the issue is open.
 |---|---|---|---|
 | I0 | T08 Skia spike | client #11 | Jesus; measurement by Ronald |
 | I1 | HU14, HU03, HU04, T13 (Hexa Lines) | client #33, #34, #35, #37 | Jesus |
-| I1 | T15 Android APK | client #39 | Kenneth; done 11-30 |
+| I1 | T15 Android APK | client #39 | Kenneth; workflow in PR #237 (APK built and tested on a phone); the release run from tag `v0.1.0` is pending |
 | I1 | HU29 local persistence | client #40 | Kenneth; done by Ronald (11-29, agreed with Kenneth) |
 | I1 | T19 diagrams v1 | client #41, backend #21 | All |
 
@@ -210,7 +210,7 @@ C = Kenneth Fung.
 | HU01 | feat(ui): main menu with variants and settings | cl | RF-14 | The 4 variants and settings; works offline | A | I1 | frameworks, feature |
 | T13 | feat(ui): Hexa Lines game screen and cell renderer | cl | RF-08 | A full game is playable; no rules in the UI | B | I1 | hexa-lines, adapters, frameworks, feature |
 | T14 | feat(ui): victory and defeat screens showing the seed | cl | RF-16, CU-07 | Score, seed, retry / next / new game | A | I1 | adapters, frameworks, feature |
-| T15 | ci: build Android APK and attach it to releases | cl | S-02 | Tag `v*` → APK in the release; tested with `v0.1.0` | C | I1 | chore |
+| T15 | ci: build Android APK and attach it to releases | cl | S-02 | Tag `vX.Y.Z` → APK in the release; tested with `v0.1.0` | C | I1 | chore |
 | HU29 | feat: save progress and records locally per variant | cl | RF-20, D-06 | Survives closing the app, offline | C | I1 | adapters, frameworks, feature |
 | T16 | feat(db): Prisma schema and initial migration | be | data-model §2–6 | Migrates an empty database; partial indexes present | C | I1 | frameworks, feature |
 | T17 | feat(api): error format, validation, logging interceptor and Swagger | be | RF-26, decision 22 | Errors use the contract's body; one log line per request; Swagger decorators on every DTO and controller so `/api/docs` matches the contract; error security of decision 22 (generic `500` with `requestId`, no secrets in logs, Swagger off in production) | C | I1 | adapters, frameworks, feature |
@@ -517,7 +517,7 @@ approval per commit, every agent needs its human at each gate of the
 
 ## 7. Pending decisions
 
-Twenty-three decisions, each with a recommendation. The five due on 11-12 block
+Twenty-four decisions, each with a recommendation. The five due on 11-12 block
 the setup. The **Status** column is updated when a decision is taken (the
 record is `architecture.md` §10, or the document named in **Status**) or
 resolved by a pull request.
@@ -547,6 +547,7 @@ resolved by a pull request.
 | 21 | Proposed values of the API contract | Accept the *(proposed)* values (username 3–20, password 8–72, rate limits) / change them | **Accept them** and mark them decided in `api-contracts.md`: HU30-be, T26 and the `bcrypt` row already assume them | 11-16 | Taken: api-contracts.md §1 and §3 (backend #40), password at most 72 bytes |
 | 22 | Error security (information disclosure) | Return the server's messages as they are / generic messages with the detail only in the log | **Generic outside, detailed inside.** Backend (T17, Track C): a global filter turns any unmapped error into a generic `500` with a `requestId`; no stack, SQL or Prisma detail in responses; logs never hold `/auth/*` bodies, the `Authorization` header or secrets; Swagger off in production; no `X-Powered-By`. Accepted risks: `409` on register reveals a username exists (mitigated by `429`), `/health` reports the database state. Client (HU30, HU31, T29, HU32, HU33, Track A): the HTTP adapter maps status codes to application errors (`InvalidCredentials`, `RateLimited`, `Offline`, `Unexpected`); the UI shows its own translated text and at most the `requestId`; the local `ILogger` never writes tokens or passwords. The contract (`api-contracts.md` §1) gets the `500` row and an "Error security" subsection, with approval | 11-22 (backend, with T17); I3 (client) | Backend done in `api-contracts.md` §1 (backend #39; follow-up backend #50); client part in I3 |
 | 23 | Web build (PWA / Expo Web) for iOS | Skia on the web too / SVG across platforms / Skia mobile + SVG web / no web build | **Skia on the web too:** the web spike of 11-29 ran at about 60 FPS on WebKit and on Safari on an iPhone, so one renderer serves every platform; web storage gets its own adapters behind the storage ports | 12-06 | Taken (11-29, client #107, by the task owner; iPhone test by Kenneth): architecture §10 D-24 |
+| 24 | Android package id and APK signing (T15) | Debug key of Expo's template / project keystore in a GitHub secret / EAS Build | **Debug key** with package `com.hexablock.suite`: the APK is only sideloaded from GitHub Releases, so it needs no secret or account. Accepted risk: anyone can sign an APK with the public debug key, so it is not meant for Google Play; a project keystore replaces it if the app is ever published | 11-30 | Taken (11-30, client #39, by Kenneth): architecture §10 D-25 |
 
 ### Possible over-engineering
 
