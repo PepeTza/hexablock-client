@@ -1899,9 +1899,12 @@ One entry per significant use. Copy the template.
   - The owner chose the package id and signing with the debug key of
     Expo's template (installable without secrets, not for Google Play).
   - The owner installed the APK on a Redmi phone and tested it: the games
-    play and login works.
+    play and login works once the Render instance is awake.
 - **Lessons / limitations:**
-  - The first build passed in CI on the first try (10.6 minutes). Before
+  - The first build passed in CI on the first try (run 46520752332 on
+    `3317457`, 10.6 minutes); the build after the review fixes passed too
+    (run 46534673392 on `ca81ed2`, 13.7 minutes). The phone test used the
+    APK from `3317457`. Before
     the phone test, the APK was inspected without installing it: package,
     Hermes bundle, inlined API URL, ARM libraries and v2 signature.
   - The phone could not log in at first ("could not reach the server")

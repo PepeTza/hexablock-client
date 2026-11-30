@@ -51,7 +51,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Set up Gradle with its cache
+      # setup-gradle saves its cache only on the default branch, where this
+      # workflow does not run, so each build starts cold (about 10 minutes).
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
       - name: Install dependencies
         run: npm ci
