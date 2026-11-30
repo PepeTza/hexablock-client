@@ -649,9 +649,9 @@ records on registering).
 - Logging in or registering publishes `SessionStarted` (Observer); the
   composition root subscribes the submission to it, so what an account left
   queued is sent when it logs in again.
-- Until the local storage of #40 exists, the queue lives in memory and is
-  lost if the app closes before sending. Automatic retries with backoff come
-  with #74.
+- The queue lives in the local SQLite database (D-06, #40), so a score not
+  sent yet survives closing the app. Automatic retries with backoff come with
+  #74.
 
 **Result:** the score is recorded in the leaderboard if valid and the
 player's best, or discarded and logged if implausible.
