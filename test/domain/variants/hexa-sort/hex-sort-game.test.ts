@@ -18,7 +18,7 @@ describe('createHexSortGame', () => {
 
     // Assert
     expect(sort.boardSize).toBe(19);
-    expect(sort.state.tray.height).toBeGreaterThanOrEqual(2);
+    expect(sort.state.tray.height).toBeGreaterThanOrEqual(sort.minTrayHeight);
     expect(sort.state).toMatchObject({ score: 0, moveCount: 0, goals: 0 });
   });
 
