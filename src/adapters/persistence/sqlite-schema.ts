@@ -1,0 +1,93 @@
+import type { ISqlDatabase } from './sql-database';
+
+/** The statements that take the database from one version to the next. */
+export type Migration = readonly string[];
+
+/**
+ * The local database, one entry per version (D-06). A new requirement adds a
+ * new entry at the end; existing entries never change, because phones that
+ * already ran them keep their data.
+ *
+ * Version 1: one row per variant (`progress`), one row per played level
+ * (`level_progress`) and the outbox of scores not sent yet (`pending_scores`).
+ * Rule values (stars, limits) are not checked here: the domain owns them.
+ */
+export const MIGRATIONS: readonly Migration[] = [
+  [
+    `CREATE TABLE progress (
+      game_id TEXT PRIMARY KEY NOT NULL,
+      high_score INTEGER NOT NULL
+    )`,
+    `CREATE TABLE level_progress (
+      game_id TEXT NOT NULL,
+      level_id TEXT NOT NULL,
+      completed INTEGER NOT NULL,
+      best_score INTEGER NOT NULL,
+      stars INTEGER NOT NULL,
+      PRIMARY KEY (game_id, level_id)
+    )`,
+    `CREATE TABLE pending_scores (
+      session_id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT NOT NULL,
+      game_id TEXT NOT NULL,
+      level_id TEXT,
+      score INTEGER NOT NULL,
+      seed INTEGER,
+      move_count INTEGER NOT NULL,
+      duration_ms INTEGER NOT NULL,
+      finished_at INTEGER NOT NULL
+    )`,
+  ],
+];
+
+/**
+ * Brings the database up to the latest version before the stores use it.
+ * SQLite keeps the version number in the file (`PRAGMA user_version`), so
+ * each migration runs once per phone, inside a transaction with its version
+ * bump. Source: SQLite, "PRAGMA user_version":
+ * https://www.sqlite.org/pragma.html#pragma_user_version
+ */
+export class SqliteSchema {
+  private ready: Promise<ISqlDatabase> | undefined;
+
+  constructor(
+    private readonly db: ISqlDatabase,
+    private readonly migrations: readonly Migration[] = MIGRATIONS,
+  ) {}
+
+  /**
+   * The migrated database. Every store waits on the same run, and a failed
+   * run is forgotten so the next call tries again.
+   */
+  open(): Promise<ISqlDatabase> {
+    this.ready ??= this.migrate().catch((error: unknown) => {
+      this.ready = undefined;
+      throw error;
+    });
+    return this.ready;
+  }
+
+  private async migrate(): Promise<ISqlDatabase> {
+    const current = await this.currentVersion();
+    for (let version = current; version < this.migrations.length; version++) {
+      const statements = this.migrations[version] ?? [];
+      await this.db.transaction(async (tx) => {
+        for (const statement of statements) {
+          await tx.run(statement);
+        }
+        // PRAGMA takes no parameters; the value is a loop counter, not input.
+        await tx.run(`PRAGMA user_version = ${version + 1}`);
+      });
+    }
+    return this.db;
+  }
+
+  private async currentVersion(): Promise<number> {
+    const [row] = await this.db.all('PRAGMA user_version');
+    const version = row?.user_version;
+    if (typeof version !== 'number') {
+      throw new Error('The local database did not report its version');
+    }
+    return version;
+  }
+}
