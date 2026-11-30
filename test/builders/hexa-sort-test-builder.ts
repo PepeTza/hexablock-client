@@ -2,7 +2,7 @@ import type { Either } from '@application/common/either';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import {
   SortGamePresenter,
-  type SortFrameView,
+  type SortStepView,
   type SortGameViewModel,
 } from '@adapters/presentation/hexa-sort/sort-game-presenter';
 import { BoardShape } from '@domain/engine/board/board-shape';
@@ -69,7 +69,7 @@ export class HexaSortScenario<TCoord extends ICoord> {
     return LEVEL_ID;
   }
 
-  whenPlacing(cell: TCoord): readonly SortFrameView<TCoord>[] | null {
+  whenPlacing(cell: TCoord): readonly SortStepView<TCoord>[] | null {
     return this.presenter.place(cell);
   }
 

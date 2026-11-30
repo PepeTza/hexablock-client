@@ -35,6 +35,24 @@ export interface SortCellView<TCoord extends ICoord> {
 export type SortFrameView<TCoord extends ICoord> =
   readonly SortCellView<TCoord>[];
 
+/** Chips that travel from one stack to another in a cascade step (RN-21). */
+export interface SortTransferView<TCoord extends ICoord> {
+  readonly from: TCoord;
+  readonly to: TCoord;
+  /** The moved run, bottom to top. */
+  readonly chips: readonly number[];
+}
+
+/**
+ * One step of a cascade: the board after it and, for a transfer, the chips
+ * that moved, so the screen can animate them; `null` for the placement and
+ * for a goal (RN-23).
+ */
+export interface SortStepView<TCoord extends ICoord> {
+  readonly board: SortFrameView<TCoord>;
+  readonly transfer: SortTransferView<TCoord> | null;
+}
+
 /** Read-only view model rendered by `SortGameScreen`. */
 export interface SortGameViewModel<TCoord extends ICoord> {
   readonly board: SortFrameView<TCoord>;
@@ -91,11 +109,11 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
   }
 
   /**
-   * Places the tray stack on `cell` (RN-20). Returns the frames of the
+   * Places the tray stack on `cell` (RN-20). Returns the steps of the
    * cascade, first the board with the placed stack, or `null` when the
    * session rejected the move (an occupied cell, or one still resolving).
    */
-  place(cell: TCoord): readonly SortFrameView<TCoord>[] | null {
+  place(cell: TCoord): readonly SortStepView<TCoord>[] | null {
     const before = this.cells();
     const stack = this.game.state.tray;
     const events: SortEvent<TCoord>[] = [];
@@ -107,7 +125,13 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
     const result = this.game.applyMove({ cell });
     stopListening();
     if (result.kind !== 'applied') return null;
-    return cascadeFrames(before, { cell, stack }, events).map(toFrameView);
+    // Frame 0 is the placement; frame i + 1 is the board after event i.
+    return cascadeFrames(before, { cell, stack }, events).map(
+      (frame, index) => ({
+        board: toFrameView(frame),
+        transfer: index === 0 ? null : toTransferView(events[index - 1]),
+      }),
+    );
   }
 
   /** The screen finished showing the cascade: input is accepted again. */
@@ -145,4 +169,15 @@ function toFrameView<TCoord extends ICoord>(
     coord,
     chips: stack?.chips ?? null,
   }));
+}
+
+function toTransferView<TCoord extends ICoord>(
+  event: SortEvent<TCoord> | undefined,
+): SortTransferView<TCoord> | null {
+  if (event?.type !== 'StackMerged') return null;
+  return {
+    from: event.from,
+    to: event.to,
+    chips: Array<number>(event.count).fill(event.color),
+  };
 }

@@ -57,10 +57,31 @@ describe('SortGamePresenter', () => {
     // Assert: first the placed stack, at least one merge, and the last
     // frame is the board the session kept.
     expect(frames.length).toBeGreaterThanOrEqual(2);
-    const first = frames[0]?.find((cell) => cell.coord.key() === CENTER.key());
+    const first = frames[0]?.board.find(
+      (cell) => cell.coord.key() === CENTER.key(),
+    );
     expect(first?.chips).toEqual(trayChips);
-    expect(frames.at(-1)).toEqual(sort.view.board);
+    expect(frames.at(-1)?.board).toEqual(sort.view.board);
     expect(trayChips.at(-1)).toBe(tray);
+  });
+
+  it('should_say_which_chips_move_where_when_a_placement_merges', () => {
+    // Arrange: east shows one chip of the tray's colour; the placed stack
+    // wins the tie as the resolving cell (RN-22), so east's chip moves to it.
+    const builder = new HexaSortTestBuilder();
+    const tray = builder.trayTop();
+    const sort = builder.givenStack(EAST, ColorStackMother.matching).build();
+
+    // Act
+    const frames = sort.whenPlacing(CENTER) ?? [];
+
+    // Assert: the placement itself moves nothing; the merge says where its
+    // chips come from and go to, so the screen can animate them.
+    expect(frames[0]?.transfer).toBeNull();
+    const transfer = frames[1]?.transfer;
+    expect(transfer?.from.key()).toBe(EAST.key());
+    expect(transfer?.to.key()).toBe(CENTER.key());
+    expect(transfer?.chips).toEqual([tray]);
   });
 
   it('should_reject_a_placement_on_an_occupied_cell', () => {
@@ -123,6 +144,6 @@ describe('SortGamePresenter', () => {
       true,
       false,
     ]);
-    expect(frames?.[0]).toEqual(sort.view.board);
+    expect(frames?.[0]?.board).toEqual(sort.view.board);
   });
 });
