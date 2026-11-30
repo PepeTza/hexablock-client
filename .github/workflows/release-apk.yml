@@ -1,0 +1,106 @@
+# T15 (client #39): builds the Android APK with `expo prebuild` + Gradle.
+# - A tag `v*` attaches the APK to that tag's GitHub Release.
+# - A pull request that changes this workflow or `app.json` only builds it and
+#   keeps it as a workflow artifact, so the pipeline is tested before merging.
+name: Android APK
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/release-apk.yml
+      - app.json
+  workflow_dispatch:
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HUSKY: '0'
+      # Inlined into the bundle at build time; the public deployed API.
+      EXPO_PUBLIC_API_URL: https://hexablock-api.onrender.com/api/v1
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle with its cache
+        uses: gradle/actions/setup-gradle@v6
+      - name: Install dependencies
+        run: npm ci
+      - name: Set the app version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ github.ref_name }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const app = JSON.parse(fs.readFileSync("app.json", "utf8"));
+            app.expo.version = process.env.TAG.replace(/^v/, "");
+            app.expo.android.versionCode = Number(process.env.BUILD_NUMBER);
+            fs.writeFileSync("app.json", JSON.stringify(app, null, 2) + "\n");
+          '
+      - name: Generate the native Android project
+        run: npx expo prebuild --platform android --no-install
+      # The release build is signed with the debug key of Expo's template:
+      # installable on any phone without secrets, not meant for Play Store.
+      - name: Build the release APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - name: Name the APK
+        env:
+          LABEL: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || github.sha }}
+        run: mv android/app/build/outputs/apk/release/app-release.apk "hexablock-suite-${LABEL}.apk"
+      - name: Keep the APK as a workflow artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-apk
+          path: hexablock-suite-*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Only this job may write: it creates the release and uploads the APK.
+    permissions:
+      contents: write
+    steps:
+      - name: Download the APK
+        uses: actions/download-artifact@v8
+        with:
+          name: android-apk
+      - name: Attach the APK to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" hexablock-suite-*.apk --clobber
+          else
+            gh release create "$TAG" hexablock-suite-*.apk --verify-tag --generate-notes
+          fi
