@@ -2,7 +2,10 @@ import { HttpAuthService } from '@adapters/http/http-auth-service';
 import { HttpScoreApi } from '@adapters/http/http-score-api';
 import { HttpSeedConfigReader } from '@adapters/http/http-seed-config-reader';
 import { InMemoryEventBus } from '@adapters/events/in-memory-event-bus';
-import { InMemoryPendingScoreStore } from '@adapters/persistence/in-memory-pending-score-store';
+import type { ISqlDatabase } from '@adapters/persistence/sql-database';
+import { SqlitePendingScoreStore } from '@adapters/persistence/sqlite-pending-score-store';
+import { SqliteProgressRepository } from '@adapters/persistence/sqlite-progress-repository';
+import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import { ScoreSubmissionQueue } from '@adapters/queue/score-submission-queue';
 import { AccountPresenter } from '@adapters/presentation/account/account-presenter';
 import type { BoardProjectionFactory } from '@adapters/presentation/board/board-projection';
@@ -20,7 +23,6 @@ import { createLinesGame } from '@domain/variants/hexa-lines/lines-game';
 import { LinesVariantFactory } from '@domain/variants/hexa-lines/lines-variant-factory';
 import { startMergeGame } from '@domain/variants/hexa-merge/merge-game';
 import { MergeVariantFactory } from '@domain/variants/hexa-merge/merge-variant-factory';
-import { InMemoryProgressRepository } from '@adapters/persistence/in-memory-progress-repository';
 import { GameResultPresenter } from '@adapters/presentation/game-result/game-result-presenter';
 import { MainMenuPresenter } from '@adapters/presentation/main-menu/main-menu-presenter';
 import { MENU_VARIANTS } from '@adapters/presentation/main-menu/menu-variants';
@@ -31,6 +33,7 @@ import type {
 import type { IAuthSessionStore } from '@application/ports/auth-session-store';
 import type { IEventBus } from '@application/ports/event-bus';
 import type { IIdGenerator } from '@application/ports/id-generator';
+import type { IPendingScoreStore } from '@application/ports/pending-score-store';
 import type { ILevelRepository } from '@application/ports/level-repository';
 import type { IClock, ILogger } from '@application/ports/logger';
 import type { IProgressRepository } from '@application/ports/progress-repository';
@@ -53,6 +56,7 @@ import type { AsyncCommandService } from '@application/use-cases/use-case';
 
 import { FIT_DEMO_FACTORY, FIT_DEMO_ID, FIT_DEMO_LEVEL } from './fit-demo';
 import { ExpoCryptoIdGenerator } from './ids/expo-crypto-id-generator';
+import { ExpoSqliteDatabase } from './storage/expo-sqlite-database';
 import { SecureStoreAuthSessionStore } from './storage/secure-store-auth-session-store';
 
 /** Services exposed to UI screens through `ServicesProvider`. */
@@ -71,6 +75,8 @@ export interface AppServices {
 
 /** Optional overrides used in integration and navigation tests. */
 export interface AppServiceDependencies {
+  /** The local database (D-06); the phone's SQLite file by default. */
+  readonly database?: ISqlDatabase;
   readonly progress?: IProgressRepository;
   readonly levels?: Pick<ILevelRepository, 'findByGame'>;
   readonly seedConfigs?: ISeedConfigRepository;
@@ -106,7 +112,9 @@ const DEFAULT_LEVELS: Pick<ILevelRepository, 'findByGame'> = {
 export function createAppServices(
   deps: AppServiceDependencies = {},
 ): AppServices {
-  const progress = deps.progress ?? new InMemoryProgressRepository();
+  // One database file for progress and the score outbox, migrated once.
+  const schema = new SqliteSchema(deps.database ?? new ExpoSqliteDatabase());
+  const progress = deps.progress ?? new SqliteProgressRepository(schema);
   const levels = deps.levels ?? DEFAULT_LEVELS;
   const seedConfigs = deps.seedConfigs ?? configuredSeedReader();
   const loadSummary = new LoadProgressSummaryUseCase({ progress });
@@ -132,6 +140,7 @@ export function createAppServices(
     clock,
   );
   const { scoreQueue, submitPendingScores } = createScoreQueue(
+    new SqlitePendingScoreStore(schema),
     deps.scoreApi ?? configuredScoreApi(),
     deps.ids ?? new ExpoCryptoIdGenerator(),
     authSessions,
@@ -249,6 +258,7 @@ function createAccountPresenter(
  * other triggers. The log keeps only the counts.
  */
 function createScoreQueue(
+  pending: IPendingScoreStore,
   api: IScoreApi,
   ids: IIdGenerator,
   sessions: IAuthSessionStore,
@@ -261,7 +271,6 @@ function createScoreQueue(
     SubmitPendingScoresReport
   >;
 } {
-  const pending = new InMemoryPendingScoreStore();
   const submit = new AsyncLoggingCommandServiceDecorator(
     'SubmitPendingScores',
     new AsyncExceptionHandlingCommandServiceDecorator(

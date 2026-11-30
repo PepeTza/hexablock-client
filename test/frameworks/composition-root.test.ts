@@ -5,6 +5,7 @@ import {
   FakeAuthSessionStore,
   VALID_CREDENTIALS,
 } from '@test/builders/auth-test-builder';
+import { NodeSqliteDatabase } from '@test/builders/node-sqlite-database';
 import {
   FakeIdGenerator,
   FakeScoreApi,
@@ -15,7 +16,9 @@ it('should_log_the_result_once_when_the_same_lines_game_finishes_twice', async (
   const now = jest.spyOn(Date, 'now').mockReturnValue(42);
   const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
   try {
-    const game = createAppServices().startLines();
+    const game = createAppServices({
+      database: new NodeSqliteDatabase(),
+    }).startLines();
 
     // Act
     for (let turn = 0; turn < 100; turn++) {
@@ -58,7 +61,10 @@ it('should_finish_the_game_when_the_player_has_an_active_session', async () => {
   const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
   const authSessions = new FakeAuthSessionStore(aSession());
   try {
-    const game = createAppServices({ authSessions }).startLines(7);
+    const game = createAppServices({
+      authSessions,
+      database: new NodeSqliteDatabase(),
+    }).startLines(7);
 
     // Act
     for (let turn = 0; turn < 100; turn++) {
@@ -86,6 +92,7 @@ it('should_submit_pending_scores_when_a_session_starts', async () => {
   const scoreApi = new FakeScoreApi(['retry-later', 'accepted']);
   try {
     const services = createAppServices({
+      database: new NodeSqliteDatabase(),
       auth: new FakeAuthService(),
       authSessions: new FakeAuthSessionStore(aSession()),
       scoreApi,
