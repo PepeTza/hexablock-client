@@ -44,6 +44,9 @@ export function GameResultScreen({ navigation, route }: GameResultScreenProps) {
         })
       }
       onBackToMenu={() => navigation.navigate('Home')}
+      onOpenLeaderboard={() =>
+        navigation.navigate('Leaderboard', { gameId, levelId })
+      }
     />
   );
 }

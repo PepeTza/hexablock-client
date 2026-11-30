@@ -9,4 +9,6 @@ export type RootStackParamList = {
   Settings: undefined;
   Account: undefined;
   GameResult: GameResultInput;
+  /** Opens on a variant and table; empty opens the first variant's global table. */
+  Leaderboard: { gameId?: GameId; levelId?: string | null } | undefined;
 };

@@ -10,6 +10,7 @@ import {
 import { AccountScreen } from '../screens/AccountScreen';
 import { GameResultScreen } from '../screens/GameResultScreen';
 import { HomeScreen } from '../screens/HomeScreen';
+import { LeaderboardScreen } from '../screens/LeaderboardScreen';
 import { LevelSelectionScreen } from '../screens/LevelSelectionScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { VariantPlaceholderScreen } from '../screens/VariantPlaceholderScreen';
@@ -26,7 +27,7 @@ export interface RootNavigatorProps {
   >;
 }
 
-/** Application stack navigator declaring home, level selection, variant, settings, account and result routes (D-20). */
+/** Application stack navigator declaring home, level selection, variant, settings, account, leaderboard and result routes (D-20). */
 export function RootNavigator({
   initialRouteName = 'Home',
   initialResultParams,
@@ -59,6 +60,11 @@ export function RootNavigator({
           name="Account"
           component={AccountScreen}
           options={{ title: 'Account' }}
+        />
+        <Stack.Screen
+          name="Leaderboard"
+          component={LeaderboardScreen}
+          options={{ title: 'Leaderboard' }}
         />
         <Stack.Screen
           name="GameResult"

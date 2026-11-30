@@ -9,6 +9,7 @@ export interface GameResultViewProps {
   readonly onNextLevel: (nextLevelId: string) => void;
   readonly onNewGame: () => void;
   readonly onBackToMenu: () => void;
+  readonly onOpenLeaderboard: () => void;
 }
 
 /**
@@ -22,6 +23,7 @@ export function GameResultView({
   onNextLevel,
   onNewGame,
   onBackToMenu,
+  onOpenLeaderboard,
 }: GameResultViewProps) {
   const { nextLevelId } = viewModel;
   const isVictory = viewModel.outcome === 'victory';
@@ -97,6 +99,18 @@ export function GameResultView({
           ]}
         >
           <Text style={styles.secondaryLabel}>New game</Text>
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Leaderboard"
+          onPress={onOpenLeaderboard}
+          style={({ pressed }) => [
+            styles.secondaryButton,
+            pressed && styles.secondaryButtonPressed,
+          ]}
+        >
+          <Text style={styles.secondaryLabel}>Leaderboard</Text>
         </Pressable>
 
         <Pressable
