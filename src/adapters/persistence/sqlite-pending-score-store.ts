@@ -6,7 +6,9 @@ import type {
 import type { SqlRow } from './sql-database';
 import {
   integerColumn,
+  integerValue,
   nullableIntegerColumn,
+  nullableIntegerValue,
   nullableTextColumn,
   textColumn,
 } from './sql-row';
@@ -20,7 +22,6 @@ import type { SqliteSchema } from './sqlite-schema';
 export class SqlitePendingScoreStore implements IPendingScoreStore {
   constructor(private readonly schema: SqliteSchema) {}
 
-  /** A score already queued (same `sessionId`) is kept as it is. */
   async add(score: PendingScore): Promise<void> {
     const db = await this.schema.open();
     await db.run(
@@ -34,11 +35,11 @@ export class SqlitePendingScoreStore implements IPendingScoreStore {
         score.userId,
         score.gameId,
         score.levelId,
-        score.score,
-        score.seed,
-        score.moveCount,
-        score.durationMs,
-        score.finishedAt,
+        integerValue(score.score, 'score'),
+        nullableIntegerValue(score.seed, 'seed'),
+        integerValue(score.moveCount, 'moveCount'),
+        integerValue(score.durationMs, 'durationMs'),
+        integerValue(score.finishedAt, 'finishedAt'),
       ],
     );
   }

@@ -80,4 +80,30 @@ describe('SqlitePendingScoreStore', () => {
     // Assert
     expect(await store.list()).toEqual([withLevel, withSeed]);
   });
+
+  it('should_keep_one_score_when_the_same_session_id_is_added_twice', async () => {
+    // Arrange
+    const store = new SqlitePendingScoreStore(anInMemorySchema().schema);
+    const first = aPendingScore({ score: 1200 });
+
+    // Act
+    await store.add(first);
+    await store.add(aPendingScore({ score: 999 }));
+
+    // Assert
+    expect(await store.list()).toEqual([first]);
+  });
+
+  it('should_refuse_a_score_with_decimals_when_it_is_queued', async () => {
+    // Arrange
+    const store = new SqlitePendingScoreStore(anInMemorySchema().schema);
+    await store.add(aPendingScore({ sessionId: 'whole' }));
+
+    // Act
+    const adding = store.add(aPendingScore({ sessionId: 'bad', score: 10.5 }));
+
+    // Assert: refused, and the queue still reads.
+    await expect(adding).rejects.toThrow('score');
+    expect(await store.list()).toEqual([aPendingScore({ sessionId: 'whole' })]);
+  });
 });

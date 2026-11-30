@@ -6,11 +6,11 @@ import type {
 import { SqliteProgressRepository } from '@adapters/persistence/sqlite-progress-repository';
 import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import {
-  aFitProgress,
   anInMemorySchema,
   aTemporaryDatabaseFile,
   NodeSqliteDatabase,
 } from '@test/builders/node-sqlite-database';
+import { aFitProgress } from '@test/builders/progress-test-builder';
 
 /** Fails the statements that start with `failing`, inside transactions too. */
 class FailingDatabase implements ISqlDatabase {
@@ -171,5 +171,22 @@ describe('SqliteProgressRepository', () => {
 
     // Assert
     await expect(loading).rejects.toThrow('completed');
+  });
+
+  it('should_refuse_progress_with_decimals_when_it_is_saved', async () => {
+    // Arrange
+    const repository = new SqliteProgressRepository(anInMemorySchema().schema);
+    await repository.save(aFitProgress());
+
+    // Act
+    const saving = repository.save(
+      aFitProgress({
+        levels: { 'fit-01': { completed: true, bestScore: 940, stars: 2.5 } },
+      }),
+    );
+
+    // Assert: refused, and the saved progress still reads.
+    await expect(saving).rejects.toThrow('stars');
+    expect(await repository.findByGame('hexa-fit')).toEqual(aFitProgress());
   });
 });

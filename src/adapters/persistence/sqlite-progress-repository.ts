@@ -5,7 +5,12 @@ import type {
   PlayerProgress,
 } from '@domain/progress/player-progress';
 
-import { booleanColumn, integerColumn, textColumn } from './sql-row';
+import {
+  booleanColumn,
+  integerColumn,
+  integerValue,
+  textColumn,
+} from './sql-row';
 import type { SqliteSchema } from './sqlite-schema';
 
 /**
@@ -51,7 +56,7 @@ export class SqliteProgressRepository implements IProgressRepository {
       await tx.run(
         `INSERT INTO progress (game_id, high_score) VALUES (?, ?)
            ON CONFLICT (game_id) DO UPDATE SET high_score = excluded.high_score`,
-        [progress.gameId, progress.highScore],
+        [progress.gameId, integerValue(progress.highScore, 'highScore')],
       );
       await tx.run('DELETE FROM level_progress WHERE game_id = ?', [
         progress.gameId,
@@ -65,8 +70,8 @@ export class SqliteProgressRepository implements IProgressRepository {
             progress.gameId,
             levelId,
             level.completed ? 1 : 0,
-            level.bestScore,
-            level.stars,
+            integerValue(level.bestScore, 'bestScore'),
+            integerValue(level.stars, 'stars'),
           ],
         );
       }
