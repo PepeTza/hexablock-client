@@ -1877,6 +1877,43 @@ One entry per significant use. Copy the template.
     strict ESLint (`no-unsafe-assignment`); narrowing via `'status' in answers`
     kept full type safety without casts.
 
+### 2026-11-30 — Android APK on releases (issue #39)
+
+- **Tool / model:** Claude Code (claude-opus-5-5).
+- **Issue / PR:** #39, PR #237.
+- **Prompt (paraphrase):** build the Android APK in GitHub Actions with
+  `expo prebuild` and Gradle when a version tag is pushed, and attach it to
+  the GitHub Release.
+- **Result:**
+  - `.github/workflows/release-apk.yml`: a `build` job (read-only) and a
+    `release` job, the only one allowed to write, which runs on `vX.Y.Z`
+    tags.
+  - Pull requests that change the workflow, `app.json`, the dependencies
+    or the assets build the APK as a workflow artifact, so a broken native
+    build shows up before a release.
+  - The version and Android `versionCode` come from the tag
+    (`v1.2.3` -> `10203`); malformed tags fail before Gradle runs.
+  - `android.package` `com.hexablock.suite` in `app.json`; README section
+    on downloading and installing the APK.
+- **Team modifications:**
+  - The owner chose the package id and signing with the debug key of
+    Expo's template (installable without secrets, not for Google Play).
+  - The owner installed the APK on a Redmi phone and tested it: the games
+    play and login works.
+- **Lessons / limitations:**
+  - The first build passed in CI on the first try (10.6 minutes). Before
+    the phone test, the APK was inspected without installing it: package,
+    Hermes bundle, inlined API URL, ARM libraries and v2 signature.
+  - The phone could not log in at first ("could not reach the server")
+    while the browser reached the API. The cause was the free Render
+    service sleeping: it took 53 seconds to wake up and the client gives
+    up after 10. That is outside this issue; it is proposed as a team
+    decision (keep-alive ping, longer client wait, or a paid plan).
+  - Gentle AI's review flagged the run-number `versionCode`, the narrow
+    pull request trigger and loose tag checks; those were fixed. Its
+    warning that the debug key lets anyone sign an "update" was kept as a
+    documented choice.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
