@@ -39,7 +39,7 @@ Late on 2026-11-24: the date of the iteration has passed and the issue is open.
 | I0 | T08 Skia spike | client #11 | Jesus; measurement by Ronald |
 | I1 | HU14, HU03, HU04, T13 (Hexa Lines) | client #33, #34, #35, #37 | Jesus |
 | I1 | T15 Android APK | client #39 | Kenneth |
-| I1 | HU29 local persistence | client #40 | Kenneth |
+| I1 | HU29 local persistence | client #40 | Kenneth; done by Ronald (11-29, agreed with Kenneth) |
 | I1 | T19 diagrams v1 | client #41, backend #21 | All |
 
 The first release, `v0.1.0`, is also pending: no repository has a release or a
@@ -447,7 +447,8 @@ Each one needs the team's approval before it is added (`AGENTS.md`).
 | `react-native-reanimated` | cl | Animations on the UI thread | Setup (spike): not installed, in open PR client #130 |
 | `react-native-gesture-handler` | cl | Drag and swipe | Setup (spike): not installed, in open PR client #130 |
 | `@react-navigation/native`, `native-stack` (+ `react-native-screens`, `react-native-safe-area-context`) | cl | Navigation between screens | I1 |
-| `expo-sqlite` (or `@react-native-async-storage/async-storage` if D-06 becomes key-value) | cl | Local storage behind `IProgressRepository` (D-06, provisional: SQLite) | I1: not installed, waits for HU29 |
+| `expo-sqlite`, `expo-asset` | cl | Local storage behind `IProgressRepository` and `IPendingScoreStore` (D-06); `expo-sqlite` imports `expo-asset` | Installed in HU29 (#40) |
+| `@types/node` | cl | Types of Node's built-in SQLite in the storage integration tests | Installed in HU29 (#40), dev only |
 | `expo-localization` | cl | Phone language (RN-41) | I4 |
 | `expo-audio` | cl | Sound effects and music | I4 |
 | `expo-crypto` | cl | `randomUUID` for `sessionId` | I3 |
@@ -524,7 +525,7 @@ resolved by a pull request.
 | 1 | Expo or bare React Native | Expo (managed + prebuild) / bare | **Expo:** Skia, Reanimated and Gesture Handler work; Expo Go lets us test on phones from day one; APK with `expo prebuild` and Gradle in Actions, no EAS account | 11-12 | Taken: D-17 (client #20) |
 | 2 | Admin panel framework | Vite + React / Next.js / React Native Web | **Vite + React + TypeScript** with an SVG grid: same React; Next.js is not needed (no SSR); React Native Web with Skia is complex | 11-12 | Taken: D-18 (client #20) |
 | 3 | How the panel imports the domain | TypeScript + Vite alias / npm workspaces / package | **`@domain` alias:** simplest; no package to publish (D-16) | 11-12 | Taken: D-19 (client #20); see decision 19 for what else the panel may import |
-| 4 | D-06 client local storage | SQLite / file or key-value JSON | **Key-value JSON (AsyncStorage)** behind `IProgressRepository`: little data, no migrations on the phone | 11-15 | Provisional: SQLite recorded in D-06 (client #20), infrastructure is decided by the team, so it does not wait for the professor (Ronald, 11-24); Kenneth confirms it in HU29, which starts with SQLite; the dependency table of §5 follows D-06, not this recommendation |
+| 4 | D-06 client local storage | SQLite / file or key-value JSON | **Key-value JSON (AsyncStorage)** behind `IProgressRepository`: little data, no migrations on the phone | 11-15 | Provisional: SQLite recorded in D-06 (client #20), infrastructure is decided by the team, so it does not wait for the professor (Ronald, 11-24); Kenneth confirms it in HU29, which starts with SQLite; the dependency table of §5 follows D-06, not this recommendation. **Taken (11-29, #40):** SQLite with two tables for progress, see architecture §10 D-06 |
 | 5 | Navigation | React Navigation / Expo Router | **React Navigation:** screens stay in `frameworks/ui` | 11-15 | Taken: D-20 (client #20) |
 | 6 | D-10 backend hosting | Render free / Railway / Fly.io / Koyeb | **Render free + Supabase free.** Risks: ~30–60 s cold start (warm it up before the defence) and Supabase pauses after 7 days without use | 11-15 | Taken: D-10 (client #20) |
 | 7 | D-07 piece catalog | Every shape of 1–5 cells (1+1+3+10+33 without flips) / a selection | **The 15 shapes of 1–4 cells plus ~6 of 5 cells**, with spawn weights in Lines | 11-17 | Taken: D-07 (client #20), including random orientation in Lines |

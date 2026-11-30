@@ -17,7 +17,7 @@ constraints.
 | Admin panel | React + TypeScript with Vite; SVG hex grid; imports `src/domain` through the `@domain` alias |
 | Backend | Node.js + TypeScript with NestJS; OpenAPI/Swagger; hosted on Render |
 | Database | PostgreSQL managed on Supabase (used only as a database) |
-| Client local storage | SQLite behind `IProgressRepository` (D-06, provisional) |
+| Client local storage | SQLite (`expo-sqlite`) behind `IProgressRepository` and `IPendingScoreStore` (D-06) |
 | Client session storage | `expo-secure-store` (Android Keystore) behind `IAuthSessionStore`, for the account JWT only (#62) |
 | Client random ids | `expo-crypto` (`randomUUID`) behind `IIdGenerator`, for the `sessionId` of each score (#75) |
 | CI/CD | GitHub Actions |
@@ -53,7 +53,7 @@ or in the domain model is listed here; a new port is added here first.
 
 | Port | Repo | Named in | Used by |
 |---|---|---|---|
-| `IProgressRepository` | client (local and remote implementations), backend | §2, `domain-model.md` | CU-07, CU-08, CU-12 |
+| `IProgressRepository` | client (local SQLite, D-06, #40; remote with #74), backend | §2, `domain-model.md` | CU-07, CU-08, CU-12 |
 | `ILevelRepository` | client, backend | §2, `domain-model.md` | CU-01, CU-08, CU-15, CU-17 |
 | `ISeedConfigRepository` | client, backend | `domain-model.md` | CU-01, CU-15, CU-18 |
 | `IAdminSeedConfigRepository` | client (`admin/`) | §2 | CU-18 (admin panel seed configuration read/save) |
@@ -64,7 +64,7 @@ or in the domain model is listed here; a new port is added here first.
 | `ISessionProvider` | client | CU-07 | CU-07 and the security aspect (RN-35); implemented by the secure-store session adapter, where an expired session is no session (CU-11 A5, #62) |
 | `IScoreSubmissionQueue` | client | CU-07 | CU-07, CU-13 (outbox: stores the score, then starts sending it; split from progress sync by ISP, #75) |
 | `IProgressSyncQueue` | client | CU-07 | CU-07, CU-12 (#74) |
-| `IPendingScoreStore` | client (in memory until #40) | CU-13 | CU-13 (scores not sent yet, each with its `sessionId` and `userId`, #75) |
+| `IPendingScoreStore` | client (local SQLite, D-06, #40) | CU-13 | CU-13 (scores not sent yet, each with its `sessionId` and `userId`, #75) |
 | `IScoreApi` | client | CU-13 | CU-13 (`POST /scores`, #75) |
 | `IIdGenerator` | client (`expo-crypto`) | CU-13 | CU-13 (`sessionId` of each queued score, #75) |
 | `IEventBus` | client | CU-07 | CU-02, CU-06, CU-07, CU-09, CU-10, CU-11 (Observer); `InMemoryEventBus` in the app, where the composition root subscribes (`SessionStarted` sends the account's queued scores, #75) |
@@ -303,7 +303,7 @@ comfort; affinity with the course language (TypeScript).
 | D-02 | Backend stack and database: NestJS + PostgreSQL on Supabase (ADR-01) |
 | D-03 | AI tooling: Claude as the common tool; `AI-Assisted` commit footer; `AGENTS.md` and the harness |
 | D-05 | Test coverage: 80 % in domain and use cases; Pact contract tests between client and backend |
-| D-06 | Client local storage (provisional, 2026-11-11): SQLite behind `IProgressRepository`. A key-value JSON store was the alternative; infrastructure is decided by the team (2026-11-24), and changing it only touches the storage adapter |
+| D-06 | Client local storage (taken 2026-11-29, #40; provisional since 2026-11-11): SQLite (`expo-sqlite`, file `hexablock.db`) behind `IProgressRepository` and `IPendingScoreStore`. Two tables for progress: `progress` (one row per variant, its high score) and `level_progress` (one row per level played); `save` replaces both in one transaction. `pending_scores` holds the score outbox. The schema is versioned with `PRAGMA user_version` (`sqlite-schema.ts`): a new requirement adds a migration. The adapters use a small `ISqlDatabase` interface, so their integration tests run on Node's built-in SQLite in memory. A key-value JSON store was the alternative; changing it only touches the storage adapters |
 | D-07 | Piece catalog (2026-11-11): the 15 poly-hex shapes of 1 to 4 cells plus about 6 shapes of 5 cells, kept as data. Hexa Lines gives each shape a spawn weight and may spawn a piece already rotated; the player still cannot rotate it (RN-11). Format (T12, 2026-11-20): `src/domain/engine/hex/hex-pieces.json`, one entry per shape with a stable `id` (`p<cells>-<nn>`) and its axial cells relative to the piece's centre `[0, 0]`, the cell it turns around (the cell closest to all the others). The 5-cell selection is `p5-01`, `p5-07`, `p5-16`, `p5-22`, `p5-26` and `p5-33`; [`piece-catalog.md`](./piece-catalog.md) draws every shape and the 27 alternatives. Spawn weights are not in the catalog: they belong to Hexa Lines |
 | D-08 | Scoring and stars: Hexa Lines and Hexa Fit formulas decided (see "D-08 — Hexa Lines scoring" and "D-08 — Hexa Fit scoring" below; client #129, #181); server plausibility in backend `api-contracts.md` §5 (backend #43); final values of RN-29 (Merge) and RN-40 (Sort) remain pending |
 | D-10 | Backend deployed online on Render (free plan), with the database on Supabase (free plan). Known limits: the service sleeps after 15 minutes idle (first request takes 30–60 s) and Supabase pauses a project after 7 days without use |

@@ -20,8 +20,8 @@ export interface PendingScore {
 }
 
 /**
- * Port (DIP): the outbox of scores not sent yet. In memory until the local
- * storage of #40 exists; then a persistent adapter keeps them across launches.
+ * Port (DIP): the outbox of scores not sent yet. The app keeps it in the local
+ * SQLite database (D-06), so it survives closing the app.
  */
 export interface IPendingScoreStore {
   add(score: PendingScore): Promise<void>;

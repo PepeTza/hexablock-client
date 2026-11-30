@@ -4,9 +4,8 @@ import type {
 } from '@application/ports/pending-score-store';
 
 /**
- * Outbox of scores kept in memory: they are lost if the app closes before
- * they are sent. Replaced by a persistent adapter once the local storage of
- * #40 (D-06) exists; nothing else changes.
+ * Outbox of scores kept in memory, used by the queue and use case tests. The
+ * app uses `SqlitePendingScoreStore` (D-06).
  */
 export class InMemoryPendingScoreStore implements IPendingScoreStore {
   private scores: readonly PendingScore[] = [];
