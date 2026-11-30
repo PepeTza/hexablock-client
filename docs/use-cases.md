@@ -707,9 +707,23 @@ from the menu or from the result screen.
 
 **Result:** the player sees the leaderboard, current or the last downloaded.
 
-**Design note:** caching aspect (statement 3.5): a decorator keeps the result
-for a short interval (e.g. one minute) and avoids repeating the request if the
-player reopens the leaderboard right away.
+**Design notes (#85)**
+
+- Port `ILeaderboardApi` (`HttpLeaderboardApi`) reads
+  `GET /leaderboard/{gameId}?levelId=`, translates ISO timestamps to epoch
+  milliseconds and validates every field (Anti-Corruption Layer); unreadable
+  answers map to `unavailable`, never trusted.
+- Aspect chain in `composition-root.ts`:
+  Logging → ExceptionHandling → `AsyncAuthorizationCommandServiceDecorator`
+  (RN-35, returns `guest` without running the use case when there is no
+  active session) → `AsyncCachingCommandServiceDecorator` (1-minute interval,
+  caches only `ok` results, keyed by `gameId` and `levelId`) →
+  `GetLeaderboardUseCase`.
+- Authorization wraps the cache so logging out never serves a cached table.
+  `SessionStarted` clears the cache so a new account does not see the
+  previous account's `me` position.
+- A2 offline dated copy in SQLite is deferred (listed in "What gets cut
+  first"); without a connection the player sees an offline notice.
 
 ---
 
