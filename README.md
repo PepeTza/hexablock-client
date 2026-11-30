@@ -133,7 +133,7 @@ npm run android # starts Expo and opens an Android emulator or device
 ### Android APK
 
 Every release has an installable APK, built by
-[`release-apk.yml`](./.github/workflows/release-apk.yml) when a tag `v*` is
+[`release-apk.yml`](./.github/workflows/release-apk.yml) when a tag `vX.Y.Z` is
 pushed (`expo prebuild` + Gradle). Download `hexablock-suite-vX.Y.Z.apk` from
 the [Releases](https://github.com/PepeTza/hexablock-client/releases) page,
 open it on the phone and allow installing apps from that source. It talks to

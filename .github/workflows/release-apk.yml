@@ -1,17 +1,24 @@
 # T15 (client #39): builds the Android APK with `expo prebuild` + Gradle.
-# - A tag `v*` attaches the APK to that tag's GitHub Release.
-# - A pull request that changes this workflow or `app.json` only builds it and
-#   keeps it as a workflow artifact, so the pipeline is tested before merging.
+# - A tag `vX.Y.Z` attaches the APK to that tag's GitHub Release.
+# - A pull request that changes the native build inputs (this workflow,
+#   `app.json`, dependencies or assets) only builds it and keeps it as a
+#   workflow artifact, so a broken build shows up before the release.
+# - A manual run (workflow_dispatch) builds it the same way, named after the
+#   commit, without a release.
 name: Android APK
 
 on:
   push:
-    tags: ['v*']
+    # Only vX.Y.Z tags: anything else would fail the version step.
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
     branches: [main]
     paths:
       - .github/workflows/release-apk.yml
       - app.json
+      - package.json
+      - package-lock.json
+      - assets/**
   workflow_dispatch:
 
 concurrency:
@@ -52,13 +59,22 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           TAG: ${{ github.ref_name }}
-          BUILD_NUMBER: ${{ github.run_number }}
+        # Android only installs an update whose versionCode is higher than the
+        # installed one, so it comes from the tag: v1.2.3 -> 10203.
         run: |
           node -e '
             const fs = require("node:fs");
+            // No leading zeros, so each tag maps to one versionCode.
+            const part = "(0|[1-9]\\d*)";
+            const match = new RegExp(`^v${part}\\.${part}\\.${part}$`).exec(process.env.TAG);
+            const [major, minor, patch] = (match ?? []).slice(1).map(Number);
+            if (!match || minor > 99 || patch > 99 || major + minor + patch === 0) {
+              console.error(`Tag ${process.env.TAG} is not vX.Y.Z above v0.0.0 with Y and Z up to 99`);
+              process.exit(1);
+            }
             const app = JSON.parse(fs.readFileSync("app.json", "utf8"));
-            app.expo.version = process.env.TAG.replace(/^v/, "");
-            app.expo.android.versionCode = Number(process.env.BUILD_NUMBER);
+            app.expo.version = `${major}.${minor}.${patch}`;
+            app.expo.android.versionCode = major * 10000 + minor * 100 + patch;
             fs.writeFileSync("app.json", JSON.stringify(app, null, 2) + "\n");
           '
       - name: Generate the native Android project

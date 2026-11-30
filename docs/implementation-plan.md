@@ -430,7 +430,7 @@ Run in I0, one branch per repository and small commits per tool.
       unit and e2e tests.
     - T18 is not a workflow: Render deploys `main` after the checks pass
       (backend #55). The APK workflow (T15) is `release-apk.yml`: a tag
-      `v*` builds the APK and attaches it to the release (client #39).
+      `vX.Y.Z` builds the APK and attaches it to the release (client #39).
 6. **`.vscode/extensions.json`:** in both `dbaeumer.vscode-eslint`,
    `esbenp.prettier-vscode`, `editorconfig.editorconfig`, `orta.vscode-jest`;
    client `expo.vscode-expo-tools`; backend `prisma.prisma`.
