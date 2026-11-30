@@ -289,3 +289,33 @@ it('should_fetch_again_when_another_account_logs_in_within_the_cache_interval', 
     now.mockRestore();
   }
 });
+
+it('should_require_an_account_instead_of_serving_the_cached_table_when_the_player_logs_out', async () => {
+  // Arrange
+  const now = jest.spyOn(Date, 'now').mockReturnValue(NOW);
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const leaderboardApi = new FakeLeaderboardApi();
+  try {
+    const services = createAppServices({
+      database: new NodeSqliteDatabase(),
+      progressApi: new FakeProgressApi(),
+      authSessions: new FakeAuthSessionStore(aSession()),
+      leaderboardApi,
+    });
+
+    // Act
+    await services.leaderboard.load({ gameId: 'hexa-lines', levelId: null });
+    await services.account.logout();
+    const afterLogout = await services.leaderboard.load({
+      gameId: 'hexa-lines',
+      levelId: null,
+    });
+
+    // Assert
+    expect(leaderboardApi.calls).toHaveLength(1);
+    expect(afterLogout.kind).toBe('account-required');
+  } finally {
+    info.mockRestore();
+    now.mockRestore();
+  }
+});

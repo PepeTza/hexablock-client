@@ -203,4 +203,90 @@ describe('LeaderboardPresenter', () => {
     // Assert
     expect(options).toEqual([{ levelId: null, label: 'Global' }]);
   });
+
+  it('should_ask_to_log_in_again_when_the_session_has_expired', async () => {
+    // Arrange
+    const presenter = new LeaderboardPresenter({
+      getLeaderboard: stubGetLeaderboard({ status: 'session-expired' }),
+      variants: MENU_VARIANTS,
+    });
+
+    // Act
+    const viewModel = await presenter.load({
+      gameId: 'hexa-lines',
+      levelId: null,
+    });
+
+    // Assert
+    expect(viewModel).toEqual({
+      kind: 'account-required',
+      message: 'Your session expired. Log in again to see the leaderboard.',
+      actionLabel: 'Go to account',
+    });
+  });
+
+  it('should_show_a_not_found_notice_when_the_table_does_not_exist', async () => {
+    // Arrange
+    const presenter = new LeaderboardPresenter({
+      getLeaderboard: stubGetLeaderboard({ status: 'not-found' }),
+      variants: MENU_VARIANTS,
+    });
+
+    // Act
+    const viewModel = await presenter.load({
+      gameId: 'hexa-sort',
+      levelId: 'missing',
+    });
+
+    // Assert
+    expect(viewModel).toEqual({
+      kind: 'notice',
+      message: 'This table has no leaderboard yet.',
+    });
+  });
+
+  it('should_show_an_empty_table_label_when_nobody_has_scored_yet', async () => {
+    // Arrange
+    const presenter = new LeaderboardPresenter({
+      getLeaderboard: stubGetLeaderboard({
+        status: 'ok',
+        table: aLeaderboardTable({ entries: [], me: null }),
+        username: 'new_player',
+      }),
+      variants: MENU_VARIANTS,
+    });
+
+    // Act
+    const viewModel = await presenter.load({
+      gameId: 'hexa-lines',
+      levelId: null,
+    });
+
+    // Assert
+    expect(viewModel.kind === 'table' && viewModel.emptyLabel).toBe(
+      'No scores yet. Be the first!',
+    );
+  });
+
+  it('should_show_an_unexpected_notice_when_the_use_case_returns_left', async () => {
+    // Arrange
+    const presenter = new LeaderboardPresenter({
+      getLeaderboard: {
+        execute: () => Promise.resolve(Either.left(new Error('boom'))),
+      },
+      variants: MENU_VARIANTS,
+    });
+
+    // Act
+    const viewModel = await presenter.load({
+      gameId: 'hexa-lines',
+      levelId: null,
+    });
+
+    // Assert
+    expect(viewModel).toEqual({
+      kind: 'notice',
+      message: 'Something went wrong. Try again.',
+    });
+  });
 });
