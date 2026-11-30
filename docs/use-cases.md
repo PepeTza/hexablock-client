@@ -606,8 +606,24 @@ connection.
 
 **Result:** device and server progress are equal and merged.
 
-**Design note:** sending the same thing twice gives the same result, because
-the merge always keeps the best; that makes retries safe.
+**Design notes (#74)**
+
+- Sending the same thing twice gives the same result, because the merge
+  always keeps the best; that makes retries safe.
+- The queue (`IPendingProgressSyncStore`) keeps one entry per account and
+  variant in the local database, so it survives closing the app. Each run
+  sends only the active account's entries.
+- Triggers implemented: finishing a game, a session starting
+  (`SessionStarted`: `GET /progress` merged into local progress, then every
+  local variant queued, A3) and opening the app. Regaining the connection is
+  not detected yet; the retries cover a short outage.
+- A1 is the retry aspect: 2, 4, 8, 16 and 32 s while the server cannot be
+  reached. A `401` is not retried (A2).
+- The server only knows completed levels, so the stored result is merged with
+  the local one: levels started on this phone are kept.
+- Progress the server rejects as malformed (`400`, for example a level it does
+  not know) leaves the queue and is logged, because sending it again cannot
+  help.
 
 ---
 
