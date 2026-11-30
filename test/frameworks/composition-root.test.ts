@@ -6,8 +6,13 @@ import {
   aSession,
   FakeAuthService,
   FakeAuthSessionStore,
+  NOW,
   VALID_CREDENTIALS,
 } from '@test/builders/auth-test-builder';
+import {
+  aLeaderboardTable,
+  FakeLeaderboardApi,
+} from '@test/builders/leaderboard-test-builder';
 import { NodeSqliteDatabase } from '@test/builders/node-sqlite-database';
 import {
   aLinesProgress,
@@ -229,4 +234,58 @@ it('should_list_the_sort_demo_level_when_sort_levels_are_loaded', async () => {
   expect(levels).toEqual([
     expect.objectContaining({ id: 'sort-demo', order: 1, locked: false }),
   ]);
+});
+
+it('should_fetch_again_when_another_account_logs_in_within_the_cache_interval', async () => {
+  // Arrange
+  const now = jest.spyOn(Date, 'now').mockReturnValue(NOW);
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const sessionA = aSession({
+    userId: 'user-a',
+    username: 'alice',
+    accessToken: 'tok-a',
+  });
+  const sessionB = aSession({
+    userId: 'user-b',
+    username: 'bob',
+    accessToken: 'tok-b',
+  });
+  const leaderboardApi = new FakeLeaderboardApi([
+    { status: 'ok', table: aLeaderboardTable({ me: { rank: 3, score: 500 } }) },
+    { status: 'ok', table: aLeaderboardTable({ me: { rank: 9, score: 100 } }) },
+  ]);
+  try {
+    const services = createAppServices({
+      database: new NodeSqliteDatabase(),
+      progressApi: new FakeProgressApi(),
+      auth: new FakeAuthService({ status: 'authenticated', session: sessionB }),
+      authSessions: new FakeAuthSessionStore(sessionA),
+      leaderboardApi,
+    });
+
+    // Act
+    const first = await services.leaderboard.load({
+      gameId: 'hexa-lines',
+      levelId: null,
+    });
+    await services.account.login(VALID_CREDENTIALS);
+    const second = await services.leaderboard.load({
+      gameId: 'hexa-lines',
+      levelId: null,
+    });
+
+    // Assert
+    expect(leaderboardApi.calls).toHaveLength(2);
+    expect(leaderboardApi.calls[0]?.accessToken).toBe('tok-a');
+    expect(leaderboardApi.calls[1]?.accessToken).toBe('tok-b');
+    expect(first.kind === 'table' && first.meLabel).toBe(
+      'Your position: #3 · 500',
+    );
+    expect(second.kind === 'table' && second.meLabel).toBe(
+      'Your position: #9 · 100',
+    );
+  } finally {
+    info.mockRestore();
+    now.mockRestore();
+  }
 });

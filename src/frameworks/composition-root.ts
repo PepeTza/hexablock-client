@@ -1,4 +1,5 @@
 import { HttpAuthService } from '@adapters/http/http-auth-service';
+import { HttpLeaderboardApi } from '@adapters/http/http-leaderboard-api';
 import { HttpProgressApi } from '@adapters/http/http-progress-api';
 import { HttpScoreApi } from '@adapters/http/http-score-api';
 import { HttpSeedConfigReader } from '@adapters/http/http-seed-config-reader';
@@ -11,6 +12,7 @@ import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import { ProgressSyncQueue } from '@adapters/queue/progress-sync-queue';
 import { ScoreSubmissionQueue } from '@adapters/queue/score-submission-queue';
 import { AccountPresenter } from '@adapters/presentation/account/account-presenter';
+import { LeaderboardPresenter } from '@adapters/presentation/leaderboard/leaderboard-presenter';
 import type { BoardProjectionFactory } from '@adapters/presentation/board/board-projection';
 import { HexBoardProjection } from '@adapters/presentation/board/hex-board-projection';
 import type { ISeedConfigRepository } from '@application/ports/seed-config-repository';
@@ -18,6 +20,8 @@ import { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-prese
 import { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines-game-presenter';
 import { MergeGamePresenter } from '@adapters/presentation/hexa-merge/merge-game-presenter';
 import { SortGamePresenter } from '@adapters/presentation/hexa-sort/sort-game-presenter';
+import { AsyncAuthorizationCommandServiceDecorator } from '@application/aspects/authorization-decorator';
+import { AsyncCachingCommandServiceDecorator } from '@application/aspects/caching-decorator';
 import { AsyncExceptionHandlingCommandServiceDecorator } from '@application/aspects/exception-handling-decorator';
 import { AsyncCoalescingCommandServiceDecorator } from '@application/aspects/coalescing-decorator';
 import { AsyncLoggingCommandServiceDecorator } from '@application/aspects/logging-use-case-decorator';
@@ -40,6 +44,7 @@ import type { IAuthSessionStore } from '@application/ports/auth-session-store';
 import type { IEventBus } from '@application/ports/event-bus';
 import type { IDelay } from '@application/ports/delay';
 import type { IIdGenerator } from '@application/ports/id-generator';
+import type { ILeaderboardApi } from '@application/ports/leaderboard-api';
 import type { IPendingScoreStore } from '@application/ports/pending-score-store';
 import type { ILevelRepository } from '@application/ports/level-repository';
 import type { IClock, ILogger } from '@application/ports/logger';
@@ -47,6 +52,7 @@ import type { IProgressApi } from '@application/ports/progress-api';
 import type { IProgressRepository } from '@application/ports/progress-repository';
 import type { IScoreApi } from '@application/ports/score-api';
 import type { ISessionProvider } from '@application/ports/session-provider';
+import { GetLeaderboardUseCase } from '@application/use-cases/get-leaderboard';
 import {
   LoadLevelsUseCase,
   type LevelSelection,
@@ -83,6 +89,7 @@ export interface AppServices {
   readonly mainMenu: MainMenuPresenter;
   readonly gameResult: GameResultPresenter;
   readonly account: AccountPresenter;
+  readonly leaderboard: LeaderboardPresenter;
   readonly loadLevels?: AsyncCommandService<LoadLevelsInput, LevelSelection>;
   readonly createBoardProjection: BoardProjectionFactory<HexCoord>;
   readonly startFit: () => FitGamePresenter<HexCoord>;
@@ -111,6 +118,7 @@ export interface AppServiceDependencies {
   readonly scoreApi?: IScoreApi;
   readonly ids?: IIdGenerator;
   readonly progressApi?: IProgressApi;
+  readonly leaderboardApi?: ILeaderboardApi;
   readonly delay?: IDelay;
 }
 
@@ -130,6 +138,14 @@ const OFFLINE_PROGRESS: IProgressApi = {
   push: () => Promise.resolve({ status: 'retry-later' }),
   pull: () => Promise.resolve({ status: 'retry-later' }),
 };
+
+/** Used when no API URL is configured: every leaderboard read is offline. */
+const OFFLINE_LEADERBOARD: ILeaderboardApi = {
+  fetch: () => Promise.resolve({ status: 'unavailable' }),
+};
+
+/** Short cache interval for the leaderboard aspect (CU-14, 1 minute). */
+const LEADERBOARD_CACHE_TTL_MS = 60_000;
 
 /**
  * Waits between progress sync attempts while the server cannot be reached
@@ -204,9 +220,18 @@ export function createAppServices(
     logger,
     clock,
   );
-  // A new session sends what that account left queued and brings its
-  // progress from other phones (CU-11, CU-13, Observer).
+  const { leaderboard, clearLeaderboardCache } = createLeaderboardPresenter(
+    deps.leaderboardApi ?? configuredLeaderboardApi(),
+    authSessions,
+    loadLevels,
+    logger,
+    clock,
+  );
+  // A new session sends what that account left queued, brings its progress
+  // from other phones and drops any table cached for a previous account
+  // (CU-11, CU-13, CU-14, Observer).
   events.subscribe('SessionStarted', () => {
+    clearLeaderboardCache();
     void submitPendingScores.execute(undefined);
     void pullProgress.execute(undefined);
   });
@@ -266,6 +291,7 @@ export function createAppServices(
     mainMenu,
     gameResult,
     account,
+    leaderboard,
     loadLevels,
     createBoardProjection,
     startLines,
@@ -434,6 +460,59 @@ function createProgressSync(
     syncProgress,
     pullProgress,
   };
+}
+
+/**
+ * Wires the leaderboard (CU-14): logging, exception handling, authorization
+ * (RN-35, outside the cache so logging out never shows a cached table) and
+ * the short-lived cache. Only `ok` results are cached.
+ */
+function createLeaderboardPresenter(
+  api: ILeaderboardApi,
+  sessions: IAuthSessionStore & ISessionProvider,
+  loadLevels: AsyncCommandService<LoadLevelsInput, LevelSelection>,
+  logger: ILogger,
+  clock: IClock,
+): {
+  readonly leaderboard: LeaderboardPresenter;
+  readonly clearLeaderboardCache: () => void;
+} {
+  const cache = new AsyncCachingCommandServiceDecorator(
+    new GetLeaderboardUseCase({ api, sessions, clock }),
+    clock,
+    {
+      ttlMs: LEADERBOARD_CACHE_TTL_MS,
+      keyOf: ({ gameId, levelId }) => `${gameId}\0${levelId ?? ''}`,
+      shouldCache: (result) => result.status === 'ok',
+    },
+  );
+  const getLeaderboard = new AsyncLoggingCommandServiceDecorator(
+    'GetLeaderboard',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new AsyncAuthorizationCommandServiceDecorator(cache, sessions, () => ({
+        status: 'guest' as const,
+      })),
+    ),
+    logger,
+    clock,
+    {
+      input: ({ gameId, levelId }) => ({ gameId, levelId }),
+      output: ({ status }) => ({ status }),
+    },
+  );
+  return {
+    leaderboard: new LeaderboardPresenter({
+      getLeaderboard,
+      loadLevels,
+      variants: MENU_VARIANTS,
+    }),
+    clearLeaderboardCache: () => cache.clear(),
+  };
+}
+
+function configuredLeaderboardApi(): ILeaderboardApi {
+  const url = apiUrl();
+  return url === undefined ? OFFLINE_LEADERBOARD : new HttpLeaderboardApi(url);
 }
 
 function configuredProgressApi(): IProgressApi {
