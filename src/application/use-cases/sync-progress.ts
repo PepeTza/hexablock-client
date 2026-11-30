@@ -1,4 +1,7 @@
-import { mergeProgress } from '@domain/progress/player-progress';
+import {
+  mergeProgress,
+  type PlayerProgress,
+} from '@domain/progress/player-progress';
 
 import { Either } from '../common/either';
 import type { IAuthSessionStore } from '../ports/auth-session-store';
@@ -32,8 +35,10 @@ export interface SyncProgressDeps {
  * CU-12 sync progress: sends each queued variant of the logged-in account
  * with its saved progress, stores what the server merged (RN-36) and removes
  * it from the queue. Progress the server rejects as malformed (`400`) leaves
- * the queue, logged, because sending it again cannot help; an expired token
- * (CU-11 A5) or an unreachable server keeps it for a later run (A1). Without
+ * the queue, logged, because sending it again cannot help; an unreachable
+ * server keeps it for a later run (A1), and an expired token stops the run
+ * (CU-11 A5). Progress that changed while it was being sent stays queued, so
+ * the newer version is sent too. Without
  * an active session nothing is sent (RN-35); another account's entries wait.
  *
  * Runs one at a time: a call made while another is sending waits for it and
@@ -69,29 +74,34 @@ export class SyncProgressUseCase implements AsyncCommandService<
     let unreachable = 0;
     for (const entry of queued) {
       if (entry.userId !== session.userId) continue;
-      const local = await this.deps.progress.findByGame(entry.gameId);
-      if (local === null) {
+      const sent = await this.deps.progress.findByGame(entry.gameId);
+      if (sent === null) {
         await this.deps.pending.remove(entry);
         dropped += 1;
         continue;
       }
-      const result = await this.deps.api.push(local, session.accessToken);
+      const result = await this.deps.api.push(sent, session.accessToken);
       if (result.status === 'retry-later') {
         unreachable += 1;
         continue;
       }
-      if (result.status === 'unauthorized') continue;
-      if (result.status === 'invalid') {
+      // An expired token fails for every entry: the rest wait (CU-11 A5).
+      if (result.status === 'unauthorized') break;
+      // A game may have finished while the push was on its way: merge into
+      // what is saved now, never into the copy that was sent.
+      const current =
+        (await this.deps.progress.findByGame(entry.gameId)) ?? sent;
+      if (result.status === 'invalid')
         this.deps.logger.warn('Progress sync dropped: rejected as malformed', {
           gameId: entry.gameId,
         });
-        dropped += 1;
-      } else {
-        // Keeps levels started here that the server does not know yet.
-        await this.deps.progress.save(mergeProgress(local, result.progress));
-        synced += 1;
-      }
+      else
+        await this.deps.progress.save(mergeProgress(current, result.progress));
+      // Changed meanwhile: the entry stays, so the newer progress is sent too.
+      if (!sameProgress(current, sent)) continue;
       await this.deps.pending.remove(entry);
+      if (result.status === 'invalid') dropped += 1;
+      else synced += 1;
     }
     return Either.right({
       synced,
@@ -100,4 +110,25 @@ export class SyncProgressUseCase implements AsyncCommandService<
       unreachable,
     });
   }
+}
+
+function sameProgress(a: PlayerProgress, b: PlayerProgress): boolean {
+  const levels = Object.keys(a.levels);
+  return (
+    a.highScore === b.highScore &&
+    levels.length === Object.keys(b.levels).length &&
+    levels.every((levelId) => {
+      const x = a.levels[levelId];
+      const y = Object.hasOwn(b.levels, levelId)
+        ? b.levels[levelId]
+        : undefined;
+      return (
+        x !== undefined &&
+        y !== undefined &&
+        x.completed === y.completed &&
+        x.bestScore === y.bestScore &&
+        x.stars === y.stars
+      );
+    })
+  );
 }

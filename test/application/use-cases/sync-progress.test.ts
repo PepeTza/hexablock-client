@@ -162,4 +162,107 @@ describe('SyncProgressUseCase', () => {
     expect(api.pushed).toEqual([]);
     expect(pending.entries).toHaveLength(1);
   });
+
+  it('should_keep_the_newer_progress_when_a_game_finishes_during_the_push', async () => {
+    // Arrange: while 1540 is on its way, a game finishes with 1800.
+    const progress = new FakeProgressRepository([aLinesProgress(1540)]);
+    const api = new FakeProgressApi();
+    api.pushAnswer = (sent) => {
+      void progress.save(aLinesProgress(1800));
+      return { status: 'merged', progress: sent };
+    };
+    const { sync, pending } = aSync({ api, progress });
+    await pending.add({ userId: USER, gameId: 'hexa-lines' });
+
+    // Act
+    await sync.execute();
+
+    // Assert: 1800 is kept, and stays queued to be sent too.
+    expect(await progress.findByGame('hexa-lines')).toEqual(
+      aLinesProgress(1800),
+    );
+    expect(pending.entries).toEqual([{ userId: USER, gameId: 'hexa-lines' }]);
+  });
+
+  it('should_wait_for_the_running_sync_when_called_twice', async () => {
+    // Arrange: the first push waits until it is released.
+    const api = new FakeProgressApi();
+    let inFlight = 0;
+    let most = 0;
+    let release = (): void => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const push = api.push.bind(api);
+    api.push = async (progress) => {
+      inFlight += 1;
+      most = Math.max(most, inFlight);
+      await released;
+      inFlight -= 1;
+      return push(progress);
+    };
+    const { sync, pending } = aSync({ api });
+    await pending.add({ userId: USER, gameId: 'hexa-lines' });
+
+    // Act
+    const first = sync.execute();
+    const second = sync.execute();
+    release();
+    await Promise.all([first, second]);
+
+    // Assert: never two pushes at once, and the entry was sent once.
+    expect(most).toBe(1);
+    expect(api.pushed).toHaveLength(1);
+  });
+
+  it('should_send_nothing_when_the_session_expired', async () => {
+    // Arrange
+    const { sync, pending, api } = aSync({
+      sessions: new FakeAuthSessionStore(aSession({ expiresAt: NOW - 1 })),
+    });
+    await pending.add({ userId: USER, gameId: 'hexa-lines' });
+
+    // Act
+    await sync.execute();
+
+    // Assert
+    expect(api.pushed).toEqual([]);
+    expect(pending.entries).toHaveLength(1);
+  });
+
+  it('should_drop_the_entry_when_local_progress_is_missing', async () => {
+    // Arrange
+    const { sync, pending, api } = aSync({
+      progress: new FakeProgressRepository([]),
+    });
+    await pending.add({ userId: USER, gameId: 'hexa-lines' });
+
+    // Act
+    await sync.execute();
+
+    // Assert
+    expect(api.pushed).toEqual([]);
+    expect(pending.entries).toEqual([]);
+  });
+
+  it('should_stop_at_the_first_rejected_token_when_several_games_wait', async () => {
+    // Arrange
+    const api = new FakeProgressApi();
+    api.pushAnswer = () => ({ status: 'unauthorized' });
+    const progress = new FakeProgressRepository([
+      aLinesProgress(),
+      aFitProgress(),
+    ]);
+    const { sync, pending } = aSync({ api, progress });
+    await pending.add({ userId: USER, gameId: 'hexa-lines' });
+    await pending.add({ userId: USER, gameId: 'hexa-fit' });
+
+    // Act
+    const result = await sync.execute();
+
+    // Assert
+    expect(api.pushed).toHaveLength(1);
+    expect(pending.entries).toHaveLength(2);
+    expect(result.isRight() && result.value.kept).toBe(2);
+  });
 });

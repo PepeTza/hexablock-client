@@ -1,8 +1,9 @@
 import type { IProgressRepository } from '@application/ports/progress-repository';
-import type {
-  GameId,
-  LevelProgressEntry,
-  PlayerProgress,
+import {
+  NO_STARS,
+  type GameId,
+  type LevelProgressEntry,
+  type PlayerProgress,
 } from '@domain/progress/player-progress';
 
 import {
@@ -13,9 +14,6 @@ import {
   textColumn,
 } from './sql-row';
 import type { SqliteSchema } from './sqlite-schema';
-
-/** How the domain writes "this variant has no stars" (Hexa Sort). */
-const NO_STARS = 0;
 
 /**
  * A completed level always earns at least one star where stars exist
