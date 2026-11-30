@@ -73,11 +73,12 @@ export class ColorStackMother {
   ];
 }
 
-/** The first two stacks the seeded tray deals, and the colour count. */
+/** The first two stacks the seeded tray deals, and the tray's config. */
 interface TrayDeal {
   readonly first: ColorStack;
   readonly second: ColorStack;
   readonly colors: number;
+  readonly minHeight: number;
 }
 
 type StackChips =
@@ -150,6 +151,11 @@ export class SortGameScenario {
     return this.deal.colors;
   }
 
+  /** The lowest stack the tray can deal (the level's `minHeight`). */
+  get minTrayHeight(): number {
+    return this.deal.minHeight;
+  }
+
   get state(): SortGameState {
     return this.game.state;
   }
@@ -199,18 +205,29 @@ export class HexaSortTestBuilder {
   private twoColourTray = false;
   private radius = DEFAULT_RADIUS;
   private goalTarget = UNREACHABLE_GOALS;
-  private readonly tray: SortTrayConfig = TRAY;
+  private tray: SortTrayConfig = TRAY;
+  private seedGiven = false;
   private readonly blocked: HexCoord[] = [];
   private readonly stacks: StacksFor[] = [];
 
   givenSeed(seed: number): this {
     this.seed = seed;
+    this.seedGiven = true;
     return this;
   }
 
-  /** A seed whose first tray stack has two colours. */
+  /**
+   * A seed whose first tray stack has two colours. The builder searches the
+   * seed, so it cannot be combined with `givenSeed`.
+   */
   givenATwoColourTray(): this {
     this.twoColourTray = true;
+    return this;
+  }
+
+  /** The tray of the level: colours and stack heights (level spec §6). */
+  givenTray(tray: SortTrayConfig): this {
+    this.tray = tray;
     return this;
   }
 
@@ -361,6 +378,9 @@ export class HexaSortTestBuilder {
 
   private resolvedSeed(): number {
     if (!this.twoColourTray) return this.seed;
+    if (this.seedGiven) {
+      throw new Error('givenATwoColourTray searches the seed: drop givenSeed');
+    }
     for (let seed = 1; seed < SEEDS_TO_SEARCH; seed++) {
       if (this.dealOf(seed).first.withoutTopRun() !== null) return seed;
     }
@@ -377,7 +397,12 @@ export class HexaSortTestBuilder {
     if (second === undefined) {
       throw new Error('The tray always deals a next stack');
     }
-    return { first: game.state.tray, second, colors: this.tray.colors };
+    return {
+      first: game.state.tray,
+      second,
+      colors: this.tray.colors,
+      minHeight: this.tray.minHeight,
+    };
   }
 
   private start<TCoord extends ICoord>(
