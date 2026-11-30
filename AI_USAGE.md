@@ -1724,6 +1724,47 @@ One entry per significant use. Copy the template.
     the web build needs its own storage adapters.
   - The iPhone test had short drags and no device model or iOS version.
 
+### 2026-11-29 — Sync progress with a retry queue (issue #74)
+
+- **Tool / model:** Claude Code (claude-opus-5-5).
+- **Issue / PR:** #74 (HU31, CU-12).
+- **Prompt (paraphrase):** implement the progress sync through the harness,
+  asking before each design choice.
+- **Result:**
+  - The progress sync outbox in SQLite, with one entry per account and
+    variant, and migration 2 of the local database.
+  - `SyncProgressUseCase` (`PUT /progress`) and `PullProgressUseCase`
+    (`GET /progress` when a session starts).
+  - `HttpProgressApi`, which translates between the domain and the contract.
+  - Two aspects: retries with growing waits, and one run at a time.
+  - Triggers: finishing a game, a session starting, and opening the app
+    (`onAppOpen`).
+  - 32 new tests, plus docs (CU-12, ports, §6, D-06).
+- **Team modifications:**
+  - The owner split the logout of RN-42 into its own issue, to keep the PR
+    reviewable.
+  - He pointed out that no level is completed with 0 stars. That showed the
+    domain's 0 meant "this variant has no stars" (Hexa Sort). He kept the
+    domain's structure unchanged and limited `null` to what is stored and
+    sent, so storage got migration 2 and the translator maps 0 to `null`.
+  - He chose to name that value once in the domain (`NO_STARS`).
+  - From the gate 4 review, he chose to fix the repeated retry cycles in this
+    issue with a one-run-at-a-time aspect.
+- **Lessons / limitations:**
+  - The gate 4 `review` subagent found a race. A game finishing while its
+    progress was being sent lost the newer progress, because the answer was
+    merged into the copy that had been sent. It also found that an expired
+    token was tried once per game, and that building the services started a
+    sync as a side effect. All were fixed with tests.
+  - The composition tests at first left retry timers running after they
+    ended. They now use a fake progress API.
+  - A mutation check hung, because a test helper waited in an unbounded loop
+    that never let Jest's timeout fire. The helper now gives up after a fixed
+    number of turns.
+  - "Regaining the connection" is not detected yet; it needs a new library.
+  - The Fit demo's level ids are not server UUIDs, so the server rejects them
+    (logged and dropped) until the real levels arrive with #91.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
