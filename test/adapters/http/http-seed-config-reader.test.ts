@@ -91,3 +91,49 @@ it('should_fall_back_and_cancel_when_the_seed_request_never_settles', async () =
     jest.useRealTimers();
   }
 });
+
+it('should_download_every_level_entry_when_the_sort_configuration_is_fetched', async () => {
+  // Arrange
+  const request = jest.fn().mockResolvedValue(
+    Response.json({
+      gameId: 'hexa-sort',
+      levels: [
+        { levelId: 'first', config: { mode: 'fixed', value: 42 } },
+        { levelId: 'second', config: { mode: 'random' } },
+      ],
+    }),
+  );
+  const api = new HttpSeedConfigReader(base, request);
+
+  // Act
+  const download = await api.fetch('hexa-sort');
+
+  // Assert
+  expect(download).toEqual({
+    status: 'ok',
+    entries: [
+      { levelId: 'first', config: { mode: 'fixed', value: 42 } },
+      { levelId: 'second', config: { mode: 'random' } },
+    ],
+  });
+});
+
+it('should_be_unavailable_when_one_downloaded_entry_cannot_be_read', async () => {
+  // Arrange
+  const request = jest.fn().mockResolvedValue(
+    Response.json({
+      gameId: 'hexa-sort',
+      levels: [
+        { levelId: 'first', config: { mode: 'fixed', value: 42 } },
+        { levelId: 'second', config: { mode: 'fixed', value: -1 } },
+      ],
+    }),
+  );
+  const api = new HttpSeedConfigReader(base, request);
+
+  // Act
+  const download = await api.fetch('hexa-sort');
+
+  // Assert
+  expect(download).toEqual({ status: 'unavailable' });
+});
