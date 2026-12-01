@@ -19,3 +19,13 @@ export interface AccountFormFeedback {
   readonly message: string | null;
   readonly fieldErrors: Readonly<Partial<Record<CredentialField, string>>>;
 }
+
+/**
+ * Result of asking to log out: either it is done and the screen shows the
+ * new account state, or something could not be sent and the player must
+ * confirm losing it (CU-11 A3). Cancelling needs nothing from the presenter:
+ * the session was kept.
+ */
+export type LogoutFeedback =
+  | { readonly status: 'done'; readonly account: AccountViewModel }
+  | { readonly status: 'confirm'; readonly warning: string };
