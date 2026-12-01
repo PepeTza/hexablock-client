@@ -20,9 +20,11 @@ and end checks. The sections below distinguish extension points implemented
 in the engine from the planned app presentation wiring.
 
 **What is true today** (checked by the rehearsal of §4 on 2026-12-01, on
-`main` at `868e5b9`): the domain and the application layer need **no
+`main` at `868e5b9`): for a variant without levels and without a seed set
+from the admin panel, the domain and the application layer need **no
 change at all**; the variant is new files plus **one registration line** and
-**one menu entry**. Making it playable on screen still touches two more
+**one menu entry**. Variants with levels or an admin-configured seed touch a
+few more places, listed in §3. Making it playable on screen still touches two more
 places (a `start<Variant>` field in `AppServices`, in the composition root,
 and one branch in the screen that picks the game screen by `gameId`),
 because the presentation registry of §2 is not built yet. §3 lists every
@@ -36,7 +38,7 @@ What a new variant **must** provide, and what it **can reuse**.
 
 | Extension point | Required | Can reuse |
 |---|---|---|
-| Cell type (`TCell`) | Yes | `Color`, `ColorStack`, `Tile`, `PieceId` if they fit |
+| Cell type (`TCell`) | Yes | A colour `string` (Lines), `ColorStack`, `Tile`, `PieceId` if they fit |
 | Move (`TMove`) | Yes | `PlacePieceMove`, `PlaceStackMove`, `SlideMove`, `FitMove` |
 | State (`TState extends GameState`, or `SourcedState<TSource>` if it draws during a move) | Yes | — |
 | Rules (`BaseGameRules`, or `SourcedGameRules` for seeded sources) | Yes | — |
@@ -96,8 +98,8 @@ Checked by the rehearsal of §4. Paths are from the repository root;
 
 | Layer | File | Content |
 |---|---|---|
-| Domain | `src/domain/variants/<variant>/*.ts` | Cell, move, state, rules (`BaseGameRules` or `SourcedGameRules`), scoring policy, the start function that builds the board and calls `GameEngine.start`, the progress model and the factory (`IVariantFactory`). It may import only `engine/` and `progress/`; lint forbids importing another variant |
-| Domain (levels) | `src/domain/variants/<variant>/<variant>-level-validator.ts` | Only if level-based: an `ILevelValidator`, registered for the content refresh (CU-15) |
+| Domain | `src/domain/variants/<variant>/*.ts` | Cell, move, state, rules (`BaseGameRules` or `SourcedGameRules`), scoring policy, the start function that builds the board and calls `GameEngine.start`, the progress model and the factory (`IVariantFactory`). It may import anything in `src/domain/` except another variant, which lint forbids |
+| Domain (levels) | `src/domain/variants/<variant>/<variant>-level-validator.ts` | Only if level-based: an `ILevelValidator` for its levels (D-16, CU-15 A2) |
 | Adapters | `src/adapters/presentation/<variant>/<variant>-game-presenter.ts` | The game presenter and its view model |
 | Frameworks | `src/frameworks/ui/screens/<Variant>GameScreen.tsx` | The game screen |
 | Tests | `test/domain/variants/<variant>/*.test.ts`, `test/adapters/presentation/<variant>/*.test.ts` | Session tests through `GameEngine` and presenter tests (`aaa-test` skill); a builder in `test/builders/` if the scenarios repeat |
@@ -107,10 +109,29 @@ Checked by the rehearsal of §4. Paths are from the repository root;
 
 | File | Change | Why it cannot be avoided today |
 |---|---|---|
-| `src/frameworks/composition-root.ts` | Register the factory; add a `start<Variant>` function that builds the presenter | The composition root is the only place that creates objects (DIP): touching it is expected |
+| `src/frameworks/composition-root.ts` | Register the factory; add a `start<Variant>` function that builds the presenter and expose it as a field of `AppServices` | The composition root is the only place that creates objects (DIP); the field exists because each presenter keeps its typed move and there is no presentation registry yet (§2) |
 | `src/adapters/presentation/main-menu/menu-variants.ts` | One `MenuVariantEntry` | Configuration: the menu, the leaderboard and the progress pull read this list |
-| `src/frameworks/composition-root.ts` → `AppServices` | One `start<Variant>` field | Each presenter keeps its typed move; there is no presentation registry yet (§2) |
-| `src/frameworks/ui/screens/VariantPlaceholderScreen.tsx` | One `if (gameId === '<variant>')` branch to the new screen | Same reason; without it the variant shows "coming soon" |
+| `src/frameworks/ui/screens/VariantPlaceholderScreen.tsx` | One `if (gameId === '<variant>')` branch to the new screen | No presentation registry yet; without it the variant shows "coming soon" |
+
+**Level-based variants also touch:**
+
+| File | Change |
+|---|---|
+| `src/frameworks/composition-root.ts` (`DEFAULT_LEVELS`) | Its bundled levels: the list branches on `gameId` today, so a new variant gets none until it is added |
+| The level validators of the content refresh, once #91 is merged | One entry with its `ILevelValidator`, or its downloaded levels are rejected |
+
+**Variants with a seed configured from the admin panel also touch:**
+
+| File | Change |
+|---|---|
+| `src/application/ports/admin-seed-config-repository.ts` | `SeedGameId` and `SeedTarget` are closed unions of the seeded variants |
+| `src/application/use-cases/seed-settings.ts` | It checks the `gameId` against the seeded variants |
+| `src/adapters/http/http-seed-config-reader.ts` | It branches on `hexa-fit` and `hexa-sort` |
+| `src/frameworks/composition-root.ts` | `loadSeedFor` takes a closed union and each variant has its own `load<Variant>Seed` field |
+
+These `gameId` branches are known debt: they break the "only new files"
+rule of §1 and are candidates for a refactor that reads `usesSeed` and
+`usesLevels` from the factories.
 
 ### Existing files left untouched
 
@@ -121,9 +142,11 @@ Checked by the rehearsal of §4. Paths are from the repository root;
 - Progress and content: `src/domain/progress/**`, `src/domain/content/**`.
 - The whole application layer: `src/application/**` (every use case,
   aspect and port: starting, finishing, saving, syncing, scores,
-  leaderboard).
+  leaderboard), except the seed configuration files above for a seeded
+  variant.
 - Storage and HTTP adapters: `src/adapters/persistence/**`,
-  `src/adapters/http/**`, `src/adapters/queue/**`.
+  `src/adapters/http/**`, `src/adapters/queue/**`, except the seed reader
+  above for a seeded variant.
 - Navigation (`RootNavigator.tsx`, `routes.ts`), the main menu, result,
   level selection, leaderboard and account screens: they read the menu list
   and the generic result.
@@ -138,10 +161,11 @@ as the other tests of that file do.
 
 ### Checklist
 
-- [ ] `git diff --stat main` shows only the new files, the three touched
-      files of the table above and the menu tests.
-- [ ] Lint passes: the variant imports only `engine/` and `progress/`.
-- [ ] No `if` or `switch` on `gameId` outside `VariantPlaceholderScreen`.
+- [ ] `git diff --stat main` shows only the new files, the touched files of
+      the tables above that apply to the variant, and the menu tests.
+- [ ] Lint passes: the variant imports nothing from another variant.
+- [ ] No **new** `if` or `switch` on `gameId`, except the branch of
+      `VariantPlaceholderScreen` and the known-debt places above.
 - [ ] One test file per new behaviour, coverage at 80 % or more.
 - [ ] This guide still matches; update it in the same PR if not.
 
@@ -231,7 +255,7 @@ variants are finished and polished.
 | Tests | Session tests through `GameEngine`, presenter tests |
 | Level files | The maps, as JSON |
 
-**Integration:** the three touched files of §3. The engine, board, geometry,
+**Integration:** the touched files of §3, including those for a level-based variant. The engine, board, geometry,
 history and generic use cases are reused.
 
 ### Ideas to explore
@@ -256,8 +280,10 @@ history and generic use cases are reused.
 
 ## 7. Extensibility diagram
 
-The diagram shows the target architecture. The dashed Hexa Quest box
-illustrates the domain and presentation extension points from §2.
+The diagram shows the **target** architecture. The dashed Hexa Quest box
+illustrates the domain and presentation extension points from §2. Its
+presentation factory, cell renderer and input mapper are planned, not built
+(§2); today a variant brings a presenter and a screen instead (§3).
 See the [diagram index](./diagrams/README.md) for the editable Mermaid source.
 
-![Four variants share the generic engine. Hexa Quest shows the extension points and the two factory registrations.](./diagrams/client-extensibility.svg)
+![Four variants share the generic engine. Hexa Quest shows the extension points and the two factory registrations; the presentation registration is planned.](./diagrams/client-extensibility.svg)
