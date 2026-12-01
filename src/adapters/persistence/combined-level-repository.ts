@@ -9,11 +9,12 @@ export type LevelSource = Pick<ILevelRepository, 'findByGame'>;
 
 /**
  * Composite: shows several level sources as one `ILevelRepository` (RN-38):
- * the levels bundled with the app first, then those downloaded from the
- * server. A level present in more than one source (the bundled copy of a
- * published level, downloaded again) is listed once, from the first source.
- * Level selection and starting a game read through it without knowing where
- * each level came from.
+ * the levels bundled with the app, then those downloaded from the server.
+ * Published levels are identified by their place in the order (RN-37), so
+ * two sources with a level at the same `order` list it once, and the later
+ * source wins: a downloaded level replaces the bundled copy or a temporary
+ * fixture at its place. Level selection and starting a game read through it
+ * without knowing where each level came from.
  */
 export class CombinedLevelRepository implements ILevelRepository {
   private readonly sources: readonly LevelSource[];
@@ -23,15 +24,11 @@ export class CombinedLevelRepository implements ILevelRepository {
   }
 
   async findByGame(gameId: GameId): Promise<readonly ILevelSummary[]> {
-    const seen = new Set<string>();
-    const combined: ILevelSummary[] = [];
+    const byOrder = new Map<number, ILevelSummary>();
     for (const source of this.sources)
       for (const level of await source.findByGame(gameId))
-        if (!seen.has(level.id)) {
-          seen.add(level.id);
-          combined.push(level);
-        }
-    return combined;
+        byOrder.set(level.order, level);
+    return [...byOrder.values()].sort((a, b) => a.order - b.order);
   }
 
   async findById(

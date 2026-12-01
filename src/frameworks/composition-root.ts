@@ -243,16 +243,14 @@ export function createAppServices(
   const factories = new VariantFactoryRegistry();
   const linesFactory = new LinesVariantFactory();
   const mergeFactory = new MergeVariantFactory();
-  factories.register(linesFactory.gameId, linesFactory);
-  factories.register(mergeFactory.gameId, mergeFactory);
-  factories.register(FIT_DEMO_FACTORY.gameId, FIT_DEMO_FACTORY);
-  factories.register(SORT_DEMO_FACTORY.gameId, SORT_DEMO_FACTORY);
+  // One list for the registry and the content refresh, so they never drift.
   const variants: readonly IVariantFactory[] = [
     linesFactory,
     mergeFactory,
     FIT_DEMO_FACTORY,
     SORT_DEMO_FACTORY,
   ];
+  for (const variant of variants) factories.register(variant.gameId, variant);
   const logger = console;
   const clock = { now: Date.now };
   const authSessions =

@@ -165,4 +165,20 @@ describe('RefreshContentUseCase', () => {
       { type: 'ContentRefreshed', gameIds: ['hexa-sort'] },
     ]);
   });
+
+  it('should_announce_nothing_when_the_downloaded_seed_configuration_did_not_change', async () => {
+    // Arrange
+    const { refresh, events } = aContentRefresh()
+      .withSeedConfig([{ levelId: 'sort-1', config: { mode: 'random' } }])
+      .build();
+    await refresh.execute();
+    events.published.length = 0;
+
+    // Act
+    const outcome = await refresh.execute();
+
+    // Assert
+    expect(events.published).toEqual([]);
+    expect(outcome.isRight() && outcome.value.seedConfigsReplaced).toBe(0);
+  });
 });

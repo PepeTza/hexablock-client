@@ -57,4 +57,21 @@ describe('SqliteSeedConfigStore', () => {
       value: 8,
     });
   });
+
+  it('should_say_nothing_changed_when_the_same_configuration_is_stored_again', async () => {
+    // Arrange
+    const store = new SqliteSeedConfigStore(anInMemorySchema().schema);
+    const entries = [
+      { levelId: 'sort-2', config: { mode: 'random' as const } },
+      { levelId: 'sort-1', config: { mode: 'fixed' as const, value: 4 } },
+    ];
+    const first = await store.replace('hexa-sort', entries);
+
+    // Act
+    const second = await store.replace('hexa-sort', entries);
+
+    // Assert
+    expect(first).toBe(true);
+    expect(second).toBe(false);
+  });
 });

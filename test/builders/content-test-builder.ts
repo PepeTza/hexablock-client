@@ -106,9 +106,11 @@ export class FakeSeedConfigStore implements ISeedConfigStore {
   replace(
     gameId: GameId,
     entries: readonly SeedSettingsEntry[],
-  ): Promise<void> {
+  ): Promise<boolean> {
+    const changed =
+      JSON.stringify(this.stored.get(gameId)) !== JSON.stringify(entries);
     this.stored.set(gameId, entries);
-    return Promise.resolve();
+    return Promise.resolve(changed);
   }
 }
 
