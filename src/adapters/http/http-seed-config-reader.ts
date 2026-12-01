@@ -1,3 +1,8 @@
+import type { SeedSettingsEntry } from '@application/ports/admin-seed-config-repository';
+import type {
+  ISeedConfigApi,
+  SeedConfigDownload,
+} from '@application/ports/seed-config-api';
 import type { ISeedConfigRepository } from '@application/ports/seed-config-repository';
 import { isSeedValue, type SeedConfig } from '@domain/content/seed-config';
 import type { GameId } from '@domain/progress/player-progress';
@@ -15,8 +20,43 @@ function readConfig(value: unknown): SeedConfig | null {
     : null;
 }
 
-/** Reads public seed settings at game start. Unavailable data leaves seed choice to CU-01. */
-export class HttpSeedConfigReader implements ISeedConfigRepository {
+/**
+ * Translates the body of `GET /seed-config/{gameId}` (`api-contracts.md` §7)
+ * into entries; `null` when any part cannot be read, so a half-read answer
+ * never replaces a good stored one.
+ */
+function readEntries(
+  gameId: GameId,
+  data: unknown,
+): readonly SeedSettingsEntry[] | null {
+  if (!record(data) || data.gameId !== gameId) return null;
+  if (gameId !== 'hexa-sort') {
+    const config = readConfig(data.config);
+    return config === null ? null : [{ levelId: null, config }];
+  }
+  if (!Array.isArray(data.levels)) return null;
+  const levels: readonly unknown[] = data.levels;
+  const entries: SeedSettingsEntry[] = [];
+  for (const entry of levels) {
+    if (!record(entry) || typeof entry.levelId !== 'string') return null;
+    const config = readConfig(entry.config);
+    if (config === null) return null;
+    entries.push({ levelId: entry.levelId, config });
+  }
+  return entries;
+}
+
+/**
+ * Adapter for the public `GET /seed-config/{gameId}` (CU-15 step 5). The
+ * content refresh downloads a variant's whole configuration with `fetch`
+ * (`ISeedConfigApi`) and stores it on the phone. `findSeedConfig` reads one
+ * entry straight from the server with a short deadline; the app now starts
+ * games from the stored copy, so it is kept for callers that need the live
+ * value. Unavailable data is never an error: the caller keeps what it has.
+ */
+export class HttpSeedConfigReader
+  implements ISeedConfigRepository, ISeedConfigApi
+{
   constructor(
     private readonly baseUrl: string,
     private readonly request: (
@@ -26,13 +66,34 @@ export class HttpSeedConfigReader implements ISeedConfigRepository {
     private readonly timeoutMs = 2000,
   ) {}
 
+  async fetch(gameId: GameId): Promise<SeedConfigDownload> {
+    if (gameId === 'hexa-fit') return { status: 'unavailable' };
+    const entries = await this.withDeadline((signal) =>
+      this.read(gameId, signal),
+    );
+    return entries === null
+      ? { status: 'unavailable' }
+      : { status: 'ok', entries };
+  }
+
   async findSeedConfig(
     gameId: GameId,
     levelId?: string,
   ): Promise<SeedConfig | null> {
     if (gameId === 'hexa-fit' || (gameId === 'hexa-sort' && !levelId))
       return null;
+    const entries = await this.withDeadline((signal) =>
+      this.read(gameId, signal),
+    );
+    const matches = (entries ?? []).filter(
+      (entry) => entry.levelId === (levelId ?? null),
+    );
+    return matches.length === 1 ? (matches[0]?.config ?? null) : null;
+  }
 
+  private async withDeadline<T>(
+    work: (signal: AbortSignal) => Promise<T | null>,
+  ): Promise<T | null> {
     const controller = new AbortController();
     let deadline: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -42,10 +103,7 @@ export class HttpSeedConfigReader implements ISeedConfigRepository {
           controller.abort();
         }, this.timeoutMs);
       });
-      return await Promise.race([
-        this.read(gameId, levelId, controller.signal),
-        timeout,
-      ]);
+      return await Promise.race([work(controller.signal), timeout]);
     } catch {
       return null;
     } finally {
@@ -55,23 +113,14 @@ export class HttpSeedConfigReader implements ISeedConfigRepository {
 
   private async read(
     gameId: GameId,
-    levelId: string | undefined,
     signal: AbortSignal,
-  ): Promise<SeedConfig | null> {
+  ): Promise<readonly SeedSettingsEntry[] | null> {
     const response = await this.request(
       this.baseUrl.replace(/\/$/, '') + '/seed-config/' + gameId,
       { signal },
     );
     if (!response.ok) return null;
     const data: unknown = await response.json();
-    if (!record(data) || data.gameId !== gameId) return null;
-    if (gameId !== 'hexa-sort') return readConfig(data.config);
-    if (!Array.isArray(data.levels)) return null;
-    const levels: readonly unknown[] = data.levels;
-    const matches = levels.filter(
-      (entry): entry is Record<string, unknown> =>
-        record(entry) && entry.levelId === levelId,
-    );
-    return matches.length === 1 ? readConfig(matches[0]?.config) : null;
+    return readEntries(gameId, data);
   }
 }
