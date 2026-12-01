@@ -484,6 +484,8 @@ it('should_start_in_the_phones_language_and_switch_the_menu_when_the_player_pick
     });
     await services.loadLanguage();
     const spanish = await services.mainMenu.load();
+    const redrawn: string[] = [];
+    services.texts.subscribe((language) => redrawn.push(language));
 
     // Act
     await services.settings.changeLanguage('en');
@@ -493,6 +495,7 @@ it('should_start_in_the_phones_language_and_switch_the_menu_when_the_player_pick
     expect(spanish.variants[0]?.progressLabel).toBe('Récord: 0');
     expect(english.variants[0]?.progressLabel).toBe('Best: 0');
     expect(services.texts.language).toBe('en');
+    expect(redrawn).toEqual(['en']);
   } finally {
     info.mockRestore();
   }

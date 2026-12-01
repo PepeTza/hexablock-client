@@ -101,6 +101,7 @@ export interface Messages {
     readonly lockedLevel: (label: string) => string;
     readonly locked: string;
     readonly completed: string;
+    readonly stars: (stars: number, max: number) => string;
     readonly starsEarned: (stars: number) => string;
     readonly levelsCompleted: (done: number, total: number) => string;
   };
@@ -111,7 +112,6 @@ export interface Messages {
   };
   readonly fit: {
     readonly title: string;
-    readonly resultName: string;
     readonly instructions: string;
     readonly resultNotLoaded: string;
     readonly moveRejected: string;

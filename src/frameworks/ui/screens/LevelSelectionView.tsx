@@ -2,6 +2,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { LevelSelection } from '@application/use-cases/load-levels';
 import { useMessages } from '../i18n/LanguageContext';
+import { MAX_STARS } from '@domain/progress/player-progress';
 
 interface LevelSelectionViewProps {
   readonly title: string;
@@ -15,7 +16,7 @@ interface LevelSelectionViewProps {
 export function LevelSelectionView({
   title,
   showStars,
-  maxStars = 3,
+  maxStars = MAX_STARS,
   selection,
   onSelectLevel,
 }: LevelSelectionViewProps) {
@@ -73,7 +74,7 @@ export function LevelSelectionView({
                     item.completed && styles.completedBadge,
                   ]}
                 >
-                  {item.stars} of {maxStars} stars
+                  {t.levels.stars(item.stars, maxStars)}
                 </Text>
               ) : item.completed ? (
                 <Text style={[styles.statusBadge, styles.completedBadge]}>

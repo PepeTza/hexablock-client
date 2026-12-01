@@ -4,10 +4,9 @@ import type {
   GameResultViewModel,
 } from './game-result-view-model';
 
-import type { ITextSource } from '../i18n/text-source';
+import { MAX_STARS } from '@domain/progress/player-progress';
 
-/** Stars a level can award (RN-18); shown as "x / 3". */
-const MAX_STARS = 3;
+import type { ITextSource } from '../i18n/text-source';
 
 /**
  * Presenter: translates `FinishGameOutput` and variant context into a

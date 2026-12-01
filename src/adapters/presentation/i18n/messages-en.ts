@@ -99,7 +99,9 @@ export const ENGLISH: Messages = {
     lockedLevel: (label) => `${label}, locked`,
     locked: 'Locked',
     completed: 'Completed',
-    starsEarned: (stars) => `${stars} stars earned`,
+    stars: (stars, max) => `${stars} of ${max} stars`,
+    starsEarned: (stars) =>
+      stars === 1 ? '1 star earned' : `${stars} stars earned`,
     levelsCompleted: (done, total) => `${done} of ${total} levels completed`,
   },
   lines: {
@@ -109,7 +111,6 @@ export const ENGLISH: Messages = {
   },
   fit: {
     title: 'Fit demo',
-    resultName: 'Hexa Fit demo',
     instructions: 'Drag a piece or tap it, then choose a cell.',
     resultNotLoaded: 'Figure complete. The result could not be loaded.',
     moveRejected: 'That move is not possible.',
@@ -127,7 +128,8 @@ export const ENGLISH: Messages = {
     dropOnBoard: 'Drop the stack on a cell of the board.',
     goals: (goals, target) => `Goals: ${goals} / ${target}`,
     emptyCell: 'Empty cell',
-    stack: (chips) => `Stack of ${chips} chips`,
+    stack: (chips) =>
+      chips === 1 ? 'Stack of 1 chip' : `Stack of ${chips} chips`,
     nextStack: 'Next stack',
     nextStackHint: 'Next stack, drag it onto the board',
   },

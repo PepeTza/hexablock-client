@@ -13,6 +13,9 @@ export type GameId = string;
  */
 export const NO_STARS = 0;
 
+/** The most stars a level can award (RN-18): shown as "x / 3". */
+export const MAX_STARS = 3;
+
 /** Saved progress for one level of a level-based variant (Hexa Fit, Hexa Sort). */
 export interface LevelProgressEntry {
   readonly completed: boolean;

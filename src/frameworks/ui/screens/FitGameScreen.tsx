@@ -80,12 +80,13 @@ function FitGameView<TCoord extends ICoord>({
       if (result !== null) {
         navigation.replace('GameResult', {
           gameId: 'hexa-fit',
-          variantName: t.fit.resultName,
+          // A proper name, never translated: Retry reuses it as the title.
+          variantName: 'Hexa Fit',
           levelId: game.levelId,
           result,
         });
       }
-    }, [game.levelId, navigation, result, t]),
+    }, [game.levelId, navigation, result]),
   );
   const [selected, setSelected] = useState<PieceId | null>(null);
   const [drag, setDrag] = useState<Drag<TCoord> | null>(null);

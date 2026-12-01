@@ -90,6 +90,12 @@ otherwise, also when the player quits. They differ from the engine's
 **Events (CU-10, CU-11):** logging in or registering publishes
 `SessionStarted` (`userId` only, never the username or token).
 
+**Settings (CU-09, RN-41, #66):** `Language` is one of `SUPPORTED_LANGUAGES`
+(`es`, `en`; data, in `src/domain/settings/`), with `en` as the fallback
+when the phone's language is not supported. Changing it publishes
+`LanguageChanged` (`language`). Settings belong to the device and are never
+synced with the account.
+
 **Backend validation:** score plausibility check (RN-39).
 
 **Repository ports (Layer 2):** `IProgressRepository` (local and remote
