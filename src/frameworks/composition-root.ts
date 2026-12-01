@@ -40,6 +40,7 @@ import type {
   IAccountRegistration,
   IAuthService,
 } from '@application/ports/auth-service';
+import type { IAccountLocalData } from '@application/ports/account-local-data';
 import type { IAuthSessionStore } from '@application/ports/auth-session-store';
 import type { IEventBus } from '@application/ports/event-bus';
 import type { IDelay } from '@application/ports/delay';
@@ -60,7 +61,11 @@ import {
 } from '@application/use-cases/load-levels';
 import { LoadProgressSummaryUseCase } from '@application/use-cases/load-progress-summary';
 import { LoginUseCase } from '@application/use-cases/login';
-import { LogoutUseCase } from '@application/use-cases/logout';
+import {
+  type LogoutCommand,
+  type LogoutResult,
+  LogoutUseCase,
+} from '@application/use-cases/logout';
 import { PullProgressUseCase } from '@application/use-cases/pull-progress';
 import { RegisterUserUseCase } from '@application/use-cases/register-user';
 import {
@@ -110,7 +115,8 @@ export interface AppServices {
 export interface AppServiceDependencies {
   /** The local database (D-06); the phone's SQLite file by default. */
   readonly database?: ISqlDatabase;
-  readonly progress?: IProgressRepository;
+  /** The saved progress; logging out erases it too (RN-42). */
+  readonly progress?: IProgressRepository & IAccountLocalData;
   readonly levels?: Pick<ILevelRepository, 'findByGame'>;
   readonly seedConfigs?: ISeedConfigRepository;
   readonly auth?: IAuthService & IAccountRegistration;
@@ -196,27 +202,47 @@ export function createAppServices(
   const authSessions =
     deps.authSessions ?? new SecureStoreAuthSessionStore(clock);
   const events = new InMemoryEventBus(logger);
-  const account = createAccountPresenter(
-    deps.auth ?? configuredAuthService(),
-    authSessions,
-    events,
-    logger,
-    clock,
-  );
+  const pendingScores = new SqlitePendingScoreStore(schema);
+  const pendingProgressSyncs = new SqlitePendingProgressSyncStore(schema);
   const { scoreQueue, submitPendingScores } = createScoreQueue(
-    new SqlitePendingScoreStore(schema),
+    pendingScores,
     deps.scoreApi ?? configuredScoreApi(),
     deps.ids ?? new ExpoCryptoIdGenerator(),
     authSessions,
     logger,
     clock,
   );
-  const { progressSyncQueue, syncProgress, pullProgress } = createProgressSync(
-    new SqlitePendingProgressSyncStore(schema),
-    progress,
-    deps.progressApi ?? configuredProgressApi(),
-    deps.delay ?? new TimeoutDelay(),
+  const { progressSyncQueue, syncProgress, syncProgressOnce, pullProgress } =
+    createProgressSync(
+      pendingProgressSyncs,
+      progress,
+      deps.progressApi ?? configuredProgressApi(),
+      deps.delay ?? new TimeoutDelay(),
+      authSessions,
+      logger,
+      clock,
+    );
+  // Logging out sends what is queued, then erases every store of account
+  // data (RN-42). The progress store erases all saved progress: it is the
+  // account's, since a guest's was merged in when logging in.
+  const logout = new AsyncLoggingCommandServiceDecorator(
+    'Logout',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new LogoutUseCase({
+        sessions: authSessions,
+        sendQueued: [submitPendingScores, syncProgressOnce],
+        localData: [pendingScores, pendingProgressSyncs, progress],
+      }),
+    ),
+    logger,
+    clock,
+    { output: (result) => ({ ...result }) },
+  );
+  const account = createAccountPresenter(
+    deps.auth ?? configuredAuthService(),
     authSessions,
+    logout,
+    events,
     logger,
     clock,
   );
@@ -314,6 +340,7 @@ export function createAppServices(
 function createAccountPresenter(
   auth: IAuthService & IAccountRegistration,
   sessions: IAuthSessionStore,
+  logout: AsyncCommandService<LogoutCommand, LogoutResult>,
   events: IEventBus,
   logger: ILogger,
   clock: IClock,
@@ -336,14 +363,6 @@ function createAccountPresenter(
     logger,
     clock,
     describe,
-  );
-  const logout = new AsyncLoggingCommandServiceDecorator(
-    'Logout',
-    new AsyncExceptionHandlingCommandServiceDecorator(
-      new LogoutUseCase(sessions),
-    ),
-    logger,
-    clock,
   );
   return new AccountPresenter({ login, register, logout, sessions, clock });
 }
@@ -393,7 +412,9 @@ function createScoreQueue(
  * sync wrapped in its aspects (logging, exception handling, one cycle at a
  * time, retries with growing waits while the server is unreachable) and the
  * pull run when a
- * session starts.
+ * session starts. `syncProgressOnce` is the same sync with a single attempt,
+ * for logging out: the player waits for it, so it must not retry for a
+ * minute (CU-11 A3).
  */
 function createProgressSync(
   pending: SqlitePendingProgressSyncStore,
@@ -406,30 +427,36 @@ function createProgressSync(
 ): {
   readonly progressSyncQueue: ProgressSyncQueue;
   readonly syncProgress: AsyncCommandService<void, SyncProgressReport>;
+  readonly syncProgressOnce: AsyncCommandService<void, SyncProgressReport>;
   readonly pullProgress: AsyncCommandService<void, unknown>;
 } {
+  // One instance: it already runs one sync at a time, whoever calls it.
+  const sync = new SyncProgressUseCase({
+    pending,
+    progress,
+    api,
+    sessions,
+    clock,
+    logger,
+  });
   const syncProgress = new AsyncLoggingCommandServiceDecorator(
     'SyncProgress',
     new AsyncExceptionHandlingCommandServiceDecorator(
       new AsyncCoalescingCommandServiceDecorator(
-        new AsyncRetryCommandServiceDecorator(
-          new SyncProgressUseCase({
-            pending,
-            progress,
-            api,
-            sessions,
-            clock,
-            logger,
-          }),
-          delay,
-          {
-            waitsMs: PROGRESS_SYNC_WAITS_MS,
-            shouldRetry: (result) =>
-              result.isRight() && result.value.unreachable > 0,
-          },
-        ),
+        new AsyncRetryCommandServiceDecorator(sync, delay, {
+          waitsMs: PROGRESS_SYNC_WAITS_MS,
+          shouldRetry: (result) =>
+            result.isRight() && result.value.unreachable > 0,
+        }),
       ),
     ),
+    logger,
+    clock,
+    { output: (report) => ({ ...report }) },
+  );
+  const syncProgressOnce = new AsyncLoggingCommandServiceDecorator(
+    'SyncProgressBeforeLogout',
+    new AsyncExceptionHandlingCommandServiceDecorator(sync),
     logger,
     clock,
     { output: (report) => ({ ...report }) },
@@ -458,6 +485,7 @@ function createProgressSync(
       sync: syncProgress,
     }),
     syncProgress,
+    syncProgressOnce,
     pullProgress,
   };
 }

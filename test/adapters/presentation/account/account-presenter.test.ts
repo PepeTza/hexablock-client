@@ -7,6 +7,7 @@ import type {
 } from '@application/ports/auth-service';
 import { LoginUseCase } from '@application/use-cases/login';
 import { LogoutUseCase } from '@application/use-cases/logout';
+import type { AsyncCommandService } from '@application/use-cases/use-case';
 import { RegisterUserUseCase } from '@application/use-cases/register-user';
 import {
   aSession,
@@ -16,6 +17,34 @@ import {
   NOW,
   VALID_CREDENTIALS,
 } from '@test/builders/auth-test-builder';
+import { aLogoutScenario } from '@test/builders/logout-test-builder';
+
+/** A logout with nothing queued and no local data, for the other tests. */
+function plainLogout(sessions: FakeAuthSessionStore) {
+  return new LogoutUseCase({ sessions, sendQueued: [], localData: [] });
+}
+
+/** The presenter around a logout scenario (CU-11, RN-42). */
+async function presenterLoggingOut(
+  scenario: ReturnType<typeof aLogoutScenario>,
+) {
+  const { logout, sessions } = await scenario.build();
+  const failing: AsyncCommandService<
+    { readonly username: string; readonly password: string },
+    RegisterResult
+  > = {
+    execute: () =>
+      Promise.resolve(Either.left<Error, RegisterResult>(new Error('unused'))),
+  };
+  const presenter = new AccountPresenter({
+    login: failing,
+    register: failing,
+    logout,
+    sessions,
+    clock: { now: () => NOW },
+  });
+  return { presenter, sessions };
+}
 
 function presenterWith(
   options: {
@@ -33,7 +62,7 @@ function presenterWith(
       new FakeEventBus(),
     ),
     register: new RegisterUserUseCase(auth, sessions, new FakeEventBus()),
-    logout: new LogoutUseCase(sessions),
+    logout: plainLogout(sessions),
     sessions,
     clock: { now: () => NOW },
   });
@@ -124,7 +153,7 @@ describe('AccountPresenter', () => {
     const presenter = new AccountPresenter({
       login: failing,
       register: failing,
-      logout: new LogoutUseCase(sessions),
+      logout: plainLogout(sessions),
       sessions,
       clock: { now: () => NOW },
     });
@@ -145,9 +174,55 @@ describe('AccountPresenter', () => {
     const { presenter } = presenterWith({ session: aSession() });
 
     // Act
-    const viewModel = await presenter.logout();
+    const feedback = await presenter.logout();
 
     // Assert
-    expect(viewModel.status).toBe('guest');
+    expect(feedback.status === 'done' && feedback.account.status).toBe('guest');
+  });
+
+  it('should_warn_before_losing_data_when_logging_out_offline_with_queued_data', async () => {
+    // Arrange
+    const { presenter } = await presenterLoggingOut(
+      aLogoutScenario().offline().withQueuedScore(),
+    );
+
+    // Act
+    const feedback = await presenter.logout();
+
+    // Assert
+    expect(feedback).toEqual({
+      status: 'confirm',
+      warning:
+        'Some of your progress or scores could not be sent. If you log out now, they will be lost.',
+    });
+  });
+
+  it('should_stay_logged_in_when_the_player_cancels_the_warning', async () => {
+    // Arrange
+    const { presenter } = await presenterLoggingOut(
+      aLogoutScenario().offline().withQueuedScore(),
+    );
+    await presenter.logout();
+
+    // Act: cancelling only hides the warning, so the screen reloads.
+    const viewModel = await presenter.load();
+
+    // Assert
+    expect(viewModel.status).toBe('logged-in');
+  });
+
+  it('should_return_to_guest_when_the_player_confirms_the_warning', async () => {
+    // Arrange
+    const { presenter, sessions } = await presenterLoggingOut(
+      aLogoutScenario().offline().withQueuedScore(),
+    );
+    await presenter.logout();
+
+    // Act
+    const feedback = await presenter.confirmLogout();
+
+    // Assert
+    expect(feedback.status === 'done' && feedback.account.status).toBe('guest');
+    expect(sessions.session).toBeNull();
   });
 });

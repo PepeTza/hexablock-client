@@ -24,7 +24,8 @@ const NO_FEEDBACK: AccountFormFeedback = {
 /**
  * Account screen (CU-10, CU-11), a Humble View: shows what
  * `AccountPresenter` returns and forwards the form. Logged in, it offers
- * logging out; as a guest, logging in or creating an account. The game never
+ * logging out, with a confirmation step when something could not be sent
+ * (CU-11 A3); as a guest, logging in or creating an account. The game never
  * waits for this screen (HU30).
  */
 export function AccountScreen() {
@@ -34,6 +35,7 @@ export function AccountScreen() {
   const [password, setPassword] = useState('');
   const [feedback, setFeedback] = useState<AccountFormFeedback>(NO_FEEDBACK);
   const [busy, setBusy] = useState(false);
+  const [logoutWarning, setLogoutWarning] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -64,12 +66,22 @@ export function AccountScreen() {
     [account, busy, password, username],
   );
 
-  const logOut = useCallback(async () => {
-    setBusy(true);
-    setFeedback(NO_FEEDBACK);
-    setViewModel(await account.logout());
-    setBusy(false);
-  }, [account]);
+  const logOut = useCallback(
+    async (confirmed: boolean) => {
+      setBusy(true);
+      setFeedback(NO_FEEDBACK);
+      const result = confirmed
+        ? await account.confirmLogout()
+        : await account.logout();
+      if (result.status === 'confirm') setLogoutWarning(result.warning);
+      else {
+        setLogoutWarning(null);
+        setViewModel(result.account);
+      }
+      setBusy(false);
+    },
+    [account],
+  );
 
   if (viewModel === null) {
     return (
@@ -85,8 +97,28 @@ export function AccountScreen() {
         {viewModel.headline}
       </Text>
 
-      {viewModel.status === 'logged-in' ? (
-        <Button label="Log out" disabled={busy} onPress={() => void logOut()} />
+      {viewModel.status === 'logged-in' && logoutWarning !== null ? (
+        <>
+          <Text accessibilityRole="alert" style={styles.message}>
+            {logoutWarning}
+          </Text>
+          <Button
+            label="Log out anyway"
+            disabled={busy}
+            onPress={() => void logOut(true)}
+          />
+          <Button
+            label="Cancel"
+            disabled={busy}
+            onPress={() => setLogoutWarning(null)}
+          />
+        </>
+      ) : viewModel.status === 'logged-in' ? (
+        <Button
+          label="Log out"
+          disabled={busy}
+          onPress={() => void logOut(false)}
+        />
       ) : (
         <>
           <TextInput

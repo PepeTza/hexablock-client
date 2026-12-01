@@ -8,6 +8,10 @@ import {
   isSessionExpired,
 } from '@application/ports/auth-session-store';
 import type { IClock } from '@application/ports/logger';
+import type {
+  LogoutCommand,
+  LogoutResult,
+} from '@application/use-cases/logout';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 import {
   type CredentialIssue,
@@ -18,13 +22,14 @@ import {
 import type {
   AccountFormFeedback,
   AccountViewModel,
+  LogoutFeedback,
 } from './account-view-model';
 
 /** Dependencies of `AccountPresenter`, wired in the composition root. */
 export interface AccountPresenterDependencies {
   readonly login: AsyncCommandService<Credentials, RegisterResult>;
   readonly register: AsyncCommandService<Credentials, RegisterResult>;
-  readonly logout: AsyncCommandService<void>;
+  readonly logout: AsyncCommandService<LogoutCommand, LogoutResult>;
   readonly sessions: Pick<IAuthSessionStore, 'load'>;
   readonly clock: IClock;
   readonly policy?: CredentialPolicy;
@@ -44,6 +49,10 @@ const FAILURE_MESSAGES: Readonly<Record<FailureStatus, string>> = {
 };
 
 const UNEXPECTED_MESSAGE = 'Something went wrong. Try again.';
+
+/** CU-11 A3: what the player loses by logging out now. */
+const UNSENT_DATA_WARNING =
+  'Some of your progress or scores could not be sent. If you log out now, they will be lost.';
 
 function fieldMessage(
   issue: CredentialIssue,
@@ -95,9 +104,29 @@ export class AccountPresenter {
     return this.submit(this.deps.register, form);
   }
 
-  async logout(): Promise<AccountViewModel> {
-    await this.deps.logout.execute().catch(() => undefined);
-    return this.load();
+  /** First attempt: asks for confirmation if something could not be sent. */
+  logout(): Promise<LogoutFeedback> {
+    return this.runLogout({ confirmDataLoss: false });
+  }
+
+  /** The player accepted the warning of CU-11 A3. */
+  confirmLogout(): Promise<LogoutFeedback> {
+    return this.runLogout({ confirmDataLoss: true });
+  }
+
+  /**
+   * A failure keeps the player logged in (the session is cleared last), so
+   * the screen just shows the state it reloads.
+   */
+  private async runLogout(command: LogoutCommand): Promise<LogoutFeedback> {
+    const outcome = await this.deps.logout.execute(command).catch(() => null);
+    if (
+      outcome !== null &&
+      outcome.isRight() &&
+      outcome.value.status === 'confirmation-required'
+    )
+      return { status: 'confirm', warning: UNSENT_DATA_WARNING };
+    return { status: 'done', account: await this.load() };
   }
 
   private async submit(

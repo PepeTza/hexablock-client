@@ -319,3 +319,36 @@ it('should_require_an_account_instead_of_serving_the_cached_table_when_the_playe
     now.mockRestore();
   }
 });
+
+it('should_send_the_queued_progress_and_erase_it_from_the_phone_when_the_player_logs_out', async () => {
+  // Arrange: progress saved and queued on the phone's database.
+  const now = jest.spyOn(Date, 'now').mockReturnValue(NOW);
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const database = new NodeSqliteDatabase();
+  const schema = new SqliteSchema(database);
+  const saved = new SqliteProgressRepository(schema);
+  await saved.save(aLinesProgress());
+  await new SqlitePendingProgressSyncStore(schema).add({
+    userId: aSession().userId,
+    gameId: 'hexa-lines',
+  });
+  const progressApi = new FakeProgressApi();
+  try {
+    const services = createAppServices({
+      authSessions: new FakeAuthSessionStore(aSession()),
+      database,
+      progressApi,
+    });
+
+    // Act
+    const feedback = await services.account.logout();
+
+    // Assert
+    expect(progressApi.pushed).toEqual([aLinesProgress()]);
+    expect(feedback.status === 'done' && feedback.account.status).toBe('guest');
+    expect(await saved.findByGame('hexa-lines')).toBeNull();
+  } finally {
+    info.mockRestore();
+    now.mockRestore();
+  }
+});
