@@ -19,6 +19,15 @@ Lines share the turn sequence and substitute their own validation, resolution
 and end checks. The sections below distinguish extension points implemented
 in the engine from the planned app presentation wiring.
 
+**What is true today** (checked by the rehearsal of §4 on 2026-12-01, on
+`main` at `868e5b9`): the domain and the application layer need **no
+change at all**; the variant is new files plus **one registration line** and
+**one menu entry**. Making it playable on screen still touches two more
+places (a `start<Variant>` field in `AppServices`, in the composition root,
+and one branch in the screen that picks the game screen by `gameId`),
+because the presentation registry of §2 is not built yet. §3 lists every
+file, new and touched.
+
 ## 2. Extension points
 
 What a new variant **must** provide, and what it **can reuse**.
@@ -40,31 +49,122 @@ What a new variant **must** provide, and what it **can reuse**.
 
 ### Interface adapters (layer 3)
 
+What exists today, per variant:
+
 | Extension point | Required | Can reuse |
 |---|---|---|
-| `ICellRenderer<TCell>`: how a cell is drawn | Yes | A renderer of an existing cell type |
-| `IInputMapper<TMove>`: how a gesture becomes a move (drag, tap, swipe) | Yes | Drag mapper (Lines, Fit, Sort) or swipe mapper (Merge) |
+| Game presenter (`<Variant>GamePresenter<TCoord>`): receives the typed engine from its own start function, turns gestures into moves and builds a read-only view model; finishing calls the shared `FinishGame` service | Yes | The shape of `MergeGamePresenter` or `LinesGamePresenter` |
+| Board projection (`IBoardProjection<TCoord>`, `BoardProjectionFactory`): coordinate ↔ screen point | No | `HexBoardProjection` for hexagons |
+| Gesture helpers | No | `resolveHexSwipeDirection` (Merge), `previewLinesPlacement` (Lines) |
+| Menu entry (`MenuVariantEntry`: `gameId`, `name`, `progressKind`, `showStars`) | Yes | — |
 
-The architecture proposes a presentation registry so games can register
-their renderer and input mapper together. Keep the concrete move type in the
-variant's presentation wiring. For example, a typed presenter can receive the
-engine returned by its own factory and translate gestures into that variant's
-moves. The generic registry exposes the erased session to generic callers.
+**Planned, not built:** a presentation registry where each variant registers
+a cell renderer (`ICellRenderer<TCell>`) and an input mapper
+(`IInputMapper<TMove>`) under its `gameId`, so a new variant needs no change
+to the screen chooser. Until it exists, the concrete move type stays in the
+variant's presenter, which receives the engine returned by its own start
+function, and the generic code keeps the erased `IGameSession`.
+
+### Frameworks (layer 4)
+
+| Extension point | Required | Can reuse |
+|---|---|---|
+| Game screen (`<Variant>GameScreen.tsx`), a Humble View of its presenter | Yes | `HexCell`, `ColorStackCell`, the layout of an existing screen |
 
 ### Registration (layer 4, composition root)
 
-Add the new ID to the supported game IDs, then register the domain factory.
-For example, after adding `hexa-quest` and implementing its factory:
+`GameId` is an open `string`, so there is no list of game IDs to extend.
+Register the domain factory in `createAppServices`:
 
 ```ts
-registry.register('hexa-quest', new HexaQuestFactory());
+const questFactory = new HexaQuestFactory();
+factories.register(questFactory.gameId, questFactory);
 ```
 
-Add its menu entry, navigation and presentation wiring. If the variant syncs
-with the server, coordinate support for its ID in the API and persistence
-layer as a separate contract change.
+Then add its menu entry and its presentation wiring (§3). If the variant
+syncs with the server, coordinate support for its ID in the API and
+persistence layer as a separate contract change: today the server answers
+`400` to an unknown `gameId`, so its scores and progress are dropped and
+logged, never retried forever, and the game keeps working offline.
 
-## 3. Worked example: Hexa Quest
+## 3. Step by step: the files
+
+Checked by the rehearsal of §4. Paths are from the repository root;
+`<variant>` is the folder name (for example `hexa-quest`).
+
+### New files
+
+| Layer | File | Content |
+|---|---|---|
+| Domain | `src/domain/variants/<variant>/*.ts` | Cell, move, state, rules (`BaseGameRules` or `SourcedGameRules`), scoring policy, the start function that builds the board and calls `GameEngine.start`, the progress model and the factory (`IVariantFactory`). It may import only `engine/` and `progress/`; lint forbids importing another variant |
+| Domain (levels) | `src/domain/variants/<variant>/<variant>-level-validator.ts` | Only if level-based: an `ILevelValidator`, registered for the content refresh (CU-15) |
+| Adapters | `src/adapters/presentation/<variant>/<variant>-game-presenter.ts` | The game presenter and its view model |
+| Frameworks | `src/frameworks/ui/screens/<Variant>GameScreen.tsx` | The game screen |
+| Tests | `test/domain/variants/<variant>/*.test.ts`, `test/adapters/presentation/<variant>/*.test.ts` | Session tests through `GameEngine` and presenter tests (`aaa-test` skill); a builder in `test/builders/` if the scenarios repeat |
+| Data | Level JSON files | Only if level-based (`design-level` skill) |
+
+### Existing files touched (one line or one block each)
+
+| File | Change | Why it cannot be avoided today |
+|---|---|---|
+| `src/frameworks/composition-root.ts` | Register the factory; add a `start<Variant>` function that builds the presenter | The composition root is the only place that creates objects (DIP): touching it is expected |
+| `src/adapters/presentation/main-menu/menu-variants.ts` | One `MenuVariantEntry` | Configuration: the menu, the leaderboard and the progress pull read this list |
+| `src/frameworks/composition-root.ts` → `AppServices` | One `start<Variant>` field | Each presenter keeps its typed move; there is no presentation registry yet (§2) |
+| `src/frameworks/ui/screens/VariantPlaceholderScreen.tsx` | One `if (gameId === '<variant>')` branch to the new screen | Same reason; without it the variant shows "coming soon" |
+
+### Existing files left untouched
+
+- The whole engine: `src/domain/engine/**` (board, geometry, `GameEngine`,
+  rules templates, history, random, scoring contracts).
+- The other variants: `src/domain/variants/hexa-{lines,fit,sort,merge}/**`
+  and their presenters and screens.
+- Progress and content: `src/domain/progress/**`, `src/domain/content/**`.
+- The whole application layer: `src/application/**` (every use case,
+  aspect and port: starting, finishing, saving, syncing, scores,
+  leaderboard).
+- Storage and HTTP adapters: `src/adapters/persistence/**`,
+  `src/adapters/http/**`, `src/adapters/queue/**`.
+- Navigation (`RootNavigator.tsx`, `routes.ts`), the main menu, result,
+  level selection, leaderboard and account screens: they read the menu list
+  and the generic result.
+
+### Tests that change
+
+`test/adapters/presentation/main-menu/main-menu-presenter.test.ts` has two
+tests that assert the real `MENU_VARIANTS` list (the four IDs in order, and
+the new entry at index 4). Adding a variant breaks them, so they are updated
+in the same pull request; a follow-up can make them build their own list,
+as the other tests of that file do.
+
+### Checklist
+
+- [ ] `git diff --stat main` shows only the new files, the three touched
+      files of the table above and the menu tests.
+- [ ] Lint passes: the variant imports only `engine/` and `progress/`.
+- [ ] No `if` or `switch` on `gameId` outside `VariantPlaceholderScreen`.
+- [ ] One test file per new behaviour, coverage at 80 % or more.
+- [ ] This guide still matches; update it in the same PR if not.
+
+## 4. Rehearsal
+
+How to rehearse "add a fifth variant" for the defence, and what each
+rehearsal found. Work in a throwaway branch (`rehearsal/<date>`) or
+worktree; it is never merged.
+
+1. Create a tiny variant in `src/domain/variants/<variant>/` with the
+   pieces of §2 (it can be one file).
+2. Register it and add its menu entry (§3).
+3. Run `npm run typecheck`, `npm run lint` and `npm test`; write down every
+   file you had to touch and every test that failed.
+4. If the result differs from §3, update this guide in a pull request.
+
+| Date | Who | Variant | Result |
+|---|---|---|---|
+| 2026-12-01 | Claude Code, dry run for #64 | `hexa-paint`: tap a cell to paint it, win when all are painted; one domain file (`Paint` cell, `PaintMove`, rules on `BaseGameRules`, scoring, `startPaintGame`, progress model, factory) | Type-check and lint passed with no change to the engine or the application layer. Registering it took one line in the composition root and one menu entry. Two main-menu presenter tests failed because they assert the real menu list (§3). Not wired to a screen: that needs the `AppServices` field and the screen branch of §3 |
+| 2026-12-11 | | | |
+| 2026-12-12 | | | |
+
+## 5. Worked example: Hexa Quest
 
 A small turn-based RPG on a hex map, designed to show that the engine
 supports a game unlike the four required variants. It is a **design example**
@@ -98,11 +198,11 @@ variants are finished and polished.
 | Scoring | `QuestScoringPolicy` (e.g. turns, health left, enemies defeated) | **New** |
 | Progress | A Quest progress model | Reuses the `IProgressModel` contract |
 | Levels | `QuestLevelSpec` + `QuestLevelValidator` (the exit is reachable) | **New**, built with the existing `LevelBuilder` |
-| Undo | `CommandHistory.disabled()` | Reuses the engine default |
-| Cell renderer | `EntityRenderer implements ICellRenderer<Entity>` | **New** |
-| Input | Swipe mapper | Reused from Merge |
+| Undo | `new CommandHistory({ allowancePerMove: 0, allowRedo: false })` | Reuses the engine's history |
+| Presenter | `QuestGamePresenter<TCoord>`: swipes to `SlideMove`, view model of the map | **New** |
+| Input | `resolveHexSwipeDirection` | Reused from Merge |
+| Screen | `QuestGameScreen.tsx`, cells drawn with `HexCell` | **New**, reusing the cell component |
 | Factory | `HexaQuestFactory implements IVariantFactory<SlideMove, QuestState>` | **New** |
-| Presentation factory | `HexaQuestPresentationFactory`: `EntityRenderer` + swipe mapper | **New** |
 
 ### How the Template Method steps fit
 
@@ -115,8 +215,7 @@ variants are finished and polished.
 
 ### Files
 
-**New** (all inside `src/domain/variants/hexa-quest/` and its adapter folder,
-except the registry line):
+**New** (domain in `src/domain/variants/hexa-quest/`):
 
 | File | Content |
 |---|---|
@@ -124,28 +223,27 @@ except the registry line):
 | `quest-state.ts` | `QuestState extends GameState` |
 | `hexa-quest-rules.ts` | `HexaQuestRules` |
 | `quest-scoring-policy.ts` | `QuestScoringPolicy` |
-| `quest-level-spec.ts` | `QuestLevelSpec` |
-| `quest-level-validator.ts` | `QuestLevelValidator` |
-| `hexa-quest-factory.ts` | `HexaQuestFactory` |
-| `EntityRenderer.tsx` | `ICellRenderer<Entity>` |
-| `hexa-quest-presentation-factory.ts` | `HexaQuestPresentationFactory` |
-| Tests | One test file per class above |
+| `quest-game.ts` | `startQuestGame`: map board, history, `GameEngine.start` |
+| `quest-level-validator.ts` | `QuestLevelValidator` (the exit is reachable) |
+| `hexa-quest-factory.ts` | `HexaQuestFactory` and its progress model |
+| `src/adapters/presentation/hexa-quest/quest-game-presenter.ts` | `QuestGamePresenter` |
+| `src/frameworks/ui/screens/QuestGameScreen.tsx` | The screen |
+| Tests | Session tests through `GameEngine`, presenter tests |
 | Level files | The maps, as JSON |
 
-**Integration:** add the supported game ID and wire the factory,
-presentation and menu entry. The engine, board, geometry, history and generic
-use cases are reused.
+**Integration:** the three touched files of §3. The engine, board, geometry,
+history and generic use cases are reused.
 
 ### Ideas to explore
 
 - **No backtracking:** forbid moves that go back towards where the hero came
   from. It can be a rule inside `validate`, or a reusable rules decorator
-  (see §4) applicable to any variant with directional moves.
+  (see §6) applicable to any variant with directional moves.
 - **Escalating difficulty:** challenges get harder as the hero advances, e.g.
   stronger enemies by distance or by turn, generated from the seed so runs
   stay reproducible.
 
-## 4. Other planned extensions
+## 6. Other planned extensions
 
 | Extension | How | What is not touched |
 |---|---|---|
@@ -156,7 +254,7 @@ use cases are reused.
 | A different board size for an endless variant (Merge) | `boardRadius` in `MergeGameOptions`; the default lives in one named constant (`DEFAULT_MERGE_BOARD_RADIUS`). Who passes it: first the Merge variant factory once it is registered (one line of configuration); the target is a value of the server configuration, edited from the admin panel, downloaded with the content refresh and cached locally for offline play, like the seed config. The server must derive its plausibility limits from the same value, not a fixed cell count (backend #47) | Merge rules, the engine, `BoardShape` |
 | Another database | See the backend [`data-model.md` §8](https://github.com/PepeTza/hexablock-backend/blob/main/docs/data-model.md) | Domain and use cases |
 
-## 5. Extensibility diagram
+## 7. Extensibility diagram
 
 The diagram shows the target architecture. The dashed Hexa Quest box
 illustrates the domain and presentation extension points from §2.
