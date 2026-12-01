@@ -1,6 +1,7 @@
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 
 import { GameResultPresenter } from '@adapters/presentation/game-result/game-result-presenter';
+import { englishTexts } from '@test/builders/language-test-builder';
 
 function createFinishOutput(
   overrides: Partial<FinishGameOutput> = {},
@@ -20,7 +21,7 @@ function createFinishOutput(
 describe('GameResultPresenter', () => {
   it('should_format_victory_with_seed_and_new_record_when_seeded_game_is_won', () => {
     // Arrange
-    const presenter = new GameResultPresenter();
+    const presenter = new GameResultPresenter(englishTexts());
 
     // Act
     const viewModel = presenter.present({
@@ -51,7 +52,7 @@ describe('GameResultPresenter', () => {
 
   it('should_format_victory_with_stars_and_next_level_when_level_variant_is_won', () => {
     // Arrange
-    const presenter = new GameResultPresenter();
+    const presenter = new GameResultPresenter(englishTexts());
 
     // Act
     const viewModel = presenter.present({
@@ -77,7 +78,7 @@ describe('GameResultPresenter', () => {
 
   it('should_format_a_sort_victory_without_stars_with_seed_and_next_level', () => {
     // Arrange: Hexa Sort has levels and a seed, but no stars (RN-25).
-    const presenter = new GameResultPresenter();
+    const presenter = new GameResultPresenter(englishTexts());
 
     // Act
     const viewModel = presenter.present({
@@ -110,7 +111,7 @@ describe('GameResultPresenter', () => {
 
   it('should_hide_seed_when_result_seed_is_null', () => {
     // Arrange
-    const presenter = new GameResultPresenter();
+    const presenter = new GameResultPresenter(englishTexts());
 
     // Act
     const viewModel = presenter.present({
@@ -126,7 +127,7 @@ describe('GameResultPresenter', () => {
 
   it('should_format_defeat_with_seed_and_hide_next_level_when_game_is_lost', () => {
     // Arrange
-    const presenter = new GameResultPresenter();
+    const presenter = new GameResultPresenter(englishTexts());
 
     // Act
     const viewModel = presenter.present({
@@ -150,7 +151,7 @@ describe('GameResultPresenter', () => {
 
   it('should_show_save_warning_when_local_save_failed', () => {
     // Arrange
-    const presenter = new GameResultPresenter();
+    const presenter = new GameResultPresenter(englishTexts());
 
     // Act
     const viewModel = presenter.present({

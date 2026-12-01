@@ -13,6 +13,7 @@ import {
 } from '@adapters/presentation/main-menu/main-menu-presenter';
 import type { MenuVariantEntry } from '@adapters/presentation/main-menu/main-menu-view-model';
 import { MENU_VARIANTS } from '@adapters/presentation/main-menu/menu-variants';
+import { englishTexts } from '@test/builders/language-test-builder';
 
 function createFakeLoadSummary(
   summaries: readonly ProgressSummary[] = [],
@@ -36,7 +37,11 @@ describe('MainMenuPresenter', () => {
       { gameId: 'variant-a', name: 'Variant A', progressKind: 'levels' },
       { gameId: 'variant-b', name: 'Variant B', progressKind: 'high-score' },
     ];
-    const presenter = new MainMenuPresenter(createFakeLoadSummary(), entries);
+    const presenter = new MainMenuPresenter(
+      createFakeLoadSummary(),
+      entries,
+      englishTexts(),
+    );
 
     // Act
     const viewModel = await presenter.load();
@@ -63,6 +68,7 @@ describe('MainMenuPresenter', () => {
           progressKind: 'high-score',
         },
       ],
+      englishTexts(),
     );
 
     // Act
@@ -85,6 +91,7 @@ describe('MainMenuPresenter', () => {
         { gameId: 'hexa-fit', highScore: 0, completedLevels: 4 },
       ]),
       [{ gameId: 'hexa-fit', name: 'Hexa Fit', progressKind: 'levels' }],
+      englishTexts(),
     );
 
     // Act
@@ -115,10 +122,12 @@ describe('MainMenuPresenter', () => {
     const presenterFromLeft = new MainMenuPresenter(
       failingLoadSummary,
       MENU_VARIANTS,
+      englishTexts(),
     );
     const presenterFromThrow = new MainMenuPresenter(
       rejectingLoadSummary,
       MENU_VARIANTS,
+      englishTexts(),
     );
 
     // Act
@@ -148,6 +157,7 @@ describe('MainMenuPresenter', () => {
         { gameId: 'hexa-quest', highScore: 0, completedLevels: 2 },
       ]),
       entries,
+      englishTexts(),
     );
 
     // Act

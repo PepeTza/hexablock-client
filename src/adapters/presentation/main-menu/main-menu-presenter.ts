@@ -13,6 +13,9 @@ import {
   SUITE_NAME,
 } from './main-menu-view-model';
 
+import type { Messages } from '../i18n/messages';
+import type { ITextSource } from '../i18n/text-source';
+
 /** Minimum horizontal drag distance in points to change carousel cards. */
 export const DEFAULT_SWIPE_THRESHOLD = 40;
 
@@ -56,13 +59,18 @@ export function resolveCarouselSwipe(
   return 0;
 }
 
-const PROGRESS_LABELS: Record<
-  ProgressKind,
-  (summary: ProgressSummary) => string
-> = {
-  'high-score': (summary) => `Best: ${summary.highScore}`,
-  levels: (summary) => `Levels completed: ${summary.completedLevels}`,
-};
+/** The progress label of each kind of variant, in the current language. */
+function progressLabel(
+  kind: ProgressKind,
+  summary: ProgressSummary,
+  text: Messages['mainMenu'],
+): string {
+  const labels: Record<ProgressKind, () => string> = {
+    'high-score': () => text.bestScore(summary.highScore),
+    levels: () => text.levelsCompleted(summary.completedLevels),
+  };
+  return labels[kind]();
+}
 
 /**
  * Presenter: translates variant menu entries and progress summaries from
@@ -79,6 +87,7 @@ export class MainMenuPresenter {
       readonly ProgressSummary[]
     >,
     private readonly entries: readonly MenuVariantEntry[],
+    private readonly texts: ITextSource,
   ) {}
 
   async load(): Promise<MainMenuViewModel> {
@@ -93,12 +102,14 @@ export class MainMenuPresenter {
       progressLabel:
         byGameId === null
           ? null
-          : PROGRESS_LABELS[entry.progressKind](
+          : progressLabel(
+              entry.progressKind,
               byGameId.get(entry.gameId) ?? {
                 gameId: entry.gameId,
                 highScore: 0,
                 completedLevels: 0,
               },
+              this.texts.messages().mainMenu,
             ),
     }));
     return {

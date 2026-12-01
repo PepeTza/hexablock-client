@@ -1,6 +1,7 @@
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { LevelSelection } from '@application/use-cases/load-levels';
+import { useMessages } from '../i18n/LanguageContext';
 
 interface LevelSelectionViewProps {
   readonly title: string;
@@ -18,9 +19,13 @@ export function LevelSelectionView({
   selection,
   onSelectLevel,
 }: LevelSelectionViewProps) {
+  const t = useMessages();
   const summary = showStars
-    ? `${selection.totalStars} stars earned`
-    : `${selection.completedLevels} of ${selection.levels.length} levels completed`;
+    ? t.levels.starsEarned(selection.totalStars)
+    : t.levels.levelsCompleted(
+        selection.completedLevels,
+        selection.levels.length,
+      );
 
   return (
     <FlatList
@@ -35,15 +40,15 @@ export function LevelSelectionView({
           <Text style={styles.detail}>{summary}</Text>
         </View>
       }
-      ListEmptyComponent={
-        <Text style={styles.detail}>No levels available</Text>
-      }
+      ListEmptyComponent={<Text style={styles.detail}>{t.levels.none}</Text>}
       renderItem={({ item }) => {
-        const label = `Level ${item.order}`;
+        const label = t.levels.level(item.order);
         return (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={item.locked ? `${label}, locked` : label}
+            accessibilityLabel={
+              item.locked ? t.levels.lockedLevel(label) : label
+            }
             accessibilityState={{ disabled: item.locked }}
             disabled={item.locked}
             onPress={() => onSelectLevel(item.id)}
@@ -60,7 +65,7 @@ export function LevelSelectionView({
                 {label}
               </Text>
               {item.locked ? (
-                <Text style={styles.lockedBadge}>Locked</Text>
+                <Text style={styles.lockedBadge}>{t.levels.locked}</Text>
               ) : showStars ? (
                 <Text
                   style={[
@@ -72,7 +77,7 @@ export function LevelSelectionView({
                 </Text>
               ) : item.completed ? (
                 <Text style={[styles.statusBadge, styles.completedBadge]}>
-                  Completed
+                  {t.levels.completed}
                 </Text>
               ) : null}
             </View>

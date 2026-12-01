@@ -29,6 +29,7 @@ import {
 import { HexCell } from '../components/HexCell';
 import type { RootStackParamList } from '../navigation/routes';
 import { useServices } from '../services/ServicesContext';
+import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Variant'>;
 const ORIGIN = { x: 0, y: 0 };
@@ -60,6 +61,7 @@ function TrayPiece<TCoord extends ICoord>({
   onDrop,
   onCancel,
 }: TrayPieceProps<TCoord>) {
+  const t = useMessages();
   const callbacks = useRef({ onDrag, onDrop, onCancel });
   useLayoutEffect(() => {
     callbacks.current = { onDrag, onDrop, onCancel };
@@ -102,7 +104,7 @@ function TrayPiece<TCoord extends ICoord>({
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Piece ${slot + 1}`}
+          accessibilityLabel={t.common.piece(slot + 1)}
           accessibilityState={{ selected }}
           onPress={onSelect}
           style={styles.trayTouch}
@@ -126,6 +128,7 @@ interface LinesGameViewProps<TCoord extends ICoord> {
 }
 
 export function LinesGameScreen({ navigation }: Props) {
+  const t = useMessages();
   const { startLines, createBoardProjection, loadLinesSeed } = useServices();
   const [game, setGame] = useState(() => (loadLinesSeed ? null : startLines()));
 
@@ -143,7 +146,7 @@ export function LinesGameScreen({ navigation }: Props) {
   }, [loadLinesSeed, startLines]);
 
   return game === null ? (
-    <Text accessibilityLiveRegion="polite">Starting Hexa Lines…</Text>
+    <Text accessibilityLiveRegion="polite">{t.lines.starting}</Text>
   ) : (
     <LinesGameView
       navigation={navigation}
@@ -158,6 +161,7 @@ function LinesGameView<TCoord extends ICoord>({
   game,
   createProjection,
 }: LinesGameViewProps<TCoord>) {
+  const t = useMessages();
   const [view, setView] = useState(() => game.view);
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   useFocusEffect(
@@ -174,9 +178,7 @@ function LinesGameView<TCoord extends ICoord>({
   );
   const [selected, setSelected] = useState<number | null>(null);
   const [drag, setDrag] = useState<DragState<TCoord> | null>(null);
-  const [message, setMessage] = useState(
-    'Choose a piece or drag it onto the board.',
-  );
+  const [message, setMessage] = useLocalizedText((m) => m.lines.instructions);
   const { width, height } = useWindowDimensions();
   const edge = Math.max(64, Math.min(width - 20, (height - 220) * 0.85, 480));
   const size = edge / 16.5;
@@ -188,16 +190,15 @@ function LinesGameView<TCoord extends ICoord>({
   function place(slot: number, anchor: TCoord) {
     setDrag(null);
     if (!game.place(slot, anchor)) {
-      setMessage('That piece does not fit there.');
+      setMessage((m) => m.lines.doesNotFit);
       return;
     }
     setSelected(null);
     setView(game.view);
-    setMessage('Choose a piece or drag it onto the board.');
+    setMessage((m) => m.lines.instructions);
     const finish = game.finishIfOver();
     if (finish !== null) {
-      const showFinishError = () =>
-        setMessage('Game over. The result could not be saved.');
+      const showFinishError = () => setMessage((m) => m.common.resultNotSaved);
       void finish
         .then((outcome) => outcome.fold(showFinishError, setResult))
         .catch(showFinishError);
@@ -207,7 +208,7 @@ function LinesGameView<TCoord extends ICoord>({
   return (
     <View style={styles.screen}>
       <Text accessibilityRole="header" style={styles.score}>
-        Score: {view.score}
+        {t.common.score(view.score)}
       </Text>
       <View style={{ width: edge, height: size * 20 }}>
         {view.board.map(({ coord, occupied }) => {
@@ -232,7 +233,7 @@ function LinesGameView<TCoord extends ICoord>({
               <HexCell point={center} size={size * 0.91} color={color} />
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Cell ${coord.key()}`}
+                accessibilityLabel={t.common.cell(coord.key())}
                 onPress={() => {
                   if (selected !== null) place(selected, coord);
                 }}
@@ -261,7 +262,7 @@ function LinesGameView<TCoord extends ICoord>({
                 createProjection={createProjection}
                 onSelect={() => {
                   setSelected(slot);
-                  setMessage('Choose a cell on the board.');
+                  setMessage((m) => m.common.chooseCell);
                 }}
                 onDrag={(point) => {
                   const anchor = projection.coordAt(point);

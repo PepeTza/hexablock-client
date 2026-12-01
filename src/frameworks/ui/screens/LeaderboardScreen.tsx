@@ -11,6 +11,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/routes';
 import { useServices } from '../services/ServicesContext';
 import { LeaderboardView } from './LeaderboardView';
+import { useLanguage } from '../i18n/LanguageContext';
 
 type LeaderboardScreenProps = NativeStackScreenProps<
   RootStackParamList,
@@ -26,6 +27,7 @@ export function LeaderboardScreen({
   navigation,
   route,
 }: LeaderboardScreenProps) {
+  const language = useLanguage();
   const { leaderboard } = useServices();
   const variants = leaderboard.variants();
   const initialGameId = route.params?.gameId ?? variants[0]?.gameId ?? '';
@@ -50,7 +52,8 @@ export function LeaderboardScreen({
     return () => {
       active = false;
     };
-  }, [leaderboard, selectedGameId]);
+    // The language is a dependency: the table names are rebuilt in it.
+  }, [leaderboard, selectedGameId, language]);
 
   useFocusEffect(
     useCallback(() => {
@@ -66,7 +69,7 @@ export function LeaderboardScreen({
       return () => {
         active = false;
       };
-    }, [leaderboard, selectedGameId, selectedLevelId, reloadTick]),
+    }, [leaderboard, selectedGameId, selectedLevelId, reloadTick, language]),
   );
 
   return (

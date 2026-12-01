@@ -26,6 +26,7 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { ChipStack, ColorStackCell } from '../components/ColorStackCell';
 import type { RootStackParamList } from '../navigation/routes';
 import { useServices } from '../services/ServicesContext';
+import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Variant'>;
 
@@ -33,7 +34,6 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Variant'>;
 const FRAME_MS = 350;
 /** How long the moved chips take to fly to their target, within a step. */
 const FLY_MS = 250;
-const PLACE_INSTRUCTIONS = 'Drag the stack onto an empty cell.';
 
 /** What the board shows now: a step, with the chips still in flight. */
 interface ShownStep<TCoord extends ICoord> {
@@ -67,12 +67,13 @@ interface SortGameViewProps<TCoord extends ICoord> {
 
 /** Passive screen for Hexa Sort: starts the chosen level and renders it. */
 export function SortGameScreen({ navigation, route }: Props) {
+  const t = useMessages();
   const { startSort, createBoardProjection } = useServices();
   const levelId = route.params.levelId ?? null;
   const [game] = useState(() => (levelId === null ? null : startSort(levelId)));
 
   return game === null || levelId === null ? (
-    <Text accessibilityLiveRegion="polite">Choose a level to play.</Text>
+    <Text accessibilityLiveRegion="polite">{t.sort.chooseLevel}</Text>
   ) : (
     <SortGameView
       navigation={navigation}
@@ -99,11 +100,12 @@ function SortGameView<TCoord extends ICoord>({
   game,
   createProjection,
 }: SortGameViewProps<TCoord>) {
+  const t = useMessages();
   const [view, setView] = useState(() => game.view);
   const [shown, setShown] = useState<ShownStep<TCoord> | null>(null);
   const flightProgress = useRef(new Animated.Value(0)).current;
   const [result, setResult] = useState<FinishGameOutput | null>(null);
-  const [message, setMessage] = useState(PLACE_INSTRUCTIONS);
+  const [message, setMessage] = useLocalizedText((m) => m.sort.instructions);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const boardRef = useRef<HostInstance>(null);
   const boardOrigin = useRef<BoardPoint | null>(null);
@@ -135,8 +137,7 @@ function SortGameView<TCoord extends ICoord>({
   const finish = useCallback(() => {
     const outcome = game.finishIfOver();
     if (outcome === null) return;
-    const showFinishError = () =>
-      setMessage('Game over. The result could not be saved.');
+    const showFinishError = () => setMessage((m) => m.common.resultNotSaved);
     void outcome
       .then((either) => either.fold(showFinishError, setResult))
       .catch(showFinishError);
@@ -147,12 +148,13 @@ function SortGameView<TCoord extends ICoord>({
       if (game.view.isResolving || game.view.isOver) return;
       const placement = game.place(coord);
       if (placement.kind === 'rejected') {
-        setMessage(placement.reason);
+        // The engine's reason is not translated (domain text): a fixed message.
+        setMessage((m) => m.sort.moveRejected);
         return;
       }
       const { steps } = placement;
       setView(game.view);
-      setMessage('Sorting…');
+      setMessage((m) => m.sort.sorting);
       const at = (ms: number, action: () => void) =>
         timers.current.push(setTimeout(action, ms));
       steps.forEach((step, index) => {
@@ -182,7 +184,7 @@ function SortGameView<TCoord extends ICoord>({
           game.resolutionDone();
           setShown(null);
           setView(game.view);
-          setMessage(PLACE_INSTRUCTIONS);
+          setMessage((m) => m.sort.instructions);
           finish();
         }, steps.length * FRAME_MS),
       );
@@ -242,7 +244,7 @@ function SortGameView<TCoord extends ICoord>({
     });
     const onBoard = board.some((cell) => cell.coord.key() === coord.key());
     if (!onBoard) {
-      setMessage('Drop the stack on a cell of the board.');
+      setMessage((m) => m.sort.dropOnBoard);
       return;
     }
     place(coord);
@@ -252,10 +254,10 @@ function SortGameView<TCoord extends ICoord>({
     <View style={styles.screen}>
       <View style={styles.stats}>
         <Text accessibilityRole="header" style={styles.score}>
-          Goals: {view.goals} / {view.goalTarget}
+          {t.sort.goals(view.goals, view.goalTarget)}
         </Text>
-        <Text style={styles.detail}>Score: {view.score}</Text>
-        <Text style={styles.detail}>Moves: {view.moveCount}</Text>
+        <Text style={styles.detail}>{t.common.score(view.score)}</Text>
+        <Text style={styles.detail}>{t.common.moves(view.moveCount)}</Text>
       </View>
       <View
         ref={boardRef}
@@ -268,7 +270,7 @@ function SortGameView<TCoord extends ICoord>({
             <View
               key={coord.key()}
               accessibilityLabel={
-                chips === null ? 'Empty cell' : `Stack of ${chips.length} chips`
+                chips === null ? t.sort.emptyCell : t.sort.stack(chips.length)
               }
               style={[
                 styles.cell,
@@ -299,10 +301,10 @@ function SortGameView<TCoord extends ICoord>({
         )}
       </View>
       <View style={styles.tray}>
-        <Text style={styles.trayLabel}>Next stack</Text>
+        <Text style={styles.trayLabel}>{t.sort.nextStack}</Text>
         <GestureDetector gesture={pan}>
           <Animated.View
-            accessibilityLabel="Next stack, drag it onto the board"
+            accessibilityLabel={t.sort.nextStackHint}
             style={{
               width: size * 2,
               height: size * 2,

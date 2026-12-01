@@ -9,6 +9,7 @@ import type {
 } from '@application/use-cases/load-levels';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 import { aLeaderboardTable } from '@test/builders/leaderboard-test-builder';
+import { englishTexts } from '@test/builders/language-test-builder';
 
 function stubGetLeaderboard(
   result: LeaderboardResult,
@@ -42,6 +43,7 @@ describe('LeaderboardPresenter', () => {
   it('should_highlight_the_player_row_when_they_are_in_the_top', async () => {
     // Arrange
     const presenter = new LeaderboardPresenter({
+      texts: englishTexts(),
       getLeaderboard: stubGetLeaderboard({
         status: 'ok',
         table: aLeaderboardTable(),
@@ -83,6 +85,7 @@ describe('LeaderboardPresenter', () => {
   it('should_show_the_player_position_when_they_are_outside_the_top', async () => {
     // Arrange
     const presenter = new LeaderboardPresenter({
+      texts: englishTexts(),
       getLeaderboard: stubGetLeaderboard({
         status: 'ok',
         table: aLeaderboardTable({ me: { rank: 74, score: 1200 } }),
@@ -109,6 +112,7 @@ describe('LeaderboardPresenter', () => {
   it('should_say_the_player_has_no_score_when_me_is_null', async () => {
     // Arrange
     const presenter = new LeaderboardPresenter({
+      texts: englishTexts(),
       getLeaderboard: stubGetLeaderboard({
         status: 'ok',
         table: aLeaderboardTable({ me: null }),
@@ -132,6 +136,7 @@ describe('LeaderboardPresenter', () => {
   it('should_invite_to_register_when_the_player_is_a_guest', async () => {
     // Arrange
     const presenter = new LeaderboardPresenter({
+      texts: englishTexts(),
       getLeaderboard: stubGetLeaderboard({ status: 'guest' }),
       variants: MENU_VARIANTS,
     });
@@ -152,6 +157,7 @@ describe('LeaderboardPresenter', () => {
   it('should_show_an_offline_notice_when_the_server_cannot_be_reached', async () => {
     // Arrange
     const presenter = new LeaderboardPresenter({
+      texts: englishTexts(),
       getLeaderboard: stubGetLeaderboard({ status: 'offline' }),
       variants: MENU_VARIANTS,
     });
@@ -173,6 +179,7 @@ describe('LeaderboardPresenter', () => {
   it('should_list_global_and_each_level_when_the_variant_has_levels', async () => {
     // Arrange
     const presenter = new LeaderboardPresenter({
+      texts: englishTexts(),
       getLeaderboard: stubGetLeaderboard({ status: 'guest' }),
       loadLevels: stubLoadLevels(['fit-1', 'fit-2']),
       variants: MENU_VARIANTS,
@@ -192,6 +199,7 @@ describe('LeaderboardPresenter', () => {
   it('should_list_only_global_when_the_variant_is_endless', async () => {
     // Arrange
     const presenter = new LeaderboardPresenter({
+      texts: englishTexts(),
       getLeaderboard: stubGetLeaderboard({ status: 'guest' }),
       loadLevels: stubLoadLevels(['should-not-appear']),
       variants: MENU_VARIANTS,
@@ -207,6 +215,7 @@ describe('LeaderboardPresenter', () => {
   it('should_ask_to_log_in_again_when_the_session_has_expired', async () => {
     // Arrange
     const presenter = new LeaderboardPresenter({
+      texts: englishTexts(),
       getLeaderboard: stubGetLeaderboard({ status: 'session-expired' }),
       variants: MENU_VARIANTS,
     });
@@ -228,6 +237,7 @@ describe('LeaderboardPresenter', () => {
   it('should_show_a_not_found_notice_when_the_table_does_not_exist', async () => {
     // Arrange
     const presenter = new LeaderboardPresenter({
+      texts: englishTexts(),
       getLeaderboard: stubGetLeaderboard({ status: 'not-found' }),
       variants: MENU_VARIANTS,
     });
@@ -248,6 +258,7 @@ describe('LeaderboardPresenter', () => {
   it('should_show_an_empty_table_label_when_nobody_has_scored_yet', async () => {
     // Arrange
     const presenter = new LeaderboardPresenter({
+      texts: englishTexts(),
       getLeaderboard: stubGetLeaderboard({
         status: 'ok',
         table: aLeaderboardTable({ entries: [], me: null }),
@@ -271,6 +282,7 @@ describe('LeaderboardPresenter', () => {
   it('should_show_an_unexpected_notice_when_the_use_case_returns_left', async () => {
     // Arrange
     const presenter = new LeaderboardPresenter({
+      texts: englishTexts(),
       getLeaderboard: {
         execute: () => Promise.resolve(Either.left(new Error('boom'))),
       },

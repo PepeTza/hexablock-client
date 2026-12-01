@@ -1,6 +1,7 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import type { RootStackParamList } from '../navigation/routes';
+import { useLanguage } from '../i18n/LanguageContext';
 import { useServices } from '../services/ServicesContext';
 import { GameResultView } from './GameResultView';
 
@@ -16,6 +17,8 @@ type GameResultScreenProps = NativeStackScreenProps<
  */
 export function GameResultScreen({ navigation, route }: GameResultScreenProps) {
   const { gameResult } = useServices();
+  // Read so a language change redraws the result in the new language.
+  useLanguage();
   const viewModel = gameResult.present(route.params);
   const { gameId, variantName, levelId } = route.params;
 

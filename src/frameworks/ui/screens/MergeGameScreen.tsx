@@ -26,6 +26,7 @@ import {
 import { HexCell } from '../components/HexCell';
 import type { RootStackParamList } from '../navigation/routes';
 import { useServices } from '../services/ServicesContext';
+import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Variant'>;
 
@@ -52,8 +53,6 @@ const TILE_PALETTE: Readonly<Record<number, TilePaletteEntry>> = {
   1024: { background: '#0284c7', text: '#ffffff' },
   2048: { background: '#4f46e5', text: '#ffffff' },
 };
-const SWIPE_INSTRUCTIONS =
-  'Swipe in any of the 6 hex directions to slide tiles.';
 
 function styleForTile(value: number): TilePaletteEntry {
   return TILE_PALETTE[value] ?? DEFAULT_HIGH_TILE_STYLE;
@@ -67,6 +66,7 @@ interface MergeGameViewProps<TCoord extends ICoord> {
 
 /** Passive screen for Hexa Merge: delegates seed loading to `AppServices` and renders `MergeGameView`. */
 export function MergeGameScreen({ navigation }: Props) {
+  const t = useMessages();
   const { startMerge, createBoardProjection, loadMergeSeed } = useServices();
   const [game, setGame] = useState(() => (loadMergeSeed ? null : startMerge()));
 
@@ -84,7 +84,7 @@ export function MergeGameScreen({ navigation }: Props) {
   }, [loadMergeSeed, startMerge]);
 
   return game === null ? (
-    <Text accessibilityLiveRegion="polite">Starting Hexa Merge…</Text>
+    <Text accessibilityLiveRegion="polite">{t.merge.starting}</Text>
   ) : (
     <MergeGameView
       navigation={navigation}
@@ -99,9 +99,10 @@ function MergeGameView<TCoord extends ICoord>({
   game,
   createProjection,
 }: MergeGameViewProps<TCoord>) {
+  const t = useMessages();
   const [view, setView] = useState(() => game.view);
   const [result, setResult] = useState<FinishGameOutput | null>(null);
-  const [message, setMessage] = useState(SWIPE_INSTRUCTIONS);
+  const [message, setMessage] = useLocalizedText((m) => m.merge.instructions);
 
   useFocusEffect(
     useCallback(() => {
@@ -122,28 +123,28 @@ function MergeGameView<TCoord extends ICoord>({
       const direction = resolveHexSwipeDirection(dx, dy);
       if (direction === null) return;
       if (!game.slide(direction)) {
-        setMessage('No tiles can move in that direction.');
+        setMessage((m) => m.merge.cannotMove);
         return;
       }
       setView(game.view);
-      setMessage(SWIPE_INSTRUCTIONS);
+      setMessage((m) => m.merge.instructions);
       const finish = game.finishIfOver();
       if (finish !== null) {
         const showFinishError = () =>
-          setMessage('Game over. The result could not be saved.');
+          setMessage((m) => m.common.resultNotSaved);
         void finish
           .then((outcome) => outcome.fold(showFinishError, setResult))
           .catch(showFinishError);
       }
     },
-    [game],
+    [game, setMessage],
   );
 
   const handleUndo = useCallback(() => {
     if (!game.undo()) return;
     setView(game.view);
-    setMessage('Last move undone.');
-  }, [game]);
+    setMessage((m) => m.merge.undone);
+  }, [game, setMessage]);
 
   const callbacks = useRef({ onSwipe: handleSwipe });
   useLayoutEffect(() => {
@@ -194,13 +195,13 @@ function MergeGameView<TCoord extends ICoord>({
     <View style={styles.screen}>
       <View style={styles.stats}>
         <Text accessibilityRole="header" style={styles.score}>
-          Score: {view.score}
+          {t.common.score(view.score)}
         </Text>
-        <Text style={styles.moves}>Moves: {view.moveCount}</Text>
+        <Text style={styles.moves}>{t.common.moves(view.moveCount)}</Text>
       </View>
       {view.targetReached && (
         <Text accessibilityLiveRegion="polite" style={styles.targetNotice}>
-          Target reached! Keep playing for a higher score.
+          {t.merge.targetReached}
         </Text>
       )}
       <View
@@ -252,12 +253,12 @@ function MergeGameView<TCoord extends ICoord>({
       <View style={styles.actions}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Undo"
+          accessibilityLabel={t.common.undo}
           disabled={!view.canUndo}
           onPress={handleUndo}
           style={[styles.action, !view.canUndo && styles.disabled]}
         >
-          <Text style={styles.actionLabel}>Undo</Text>
+          <Text style={styles.actionLabel}>{t.common.undo}</Text>
         </Pressable>
       </View>
       <Text accessibilityLiveRegion="polite" style={styles.status}>

@@ -15,6 +15,8 @@ export type Migration = readonly string[];
  * Version 3: the levels downloaded from the server (`levels`) and the last
  * downloaded seed configuration (`seed_configs`), so both work offline
  * (CU-15, RN-38, RN-05, #91).
+ * Version 4: the device settings (`settings`, one value per key), such as
+ * the language the player chose (CU-09, RN-41, #66).
  * Rule values (stars, limits) are not checked here: the domain owns them.
  */
 export const MIGRATIONS: readonly Migration[] = [
@@ -86,6 +88,13 @@ export const MIGRATIONS: readonly Migration[] = [
       mode TEXT NOT NULL,
       value INTEGER,
       PRIMARY KEY (game_id, level_id)
+    )`,
+  ],
+  [
+    // Device settings (RN-41): never synced, one row per setting.
+    `CREATE TABLE settings (
+      key TEXT PRIMARY KEY NOT NULL,
+      value TEXT NOT NULL
     )`,
   ],
 ];

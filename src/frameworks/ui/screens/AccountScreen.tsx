@@ -13,6 +13,7 @@ import type {
   AccountViewModel,
 } from '@adapters/presentation/account/account-view-model';
 
+import { useLanguage, useMessages } from '../i18n/LanguageContext';
 import { useServices } from '../services/ServicesContext';
 
 const NO_FEEDBACK: AccountFormFeedback = {
@@ -30,6 +31,8 @@ const NO_FEEDBACK: AccountFormFeedback = {
  */
 export function AccountScreen() {
   const { account } = useServices();
+  const language = useLanguage();
+  const t = useMessages();
   const [viewModel, setViewModel] = useState<AccountViewModel | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -45,7 +48,8 @@ export function AccountScreen() {
     return () => {
       active = false;
     };
-  }, [account]);
+    // The language is a dependency: the headline is rebuilt in it (HU06).
+  }, [account, language]);
 
   const submit = useCallback(
     async (action: 'login' | 'register') => {
@@ -88,7 +92,7 @@ export function AccountScreen() {
   if (viewModel === null) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator accessibilityLabel="Loading account" />
+        <ActivityIndicator accessibilityLabel={t.account.loading} />
       </View>
     );
   }
@@ -105,12 +109,12 @@ export function AccountScreen() {
             {logoutWarning}
           </Text>
           <Button
-            label="Log out anyway"
+            label={t.account.logOutAnyway}
             disabled={busy}
             onPress={() => void logOut(true)}
           />
           <Button
-            label="Cancel"
+            label={t.common.cancel}
             disabled={busy}
             onPress={() => setLogoutWarning(null)}
           />
@@ -123,7 +127,7 @@ export function AccountScreen() {
             </Text>
           ) : null}
           <Button
-            label="Log out"
+            label={t.account.logOut}
             disabled={busy}
             onPress={() => void logOut(false)}
           />
@@ -131,8 +135,8 @@ export function AccountScreen() {
       ) : (
         <>
           <TextInput
-            accessibilityLabel="Username"
-            placeholder="Username"
+            accessibilityLabel={t.account.username}
+            placeholder={t.account.username}
             autoCapitalize="none"
             autoCorrect={false}
             value={username}
@@ -145,8 +149,8 @@ export function AccountScreen() {
             </Text>
           ) : null}
           <TextInput
-            accessibilityLabel="Password"
-            placeholder="Password"
+            accessibilityLabel={t.account.password}
+            placeholder={t.account.password}
             secureTextEntry
             autoCapitalize="none"
             autoCorrect={false}
@@ -165,18 +169,20 @@ export function AccountScreen() {
             </Text>
           ) : null}
           <Button
-            label="Log in"
+            label={t.account.logIn}
             disabled={busy}
             onPress={() => void submit('login')}
           />
           <Button
-            label="Create account"
+            label={t.account.createAccount}
             disabled={busy}
             onPress={() => void submit('register')}
           />
         </>
       )}
-      {busy ? <ActivityIndicator accessibilityLabel="Working" /> : null}
+      {busy ? (
+        <ActivityIndicator accessibilityLabel={t.common.working} />
+      ) : null}
     </View>
   );
 }

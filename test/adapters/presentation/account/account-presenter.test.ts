@@ -17,6 +17,7 @@ import {
   NOW,
   VALID_CREDENTIALS,
 } from '@test/builders/auth-test-builder';
+import { englishTexts } from '@test/builders/language-test-builder';
 import { aLogoutScenario } from '@test/builders/logout-test-builder';
 
 /** A logout with nothing queued and no local data, for the other tests. */
@@ -42,6 +43,7 @@ async function presenterLoggingOut(
     logout,
     sessions,
     clock: { now: () => NOW },
+    texts: englishTexts(),
   });
   return { presenter, sessions, scores };
 }
@@ -55,6 +57,7 @@ function presenterWith(
   const sessions = new FakeAuthSessionStore(options.session ?? null);
   const auth = new FakeAuthService(options.loginResult);
   const presenter = new AccountPresenter({
+    texts: englishTexts(),
     login: new LoginUseCase(
       auth,
       ['player', 'admin'],
@@ -151,6 +154,7 @@ describe('AccountPresenter', () => {
         Promise.resolve(Either.left<Error, RegisterResult>(new Error('x'))),
     };
     const presenter = new AccountPresenter({
+      texts: englishTexts(),
       login: failing,
       register: failing,
       logout: plainLogout(sessions),
@@ -242,5 +246,39 @@ describe('AccountPresenter', () => {
     // Assert
     expect(feedback.status === 'done' && feedback.account.status).toBe('guest');
     expect(sessions.session).toBeNull();
+  });
+});
+
+describe('AccountPresenter in another language', () => {
+  it('should_show_the_headline_in_the_new_language_when_the_language_changes', async () => {
+    // Arrange
+    const texts = englishTexts();
+    const sessions = new FakeAuthSessionStore(aSession());
+    const presenter = new AccountPresenter({
+      texts,
+      login: new LoginUseCase(
+        new FakeAuthService(),
+        ['player'],
+        sessions,
+        new FakeEventBus(),
+      ),
+      register: new RegisterUserUseCase(
+        new FakeAuthService(),
+        sessions,
+        new FakeEventBus(),
+      ),
+      logout: plainLogout(sessions),
+      sessions,
+      clock: { now: () => NOW },
+    });
+    const before = await presenter.load();
+
+    // Act
+    texts.use('es');
+    const after = await presenter.load();
+
+    // Assert
+    expect(before.headline).toBe('Logged in as test_player');
+    expect(after.headline).toBe('Sesión iniciada como test_player');
   });
 });
