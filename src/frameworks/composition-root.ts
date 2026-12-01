@@ -1,10 +1,14 @@
 import { HttpAuthService } from '@adapters/http/http-auth-service';
 import { HttpLeaderboardApi } from '@adapters/http/http-leaderboard-api';
+import { HttpLevelCatalogApi } from '@adapters/http/http-level-catalog-api';
 import { HttpProgressApi } from '@adapters/http/http-progress-api';
 import { HttpScoreApi } from '@adapters/http/http-score-api';
 import { HttpSeedConfigReader } from '@adapters/http/http-seed-config-reader';
 import { InMemoryEventBus } from '@adapters/events/in-memory-event-bus';
+import { CombinedLevelRepository } from '@adapters/persistence/combined-level-repository';
 import type { ISqlDatabase } from '@adapters/persistence/sql-database';
+import { SqliteLevelStore } from '@adapters/persistence/sqlite-level-store';
+import { SqliteSeedConfigStore } from '@adapters/persistence/sqlite-seed-config-store';
 import { SqlitePendingProgressSyncStore } from '@adapters/persistence/sqlite-pending-progress-sync-store';
 import { SqlitePendingScoreStore } from '@adapters/persistence/sqlite-pending-score-store';
 import { SqliteProgressRepository } from '@adapters/persistence/sqlite-progress-repository';
@@ -15,6 +19,8 @@ import { AccountPresenter } from '@adapters/presentation/account/account-present
 import { LeaderboardPresenter } from '@adapters/presentation/leaderboard/leaderboard-presenter';
 import type { BoardProjectionFactory } from '@adapters/presentation/board/board-projection';
 import { HexBoardProjection } from '@adapters/presentation/board/hex-board-projection';
+import type { ILevelCatalogApi } from '@application/ports/level-catalog-api';
+import type { ISeedConfigApi } from '@application/ports/seed-config-api';
 import type { ISeedConfigRepository } from '@application/ports/seed-config-repository';
 import { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-presenter';
 import { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines-game-presenter';
@@ -27,7 +33,12 @@ import { AsyncCoalescingCommandServiceDecorator } from '@application/aspects/coa
 import { AsyncLoggingCommandServiceDecorator } from '@application/aspects/logging-use-case-decorator';
 import { AsyncRetryCommandServiceDecorator } from '@application/aspects/retry-decorator';
 import { FinishGameUseCase } from '@application/use-cases/finish-game';
-import { VariantFactoryRegistry } from '@domain/engine/game/variant-factory';
+import type { ILevelValidator } from '@domain/content/level-validator';
+import {
+  type IVariantFactory,
+  VariantFactoryRegistry,
+} from '@domain/engine/game/variant-factory';
+import type { GameId } from '@domain/progress/player-progress';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
 import { createLinesGame } from '@domain/variants/hexa-lines/lines-game';
 import { LinesVariantFactory } from '@domain/variants/hexa-lines/lines-variant-factory';
@@ -67,6 +78,10 @@ import {
   LogoutUseCase,
 } from '@application/use-cases/logout';
 import { PullProgressUseCase } from '@application/use-cases/pull-progress';
+import {
+  RefreshContentUseCase,
+  type RefreshContentReport,
+} from '@application/use-cases/refresh-content';
 import { RegisterUserUseCase } from '@application/use-cases/register-user';
 import {
   SubmitPendingScoresUseCase,
@@ -107,8 +122,13 @@ export interface AppServices {
   ) => SortGamePresenter<HexCoord>;
   readonly loadLinesSeed?: () => Promise<number | undefined>;
   readonly loadMergeSeed?: () => Promise<number | undefined>;
-  /** Called once when the app opens: sends what an earlier launch left queued (CU-12). */
+  /**
+   * Called once when the app opens: sends what an earlier launch left queued
+   * (CU-12) and refreshes levels and seed configuration (CU-15).
+   */
   readonly onAppOpen: () => void;
+  /** Observer: `listener` runs after new content is stored (CU-15 step 6); returns how to stop. */
+  readonly onContentRefreshed: (listener: () => void) => () => void;
 }
 
 /** Optional overrides used in integration and navigation tests. */
@@ -117,8 +137,13 @@ export interface AppServiceDependencies {
   readonly database?: ISqlDatabase;
   /** The saved progress; logging out erases it too (RN-42). */
   readonly progress?: IProgressRepository & IAccountLocalData;
+  /** The levels bundled with the app; the downloaded ones are added (RN-38). */
   readonly levels?: Pick<ILevelRepository, 'findByGame'>;
   readonly seedConfigs?: ISeedConfigRepository;
+  readonly levelApi?: ILevelCatalogApi;
+  readonly seedConfigApi?: ISeedConfigApi;
+  /** Validators of downloaded levels by variant (D-16, CU-15 A2). */
+  readonly levelValidators?: ReadonlyMap<GameId, ILevelValidator>;
   readonly auth?: IAuthService & IAccountRegistration;
   readonly authSessions?: IAuthSessionStore & ISessionProvider;
   readonly scoreApi?: IScoreApi;
@@ -144,6 +169,24 @@ const OFFLINE_PROGRESS: IProgressApi = {
   push: () => Promise.resolve({ status: 'retry-later' }),
   pull: () => Promise.resolve({ status: 'retry-later' }),
 };
+
+/** Used when no API URL is configured: no new levels arrive. */
+const OFFLINE_LEVELS: ILevelCatalogApi = {
+  fetchAfter: () => Promise.resolve({ status: 'unavailable' }),
+};
+
+/** Used when no API URL is configured: the stored seed configuration stays. */
+const OFFLINE_SEED_CONFIG: ISeedConfigApi = {
+  fetch: () => Promise.resolve({ status: 'unavailable' }),
+};
+
+/**
+ * The validators of downloaded levels, by variant (D-16). Empty until the
+ * variant validators exist (Hexa Fit #72, Hexa Sort #89): until then every
+ * downloaded level is rejected and logged, never stored unchecked. Adding a
+ * validator is one entry here.
+ */
+const LEVEL_VALIDATORS: ReadonlyMap<GameId, ILevelValidator> = new Map();
 
 /** Used when no API URL is configured: every leaderboard read is offline. */
 const OFFLINE_LEADERBOARD: ILeaderboardApi = {
@@ -184,8 +227,15 @@ export function createAppServices(
   // One database file for progress and the score outbox, migrated once.
   const schema = new SqliteSchema(deps.database ?? new ExpoSqliteDatabase());
   const progress = deps.progress ?? new SqliteProgressRepository(schema);
-  const levels = deps.levels ?? DEFAULT_LEVELS;
-  const seedConfigs = deps.seedConfigs ?? configuredSeedReader();
+  // Bundled levels first, then the ones downloaded by the content refresh.
+  const levelStore = new SqliteLevelStore(schema);
+  const levels = new CombinedLevelRepository(
+    deps.levels ?? DEFAULT_LEVELS,
+    levelStore,
+  );
+  // Games start from the last downloaded seed configuration (CU-01 step 4).
+  const seedConfigStore = new SqliteSeedConfigStore(schema);
+  const seedConfigs = deps.seedConfigs ?? seedConfigStore;
   const loadSummary = new LoadProgressSummaryUseCase({ progress });
   const loadLevels = new LoadLevelsUseCase({ levels, progress });
   const mainMenu = new MainMenuPresenter(loadSummary, MENU_VARIANTS);
@@ -197,6 +247,12 @@ export function createAppServices(
   factories.register(mergeFactory.gameId, mergeFactory);
   factories.register(FIT_DEMO_FACTORY.gameId, FIT_DEMO_FACTORY);
   factories.register(SORT_DEMO_FACTORY.gameId, SORT_DEMO_FACTORY);
+  const variants: readonly IVariantFactory[] = [
+    linesFactory,
+    mergeFactory,
+    FIT_DEMO_FACTORY,
+    SORT_DEMO_FACTORY,
+  ];
   const logger = console;
   const clock = { now: Date.now };
   const authSessions =
@@ -261,6 +317,17 @@ export function createAppServices(
     void submitPendingScores.execute(undefined);
     void pullProgress.execute(undefined);
   });
+  const refreshContent = createContentRefresh({
+    variants,
+    levelApi: deps.levelApi ?? configuredLevelApi(),
+    levels: levelStore,
+    validators: deps.levelValidators ?? LEVEL_VALIDATORS,
+    seedApi: deps.seedConfigApi ?? configuredSeedConfigApi(),
+    seedConfigs: seedConfigStore,
+    events,
+    logger,
+    clock,
+  });
   const finishGame = new AsyncLoggingCommandServiceDecorator(
     'FinishGame',
     new AsyncExceptionHandlingCommandServiceDecorator(
@@ -304,13 +371,10 @@ export function createAppServices(
       finishGame,
       Date.now,
     );
-  const loadSeedFor = (gameId: 'hexa-lines' | 'hexa-merge') =>
-    seedConfigs
-      ? async () => {
-          const config = await seedConfigs.findSeedConfig(gameId);
-          return config?.mode === 'fixed' ? config.value : undefined;
-        }
-      : undefined;
+  const loadSeedFor = (gameId: 'hexa-lines' | 'hexa-merge') => async () => {
+    const config = await seedConfigs.findSeedConfig(gameId);
+    return config?.mode === 'fixed' ? config.value : undefined;
+  };
   const loadLinesSeed = loadSeedFor('hexa-lines');
   const loadMergeSeed = loadSeedFor('hexa-merge');
   return {
@@ -328,7 +392,10 @@ export function createAppServices(
     loadMergeSeed,
     onAppOpen: () => {
       void syncProgress.execute(undefined);
+      void refreshContent.execute(undefined);
     },
+    onContentRefreshed: (listener) =>
+      events.subscribe('ContentRefreshed', listener),
   };
 }
 
@@ -538,6 +605,39 @@ function createLeaderboardPresenter(
   };
 }
 
+/**
+ * Wires the content refresh (CU-15) with logging and exception handling. The
+ * log keeps only the counts.
+ */
+function createContentRefresh({
+  clock,
+  ...deps
+}: ConstructorParameters<typeof RefreshContentUseCase>[0] & {
+  readonly clock: IClock;
+}): AsyncCommandService<void, RefreshContentReport> {
+  return new AsyncLoggingCommandServiceDecorator(
+    'RefreshContent',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new RefreshContentUseCase(deps),
+    ),
+    deps.logger,
+    clock,
+    { output: (report) => ({ ...report }) },
+  );
+}
+
+function configuredLevelApi(): ILevelCatalogApi {
+  const url = apiUrl();
+  return url === undefined ? OFFLINE_LEVELS : new HttpLevelCatalogApi(url);
+}
+
+function configuredSeedConfigApi(): ISeedConfigApi {
+  const url = apiUrl();
+  return url === undefined
+    ? OFFLINE_SEED_CONFIG
+    : new HttpSeedConfigReader(url);
+}
+
 function configuredLeaderboardApi(): ILeaderboardApi {
   const url = apiUrl();
   return url === undefined ? OFFLINE_LEADERBOARD : new HttpLeaderboardApi(url);
@@ -561,9 +661,4 @@ function configuredAuthService(): IAuthService & IAccountRegistration {
 function configuredScoreApi(): IScoreApi {
   const url = apiUrl();
   return url === undefined ? OFFLINE_SCORES : new HttpScoreApi(url);
-}
-
-function configuredSeedReader(): ISeedConfigRepository | undefined {
-  const url = apiUrl();
-  return url === undefined ? undefined : new HttpSeedConfigReader(url);
 }

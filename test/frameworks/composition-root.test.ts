@@ -13,6 +13,12 @@ import {
   aLeaderboardTable,
   FakeLeaderboardApi,
 } from '@test/builders/leaderboard-test-builder';
+import {
+  aLevelData,
+  FakeLevelCatalogApi,
+  FakeLevelValidator,
+  FakeSeedConfigApi,
+} from '@test/builders/content-test-builder';
 import { NodeSqliteDatabase } from '@test/builders/node-sqlite-database';
 import {
   aLinesProgress,
@@ -390,5 +396,38 @@ it('should_ask_to_confirm_without_retrying_when_the_player_logs_out_offline', as
   } finally {
     info.mockRestore();
     now.mockRestore();
+  }
+});
+
+it('should_list_a_level_downloaded_when_the_app_opens', async () => {
+  // Arrange
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const levelApi = new FakeLevelCatalogApi([aLevelData(2)]);
+  try {
+    const services = createAppServices({
+      database: new NodeSqliteDatabase(),
+      levelApi,
+      seedConfigApi: new FakeSeedConfigApi({ status: 'unavailable' }),
+      levelValidators: new Map([['hexa-sort', new FakeLevelValidator()]]),
+    });
+    const refreshed = new Promise<void>((resolve) => {
+      services.onContentRefreshed(resolve);
+    });
+
+    // Act
+    services.onAppOpen();
+    await refreshed;
+    const result = await services.loadLevels?.execute({ gameId: 'hexa-sort' });
+
+    // Assert
+    expect(levelApi.requests).toContainEqual({ gameId: 'hexa-sort', after: 0 });
+    expect(
+      result?.fold(
+        () => [],
+        (selection) => selection.levels.map((level) => level.id),
+      ),
+    ).toEqual(['sort-demo', 'sort-2']);
+  } finally {
+    info.mockRestore();
   }
 });
