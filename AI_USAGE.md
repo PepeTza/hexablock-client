@@ -1931,6 +1931,21 @@ One entry per significant use. Copy the template.
   unknown-field fixtures. Those now fail validation, and the valid
   catalog example still produces a solution. Aligned with backend #66.
 
+### 2026-11-24 — Local Fit level editor
+
+- **Tool / model:** Codex, Antigravity (Gemini 4 Neon).
+- **Issue / PR:** #92 (draft and validation).
+- **Prompt:** Draw the figure, edit catalog pieces and thresholds, persist
+  the draft locally and show the solution.
+- **Result:** Added the editor behind admin sign-in alongside SeedSettings
+  and reused the shared validator without inventing publication metadata
+  for drafts.
+- **Team modifications:** Integrated onto #192's session-aware admin panel
+  and current `LoginUseCase` wiring.
+- **Lessons / limitations:** Edge verified keyboard input, an invalid area,
+  a solved figure and reload recovery with a simulated admin response.
+  Remote publishing depends on backend `FitSpecV1Validator` (#34).
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.

@@ -58,10 +58,13 @@ describe('App', () => {
     // Assert
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
     expect(screen.queryByText(/cells/)).toBeNull();
+    expect(
+      screen.queryByRole('heading', { name: 'Hexa Fit level editor' }),
+    ).toBeNull();
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('should_show_the_cell_count_of_a_radius_4_board_when_rendered_for_an_admin', async () => {
+  it('should_show_the_cell_count_and_fit_editor_when_rendered_for_an_admin', async () => {
     // Arrange
     const request = renderPanel(
       vi.fn<typeof fetch>().mockResolvedValue(loginResponse('admin')),
@@ -69,10 +72,14 @@ describe('App', () => {
 
     // Act
     submit();
-    const text = await screen.findByText(/cells/);
+    const text = await screen.findByText(/A radius-4 board has/);
+    const editor = await screen.findByRole('heading', {
+      name: 'Hexa Fit level editor',
+    });
 
     // Assert
     expect(text.textContent).toBe('A radius-4 board has 61 cells.');
+    expect(editor).toBeTruthy();
     expect(request).toHaveBeenCalledWith(
       'http://localhost:3000/api/v1/auth/login',
       expect.objectContaining({
