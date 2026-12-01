@@ -104,7 +104,9 @@ export const SPANISH: Messages = {
     lockedLevel: (label) => `${label}, bloqueado`,
     locked: 'Bloqueado',
     completed: 'Completado',
-    starsEarned: (stars) => `${stars} estrellas ganadas`,
+    stars: (stars, max) => `${stars} de ${max} estrellas`,
+    starsEarned: (stars) =>
+      stars === 1 ? '1 estrella ganada' : `${stars} estrellas ganadas`,
     levelsCompleted: (done, total) => `${done} de ${total} niveles completados`,
   },
   lines: {
@@ -114,7 +116,6 @@ export const SPANISH: Messages = {
   },
   fit: {
     title: 'Demo de Fit',
-    resultName: 'Demo de Hexa Fit',
     instructions: 'Arrastra una pieza o tócala y luego elige una celda.',
     resultNotLoaded: 'Figura completa. No se pudo cargar el resultado.',
     moveRejected: 'Ese movimiento no es posible.',
@@ -132,7 +133,8 @@ export const SPANISH: Messages = {
     dropOnBoard: 'Suelta la pila sobre una celda del tablero.',
     goals: (goals, target) => `Metas: ${goals} / ${target}`,
     emptyCell: 'Celda vacía',
-    stack: (chips) => `Pila de ${chips} fichas`,
+    stack: (chips) =>
+      chips === 1 ? 'Pila de 1 ficha' : `Pila de ${chips} fichas`,
     nextStack: 'Siguiente pila',
     nextStackHint: 'Siguiente pila, arrástrala al tablero',
   },
