@@ -268,7 +268,7 @@ C = Kenneth Fung.
 | T41 | docs: AI usage critical evaluation | cl+be | RNF-12 | `AI_USAGE.md` §3 complete | All | Buffer | docs |
 | T42 | chore: release v1.0.0 with the four variants | cl | S-02 | Release with the APK on 12-13 | B | Buffer | chore |
 | HU34 | feat: resume an interrupted game | cl | CU-16 | State restored | Free | Optional | application, adapters, feature |
-| T43 | feat: Hexa Quest variant | cl | EXTENSIBILITY §3 | No change to the engine, the use cases or the other variants; outside its folders, only the integration list of `EXTENSIBILITY.md` §2 | A | Optional | feature |
+| T43 | feat: Hexa Quest variant | cl | EXTENSIBILITY §5 | No change to the engine, the use cases or the other variants; outside its folders, only the touched files of `EXTENSIBILITY.md` §3 | A | Optional | feature |
 
 ## 4. Folder structure
 
@@ -503,7 +503,7 @@ approval per commit, every agent needs its human at each gate of the
 |---|---|---|---|
 | `harness-task` | both | Turns an issue into the `task-template.md` prompt and fixes the gate 1 format | At the start of every task |
 | `aaa-test` | both | `should_..._when_...` names, Arrange / Act / Assert, port fakes, fixed seed, file location | When writing any test |
-| `add-variant` | cl | `EXTENSIBILITY.md` §2 checklist: files, interfaces, the integration list, tests, lint | For every variant and the defence rehearsal |
+| `add-variant` | cl | `EXTENSIBILITY.md` §3 checklist: files, interfaces, the touched files, tests, lint | For every variant and the defence rehearsal |
 | `design-level` | cl | `spec` format, validator and solver, difficulty curve (RN-19, RN-25), ids, where the JSON goes | When designing the 25 levels |
 | `api-endpoint` | be | From contract to code: DTO → controller → use case → port → Prisma adapter, errors, Swagger, tests and Pact | For every endpoint |
 | `log-ai-usage` | both | `AI_USAGE.md` entry, `phase-log.md` row, footer check | At gate 4 |
