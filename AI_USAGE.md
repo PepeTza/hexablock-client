@@ -2016,6 +2016,31 @@ One entry per significant use. Copy the template.
   - Migration 3 may collide with another branch that also adds a migration;
     whoever merges second appends theirs as the next version.
 
+### 2026-12-01 — Spanish and English (issue #66)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (cloud session, unattended).
+- **Issue / PR:** #66 (branch `feat/66-language-switch`).
+- **Prompt (paraphrase):** do issue #66 on its own, with approval for every
+  gate given in advance and the recommended options; respect SOLID, the
+  layers and ports, clean tests; leave a summary for the owner.
+- **Result:** the language rule in the domain (RN-41), two use cases, two
+  ports and their adapters (`expo-localization`, SQLite), the typed catalogs
+  in English and Spanish, `LanguageTexts` and `LanguageProvider` (Observer),
+  every presenter and screen reading the catalog, and the settings screen.
+  Decision 16 of the plan taken as D-26.
+- **Team modifications:** none yet; pending the owner's review, especially
+  the Spanish wording.
+- **Lessons / limitations:**
+  - `npx expo install` could not reach Expo's API from the cloud session;
+    the package was added with npm at the SDK 58 line (`~58.0.5`). Worth
+    running `npx expo install --check` locally.
+  - The engine's move rejection reasons are English text inside the domain;
+    translating them needs reason codes in the domain (a public interface
+    change), so it was left out and the screens show a fixed message.
+  - Migration 3 collided with #91, which also added one; at integration the
+    settings table became migration 4.
+  - Not tried on a phone: only type-check, lint and tests ran.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.

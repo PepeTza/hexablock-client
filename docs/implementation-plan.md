@@ -451,7 +451,7 @@ Each one needs the team's approval before it is added (`AGENTS.md`).
 | `expo-sqlite`, `expo-asset` | cl | Local storage behind `IProgressRepository` and `IPendingScoreStore` (D-06); `expo-sqlite` imports `expo-asset` | Installed in HU29 (#40) |
 | `@types/node` | cl | Types of Node's built-in SQLite in the storage integration tests | Installed in HU29 (#40), dev only |
 | `react-native-web`, `react-dom`, `@expo/metro-runtime` | cl | Web build for iOS (D-24) | Not installed: added by the web build issue |
-| `expo-localization` | cl | Phone language (RN-41) | I4 |
+| `expo-localization` | cl | Phone language (RN-41) | Installed in HU06 (#66) |
 | `expo-audio` | cl | Sound effects and music | I4 |
 | `expo-crypto` | cl | `randomUUID` for `sessionId` | I3 |
 | `jest`, `jest-expo`, `@testing-library/react-native`, `@types/jest` | cl | Unit and UI tests | Setup |
@@ -539,7 +539,7 @@ resolved by a pull request.
 | 13 | Pact file exchange | Pactflow (external account) / file copied to the backend | **Versioned pact file** in the backend's `test/pact/`, copied from the client's CI; no broker | 11-29 | Open |
 | 14 | First admin user | Seed with environment variables / CLI | **Seed script** reading `ADMIN_USERNAME` and `ADMIN_PASSWORD` (hosting secrets) | 11-29 | Open |
 | 15 | Admin panel hosting | GitHub Pages / Netlify / local only | **GitHub Pages** (static, no extra account); CORS allows that origin | 12-01 | Open |
-| 16 | i18n and audio libraries | Own vs i18next; `expo-audio` | Own + `expo-localization`; `expo-audio` | 12-01 | Open |
+| 16 | i18n and audio libraries | Own vs i18next; `expo-audio` | Own + `expo-localization`; `expo-audio` | 12-01 | i18n taken (12-01, client #66, by the task owner): architecture §10 D-26; audio still open (HU05) |
 | 17 | Extra label | §7 labels only / add `panel` | **Add `panel`:** there is no label for the admin panel today | 11-12 | Taken: `CONTRIBUTING.md` §7 (client #20, backend #14) |
 | 18 | Backend issue ids | — | Same user story id with a `-be` suffix | 11-12 | Taken: `CONTRIBUTING.md` §7 (client #20, backend #14) |
 | 19 | Where the admin panel's use cases live | `admin/` may import `src/application` too / CU-17, CU-18 and the panel's login are panel-local classes in `admin/src` | **Allow `src/application`:** CU-17, CU-18 and CU-11 stay the generic classes of `use-cases.md`; the panel is a layer-4 app that brings its own adapters (HTTP, browser storage for drafts) for the ports; the lint rule of §4 and D-19 change from "only `src/domain`" to "only `src/domain` and `src/application`" | 11-15 | Taken: D-19 extended on 11-18; `src/application` also forbids external packages. Lint change done (client #105) |

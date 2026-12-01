@@ -477,6 +477,11 @@ with the account (RN-41).
   `IProgressRepository` and counts completed levels; unlocking stays in the
   progress model used by `LoadLevelsUseCase` (T28).
 - Audio and UI react to settings through **Observer**.
+- Language (#66, D-26): `LoadLanguageUseCase` runs before the first screen
+  (stored choice, otherwise the phone's language if supported, otherwise
+  English); `ChangeLanguageUseCase` checks, saves and publishes
+  `LanguageChanged`, and the composition root moves the texts every
+  presenter and screen reads. Music and effects follow with HU05.
 
 ---
 
