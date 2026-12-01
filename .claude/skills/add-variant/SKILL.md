@@ -7,12 +7,15 @@ description: Add a game variant to HexaBlock Suite without modifying the generic
 
 The rule of [`docs/EXTENSIBILITY.md`](../../../docs/EXTENSIBILITY.md) §1:
 
-> A new variant = **new classes + one line in the factory registry**.
+> A new variant supplies its own types, rules, factory and presentation.
 > The engine, the use cases and the other variants are not modified.
+
+The exact list of new and touched files, checked by rehearsal, is
+`EXTENSIBILITY.md` §3; this skill follows it.
 
 ## 1. Plan it (gate 1)
 
-Fill the mapping table of `EXTENSIBILITY.md` §3 for the new variant: for each
+Fill the mapping table of `EXTENSIBILITY.md` §5 (Hexa Quest) for the new variant: for each
 extension point, say whether it is **new** or **reused** and which class.
 List the files you will create and confirm the list of files you will **not**
 touch.
@@ -30,7 +33,8 @@ touch.
 | Piece source `IPieceSource<TPiece>` | Only if no existing source fits |
 | Undo (`IUndoable` on the state) | Optional |
 | Levels (`LevelSpec` + `ILevelValidator`) | Only if level-based (see `design-level`) |
-| Factory `VariantFactory<TCell, TMove, TState>` | Yes |
+| Start function (board, history, `GameEngine.start`) | Yes |
+| Factory `IVariantFactory<TMove, TState>` | Yes |
 
 The rules implement the Template Method steps: `validate`, `apply`, `resolve`,
 `evaluateEnd` (with `SourcedGameRules`, `resolveWith` instead of `resolve`).
@@ -39,35 +43,38 @@ changes (tray, streak, source) goes in the state. Never keep a piece or random
 source as a field of the rules. Name every pattern in the class doc comment
 (`/** Strategy: ... */`).
 
-## 3. Presentation — `src/adapters/presentation/variants/<variant>/`
+## 3. Presentation — `src/adapters/presentation/<variant>/` and the screen
 
-- `ICellRenderer<TCell>`: how a cell is drawn.
-- `IInputMapper<TMove>`: how a gesture becomes a move (drag or swipe mapper
-  may be reused).
-- `VariantPresentationFactory` for the variant. It is the only place that
-  recovers the move type of the session, with one commented cast
-  (`session as IGameSession<YourMove, YourState>`); screens read the
-  `MoveResult` of `applyMove` (`kind`, `reason`, `points`, `pendingOutcome`)
-  instead of guessing from `status`.
+- `<Variant>GamePresenter<TCoord>`: receives the typed engine from the
+  variant's start function (never a cast: casts are banned, `AGENTS.md`
+  §3), turns gestures into moves and builds a read-only view model. Read
+  the `MoveResult` of `applyMove` (`kind`, `reason`, `points`,
+  `pendingOutcome`) instead of guessing from `status`.
+- `src/frameworks/ui/screens/<Variant>GameScreen.tsx`: a Humble View of the
+  presenter. Reuse `HexCell`, `HexBoardProjection` and
+  `resolveHexSwipeDirection` when they fit.
+- The presentation registry (`ICellRenderer`, `IInputMapper`) is planned,
+  not built (`EXTENSIBILITY.md` §2).
 
-## 4. Register — the only lines outside the variant's folders
+## 4. Register — the only changes outside the variant's files
 
-In `src/frameworks/composition-root.ts`:
+`EXTENSIBILITY.md` §3, "Existing files touched":
 
-```ts
-registry.register('<game-id>', new <Variant>Factory());
-presentation.register('<game-id>', new <Variant>PresentationFactory());
-```
-
-Plus the variant in the menu configuration.
+- `src/frameworks/composition-root.ts`: `factories.register(...)` and a
+  `start<Variant>` function exposed in `AppServices`.
+- `src/adapters/presentation/main-menu/menu-variants.ts`: one entry.
+- `src/frameworks/ui/screens/VariantPlaceholderScreen.tsx`: one branch to
+  the new screen (until the presentation registry exists).
+- The two main-menu presenter tests that assert the real menu list.
 
 ## 5. Check
 
-- [ ] `git diff --stat main` shows changes only in the variant's folders, the
-      composition root and the menu configuration.
+- [ ] `git diff --stat main` shows only new files and the touched files of
+      `EXTENSIBILITY.md` §3.
 - [ ] The lint boundaries pass: the variant imports only `engine/`, never
       another variant.
 - [ ] One test file per new class (`aaa-test` skill), coverage ≥ 80 %.
-- [ ] No `if` or `switch` on `gameId` anywhere in the engine or the screens.
+- [ ] No `if` or `switch` on `gameId` anywhere in the engine or the
+      screens, except the one branch of `VariantPlaceholderScreen`.
 - [ ] `EXTENSIBILITY.md` still describes the steps accurately; update it in
       the same PR if not.
