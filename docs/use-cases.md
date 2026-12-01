@@ -774,8 +774,9 @@ and seed configuration are public (guests receive them too).
   a new variant needs no change here (OCP).
 - `after` is the last order among the **downloaded** levels
   (`ILevelStore`), not the bundled ones: the bundled copies are downloaded
-  once more and listed once (`CombinedLevelRepository`, Composite), and a
-  temporary fixture can never hide a published level.
+  once more and listed once by their order (`CombinedLevelRepository`,
+  Composite, the downloaded level wins), so a temporary fixture can never
+  hide a published level.
 - Each level is built with `LevelBuilder` and checked with the variant's
   `ILevelValidator`; a level of another game, out of order, malformed,
   invalid, or of a variant with no validator stops the series (A2). Until the
@@ -785,7 +786,8 @@ and seed configuration are public (guests receive them too).
   games read the stored copy (`ISeedConfigRepository`, CU-01 step 4), so a
   game never waits for the network; with nothing stored it plays random
   (A3 of CU-01).
-- `ContentRefreshed` is published when something changed; level selection
+- `ContentRefreshed` is published when something changed (new levels, or a
+  seed configuration that differs from the stored one); level selection
   subscribes through `AppServices.onContentRefreshed` (Observer).
 
 ---

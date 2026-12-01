@@ -8,6 +8,12 @@ import type { SeedSettingsEntry } from './admin-seed-config-repository';
  * `ISeedConfigRepository`; the local store implements both.
  */
 export interface ISeedConfigStore {
-  /** Replaces everything stored for `gameId` with `entries`. */
-  replace(gameId: GameId, entries: readonly SeedSettingsEntry[]): Promise<void>;
+  /**
+   * Replaces everything stored for `gameId` with `entries`; `true` when that
+   * changed what was stored.
+   */
+  replace(
+    gameId: GameId,
+    entries: readonly SeedSettingsEntry[],
+  ): Promise<boolean>;
 }

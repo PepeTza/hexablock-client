@@ -24,4 +24,19 @@ describe('CombinedLevelRepository', () => {
       aStoredLevel(3),
     );
   });
+
+  it('should_list_the_downloaded_level_instead_of_a_bundled_one_when_both_have_the_same_order', async () => {
+    // Arrange: a bundled fixture at order 1 with an id the server never uses.
+    const fixture = { ...aStoredLevel(1), id: 'sort-demo' };
+    const levels = new CombinedLevelRepository(
+      new FakeLevelStore([fixture]),
+      new FakeLevelStore([aStoredLevel(1)]),
+    );
+
+    // Act
+    const listed = await levels.findByGame('hexa-sort');
+
+    // Assert
+    expect(listed.map((level) => level.id)).toEqual(['sort-1']);
+  });
 });

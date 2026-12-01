@@ -87,9 +87,14 @@ export class RefreshContentUseCase implements AsyncCommandService<
         const download = await this.deps.seedApi.fetch(variant.gameId);
         if (download.status === 'unavailable') unreachable += 1;
         else {
-          await this.deps.seedConfigs.replace(variant.gameId, download.entries);
-          seedConfigsReplaced += 1;
-          changed.add(variant.gameId);
+          const replaced = await this.deps.seedConfigs.replace(
+            variant.gameId,
+            download.entries,
+          );
+          if (replaced) {
+            seedConfigsReplaced += 1;
+            changed.add(variant.gameId);
+          }
         }
       }
     }

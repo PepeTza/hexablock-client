@@ -67,7 +67,6 @@ export class HttpSeedConfigReader
   ) {}
 
   async fetch(gameId: GameId): Promise<SeedConfigDownload> {
-    if (gameId === 'hexa-fit') return { status: 'unavailable' };
     const entries = await this.withDeadline((signal) =>
       this.read(gameId, signal),
     );
