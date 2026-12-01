@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -39,7 +39,7 @@ export function LevelSelectionScreen({
   navigation,
   route,
 }: LevelSelectionScreenProps) {
-  const { loadLevels } = useServices();
+  const { loadLevels, onContentRefreshed } = useServices();
   const { gameId, name, showStars } = route.params;
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
 
@@ -66,6 +66,20 @@ export function LevelSelectionScreen({
   }, [gameId, loadLevels]);
 
   useFocusEffect(fetchLevels);
+
+  // New levels downloaded while the screen is open appear without leaving it
+  // (CU-15 step 6).
+  useEffect(() => {
+    let cancelFetch: () => void = () => undefined;
+    const unsubscribe = onContentRefreshed(() => {
+      cancelFetch();
+      cancelFetch = fetchLevels();
+    });
+    return () => {
+      unsubscribe();
+      cancelFetch();
+    };
+  }, [fetchLevels, onContentRefreshed]);
 
   if (state.kind === 'loading') {
     return (
