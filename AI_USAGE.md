@@ -1946,6 +1946,27 @@ One entry per significant use. Copy the template.
   a solved figure and reload recovery with a simulated admin response.
   Remote publishing depends on backend `FitSpecV1Validator` (#34).
 
+### 2026-12-01 — Guide to add a fifth variant (issue #64)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (cloud session, unattended).
+- **Issue / PR:** #64 (branch `docs/64-fifth-variant-guide`).
+- **Prompt (paraphrase):** do issue #64 on its own, with approval for every
+  gate given in advance; leave a summary for the owner.
+- **Result:** a throwaway rehearsal (a one-file `hexa-paint` variant,
+  registered and run through type-check, lint and tests, not committed) and
+  the guide rewritten from what it showed: the list of new files, touched
+  files and untouched files, a rehearsal procedure with a log, and the
+  `add-variant` skill aligned with it.
+- **Team modifications:** none yet; pending the owner's review. The
+  rehearsals of 12-11 and 12-12 (second acceptance criterion) are the
+  team's.
+- **Lessons / limitations:**
+  - The old guide described a presentation registry (`ICellRenderer`,
+    `IInputMapper`) that does not exist, and the skill asked for a cast that
+    `AGENTS.md` forbids; both now say what is built and what is planned.
+  - The rehearsal found two menu tests coupled to the real variant list and
+    a screen that branches on `gameId`; they are documented, not changed.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
