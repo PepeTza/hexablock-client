@@ -766,6 +766,28 @@ and seed configuration are public (guests receive them too).
 
 **Result:** the device has the latest levels and seed configuration.
 
+**Design notes (#91)**
+
+- `RefreshContentUseCase` runs when the app opens, after the progress sync,
+  wrapped in the logging and exception handling aspects. Which variants have
+  levels or a seed comes from their factories (`usesLevels`, `usesSeed`), so
+  a new variant needs no change here (OCP).
+- `after` is the last order among the **downloaded** levels
+  (`ILevelStore`), not the bundled ones: the bundled copies are downloaded
+  once more and listed once (`CombinedLevelRepository`, Composite), and a
+  temporary fixture can never hide a published level.
+- Each level is built with `LevelBuilder` and checked with the variant's
+  `ILevelValidator`; a level of another game, out of order, malformed,
+  invalid, or of a variant with no validator stops the series (A2). Until the
+  variant validators exist (#72, #89) the composition root has none, so no
+  level is stored unchecked (D-16).
+- The seed configuration is stored whole per variant (`ISeedConfigStore`) and
+  games read the stored copy (`ISeedConfigRepository`, CU-01 step 4), so a
+  game never waits for the network; with nothing stored it plays random
+  (A3 of CU-01).
+- `ContentRefreshed` is published when something changed; level selection
+  subscribes through `AppServices.onContentRefreshed` (Observer).
+
 ---
 
 ## CU-16 · Resume game (desirable)

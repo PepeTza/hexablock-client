@@ -1991,6 +1991,30 @@ One entry per significant use. Copy the template.
     of it; this relies on a guest's progress being merged at login (CU-12
     A3).
 
+### 2026-12-01 — Refresh levels and seed config (issue #91)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (cloud session, unattended).
+- **Issue / PR:** #91 (branch `feat/91-refresh-content`).
+- **Prompt (paraphrase):** do issue #91 on its own, with approval for every
+  gate given in advance; respect SOLID, the layers and ports, clean tests
+  without structural coupling; leave a summary for the owner.
+- **Result:** `RefreshContentUseCase` and its ports (`ILevelCatalogApi`,
+  `ILevelStore`, `ISeedConfigApi`, `ISeedConfigStore`), SQLite migration 3
+  with the level and seed configuration stores, `HttpLevelCatalogApi`,
+  `HttpSeedConfigReader.fetch`, `CombinedLevelRepository`, the wiring on app
+  open and the level selection refresh, with a `ContentRefreshBuilder` in the
+  Testing API.
+- **Team modifications:** none yet; pending the owner's review.
+- **Lessons / limitations:**
+  - No variant validator exists yet in the app, so the composition root
+    passes none and every downloaded level is rejected and logged until #72
+    and #89 add theirs. The use case tests use a fake validator.
+  - Games now read the stored seed configuration instead of asking the
+    server at start (CU-01 step 4): the first game after installing, before
+    any refresh, is random.
+  - Migration 3 may collide with another branch that also adds a migration;
+    whoever merges second appends theirs as the next version.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
