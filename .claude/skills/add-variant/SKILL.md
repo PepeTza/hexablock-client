@@ -24,14 +24,14 @@ touch.
 
 | Extension point | Required |
 |---|---|
-| Cell type `TCell` | Yes (or reuse `Color`, `ColorStack`, `Tile`, `PieceId`) |
+| Cell type `TCell` | Yes (or reuse a colour `string`, `ColorStack`, `Tile`, `PieceId`) |
 | Move `TMove` | Yes (or reuse an existing move) |
 | State `TState extends GameState` (`SourcedState<TSource>` if it draws during a move) | Yes |
 | Rules `extends BaseGameRules<TCell, TCoord, TMove, TState, TResolution>`, or `SourcedGameRules<…, TSource>` if it draws pieces or randomness during a move | Yes |
-| Scoring `IScoringPolicy<TState>` | Only if no existing policy fits |
+| Scoring `IScoringPolicy<TResolution>` | Only if no existing policy fits |
 | Progress `IProgressModel` | Only if no existing model fits |
 | Piece source `IPieceSource<TPiece>` | Only if no existing source fits |
-| Undo (`IUndoable` on the state) | Optional |
+| Undo (`CommandHistory` passed to `GameEngine.start`) | Optional |
 | Levels (`LevelSpec` + `ILevelValidator`) | Only if level-based (see `design-level`) |
 | Start function (board, history, `GameEngine.start`) | Yes |
 | Factory `IVariantFactory<TMove, TState>` | Yes |
@@ -66,15 +66,18 @@ source as a field of the rules. Name every pattern in the class doc comment
 - `src/frameworks/ui/screens/VariantPlaceholderScreen.tsx`: one branch to
   the new screen (until the presentation registry exists).
 - The two main-menu presenter tests that assert the real menu list.
+- With levels or an admin-configured seed, the extra files of
+  `EXTENSIBILITY.md` §3.
 
 ## 5. Check
 
 - [ ] `git diff --stat main` shows only new files and the touched files of
       `EXTENSIBILITY.md` §3.
-- [ ] The lint boundaries pass: the variant imports only `engine/`, never
-      another variant.
-- [ ] One test file per new class (`aaa-test` skill), coverage ≥ 80 %.
-- [ ] No `if` or `switch` on `gameId` anywhere in the engine or the
-      screens, except the one branch of `VariantPlaceholderScreen`.
+- [ ] Lint passes: the variant imports nothing from another variant.
+- [ ] No **new** `if` or `switch` on `gameId`, except the branch of
+      `VariantPlaceholderScreen` and the known-debt places of
+      `EXTENSIBILITY.md` §3.
+- [ ] One test file per new behaviour, coverage at 80 % or more
+      (`aaa-test` skill).
 - [ ] `EXTENSIBILITY.md` still describes the steps accurately; update it in
       the same PR if not.
