@@ -8,6 +8,7 @@ import { BoardShape } from '@domain/engine/board/board-shape';
 import { HexGeometry } from '@domain/engine/hex/hex-geometry';
 import { type FormEvent, useMemo, useState } from 'react';
 
+import { FitLevelEditor } from './FitLevelEditor';
 import { SeedSettings, type SeedSettingsServices } from './SeedSettings';
 
 const LINES_BOARD_RADIUS = 4;
@@ -95,6 +96,7 @@ export function App({ login, seedSettingsFor }: AppProps) {
       {session ? (
         <div className="admin-content">
           {seedSettings && <SeedSettings {...seedSettings} />}
+          <FitLevelEditor accountKey={session.username} />
           <p className="board-meta">
             A radius-{LINES_BOARD_RADIUS} board has{' '}
             {BoardShape.ofRadius(new HexGeometry(), LINES_BOARD_RADIUS).size}{' '}
