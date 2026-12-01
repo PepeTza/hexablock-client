@@ -12,6 +12,9 @@ export type Migration = readonly string[];
  * (`level_progress`) and the outbox of scores not sent yet (`pending_scores`).
  * Version 2: optional stars in `level_progress` and the progress sync outbox
  * (`pending_progress_syncs`, #74).
+ * Version 3: the levels downloaded from the server (`levels`) and the last
+ * downloaded seed configuration (`seed_configs`), so both work offline
+ * (CU-15, RN-38, RN-05, #91).
  * Rule values (stars, limits) are not checked here: the domain owns them.
  */
 export const MIGRATIONS: readonly Migration[] = [
@@ -63,6 +66,26 @@ export const MIGRATIONS: readonly Migration[] = [
       user_id TEXT NOT NULL,
       game_id TEXT NOT NULL,
       PRIMARY KEY (user_id, game_id)
+    )`,
+  ],
+  [
+    // A published level never changes (RN-37): its spec is kept as the JSON
+    // text the server sent and rebuilt with the LevelBuilder when read.
+    `CREATE TABLE levels (
+      id TEXT PRIMARY KEY NOT NULL,
+      game_id TEXT NOT NULL,
+      level_order INTEGER NOT NULL,
+      schema_version INTEGER NOT NULL,
+      published_at TEXT NOT NULL,
+      spec TEXT NOT NULL
+    )`,
+    // One row per variant (level_id '') or per Hexa Sort level.
+    `CREATE TABLE seed_configs (
+      game_id TEXT NOT NULL,
+      level_id TEXT NOT NULL,
+      mode TEXT NOT NULL,
+      value INTEGER,
+      PRIMARY KEY (game_id, level_id)
     )`,
   ],
 ];
