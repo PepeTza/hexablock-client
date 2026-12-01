@@ -106,4 +106,22 @@ describe('SqlitePendingScoreStore', () => {
     await expect(adding).rejects.toThrow('score');
     expect(await store.list()).toEqual([aPendingScore({ sessionId: 'whole' })]);
   });
+
+  it('should_erase_and_count_only_that_accounts_scores_when_the_account_logs_out', async () => {
+    // Arrange
+    const store = new SqlitePendingScoreStore(anInMemorySchema().schema);
+    await store.add(aPendingScore({ sessionId: 'mine-1' }));
+    await store.add(aPendingScore({ sessionId: 'mine-2' }));
+    const other = aPendingScore({ sessionId: 'other', userId: 'user-2' });
+    await store.add(other);
+    const unsentBefore = await store.countUnsent('user-1');
+
+    // Act
+    await store.erase('user-1');
+
+    // Assert
+    expect(unsentBefore).toBe(2);
+    expect(await store.countUnsent('user-1')).toBe(0);
+    expect(await store.list()).toEqual([other]);
+  });
 });

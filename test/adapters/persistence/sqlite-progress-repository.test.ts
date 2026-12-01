@@ -210,4 +210,23 @@ describe('SqliteProgressRepository', () => {
     ).toEqual([{ stars: null }]);
     expect(await repository.findByGame('hexa-sort')).toEqual(sort);
   });
+
+  it('should_delete_every_saved_variant_when_the_account_logs_out', async () => {
+    // Arrange
+    const repository = new SqliteProgressRepository(anInMemorySchema().schema);
+    await repository.save(aFitProgress());
+    await repository.save({
+      gameId: 'hexa-lines',
+      highScore: 1540,
+      levels: {},
+    });
+
+    // Act
+    await repository.erase();
+
+    // Assert
+    expect(await repository.findByGame('hexa-fit')).toBeNull();
+    expect(await repository.findByGame('hexa-lines')).toBeNull();
+    expect(await repository.countUnsent()).toBe(0);
+  });
 });

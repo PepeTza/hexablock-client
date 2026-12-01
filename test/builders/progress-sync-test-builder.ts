@@ -1,4 +1,5 @@
 import { Either } from '@application/common/either';
+import type { IAccountLocalData } from '@application/ports/account-local-data';
 import type {
   IPendingProgressSyncStore,
   PendingProgressSync,
@@ -32,7 +33,9 @@ export class FakeProgressApi implements IProgressApi {
   }
 }
 
-export class FakePendingProgressSyncStore implements IPendingProgressSyncStore {
+export class FakePendingProgressSyncStore
+  implements IPendingProgressSyncStore, IAccountLocalData
+{
   entries: PendingProgressSync[] = [];
 
   add(entry: PendingProgressSync): Promise<void> {
@@ -47,6 +50,17 @@ export class FakePendingProgressSyncStore implements IPendingProgressSyncStore {
 
   remove(entry: PendingProgressSync): Promise<void> {
     this.entries = this.entries.filter((each) => !same(each, entry));
+    return Promise.resolve();
+  }
+
+  countUnsent(userId: string): Promise<number> {
+    return Promise.resolve(
+      this.entries.filter((each) => each.userId === userId).length,
+    );
+  }
+
+  erase(userId: string): Promise<void> {
+    this.entries = this.entries.filter((each) => each.userId !== userId);
     return Promise.resolve();
   }
 }
