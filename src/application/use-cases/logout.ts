@@ -44,6 +44,8 @@ export interface LogoutDeps {
  * is left is counted from the stores, not from the senders' reports. The
  * session is cleared last, so if deleting fails the player is still logged in
  * and can try again; nothing of the account is left behind for a guest.
+ * Without a stored session (a guest, or a session that cannot be read) there
+ * is no account to erase: only the session store is cleared.
  */
 export class LogoutUseCase implements AsyncCommandService<
   LogoutCommand,

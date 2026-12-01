@@ -28,7 +28,7 @@ function plainLogout(sessions: FakeAuthSessionStore) {
 async function presenterLoggingOut(
   scenario: ReturnType<typeof aLogoutScenario>,
 ) {
-  const { logout, sessions } = await scenario.build();
+  const { logout, sessions, scores } = await scenario.build();
   const failing: AsyncCommandService<
     { readonly username: string; readonly password: string },
     RegisterResult
@@ -43,7 +43,7 @@ async function presenterLoggingOut(
     sessions,
     clock: { now: () => NOW },
   });
-  return { presenter, sessions };
+  return { presenter, sessions, scores };
 }
 
 function presenterWith(
@@ -197,9 +197,9 @@ describe('AccountPresenter', () => {
     });
   });
 
-  it('should_stay_logged_in_when_the_player_cancels_the_warning', async () => {
+  it('should_keep_the_session_and_queued_data_when_the_first_logout_attempt_is_offline', async () => {
     // Arrange
-    const { presenter } = await presenterLoggingOut(
+    const { presenter, scores } = await presenterLoggingOut(
       aLogoutScenario().offline().withQueuedScore(),
     );
     await presenter.logout();
@@ -209,6 +209,24 @@ describe('AccountPresenter', () => {
 
     // Assert
     expect(viewModel.status).toBe('logged-in');
+    expect(await scores.list()).toHaveLength(1);
+  });
+
+  it('should_show_a_message_and_stay_logged_in_when_logging_out_fails', async () => {
+    // Arrange
+    const { presenter } = await presenterLoggingOut(
+      aLogoutScenario().withFailingErase(),
+    );
+
+    // Act
+    const feedback = await presenter.logout();
+
+    // Assert
+    expect(feedback).toEqual({
+      status: 'failed',
+      account: { status: 'logged-in', headline: 'Logged in as test_player' },
+      message: 'Something went wrong. Try again.',
+    });
   });
 
   it('should_return_to_guest_when_the_player_confirms_the_warning', async () => {

@@ -581,7 +581,8 @@ phone in guest mode.
   and the screen shows the A3 warning; otherwise each store erases the
   account's data and the session is cleared last. Saved progress is not kept
   per account (a guest's is merged at login), so all of it is erased; other
-  accounts' queued scores stay. Suspended games join the list with HU34.
+  accounts' queued scores stay, while their leftover progress sync entries
+  become useless (the sync finds no progress and drops them). Suspended games join the list with HU34.
 - Password recovery by email is future work.
 
 ---

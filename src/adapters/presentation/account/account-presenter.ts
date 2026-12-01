@@ -115,16 +115,18 @@ export class AccountPresenter {
   }
 
   /**
-   * A failure keeps the player logged in (the session is cleared last), so
-   * the screen just shows the state it reloads.
+   * A failure keeps the player logged in (the session is cleared last): the
+   * screen shows the state it reloads and a message.
    */
   private async runLogout(command: LogoutCommand): Promise<LogoutFeedback> {
     const outcome = await this.deps.logout.execute(command).catch(() => null);
-    if (
-      outcome !== null &&
-      outcome.isRight() &&
-      outcome.value.status === 'confirmation-required'
-    )
+    if (outcome === null || outcome.isLeft())
+      return {
+        status: 'failed',
+        account: await this.load(),
+        message: UNEXPECTED_MESSAGE,
+      };
+    if (outcome.value.status === 'confirmation-required')
       return { status: 'confirm', warning: UNSENT_DATA_WARNING };
     return { status: 'done', account: await this.load() };
   }

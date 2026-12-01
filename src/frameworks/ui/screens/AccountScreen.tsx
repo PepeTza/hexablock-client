@@ -77,6 +77,8 @@ export function AccountScreen() {
       else {
         setLogoutWarning(null);
         setViewModel(result.account);
+        if (result.status === 'failed')
+          setFeedback({ ...NO_FEEDBACK, message: result.message });
       }
       setBusy(false);
     },
@@ -114,11 +116,18 @@ export function AccountScreen() {
           />
         </>
       ) : viewModel.status === 'logged-in' ? (
-        <Button
-          label="Log out"
-          disabled={busy}
-          onPress={() => void logOut(false)}
-        />
+        <>
+          {feedback.message ? (
+            <Text accessibilityRole="alert" style={styles.message}>
+              {feedback.message}
+            </Text>
+          ) : null}
+          <Button
+            label="Log out"
+            disabled={busy}
+            onPress={() => void logOut(false)}
+          />
+        </>
       ) : (
         <>
           <TextInput
