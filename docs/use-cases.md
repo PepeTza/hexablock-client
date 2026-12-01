@@ -574,6 +574,14 @@ phone in guest mode.
   requires non-empty fields there: a deliberate trade-off to keep one
   standard (#62). Whoever changes a limit must keep existing accounts valid,
   or they will be rejected before reaching the server.
+- Logging out (`LogoutUseCase`, #231) runs the score submission and one
+  progress sync attempt (no retry aspect: the player is waiting), then asks
+  every `IAccountLocalData` store how much of the account is still unsent.
+  If something is left and the player has not confirmed, nothing is deleted
+  and the screen shows the A3 warning; otherwise each store erases the
+  account's data and the session is cleared last. Saved progress is not kept
+  per account (a guest's is merged at login), so all of it is erased; other
+  accounts' queued scores stay. Suspended games join the list with HU34.
 - Password recovery by email is future work.
 
 ---

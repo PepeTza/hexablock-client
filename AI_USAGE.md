@@ -1967,6 +1967,30 @@ One entry per significant use. Copy the template.
   - The rehearsal found two menu tests coupled to the real variant list and
     a screen that branches on `gameId`; they are documented, not changed.
 
+### 2026-12-01 — Log out and erase the account's data (issue #231)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (cloud session, unattended).
+- **Issue / PR:** #231 (branch `feat/231-logout-erases-account-data`).
+- **Prompt (paraphrase):** do issue #231 on its own, with approval for every
+  gate given in advance; respect SOLID, the layers and ports, clean tests
+  without structural coupling; leave a summary of what, why, how and
+  implications for the owner to review the next day.
+- **Result:** the `IAccountLocalData` port, implemented by the SQLite score
+  and progress sync outboxes and the progress repository; `LogoutUseCase`
+  (send, count what is left, confirm, erase, clear the session); the
+  confirmation step in `AccountPresenter` and `AccountScreen`; a
+  `LogoutScenarioBuilder` that runs the real sync and score submission on
+  fake ports; adapter and composition-root tests.
+- **Team modifications:** none yet; pending the owner's review.
+- **Lessons / limitations:**
+  - The retry aspect around the sync would make an offline logout wait
+    about a minute, so logging out uses the same sync instance with a single
+    attempt. Without that the use case tests would still pass: it is a
+    wiring decision, explained in the composition root.
+  - Saved progress has no owner column, so "the account's progress" is all
+    of it; this relies on a guest's progress being merged at login (CU-12
+    A3).
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.

@@ -70,6 +70,7 @@ or in the domain model is listed here; a new port is added here first.
 | `IProgressApi` | client | CU-12 | CU-11, CU-12 (`PUT /progress/{gameId}` and `GET /progress`; translates to the contract's shape, #74) |
 | `IDelay` | client | §6 | The waits of the retry aspect, so tests never wait (#74) |
 | `IPendingScoreStore` | client (local SQLite, D-06, #40) | CU-13 | CU-13 (scores not sent yet, each with its `sessionId` and `userId`, #75) |
+| `IAccountLocalData` | client (the SQLite score and progress sync outboxes and the progress repository, #231) | CU-11 | CU-11 log out (RN-42): each store of account data counts what is still unsent and erases the account's data; a new kind of account data (HU34) is one more store in the list |
 | `IScoreApi` | client | CU-13 | CU-13 (`POST /scores`, #75) |
 | `IIdGenerator` | client (`expo-crypto`) | CU-13 | CU-13 (`sessionId` of each queued score, #75) |
 | `IEventBus` | client | CU-07 | CU-02, CU-06, CU-07, CU-09, CU-10, CU-11 (Observer); `InMemoryEventBus` in the app, where the composition root subscribes (`SessionStarted` sends the account's queued scores, #75) |
