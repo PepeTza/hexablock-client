@@ -1,5 +1,6 @@
 import { InMemoryPendingScoreStore } from '@adapters/persistence/in-memory-pending-score-store';
 import { Either } from '@application/common/either';
+import type { IAccountLocalData } from '@application/ports/account-local-data';
 import type { AuthSession } from '@application/ports/auth-service';
 import type { PendingScore } from '@application/ports/pending-score-store';
 import type { ScoreSubmissionResult } from '@application/ports/score-api';
@@ -28,6 +29,7 @@ export class LogoutScenarioBuilder {
   private session: AuthSession | null = aSession();
   private online = true;
   private failingSend = false;
+  private failingErase = false;
   private readonly scores: PendingScore[] = [];
   private readonly progress: PlayerProgress[] = [];
   private readonly queuedProgress: { userId: string; gameId: string }[] = [];
@@ -47,6 +49,12 @@ export class LogoutScenarioBuilder {
   /** Sending what is queued fails with an unexpected error. */
   withFailingSend(): this {
     this.failingSend = true;
+    return this;
+  }
+
+  /** Erasing the account's data on the phone fails (a full disk). */
+  withFailingErase(): this {
+    this.failingErase = true;
     return this;
   }
 
@@ -108,7 +116,9 @@ export class LogoutScenarioBuilder {
     const logout = new LogoutUseCase({
       sessions,
       sendQueued,
-      localData: [scores, syncs, progress],
+      localData: this.failingErase
+        ? [scores, syncs, new FailingErase()]
+        : [scores, syncs, progress],
     });
     return { logout, sessions, scores, syncs, progress, scoreApi, progressApi };
   }
@@ -122,5 +132,16 @@ export function aLogoutScenario(): LogoutScenarioBuilder {
 class FailingSend implements AsyncCommandService<void, unknown> {
   execute(): Promise<Either<Error, unknown>> {
     return Promise.resolve(Either.left(new Error('server exploded')));
+  }
+}
+
+/** A store of account data whose erase fails. */
+class FailingErase implements IAccountLocalData {
+  countUnsent(): Promise<number> {
+    return Promise.resolve(0);
+  }
+
+  erase(): Promise<void> {
+    return Promise.reject(new Error('disk full'));
   }
 }

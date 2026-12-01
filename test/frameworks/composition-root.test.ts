@@ -352,3 +352,43 @@ it('should_send_the_queued_progress_and_erase_it_from_the_phone_when_the_player_
     now.mockRestore();
   }
 });
+
+it('should_ask_to_confirm_without_retrying_when_the_player_logs_out_offline', async () => {
+  // Arrange: progress queued and a server that cannot be reached.
+  const now = jest.spyOn(Date, 'now').mockReturnValue(NOW);
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const database = new NodeSqliteDatabase();
+  const schema = new SqliteSchema(database);
+  await new SqliteProgressRepository(schema).save(aLinesProgress());
+  await new SqlitePendingProgressSyncStore(schema).add({
+    userId: aSession().userId,
+    gameId: 'hexa-lines',
+  });
+  const progressApi = new FakeProgressApi();
+  progressApi.pushAnswer = () => ({ status: 'retry-later' });
+  const waits: number[] = [];
+  try {
+    const services = createAppServices({
+      authSessions: new FakeAuthSessionStore(aSession()),
+      database,
+      progressApi,
+      delay: {
+        wait: (ms) => {
+          waits.push(ms);
+          return Promise.resolve();
+        },
+      },
+    });
+
+    // Act
+    const feedback = await services.account.logout();
+
+    // Assert: one attempt, no growing waits before asking.
+    expect(feedback.status).toBe('confirm');
+    expect(progressApi.pushed).toHaveLength(1);
+    expect(waits).toEqual([]);
+  } finally {
+    info.mockRestore();
+    now.mockRestore();
+  }
+});

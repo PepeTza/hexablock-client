@@ -154,4 +154,18 @@ describe('LogoutUseCase', () => {
     expect(scoreApi.calls).toEqual([]);
     expect(await progress.findByGame('hexa-lines')).not.toBeNull();
   });
+
+  it('should_keep_the_session_when_erasing_the_account_data_fails', async () => {
+    // Arrange
+    const { logout, sessions } = await aLogoutScenario()
+      .withFailingErase()
+      .build();
+
+    // Act
+    const attempt = logout.execute(FIRST_ATTEMPT);
+
+    // Assert
+    await expect(attempt).rejects.toThrow('disk full');
+    expect(sessions.session).not.toBeNull();
+  });
 });

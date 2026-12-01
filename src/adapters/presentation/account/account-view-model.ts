@@ -23,9 +23,14 @@ export interface AccountFormFeedback {
 /**
  * Result of asking to log out: either it is done and the screen shows the
  * new account state, or something could not be sent and the player must
- * confirm losing it (CU-11 A3). Cancelling needs nothing from the presenter:
- * the session was kept.
+ * confirm losing it (CU-11 A3), or it failed and the player is still logged
+ * in. Cancelling needs nothing from the presenter: the session was kept.
  */
 export type LogoutFeedback =
   | { readonly status: 'done'; readonly account: AccountViewModel }
-  | { readonly status: 'confirm'; readonly warning: string };
+  | { readonly status: 'confirm'; readonly warning: string }
+  | {
+      readonly status: 'failed';
+      readonly account: AccountViewModel;
+      readonly message: string;
+    };
