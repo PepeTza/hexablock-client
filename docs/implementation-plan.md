@@ -38,7 +38,7 @@ Late on 2026-11-24: the date of the iteration has passed and the issue is open.
 |---|---|---|---|
 | I0 | T08 Skia spike | client #11 | Jesus; measurement by Ronald |
 | I1 | HU14, HU03, HU04, T13 (Hexa Lines) | client #33, #34, #35, #37 | Jesus |
-| I1 | T15 Android APK | client #39 | Kenneth; workflow in PR #237 (APK built and tested on a phone); the release run from tag `v0.1.0` is pending |
+| I1 | T15 Android APK | client #39 | Kenneth; done 11-30 (release `v0.1.0` with the APK, versionCode 100) |
 | I1 | HU29 local persistence | client #40 | Kenneth; done by Ronald (11-29, agreed with Kenneth) |
 | I1 | T19 diagrams v1 | client #41, backend #21 | All |
 
