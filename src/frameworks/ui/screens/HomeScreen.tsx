@@ -7,6 +7,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import type { RootStackParamList } from '../navigation/routes';
+import { useLanguage, useMessages } from '../i18n/LanguageContext';
 import { useServices } from '../services/ServicesContext';
 import { MainMenuView } from './MainMenuView';
 
@@ -24,6 +25,8 @@ type HomeScreenProps = NativeStackScreenProps<RootStackParamList, 'Home'>;
  */
 export function HomeScreen({ navigation }: HomeScreenProps) {
   const { mainMenu } = useServices();
+  const language = useLanguage();
+  const t = useMessages();
   const [viewModel, setViewModel] = useState<MainMenuViewModel | null>(null);
 
   useFocusEffect(
@@ -37,13 +40,14 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
       return () => {
         active = false;
       };
-    }, [mainMenu]),
+      // The language is a dependency: a change rebuilds the labels (HU06).
+    }, [mainMenu, language]),
   );
 
   if (viewModel === null) {
     return (
       <View style={styles.loading}>
-        <ActivityIndicator accessibilityLabel="Loading menu" />
+        <ActivityIndicator accessibilityLabel={t.mainMenu.loading} />
       </View>
     );
   }

@@ -14,6 +14,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/routes';
 import { useServices } from '../services/ServicesContext';
 import { LevelSelectionView } from './LevelSelectionView';
+import { useMessages } from '../i18n/LanguageContext';
 
 type LevelSelectionScreenProps = NativeStackScreenProps<
   RootStackParamList,
@@ -39,6 +40,7 @@ export function LevelSelectionScreen({
   navigation,
   route,
 }: LevelSelectionScreenProps) {
+  const t = useMessages();
   const { loadLevels, onContentRefreshed } = useServices();
   const { gameId, name, showStars } = route.params;
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
@@ -54,7 +56,7 @@ export function LevelSelectionScreen({
       if (outcome.isLeft()) {
         setState({
           kind: 'error',
-          message: 'Could not load levels. Check local storage and try again.',
+          message: t.levels.loadFailed,
         });
         return;
       }
@@ -63,7 +65,7 @@ export function LevelSelectionScreen({
     return () => {
       active = false;
     };
-  }, [gameId, loadLevels]);
+  }, [gameId, loadLevels, t]);
 
   useFocusEffect(fetchLevels);
 
@@ -85,7 +87,7 @@ export function LevelSelectionScreen({
     return (
       <View style={styles.centered}>
         <ActivityIndicator
-          accessibilityLabel="Loading levels"
+          accessibilityLabel={t.levels.loading}
           color="#1e293b"
         />
       </View>
@@ -101,7 +103,7 @@ export function LevelSelectionScreen({
           </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Try again"
+            accessibilityLabel={t.common.tryAgain}
             onPress={() => {
               setState({ kind: 'loading' });
               fetchLevels();
@@ -111,7 +113,7 @@ export function LevelSelectionScreen({
               pressed && styles.retryButtonPressed,
             ]}
           >
-            <Text style={styles.retryLabel}>Try again</Text>
+            <Text style={styles.retryLabel}>{t.common.tryAgain}</Text>
           </Pressable>
         </View>
       </View>

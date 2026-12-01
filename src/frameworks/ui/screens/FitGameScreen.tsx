@@ -21,6 +21,7 @@ import { FitPieceTarget } from '../components/FitPieceTarget';
 import { HexCell } from '../components/HexCell';
 import type { RootStackParamList } from '../navigation/routes';
 import { useServices } from '../services/ServicesContext';
+import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
 
 type PiecePalette = readonly [string, ...string[]];
 type Props = NativeStackScreenProps<RootStackParamList, 'Variant'> & {
@@ -39,7 +40,6 @@ const DEFAULT_PIECE_PALETTE: PiecePalette = [
   '#963c65',
   '#647134',
 ];
-const INSTRUCTIONS = 'Drag a piece or tap it, then choose a cell.';
 
 interface FitGameViewProps<TCoord extends ICoord> {
   readonly navigation: Props['navigation'];
@@ -70,6 +70,7 @@ function FitGameView<TCoord extends ICoord>({
   game,
   createProjection,
 }: FitGameViewProps<TCoord>) {
+  const t = useMessages();
   const pieceColor = (id: PieceId) =>
     piecePalette[id % piecePalette.length] ?? piecePalette[0];
   const [view, setView] = useState(() => game.view);
@@ -79,16 +80,16 @@ function FitGameView<TCoord extends ICoord>({
       if (result !== null) {
         navigation.replace('GameResult', {
           gameId: 'hexa-fit',
-          variantName: 'Hexa Fit demo',
+          variantName: t.fit.resultName,
           levelId: game.levelId,
           result,
         });
       }
-    }, [game.levelId, navigation, result]),
+    }, [game.levelId, navigation, result, t]),
   );
   const [selected, setSelected] = useState<PieceId | null>(null);
   const [drag, setDrag] = useState<Drag<TCoord> | null>(null);
-  const [message, setMessage] = useState(INSTRUCTIONS);
+  const [message, setMessage] = useLocalizedText((m) => m.fit.instructions);
   const { width, height } = useWindowDimensions();
   const size = Math.max(16, Math.min(38, (width - 24) / 7, (height - 240) / 7));
   const edge = Math.min(width - 24, 440);
@@ -100,31 +101,32 @@ function FitGameView<TCoord extends ICoord>({
     const error = action();
     setDrag(null);
     if (error) {
-      setMessage(error);
+      // The engine's reason is not translated (domain text): a fixed message.
+      setMessage((m) => m.fit.moveRejected);
       return;
     }
     setView(game.view);
     if (!keepSelection) setSelected(null);
-    setMessage(keepSelection ? 'Choose a cell on the board.' : INSTRUCTIONS);
+    setMessage((m) =>
+      keepSelection ? m.common.chooseCell : m.fit.instructions,
+    );
     const finish = game.finishIfOver();
     if (finish !== null) {
       void finish
         .then((result) => {
           if (result.kind === 'left') {
-            setMessage('Figure complete. The result could not be loaded.');
+            setMessage((m) => m.fit.resultNotLoaded);
             return;
           }
           setResult(result.value);
         })
-        .catch(() =>
-          setMessage('Figure complete. The result could not be loaded.'),
-        );
+        .catch(() => setMessage((m) => m.fit.resultNotLoaded));
     }
   }
 
   function select(id: PieceId | null) {
     setSelected(id);
-    setMessage(id === null ? INSTRUCTIONS : 'Choose a cell on the board.');
+    setMessage((m) => (id === null ? m.fit.instructions : m.common.chooseCell));
   }
 
   function pointFrom(origin: BoardPoint, delta: BoardPoint): BoardPoint {
@@ -171,10 +173,10 @@ function FitGameView<TCoord extends ICoord>({
   return (
     <View style={styles.screen}>
       <Text accessibilityRole="header" style={styles.title}>
-        Fit demo
+        {t.fit.title}
       </Text>
       <View style={styles.stats}>
-        <Text style={styles.stat}>Moves: {view.moveCount}</Text>
+        <Text style={styles.stat}>{t.common.moves(view.moveCount)}</Text>
         <FitClock game={game} />
       </View>
       <View style={{ width: edge, height: size * 6.8 }}>
@@ -198,8 +200,12 @@ function FitGameView<TCoord extends ICoord>({
             <Fragment key={coord.key()}>
               <HexCell point={center} size={size * 0.94} color={color} />
               <FitPieceTarget
-                label={`Cell ${coord.key()}`}
-                hint={pieceId === undefined ? 'Empty' : `Piece ${pieceId + 1}`}
+                label={t.common.cell(coord.key())}
+                hint={
+                  pieceId === undefined
+                    ? t.fit.empty
+                    : t.common.piece(pieceId + 1)
+                }
                 selected={pieceId !== undefined && pieceId === selected}
                 style={{
                   position: 'absolute',
@@ -236,7 +242,7 @@ function FitGameView<TCoord extends ICoord>({
           );
         })}
         <View pointerEvents="none" style={[styles.tray, { top: trayTop }]}>
-          <Text style={styles.trayLabel}>Tray</Text>
+          <Text style={styles.trayLabel}>{t.fit.tray}</Text>
         </View>
         {view.tray.map(({ id, cells }) => {
           const slotWidth = edge / game.pieceCount;
@@ -254,7 +260,7 @@ function FitGameView<TCoord extends ICoord>({
                 />
               ))}
               <FitPieceTarget
-                label={`Piece ${id + 1}`}
+                label={t.common.piece(id + 1)}
                 selected={selected === id}
                 style={[
                   styles.slot,
@@ -283,14 +289,14 @@ function FitGameView<TCoord extends ICoord>({
       </View>
       <View style={styles.actions}>
         <Action
-          label="Rotate"
+          label={t.fit.rotate}
           disabled={selected === null}
           onPress={() => {
             if (selected !== null) run(() => game.rotate(selected), true);
           }}
         />
         <Action
-          label="Remove"
+          label={t.fit.remove}
           disabled={selectedPlacement === undefined}
           onPress={() => {
             if (selectedPlacement !== undefined)
@@ -298,17 +304,17 @@ function FitGameView<TCoord extends ICoord>({
           }}
         />
         <Action
-          label="Cancel"
+          label={t.common.cancel}
           disabled={selected === null}
           onPress={() => select(null)}
         />
         <Action
-          label="Undo"
+          label={t.common.undo}
           disabled={!view.canUndo}
           onPress={() => run(() => game.undo())}
         />
         <Action
-          label="Redo"
+          label={t.common.redo}
           disabled={!view.canRedo}
           onPress={() => run(() => game.redo())}
         />
@@ -325,6 +331,7 @@ function FitClock<TCoord extends ICoord>({
 }: {
   readonly game: FitGamePresenter<TCoord>;
 }) {
+  const t = useMessages();
   const [seconds, setSeconds] = useState(() =>
     Math.floor(game.durationMs / 1000),
   );
@@ -337,11 +344,7 @@ function FitClock<TCoord extends ICoord>({
   }, [game]);
   const minutes = Math.floor(seconds / 60);
   const remainder = String(seconds % 60).padStart(2, '0');
-  return (
-    <Text style={styles.stat}>
-      Time: {minutes}:{remainder}
-    </Text>
-  );
+  return <Text style={styles.stat}>{t.fit.time(minutes, remainder)}</Text>;
 }
 
 function Action({

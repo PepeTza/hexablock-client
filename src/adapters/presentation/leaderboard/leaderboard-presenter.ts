@@ -14,6 +14,8 @@ import type {
   LeaderboardVariantOption,
   LeaderboardViewModel,
 } from './leaderboard-view-model';
+import type { Messages } from '../i18n/messages';
+import type { ITextSource } from '../i18n/text-source';
 
 /** Dependencies of `LeaderboardPresenter`, wired in the composition root. */
 export interface LeaderboardPresenterDependencies {
@@ -25,21 +27,8 @@ export interface LeaderboardPresenterDependencies {
   readonly loadLevels?: AsyncCommandService<LoadLevelsInput, LevelSelection>;
   /** The same list as the main menu, so a new variant appears here too (OCP). */
   readonly variants: readonly MenuVariantEntry[];
+  readonly texts: ITextSource;
 }
-
-const GLOBAL_TABLE: LeaderboardTableOption = { levelId: null, label: 'Global' };
-
-/** Fixed texts; the server's text is never shown (decision 22). */
-const TEXT = {
-  guest: 'Create an account to see the leaderboard and appear in it.',
-  expired: 'Your session expired. Log in again to see the leaderboard.',
-  accountAction: 'Go to account',
-  offline: 'Could not reach the server. Check your connection and try again.',
-  notFound: 'This table has no leaderboard yet.',
-  unexpected: 'Something went wrong. Try again.',
-  noOwnScore: 'You have no score in this table yet.',
-  empty: 'No scores yet. Be the first!',
-} as const;
 
 /**
  * Presenter for the leaderboard screen (CU-14): lists the variants and their
@@ -58,55 +47,66 @@ export class LeaderboardPresenter {
   async tableOptions(
     gameId: GameId,
   ): Promise<readonly LeaderboardTableOption[]> {
+    const text = this.deps.texts.messages().leaderboard;
+    const global: LeaderboardTableOption = {
+      levelId: null,
+      label: text.global,
+    };
     const entry = this.deps.variants.find(
       (variant) => variant.gameId === gameId,
     );
     const loadLevels = this.deps.loadLevels;
     if (entry?.progressKind !== 'levels' || loadLevels === undefined)
-      return [GLOBAL_TABLE];
+      return [global];
     const loaded = await loadLevels.execute({ gameId }).catch((): null => null);
     const levels = loaded?.isRight() === true ? loaded.value.levels : [];
     return [
-      GLOBAL_TABLE,
+      global,
       ...levels.map((level, index) => ({
         levelId: level.id,
-        label: `Level ${index + 1}`,
+        label: text.level(index + 1),
       })),
     ];
   }
 
   async load(query: LeaderboardQuery): Promise<LeaderboardViewModel> {
+    const messages = this.deps.texts.messages();
+    const unexpected = messages.common.unexpected;
     let outcome: Either<Error, LeaderboardResult>;
     try {
       outcome = await this.deps.getLeaderboard.execute(query);
     } catch {
-      return { kind: 'notice', message: TEXT.unexpected };
+      return { kind: 'notice', message: unexpected };
     }
     return outcome.fold<LeaderboardViewModel>(
-      () => ({ kind: 'notice', message: TEXT.unexpected }),
-      (result) => present(result),
+      () => ({ kind: 'notice', message: unexpected }),
+      (result) => present(result, messages.leaderboard),
     );
   }
 }
 
-function present(result: LeaderboardResult): LeaderboardViewModel {
+/** Fixed texts; the server's text is never shown (decision 22). */
+function present(
+  result: LeaderboardResult,
+  text: Messages['leaderboard'],
+): LeaderboardViewModel {
   switch (result.status) {
     case 'guest':
       return {
         kind: 'account-required',
-        message: TEXT.guest,
-        actionLabel: TEXT.accountAction,
+        message: text.guest,
+        actionLabel: text.goToAccount,
       };
     case 'session-expired':
       return {
         kind: 'account-required',
-        message: TEXT.expired,
-        actionLabel: TEXT.accountAction,
+        message: text.expired,
+        actionLabel: text.goToAccount,
       };
     case 'offline':
-      return { kind: 'notice', message: TEXT.offline };
+      return { kind: 'notice', message: text.offline };
     case 'not-found':
-      return { kind: 'notice', message: TEXT.notFound };
+      return { kind: 'notice', message: text.notFound };
     case 'ok': {
       const { entries, me } = result.table;
       return {
@@ -119,10 +119,8 @@ function present(result: LeaderboardResult): LeaderboardViewModel {
           isMe: entry.username === result.username,
         })),
         meLabel:
-          me === null
-            ? TEXT.noOwnScore
-            : `Your position: #${me.rank} · ${me.score}`,
-        emptyLabel: entries.length === 0 ? TEXT.empty : null,
+          me === null ? text.noOwnScore : text.yourPosition(me.rank, me.score),
+        emptyLabel: entries.length === 0 ? text.empty : null,
       };
     }
   }

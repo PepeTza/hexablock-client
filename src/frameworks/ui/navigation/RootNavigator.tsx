@@ -7,6 +7,7 @@ import {
   type NativeStackScreenProps,
 } from '@react-navigation/native-stack';
 
+import { useMessages } from '../i18n/LanguageContext';
 import { AccountScreen } from '../screens/AccountScreen';
 import { GameResultScreen } from '../screens/GameResultScreen';
 import { HomeScreen } from '../screens/HomeScreen';
@@ -33,6 +34,7 @@ export function RootNavigator({
   initialResultParams,
   variantComponent = VariantPlaceholderScreen,
 }: RootNavigatorProps = {}) {
+  const { navigation: titles } = useMessages();
   return (
     <NavigationContainer>
       <Stack.Navigator initialRouteName={initialRouteName}>
@@ -54,17 +56,17 @@ export function RootNavigator({
         <Stack.Screen
           name="Settings"
           component={SettingsScreen}
-          options={{ title: 'Settings' }}
+          options={{ title: titles.settings }}
         />
         <Stack.Screen
           name="Account"
           component={AccountScreen}
-          options={{ title: 'Account' }}
+          options={{ title: titles.account }}
         />
         <Stack.Screen
           name="Leaderboard"
           component={LeaderboardScreen}
-          options={{ title: 'Leaderboard' }}
+          options={{ title: titles.leaderboard }}
         />
         <Stack.Screen
           name="GameResult"

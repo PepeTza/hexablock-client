@@ -13,6 +13,7 @@ import type {
   LeaderboardViewModel,
 } from '@adapters/presentation/leaderboard/leaderboard-view-model';
 import type { GameId } from '@domain/progress/player-progress';
+import { useMessages } from '../i18n/LanguageContext';
 
 /** Props for the passive `LeaderboardView`. */
 export interface LeaderboardViewProps {
@@ -45,6 +46,7 @@ export function LeaderboardView({
   onOpenAccount,
   onRetry,
 }: LeaderboardViewProps) {
+  const t = useMessages();
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <ScrollView
@@ -101,7 +103,7 @@ export function LeaderboardView({
 
       {loading || viewModel === null ? (
         <View style={styles.centered}>
-          <ActivityIndicator accessibilityLabel="Loading leaderboard" />
+          <ActivityIndicator accessibilityLabel={t.leaderboard.loading} />
         </View>
       ) : viewModel.kind === 'account-required' ? (
         <View style={styles.card}>
@@ -128,7 +130,7 @@ export function LeaderboardView({
               pressed && styles.buttonPressed,
             ]}
           >
-            <Text style={styles.secondaryLabel}>Try again</Text>
+            <Text style={styles.secondaryLabel}>{t.common.tryAgain}</Text>
           </Pressable>
         </View>
       ) : (

@@ -21,6 +21,7 @@ import type {
   MainMenuViewModel,
 } from '@adapters/presentation/main-menu/main-menu-view-model';
 import type { GameId } from '@domain/progress/player-progress';
+import { useMessages } from '../i18n/LanguageContext';
 
 const DRAG_CAPTURE_DISTANCE = 10;
 
@@ -46,6 +47,7 @@ export function MainMenuView({
   onOpenAccount,
   onOpenLeaderboard,
 }: MainMenuViewProps) {
+  const t = useMessages();
   const [mode, setMode] = useState<MainMenuMode>('carousel');
   const [activeIndex, setActiveIndex] = useState(0);
   const cardOpacity = useRef(new Animated.Value(1)).current;
@@ -172,8 +174,8 @@ export function MainMenuView({
           accessibilityRole="button"
           accessibilityLabel={
             mode === 'carousel'
-              ? 'Switch to list view'
-              : 'Switch to carousel view'
+              ? t.mainMenu.switchToList
+              : t.mainMenu.switchToCarousel
           }
           onPress={() => setMode((current) => toggleMenuMode(current))}
           style={({ pressed }) => [
@@ -192,7 +194,7 @@ export function MainMenuView({
           <View style={styles.carouselRow}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Previous variant"
+              accessibilityLabel={t.mainMenu.previousVariant}
               onPress={() => moveCarousel(-1)}
               style={({ pressed }) => [
                 styles.arrowButton,
@@ -235,11 +237,13 @@ export function MainMenuView({
                   {/* Placeholder until live engine demos arrive in issue #118. */}
                   <View
                     style={styles.demoPlaceholder}
-                    accessibilityLabel={`${activeVariant.name} demo placeholder`}
+                    accessibilityLabel={t.mainMenu.demoPlaceholder(
+                      activeVariant.name,
+                    )}
                   >
                     <Text style={styles.demoHex}>⬡</Text>
                     <Text style={styles.demoPlaceholderText}>
-                      Demo coming soon
+                      {t.mainMenu.demoComingSoon}
                     </Text>
                   </View>
 
@@ -254,7 +258,7 @@ export function MainMenuView({
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Next variant"
+              accessibilityLabel={t.mainMenu.nextVariant}
               onPress={() => moveCarousel(1)}
               style={({ pressed }) => [
                 styles.arrowButton,
@@ -305,38 +309,38 @@ export function MainMenuView({
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Leaderboard"
+        accessibilityLabel={t.mainMenu.leaderboard}
         onPress={onOpenLeaderboard}
         style={({ pressed }) => [
           styles.settingsButton,
           pressed && styles.settingsButtonPressed,
         ]}
       >
-        <Text style={styles.settingsLabel}>Leaderboard</Text>
+        <Text style={styles.settingsLabel}>{t.mainMenu.leaderboard}</Text>
       </Pressable>
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Account"
+        accessibilityLabel={t.mainMenu.account}
         onPress={onOpenAccount}
         style={({ pressed }) => [
           styles.settingsButton,
           pressed && styles.settingsButtonPressed,
         ]}
       >
-        <Text style={styles.settingsLabel}>Account</Text>
+        <Text style={styles.settingsLabel}>{t.mainMenu.account}</Text>
       </Pressable>
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Settings"
+        accessibilityLabel={t.mainMenu.settings}
         onPress={onOpenSettings}
         style={({ pressed }) => [
           styles.settingsButton,
           pressed && styles.settingsButtonPressed,
         ]}
       >
-        <Text style={styles.settingsLabel}>Settings</Text>
+        <Text style={styles.settingsLabel}>{t.mainMenu.settings}</Text>
       </Pressable>
     </ScrollView>
   );

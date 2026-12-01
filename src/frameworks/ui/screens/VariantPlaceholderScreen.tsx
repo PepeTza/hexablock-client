@@ -8,6 +8,7 @@ import { FitGameScreen } from './FitGameScreen';
 import { LinesGameScreen } from './LinesGameScreen';
 import { MergeGameScreen } from './MergeGameScreen';
 import { SortGameScreen } from './SortGameScreen';
+import { useMessages } from '../i18n/LanguageContext';
 
 type VariantPlaceholderScreenProps = NativeStackScreenProps<
   RootStackParamList,
@@ -22,6 +23,7 @@ export function VariantPlaceholderScreen({
   navigation,
   route,
 }: VariantPlaceholderScreenProps) {
+  const t = useMessages();
   if (route.params.gameId === 'hexa-lines') {
     return <LinesGameScreen navigation={navigation} route={route} />;
   }
@@ -36,7 +38,9 @@ export function VariantPlaceholderScreen({
   }
   return (
     <View style={styles.container}>
-      <Text style={styles.message}>{route.params.name} is coming soon.</Text>
+      <Text style={styles.message}>
+        {t.common.comingSoon(route.params.name)}
+      </Text>
     </View>
   );
 }

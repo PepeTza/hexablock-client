@@ -19,6 +19,7 @@ import {
   FakeLevelValidator,
   FakeSeedConfigApi,
 } from '@test/builders/content-test-builder';
+import { FakeDeviceLanguage } from '@test/builders/language-test-builder';
 import { NodeSqliteDatabase } from '@test/builders/node-sqlite-database';
 import {
   aLinesProgress,
@@ -468,6 +469,30 @@ it('should_store_a_valid_fit_level_and_list_it_in_place_of_the_demo_when_the_app
         (selection) => selection.levels.map((level) => level.id),
       ),
     ).toEqual(['0b7c2a4e-6f1d-4c3a-9e2b-1a2b3c4d5e6f']);
+  } finally {
+    info.mockRestore();
+  }
+});
+
+it('should_start_in_the_phones_language_and_switch_the_menu_when_the_player_picks_another', async () => {
+  // Arrange: a Spanish phone that never chose a language.
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  try {
+    const services = createAppServices({
+      database: new NodeSqliteDatabase(),
+      deviceLanguage: new FakeDeviceLanguage(['es-VE']),
+    });
+    await services.loadLanguage();
+    const spanish = await services.mainMenu.load();
+
+    // Act
+    await services.settings.changeLanguage('en');
+    const english = await services.mainMenu.load();
+
+    // Assert
+    expect(spanish.variants[0]?.progressLabel).toBe('Récord: 0');
+    expect(english.variants[0]?.progressLabel).toBe('Best: 0');
+    expect(services.texts.language).toBe('en');
   } finally {
     info.mockRestore();
   }

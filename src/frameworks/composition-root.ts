@@ -13,6 +13,9 @@ import { SqlitePendingProgressSyncStore } from '@adapters/persistence/sqlite-pen
 import { SqlitePendingScoreStore } from '@adapters/persistence/sqlite-pending-score-store';
 import { SqliteProgressRepository } from '@adapters/persistence/sqlite-progress-repository';
 import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
+import { SqliteSettingsStore } from '@adapters/persistence/sqlite-settings-store';
+import { LanguageTexts } from '@adapters/presentation/i18n/text-source';
+import { SettingsPresenter } from '@adapters/presentation/settings/settings-presenter';
 import { ProgressSyncQueue } from '@adapters/queue/progress-sync-queue';
 import { ScoreSubmissionQueue } from '@adapters/queue/score-submission-queue';
 import { AccountPresenter } from '@adapters/presentation/account/account-presenter';
@@ -32,6 +35,7 @@ import { AsyncExceptionHandlingCommandServiceDecorator } from '@application/aspe
 import { AsyncCoalescingCommandServiceDecorator } from '@application/aspects/coalescing-decorator';
 import { AsyncLoggingCommandServiceDecorator } from '@application/aspects/logging-use-case-decorator';
 import { AsyncRetryCommandServiceDecorator } from '@application/aspects/retry-decorator';
+import { ChangeLanguageUseCase } from '@application/use-cases/change-language';
 import { FinishGameUseCase } from '@application/use-cases/finish-game';
 import type { ILevelValidator } from '@domain/content/level-validator';
 import {
@@ -39,6 +43,9 @@ import {
   VariantFactoryRegistry,
 } from '@domain/engine/game/variant-factory';
 import type { GameId } from '@domain/progress/player-progress';
+import { LoadLanguageUseCase } from '@application/use-cases/load-language';
+import type { IDeviceLanguage } from '@application/ports/device-language';
+import { isSupportedLanguage } from '@domain/settings/language';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
 import { createLinesGame } from '@domain/variants/hexa-lines/lines-game';
 import { LinesVariantFactory } from '@domain/variants/hexa-lines/lines-variant-factory';
@@ -101,6 +108,7 @@ import {
   SORT_DEMO_SPEC,
 } from './sort-demo';
 import { ExpoCryptoIdGenerator } from './ids/expo-crypto-id-generator';
+import { ExpoDeviceLanguage } from './localization/expo-device-language';
 import { ExpoSqliteDatabase } from './storage/expo-sqlite-database';
 import { SecureStoreAuthSessionStore } from './storage/secure-store-auth-session-store';
 import { TimeoutDelay } from './timers/timeout-delay';
@@ -111,6 +119,14 @@ export interface AppServices {
   readonly gameResult: GameResultPresenter;
   readonly account: AccountPresenter;
   readonly leaderboard: LeaderboardPresenter;
+  readonly settings: SettingsPresenter;
+  /** The current language and its texts; the UI subscribes to redraw (HU06). */
+  readonly texts: Pick<LanguageTexts, 'language' | 'messages' | 'subscribe'>;
+  /**
+   * Called once before the first screen: the stored language, or the
+   * phone's on the first launch (RN-41). Never fails: the fallback stays.
+   */
+  readonly loadLanguage: () => Promise<void>;
   readonly loadLevels?: AsyncCommandService<LoadLevelsInput, LevelSelection>;
   readonly createBoardProjection: BoardProjectionFactory<HexCoord>;
   readonly startFit: () => FitGamePresenter<HexCoord>;
@@ -152,6 +168,8 @@ export interface AppServiceDependencies {
   readonly progressApi?: IProgressApi;
   readonly leaderboardApi?: ILeaderboardApi;
   readonly delay?: IDelay;
+  /** The phone's preferred languages (RN-41); `expo-localization` by default. */
+  readonly deviceLanguage?: IDeviceLanguage;
 }
 
 /** Used when no API URL is configured: every account action is `unavailable`. */
@@ -241,8 +259,10 @@ export function createAppServices(
   const seedConfigs = deps.seedConfigs ?? seedConfigStore;
   const loadSummary = new LoadProgressSummaryUseCase({ progress });
   const loadLevels = new LoadLevelsUseCase({ levels, progress });
-  const mainMenu = new MainMenuPresenter(loadSummary, MENU_VARIANTS);
-  const gameResult = new GameResultPresenter();
+  // Every presenter reads its texts from here, in the current language.
+  const texts = new LanguageTexts();
+  const mainMenu = new MainMenuPresenter(loadSummary, MENU_VARIANTS, texts);
+  const gameResult = new GameResultPresenter(texts);
   const factories = new VariantFactoryRegistry();
   const linesFactory = new LinesVariantFactory();
   const mergeFactory = new MergeVariantFactory();
@@ -261,6 +281,14 @@ export function createAppServices(
   const events = new InMemoryEventBus(logger);
   const pendingScores = new SqlitePendingScoreStore(schema);
   const pendingProgressSyncs = new SqlitePendingProgressSyncStore(schema);
+  const { settings, loadLanguage } = createLanguageSettings(
+    new SqliteSettingsStore(schema),
+    deps.deviceLanguage ?? new ExpoDeviceLanguage(),
+    texts,
+    events,
+    logger,
+    clock,
+  );
   const { scoreQueue, submitPendingScores } = createScoreQueue(
     pendingScores,
     deps.scoreApi ?? configuredScoreApi(),
@@ -302,6 +330,7 @@ export function createAppServices(
     events,
     logger,
     clock,
+    texts,
   );
   const { leaderboard, clearLeaderboardCache } = createLeaderboardPresenter(
     deps.leaderboardApi ?? configuredLeaderboardApi(),
@@ -309,6 +338,7 @@ export function createAppServices(
     loadLevels,
     logger,
     clock,
+    texts,
   );
   // A new session sends what that account left queued, brings its progress
   // from other phones and drops any table cached for a previous account
@@ -383,6 +413,9 @@ export function createAppServices(
     gameResult,
     account,
     leaderboard,
+    settings,
+    texts,
+    loadLanguage,
     loadLevels,
     createBoardProjection,
     startLines,
@@ -412,6 +445,7 @@ function createAccountPresenter(
   events: IEventBus,
   logger: ILogger,
   clock: IClock,
+  texts: LanguageTexts,
 ): AccountPresenter {
   const describe = { output: ({ status }: { status: string }) => ({ status }) };
   const login = new AsyncLoggingCommandServiceDecorator(
@@ -432,7 +466,14 @@ function createAccountPresenter(
     clock,
     describe,
   );
-  return new AccountPresenter({ login, register, logout, sessions, clock });
+  return new AccountPresenter({
+    login,
+    register,
+    logout,
+    sessions,
+    clock,
+    texts,
+  });
 }
 
 /**
@@ -569,6 +610,7 @@ function createLeaderboardPresenter(
   loadLevels: AsyncCommandService<LoadLevelsInput, LevelSelection>,
   logger: ILogger,
   clock: IClock,
+  texts: LanguageTexts,
 ): {
   readonly leaderboard: LeaderboardPresenter;
   readonly clearLeaderboardCache: () => void;
@@ -601,6 +643,7 @@ function createLeaderboardPresenter(
       getLeaderboard,
       loadLevels,
       variants: MENU_VARIANTS,
+      texts,
     }),
     clearLeaderboardCache: () => cache.clear(),
   };
@@ -637,6 +680,57 @@ function configuredSeedConfigApi(): ISeedConfigApi {
   return url === undefined
     ? OFFLINE_SEED_CONFIG
     : new HttpSeedConfigReader(url);
+}
+
+/**
+ * Wires the language setting (CU-09, HU06): loading it when the app opens and
+ * changing it from settings, with logging and exception handling.
+ * `LanguageChanged` moves the texts to the new language (Observer), so every
+ * presenter and screen follows without restarting.
+ */
+function createLanguageSettings(
+  store: SqliteSettingsStore,
+  device: IDeviceLanguage,
+  texts: LanguageTexts,
+  events: InMemoryEventBus,
+  logger: ILogger,
+  clock: IClock,
+): {
+  readonly settings: SettingsPresenter;
+  readonly loadLanguage: () => Promise<void>;
+} {
+  const load = new AsyncLoggingCommandServiceDecorator(
+    'LoadLanguage',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new LoadLanguageUseCase({ settings: store, device }),
+    ),
+    logger,
+    clock,
+    { output: (language) => ({ language }) },
+  );
+  const changeLanguage = new AsyncLoggingCommandServiceDecorator(
+    'ChangeLanguage',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new ChangeLanguageUseCase({ settings: store, events }),
+    ),
+    logger,
+    clock,
+    {
+      input: ({ language }) => ({ language }),
+      output: (language) => ({ language }),
+    },
+  );
+  events.subscribe('LanguageChanged', (event) => {
+    if ('language' in event && isSupportedLanguage(event.language))
+      texts.use(event.language);
+  });
+  return {
+    settings: new SettingsPresenter({ changeLanguage, texts }),
+    loadLanguage: async () => {
+      const outcome = await load.execute(undefined).catch(() => null);
+      if (outcome !== null && outcome.isRight()) texts.use(outcome.value);
+    },
+  };
 }
 
 function configuredLeaderboardApi(): ILeaderboardApi {

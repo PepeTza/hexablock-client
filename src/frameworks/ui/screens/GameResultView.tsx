@@ -1,6 +1,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { GameResultViewModel } from '@adapters/presentation/game-result/game-result-view-model';
+import { useMessages } from '../i18n/LanguageContext';
 
 /** Props for the passive `GameResultView`. */
 export interface GameResultViewProps {
@@ -25,6 +26,7 @@ export function GameResultView({
   onBackToMenu,
   onOpenLeaderboard,
 }: GameResultViewProps) {
+  const t = useMessages();
   const { nextLevelId } = viewModel;
   const isVictory = viewModel.outcome === 'victory';
 
@@ -66,63 +68,63 @@ export function GameResultView({
         {nextLevelId !== null && (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Next level"
+            accessibilityLabel={t.gameResult.nextLevel}
             onPress={() => onNextLevel(nextLevelId)}
             style={({ pressed }) => [
               styles.primaryButton,
               pressed && styles.primaryButtonPressed,
             ]}
           >
-            <Text style={styles.primaryLabel}>Next level</Text>
+            <Text style={styles.primaryLabel}>{t.gameResult.nextLevel}</Text>
           </Pressable>
         )}
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Retry"
+          accessibilityLabel={t.gameResult.retry}
           onPress={onRetry}
           style={({ pressed }) => [
             styles.secondaryButton,
             pressed && styles.secondaryButtonPressed,
           ]}
         >
-          <Text style={styles.secondaryLabel}>Retry</Text>
+          <Text style={styles.secondaryLabel}>{t.gameResult.retry}</Text>
         </Pressable>
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="New game"
+          accessibilityLabel={t.gameResult.newGame}
           onPress={onNewGame}
           style={({ pressed }) => [
             styles.secondaryButton,
             pressed && styles.secondaryButtonPressed,
           ]}
         >
-          <Text style={styles.secondaryLabel}>New game</Text>
+          <Text style={styles.secondaryLabel}>{t.gameResult.newGame}</Text>
         </Pressable>
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Leaderboard"
+          accessibilityLabel={t.gameResult.leaderboard}
           onPress={onOpenLeaderboard}
           style={({ pressed }) => [
             styles.secondaryButton,
             pressed && styles.secondaryButtonPressed,
           ]}
         >
-          <Text style={styles.secondaryLabel}>Leaderboard</Text>
+          <Text style={styles.secondaryLabel}>{t.gameResult.leaderboard}</Text>
         </Pressable>
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Main menu"
+          accessibilityLabel={t.gameResult.mainMenu}
           onPress={onBackToMenu}
           style={({ pressed }) => [
             styles.tertiaryButton,
             pressed && styles.tertiaryButtonPressed,
           ]}
         >
-          <Text style={styles.tertiaryLabel}>Main menu</Text>
+          <Text style={styles.tertiaryLabel}>{t.gameResult.mainMenu}</Text>
         </Pressable>
       </View>
     </ScrollView>

@@ -1,0 +1,44 @@
+import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
+import { SqliteSettingsStore } from '@adapters/persistence/sqlite-settings-store';
+import {
+  anInMemorySchema,
+  aTemporaryDatabaseFile,
+  NodeSqliteDatabase,
+} from '@test/builders/node-sqlite-database';
+
+describe('SqliteSettingsStore', () => {
+  it('should_return_null_when_no_language_was_chosen', async () => {
+    // Arrange
+    const store = new SqliteSettingsStore(anInMemorySchema().schema);
+
+    // Act
+    const stored = await store.load();
+
+    // Assert
+    expect(stored).toBeNull();
+  });
+
+  it('should_keep_the_last_chosen_language_when_the_database_is_opened_again', async () => {
+    // Arrange
+    const file = aTemporaryDatabaseFile();
+    try {
+      const before = new NodeSqliteDatabase(file.path);
+      const first = new SqliteSettingsStore(new SqliteSchema(before));
+      await first.save('es');
+      await first.save('en');
+      before.close();
+
+      // Act
+      const after = new NodeSqliteDatabase(file.path);
+      const stored = await new SqliteSettingsStore(
+        new SqliteSchema(after),
+      ).load();
+      after.close();
+
+      // Assert
+      expect(stored).toBe('en');
+    } finally {
+      file.cleanUp();
+    }
+  });
+});
