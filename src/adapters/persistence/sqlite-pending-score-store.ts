@@ -1,3 +1,4 @@
+import type { IAccountLocalData } from '@application/ports/account-local-data';
 import type {
   IPendingScoreStore,
   PendingScore,
@@ -17,9 +18,12 @@ import type { SqliteSchema } from './sqlite-schema';
 /**
  * Adapter: the outbox of scores not sent yet (CU-13) on the local SQLite
  * database (D-06), so a score finished offline is still sent after the app
- * is closed and opened again.
+ * is closed and opened again. It is also account data that logging out
+ * erases (RN-42): every queued score is still unsent.
  */
-export class SqlitePendingScoreStore implements IPendingScoreStore {
+export class SqlitePendingScoreStore
+  implements IPendingScoreStore, IAccountLocalData
+{
   constructor(private readonly schema: SqliteSchema) {}
 
   async add(score: PendingScore): Promise<void> {
@@ -56,6 +60,20 @@ export class SqlitePendingScoreStore implements IPendingScoreStore {
     await db.run('DELETE FROM pending_scores WHERE session_id = ?', [
       sessionId,
     ]);
+  }
+
+  async countUnsent(userId: string): Promise<number> {
+    const db = await this.schema.open();
+    const [row] = await db.all(
+      'SELECT COUNT(*) AS unsent FROM pending_scores WHERE user_id = ?',
+      [userId],
+    );
+    return row === undefined ? 0 : integerColumn(row, 'unsent');
+  }
+
+  async erase(userId: string): Promise<void> {
+    const db = await this.schema.open();
+    await db.run('DELETE FROM pending_scores WHERE user_id = ?', [userId]);
   }
 }
 

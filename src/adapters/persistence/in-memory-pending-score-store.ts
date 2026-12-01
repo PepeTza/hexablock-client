@@ -1,3 +1,4 @@
+import type { IAccountLocalData } from '@application/ports/account-local-data';
 import type {
   IPendingScoreStore,
   PendingScore,
@@ -7,7 +8,9 @@ import type {
  * Outbox of scores kept in memory, used by the queue and use case tests. The
  * app uses `SqlitePendingScoreStore` (D-06).
  */
-export class InMemoryPendingScoreStore implements IPendingScoreStore {
+export class InMemoryPendingScoreStore
+  implements IPendingScoreStore, IAccountLocalData
+{
   private scores: readonly PendingScore[] = [];
 
   add(score: PendingScore): Promise<void> {
@@ -24,6 +27,17 @@ export class InMemoryPendingScoreStore implements IPendingScoreStore {
 
   remove(sessionId: string): Promise<void> {
     this.scores = this.scores.filter((each) => each.sessionId !== sessionId);
+    return Promise.resolve();
+  }
+
+  countUnsent(userId: string): Promise<number> {
+    return Promise.resolve(
+      this.scores.filter((each) => each.userId === userId).length,
+    );
+  }
+
+  erase(userId: string): Promise<void> {
+    this.scores = this.scores.filter((each) => each.userId !== userId);
     return Promise.resolve();
   }
 }

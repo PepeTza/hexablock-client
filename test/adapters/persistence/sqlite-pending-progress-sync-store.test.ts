@@ -31,4 +31,21 @@ describe('SqlitePendingProgressSyncStore', () => {
     // Assert
     expect(await store.list()).toEqual([other]);
   });
+
+  it('should_erase_and_count_only_that_accounts_entries_when_the_account_logs_out', async () => {
+    // Arrange
+    const store = new SqlitePendingProgressSyncStore(anInMemorySchema().schema);
+    await store.add({ userId: 'user-1', gameId: 'hexa-lines' });
+    await store.add({ userId: 'user-1', gameId: 'hexa-fit' });
+    const other = { userId: 'user-2', gameId: 'hexa-lines' };
+    await store.add(other);
+    const unsentBefore = await store.countUnsent('user-1');
+
+    // Act
+    await store.erase('user-1');
+
+    // Assert
+    expect(unsentBefore).toBe(2);
+    expect(await store.list()).toEqual([other]);
+  });
 });

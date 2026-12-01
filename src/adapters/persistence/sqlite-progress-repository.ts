@@ -1,3 +1,4 @@
+import type { IAccountLocalData } from '@application/ports/account-local-data';
 import type { IProgressRepository } from '@application/ports/progress-repository';
 import {
   NO_STARS,
@@ -30,8 +31,14 @@ function storedStars(level: LevelProgressEntry): number | null {
  * Adapter: `IProgressRepository` on the local SQLite database (D-06, RF-20,
  * HU29), so progress survives closing the app and works offline. A variant
  * is one row of `progress`; each level played is one row of `level_progress`.
+ *
+ * Progress is not kept per account: what a guest played is merged into the
+ * account when it logs in (CU-10 step 7, CU-12 A3), so everything saved
+ * belongs to the logged-in account and logging out erases all of it (RN-42).
  */
-export class SqliteProgressRepository implements IProgressRepository {
+export class SqliteProgressRepository
+  implements IProgressRepository, IAccountLocalData
+{
   constructor(private readonly schema: SqliteSchema) {}
 
   async findByGame(gameId: GameId): Promise<PlayerProgress | null> {
@@ -88,6 +95,20 @@ export class SqliteProgressRepository implements IProgressRepository {
           ],
         );
       }
+    });
+  }
+
+  /** Never unsent by itself: what waits for the server is its sync entry. */
+  countUnsent(): Promise<number> {
+    return Promise.resolve(0);
+  }
+
+  /** Every saved variant, in one transaction (see the class comment). */
+  async erase(): Promise<void> {
+    const db = await this.schema.open();
+    await db.transaction(async (tx) => {
+      await tx.run('DELETE FROM level_progress');
+      await tx.run('DELETE FROM progress');
     });
   }
 }

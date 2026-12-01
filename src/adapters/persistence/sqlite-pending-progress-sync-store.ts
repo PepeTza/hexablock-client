@@ -1,17 +1,21 @@
+import type { IAccountLocalData } from '@application/ports/account-local-data';
 import type {
   IPendingProgressSyncStore,
   PendingProgressSync,
 } from '@application/ports/pending-progress-sync-store';
 
-import { textColumn } from './sql-row';
+import { integerColumn, textColumn } from './sql-row';
 import type { SqliteSchema } from './sqlite-schema';
 
 /**
  * Adapter: the progress sync outbox (CU-12) on the local SQLite database
  * (D-06), so a variant waiting to be sent survives closing the app. The
- * primary key (account, variant) keeps one entry per pair.
+ * primary key (account, variant) keeps one entry per pair. It is also account
+ * data that logging out erases (RN-42): every entry is still unsent.
  */
-export class SqlitePendingProgressSyncStore implements IPendingProgressSyncStore {
+export class SqlitePendingProgressSyncStore
+  implements IPendingProgressSyncStore, IAccountLocalData
+{
   constructor(private readonly schema: SqliteSchema) {}
 
   async add(entry: PendingProgressSync): Promise<void> {
@@ -41,5 +45,21 @@ export class SqlitePendingProgressSyncStore implements IPendingProgressSyncStore
       'DELETE FROM pending_progress_syncs WHERE user_id = ? AND game_id = ?',
       [entry.userId, entry.gameId],
     );
+  }
+
+  async countUnsent(userId: string): Promise<number> {
+    const db = await this.schema.open();
+    const [row] = await db.all(
+      'SELECT COUNT(*) AS unsent FROM pending_progress_syncs WHERE user_id = ?',
+      [userId],
+    );
+    return row === undefined ? 0 : integerColumn(row, 'unsent');
+  }
+
+  async erase(userId: string): Promise<void> {
+    const db = await this.schema.open();
+    await db.run('DELETE FROM pending_progress_syncs WHERE user_id = ?', [
+      userId,
+    ]);
   }
 }

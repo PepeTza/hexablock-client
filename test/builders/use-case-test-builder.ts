@@ -1,4 +1,5 @@
 import { Either } from '@application/common/either';
+import type { IAccountLocalData } from '@application/ports/account-local-data';
 import type { IEventBus } from '@application/ports/event-bus';
 import type {
   ILevelRepository,
@@ -17,7 +18,10 @@ import type { FinishedGameSummary } from '@domain/progress/progress-model';
 
 /** Object Mother / Test Doubles for application-layer ports (Clean Architecture Ch. 28). */
 
-export class FakeProgressRepository implements IProgressRepository {
+/** Like the SQLite adapter, every saved variant is the logged-in account's (RN-42). */
+export class FakeProgressRepository
+  implements IProgressRepository, IAccountLocalData
+{
   private readonly store = new Map<GameId, PlayerProgress>();
 
   constructor(initial: readonly PlayerProgress[] = []) {
@@ -32,6 +36,15 @@ export class FakeProgressRepository implements IProgressRepository {
 
   save(progress: PlayerProgress): Promise<void> {
     this.store.set(progress.gameId, progress);
+    return Promise.resolve();
+  }
+
+  countUnsent(): Promise<number> {
+    return Promise.resolve(0);
+  }
+
+  erase(): Promise<void> {
+    this.store.clear();
     return Promise.resolve();
   }
 }
