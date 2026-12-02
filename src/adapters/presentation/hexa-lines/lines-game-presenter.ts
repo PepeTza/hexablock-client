@@ -3,6 +3,7 @@ import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 import type { GameEngine } from '@domain/engine/game/game-engine';
 import { PlayClock } from '@domain/engine/game/play-clock';
+import type { IClock } from '@domain/engine/time/clock';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
 import {
@@ -34,7 +35,7 @@ export type LinesGameSession<TCoord extends ICoord> = GameEngine<
 export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
   /** Pause, resume and quit (CU-06). */
   readonly controls: GameSessionControls;
-  private readonly clock: PlayClock;
+  private readonly playClock: PlayClock;
   private result: Promise<Either<Error, FinishGameOutput>> | null = null;
 
   constructor(
@@ -43,9 +44,9 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
       FinishedGameSummary,
       FinishGameOutput
     >,
-    now: () => number,
+    clock: IClock,
   ) {
-    this.clock = new PlayClock(game, now);
+    this.playClock = new PlayClock(game, clock);
     this.controls = new GameSessionControls(game, () =>
       this.finish(this.summary(quitReason(game))),
     );
@@ -94,7 +95,7 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
       reason,
       score: this.game.state.score,
       moveCount: this.game.state.moveCount,
-      durationMs: this.clock.elapsedMs,
+      durationMs: this.playClock.elapsedMs,
       seed: this.game.seed,
     };
   }

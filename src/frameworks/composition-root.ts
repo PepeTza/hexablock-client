@@ -347,7 +347,7 @@ export function appVariants({
             withMoveAudio(FIT_DEMO_FACTORY.createEngine(), audioPlayer),
             FIT_DEMO_ID,
             finishGame,
-            () => performance.now(),
+            MONOTONIC_CLOCK,
           ),
         createProjection: createBoardProjection,
       }),
@@ -365,6 +365,12 @@ export function appVariants({
   ];
 }
 
+/** The phone's wall clock, for the duration of Lines, Merge and Sort games. */
+const WALL_CLOCK: IClock = { now: () => Date.now() };
+
+/** A monotonic clock (never jumps when the phone's time changes), for Fit. */
+const MONOTONIC_CLOCK: IClock = { now: () => performance.now() };
+
 /**
  * How the app starts a Hexa Lines game: with the seed, or a random one, and
  * its end wired to `finishGame` (CU-01, CU-07).
@@ -377,7 +383,7 @@ export function startLinesWith(
     new LinesGamePresenter(
       withMoveAudio(createLinesGame(seed), audioPlayer),
       finishGame,
-      Date.now,
+      WALL_CLOCK,
     );
 }
 
@@ -393,7 +399,7 @@ export function startMergeWith(
     new MergeGamePresenter(
       withMoveAudio(startMergeGame(seed), audioPlayer),
       finishGame,
-      Date.now,
+      WALL_CLOCK,
     );
 }
 
@@ -415,7 +421,7 @@ export function startSortWith(
       levelId,
       SORT_DEMO_SPEC.goalTarget,
       finishGame,
-      Date.now,
+      WALL_CLOCK,
     );
 }
 

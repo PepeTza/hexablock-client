@@ -80,7 +80,9 @@ describe('LinesGamePresenter', () => {
     > = {
       execute: () => Promise.resolve(Either.left(new Error('not finished'))),
     };
-    const presenter = new LinesGamePresenter(game, finishGame, () => 100);
+    const presenter = new LinesGamePresenter(game, finishGame, {
+      now: () => 100,
+    });
 
     // Act
     const preview = presenter.preview(0, left);

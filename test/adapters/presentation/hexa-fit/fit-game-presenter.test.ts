@@ -40,7 +40,7 @@ describe('FitGamePresenter', () => {
       session,
       'fit-demo',
       { execute },
-      () => now,
+      { now: () => now },
     );
 
     // Act
@@ -84,7 +84,7 @@ describe('FitGamePresenter', () => {
       session,
       'fit-demo',
       finishGame,
-      clock.now,
+      clock,
     );
 
     // Act

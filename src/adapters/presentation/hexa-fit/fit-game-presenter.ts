@@ -3,6 +3,7 @@ import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 import type { GameEngine } from '@domain/engine/game/game-engine';
 import { PlayClock } from '@domain/engine/game/play-clock';
+import type { IClock } from '@domain/engine/time/clock';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
 import type { FinishedGameSummary } from '@domain/progress/progress-model';
@@ -28,7 +29,7 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
   /** Pause, resume and quit (CU-06). */
   readonly controls: GameSessionControls;
   /** Stops while paused (RN-07) and once the level is won. */
-  private readonly clock: PlayClock;
+  private readonly playClock: PlayClock;
   private result: Promise<Either<Error, FinishGameOutput>> | null = null;
 
   constructor(
@@ -38,10 +39,10 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
       FinishedGameSummary,
       FinishGameOutput
     >,
-    now: () => number,
+    clock: IClock,
   ) {
     this.pieceCount = game.state.pendingPieces.length;
-    this.clock = new PlayClock(game, now);
+    this.playClock = new PlayClock(game, clock);
     this.controls = new GameSessionControls(game, () =>
       this.finish(summarizeFitQuit(game, levelId, this.durationMs)),
     );
@@ -66,7 +67,7 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
   }
 
   get durationMs(): number {
-    return this.clock.elapsedMs;
+    return this.playClock.elapsedMs;
   }
 
   preview(pieceId: PieceId, anchor: TCoord) {
