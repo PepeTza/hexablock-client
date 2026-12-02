@@ -8,6 +8,7 @@ import type {
 } from '@adapters/presentation/board/board-projection';
 import type { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-presenter';
 import type { ICoord } from '@domain/engine/geometry/coord';
+import type { ICellRenderer } from '@adapters/presentation/demo/demo-replay';
 import type { PieceId } from '@domain/variants/hexa-fit/fit-state';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -31,7 +32,6 @@ type PiecePalette = readonly [string, ...string[]];
 type FitPreview<TCoord extends ICoord> = ReturnType<
   FitGamePresenter<TCoord>['preview']
 >;
-const EMPTY_CELL_COLOR = '#cfd9e8';
 const DEFAULT_PIECE_PALETTE: PiecePalette = [
   '#2859aa',
   '#9c4e2a',
@@ -40,6 +40,23 @@ const DEFAULT_PIECE_PALETTE: PiecePalette = [
   '#963c65',
   '#647134',
 ];
+
+const EMPTY_CELL_COLOR = '#cfd9e8';
+
+function paletteColor(palette: PiecePalette, id: PieceId): string {
+  return palette[id % palette.length] ?? palette[0];
+}
+
+/** Cell renderer of Hexa Fit for the menu demo (#118): each piece's colour. */
+export const fitCellRenderer: ICellRenderer<PieceId> = {
+  look: (pieceId) => ({
+    color:
+      pieceId === undefined
+        ? EMPTY_CELL_COLOR
+        : paletteColor(DEFAULT_PIECE_PALETTE, pieceId),
+    label: null,
+  }),
+};
 
 interface FitGameViewProps<TCoord extends ICoord> {
   readonly navigation: GameScreenProps['navigation'];
@@ -113,8 +130,7 @@ function FitGameView<TCoord extends ICoord>({
   createProjection,
 }: FitGameViewProps<TCoord>) {
   const t = useMessages();
-  const pieceColor = (id: PieceId) =>
-    piecePalette[id % piecePalette.length] ?? piecePalette[0];
+  const pieceColor = (id: PieceId) => paletteColor(piecePalette, id);
   const [view, setView] = useState(() => game.view);
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   useFocusEffect(

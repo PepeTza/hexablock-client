@@ -40,6 +40,7 @@ export const SPANISH: Messages = {
     nextVariant: 'Variante siguiente',
     demoPlaceholder: (variantName) => `Demo de ${variantName} pendiente`,
     demoComingSoon: 'Demo próximamente',
+    demoPlaying: (variantName) => `${variantName} jugando sola`,
     leaderboard: 'Clasificación',
     account: 'Cuenta',
     settings: 'Ajustes',

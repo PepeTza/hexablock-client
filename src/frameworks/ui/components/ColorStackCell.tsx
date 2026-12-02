@@ -1,5 +1,7 @@
 import type { BoardPoint } from '@adapters/presentation/board/board-projection';
 import { chipTowerLayers } from '@adapters/presentation/board/chip-tower';
+import type { ICellRenderer } from '@adapters/presentation/demo/demo-replay';
+import type { ColorStack } from '@domain/variants/hexa-sort/color-stack';
 import { Fragment } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -25,6 +27,22 @@ const CHIP_COLORS = [
 function chipColor(color: number): string {
   return CHIP_COLORS[color % CHIP_COLORS.length] ?? '#000000';
 }
+
+/**
+ * Cell renderer of Hexa Sort for the menu demo (#118): the colour of the
+ * top chip and the number of chips.
+ */
+export const colorStackRenderer: ICellRenderer<ColorStack> = {
+  look: (stack) => {
+    const top = stack?.chips.at(-1);
+    return top === undefined || stack === undefined
+      ? { color: EMPTY_CELL_COLOR, label: null }
+      : {
+          color: chipColor(top),
+          label: { text: String(stack.chips.length), color: '#ffffff' },
+        };
+  },
+};
 
 /** A chip tile is a little smaller than its cell, so the cell rim shows. */
 const TILE_SCALE = 0.9;

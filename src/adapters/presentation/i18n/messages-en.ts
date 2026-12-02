@@ -40,6 +40,7 @@ export const ENGLISH: Messages = {
     nextVariant: 'Next variant',
     demoPlaceholder: (variantName) => `${variantName} demo placeholder`,
     demoComingSoon: 'Demo coming soon',
+    demoPlaying: (variantName) => `${variantName} playing by itself`,
     leaderboard: 'Leaderboard',
     account: 'Account',
     settings: 'Settings',

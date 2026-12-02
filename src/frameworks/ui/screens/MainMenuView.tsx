@@ -20,9 +20,13 @@ import type {
   MainMenuViewModel,
 } from '@adapters/presentation/main-menu/main-menu-view-model';
 import type { GameId } from '@domain/progress/player-progress';
+import type { DemoFactory } from '@adapters/presentation/demo/menu-demo-registry';
+import { VariantDemo } from '../components/VariantDemo';
 import { useMessages } from '../i18n/LanguageContext';
 
 const DRAG_CAPTURE_DISTANCE = 10;
+/** Height of the demo area of a carousel card, placeholder included. */
+const DEMO_HEIGHT = 120;
 
 /** Props for the passive `MainMenuView`. */
 export interface MainMenuViewProps {
@@ -31,6 +35,8 @@ export interface MainMenuViewProps {
   readonly onOpenSettings: () => void;
   readonly onOpenAccount: () => void;
   readonly onOpenLeaderboard: () => void;
+  /** The demo of a variant's card (#118); `undefined` keeps the placeholder. */
+  readonly demoFor: (gameId: GameId) => DemoFactory | undefined;
 }
 
 /**
@@ -45,6 +51,7 @@ export function MainMenuView({
   onOpenSettings,
   onOpenAccount,
   onOpenLeaderboard,
+  demoFor,
 }: MainMenuViewProps) {
   const t = useMessages();
   const [mode, setMode] = useState<MainMenuMode>('carousel');
@@ -56,6 +63,8 @@ export function MainMenuView({
   const count = viewModel.variants.length;
   const safeIndex = count > 0 ? activeIndex % count : 0;
   const activeVariant = viewModel.variants[safeIndex];
+  const activeDemo =
+    activeVariant === undefined ? undefined : demoFor(activeVariant.gameId);
 
   const moveCarousel = useCallback(
     (step: CarouselStep) => {
@@ -166,18 +175,32 @@ export function MainMenuView({
                   >
                     <Text style={styles.variantName}>{activeVariant.name}</Text>
 
-                    {/* Placeholder until live engine demos arrive in issue #118. */}
-                    <View
-                      style={styles.demoPlaceholder}
-                      accessibilityLabel={t.mainMenu.demoPlaceholder(
-                        activeVariant.name,
-                      )}
-                    >
-                      <Text style={styles.demoHex}>⬡</Text>
-                      <Text style={styles.demoPlaceholderText}>
-                        {t.mainMenu.demoComingSoon}
-                      </Text>
-                    </View>
+                    {activeDemo !== undefined ? (
+                      // Keyed by the variant: switching cards stops this demo.
+                      <View
+                        style={styles.demoArea}
+                        accessibilityLabel={t.mainMenu.demoPlaying(
+                          activeVariant.name,
+                        )}
+                      >
+                        <VariantDemo
+                          key={activeVariant.gameId}
+                          create={activeDemo}
+                        />
+                      </View>
+                    ) : (
+                      <View
+                        style={styles.demoPlaceholder}
+                        accessibilityLabel={t.mainMenu.demoPlaceholder(
+                          activeVariant.name,
+                        )}
+                      >
+                        <Text style={styles.demoHex}>⬡</Text>
+                        <Text style={styles.demoPlaceholderText}>
+                          {t.mainMenu.demoComingSoon}
+                        </Text>
+                      </View>
+                    )}
 
                     {activeVariant.progressLabel !== null && (
                       <Text style={styles.progressLabel}>
@@ -352,9 +375,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 14,
   },
+  demoArea: {
+    width: '100%',
+    height: DEMO_HEIGHT,
+  },
   demoPlaceholder: {
     width: '100%',
-    height: 120,
+    height: DEMO_HEIGHT,
     borderRadius: 12,
     borderWidth: 1,
     borderStyle: 'dashed',

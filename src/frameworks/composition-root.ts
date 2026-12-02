@@ -1,3 +1,13 @@
+import { DemoReplay } from '@adapters/presentation/demo/demo-replay';
+import {
+  type DemoFactory,
+  MenuDemoRegistry,
+} from '@adapters/presentation/demo/menu-demo-registry';
+import { LINES_DEMO } from '@adapters/presentation/hexa-lines/lines-demo';
+import { MERGE_DEMO } from '@adapters/presentation/hexa-merge/merge-demo';
+import { FIT_DEMO_SCRIPT } from '@adapters/presentation/hexa-fit/fit-demo-script';
+import { SORT_DEMO_SCRIPT } from '@adapters/presentation/hexa-sort/sort-demo-script';
+import { colorStackRenderer } from './ui/components/ColorStackCell';
 import { HttpAuthService } from '@adapters/http/http-auth-service';
 import { HttpLeaderboardApi } from '@adapters/http/http-leaderboard-api';
 import { HttpLevelCatalogApi } from '@adapters/http/http-level-catalog-api';
@@ -149,9 +159,15 @@ import {
   type GameScreen,
   GameScreenRegistry,
 } from './ui/navigation/game-screen-registry';
-import { fitGameScreen } from './ui/screens/FitGameScreen';
-import { linesGameScreen } from './ui/screens/LinesGameScreen';
-import { mergeGameScreen } from './ui/screens/MergeGameScreen';
+import { fitCellRenderer, fitGameScreen } from './ui/screens/FitGameScreen';
+import {
+  linesCellRenderer,
+  linesGameScreen,
+} from './ui/screens/LinesGameScreen';
+import {
+  mergeCellRenderer,
+  mergeGameScreen,
+} from './ui/screens/MergeGameScreen';
 import { sortGameScreen } from './ui/screens/SortGameScreen';
 
 /** Services exposed to UI screens through `ServicesProvider`. */
@@ -176,6 +192,8 @@ export interface AppServices {
   readonly loadLevels?: AsyncCommandService<LoadLevelsInput, LevelSelection>;
   /** The game screen of each registered variant, by `gameId` (#241). */
   readonly gameScreens: Pick<GameScreenRegistry, 'screenFor'>;
+  /** The demo of each variant's menu card, by `gameId` (#118). */
+  readonly menuDemos: Pick<MenuDemoRegistry, 'demoFor'>;
   /**
    * While a game is on screen, going to the background pauses it (CU-06,
    * RN-07); returns how to stop watching when the game leaves the screen.
@@ -259,6 +277,11 @@ export interface VariantRegistration {
    * never stored unchecked.
    */
   readonly levelValidator?: ILevelValidator;
+  /**
+   * The demo the main menu plays on the variant's card (#118); the card
+   * keeps its placeholder when omitted.
+   */
+  readonly demo?: DemoFactory;
 }
 
 /** Used when no API URL is configured: every account action is `unavailable`. */
@@ -320,6 +343,8 @@ export function appVariants({
 }: VariantWiring): readonly VariantRegistration[] {
   const linesFactory = new LinesVariantFactory();
   const mergeFactory = new MergeVariantFactory();
+  // Demos measure their board at cell size 1; the menu scales it.
+  const unit = createBoardProjection({ x: 0, y: 0 }, 1);
   return [
     {
       factory: linesFactory,
@@ -328,6 +353,13 @@ export function appVariants({
         loadSeed: () => loadFixedSeed(linesFactory),
         createProjection: createBoardProjection,
       }),
+      demo: () =>
+        new DemoReplay(
+          (seed) => createLinesGame(seed),
+          LINES_DEMO,
+          linesCellRenderer,
+          unit,
+        ),
     },
     {
       factory: mergeFactory,
@@ -336,6 +368,13 @@ export function appVariants({
         loadSeed: () => loadFixedSeed(mergeFactory),
         createProjection: createBoardProjection,
       }),
+      demo: () =>
+        new DemoReplay(
+          (seed) => startMergeGame(seed),
+          MERGE_DEMO,
+          mergeCellRenderer,
+          unit,
+        ),
     },
     {
       factory: FIT_DEMO_FACTORY,
@@ -351,6 +390,13 @@ export function appVariants({
           ),
         createProjection: createBoardProjection,
       }),
+      demo: () =>
+        new DemoReplay(
+          () => FIT_DEMO_FACTORY.createEngine(),
+          FIT_DEMO_SCRIPT,
+          fitCellRenderer,
+          unit,
+        ),
     },
     {
       factory: SORT_DEMO_FACTORY,
@@ -361,6 +407,13 @@ export function appVariants({
         loadSeed: (levelId) => loadFixedSeed(SORT_DEMO_FACTORY, levelId),
         createProjection: createBoardProjection,
       }),
+      demo: () =>
+        new DemoReplay(
+          (seed) => SORT_DEMO_FACTORY.createEngine({ seed }),
+          SORT_DEMO_SCRIPT,
+          colorStackRenderer,
+          unit,
+        ),
     },
   ];
 }
@@ -573,11 +626,13 @@ export function createAppServices(
   });
   // Each variant brings its own data: bundled levels and level validator.
   const gameScreens = new GameScreenRegistry();
+  const menuDemos = new MenuDemoRegistry();
   const levelValidators = new Map<GameId, ILevelValidator>();
   for (const registration of registrations) {
-    const { factory, screen, levelValidator } = registration;
+    const { factory, screen, levelValidator, demo } = registration;
     factories.register(factory.gameId, factory);
     gameScreens.register(factory.gameId, screen);
+    if (demo !== undefined) menuDemos.register(factory.gameId, demo);
     bundledLevels.set(factory.gameId, registration.bundledLevels ?? []);
     if (levelValidator !== undefined)
       levelValidators.set(factory.gameId, levelValidator);
@@ -617,6 +672,7 @@ export function createAppServices(
     loadAudioSettings,
     loadLevels,
     gameScreens,
+    menuDemos,
     watchBackground: (game) =>
       pauseOnBackground.execute(game).fold(
         () => () => undefined,

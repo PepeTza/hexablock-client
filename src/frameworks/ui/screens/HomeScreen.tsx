@@ -24,7 +24,7 @@ type HomeScreenProps = NativeStackScreenProps<RootStackParamList, 'Home'>;
  * screen while it reloads.
  */
 export function HomeScreen({ navigation }: HomeScreenProps) {
-  const { mainMenu } = useServices();
+  const { mainMenu, menuDemos } = useServices();
   const language = useLanguage();
   const t = useMessages();
   const [viewModel, setViewModel] = useState<MainMenuViewModel | null>(null);
@@ -72,6 +72,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
       onOpenSettings={() => navigation.navigate('Settings')}
       onOpenAccount={() => navigation.navigate('Account')}
       onOpenLeaderboard={() => navigation.navigate('Leaderboard')}
+      demoFor={(gameId) => menuDemos.demoFor(gameId)}
     />
   );
 }

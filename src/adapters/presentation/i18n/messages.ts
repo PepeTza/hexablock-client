@@ -45,6 +45,7 @@ export interface Messages {
     readonly nextVariant: string;
     readonly demoPlaceholder: (variantName: string) => string;
     readonly demoComingSoon: string;
+    readonly demoPlaying: (variantName: string) => string;
     readonly leaderboard: string;
     readonly account: string;
     readonly settings: string;
