@@ -59,6 +59,28 @@ describe('SortLevelValidator', () => {
     level.thenTheErrorIsAt('spec');
   });
 
+  it.each([
+    { field: 'spec.blocked', name: 'blocked', value: null },
+    { field: 'spec.initialStacks', name: 'initialStacks', value: 'none' },
+    {
+      field: 'spec.initialStacks[0].chips',
+      name: 'initialStacks',
+      value: [{ cell: { q: 1, r: -1 }, chips: 3 }],
+    },
+  ])(
+    'should_reject_a_value_that_is_not_a_list_at_$field',
+    ({ field, name, value }) => {
+      // Arrange
+      const level = new SortLevelTestBuilder().givenTheSpecField(name, value);
+
+      // Act
+      level.whenTheLevelIsValidated();
+
+      // Assert
+      level.thenTheErrorIsAt(field);
+    },
+  );
+
   it('should_reject_the_radius_when_it_is_not_2', () => {
     // Arrange
     const level = new SortLevelTestBuilder().givenTheSpecField('radius', 3);
