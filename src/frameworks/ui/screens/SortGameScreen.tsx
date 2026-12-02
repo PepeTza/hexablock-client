@@ -2,6 +2,7 @@ import type {
   BoardPoint,
   BoardProjectionFactory,
 } from '@adapters/presentation/board/board-projection';
+import { chipTowerHeadroom } from '@adapters/presentation/board/chip-tower';
 import type {
   SortFrameView,
   SortGamePresenter,
@@ -27,6 +28,9 @@ import { ChipStack, ColorStackCell } from '../components/ColorStackCell';
 import type { RootStackParamList } from '../navigation/routes';
 import { useServices } from '../services/ServicesContext';
 import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
+
+/** A drawn cell is a little smaller than its slot, so cells show a gap. */
+const CELL_SCALE = 0.92;
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Variant'>;
 
@@ -223,17 +227,20 @@ function SortGameView<TCoord extends ICoord>({
   const spanY = Math.max(2, maxY - minY + 2);
   const maxWidth = Math.max(120, Math.min(width - 24, 440));
   const maxHeight = Math.max(120, height - 300);
-  const size = Math.min(maxWidth / spanX, maxHeight / spanY);
+  // Room above the top row for the tallest tower (#249).
+  const headroomSpan = chipTowerHeadroom(CELL_SCALE);
+  const size = Math.min(maxWidth / spanX, maxHeight / (spanY + headroomSpan));
   const boardWidth = spanX * size;
-  const boardHeight = spanY * size;
+  const headroom = headroomSpan * size;
+  const boardHeight = spanY * size + headroom;
   const projection = createProjection(
     {
       x: boardWidth / 2 - ((minX + maxX) / 2) * size,
-      y: boardHeight / 2 - ((minY + maxY) / 2) * size,
+      y: headroom + (spanY * size) / 2 - ((minY + maxY) / 2) * size,
     },
     size,
   );
-  const cellSize = size * 0.92;
+  const cellSize = size * CELL_SCALE;
   // Top to bottom: a tall tower covers part of the cell above it (#249).
   const cellsTopToBottom = [...board].sort(
     (a, b) => projection.centerOf(a.coord).y - projection.centerOf(b.coord).y,
@@ -311,13 +318,13 @@ function SortGameView<TCoord extends ICoord>({
             accessibilityLabel={t.sort.nextStackHint}
             style={{
               width: size * 2,
-              height: size * 2,
+              height: size * 2 + headroom,
               transform: dragOffset.getTranslateTransform(),
             }}
           >
             <ColorStackCell
-              point={{ x: size, y: size }}
-              size={size * 0.92}
+              point={{ x: size, y: size + headroom }}
+              size={cellSize}
               chips={view.tray}
             />
           </Animated.View>

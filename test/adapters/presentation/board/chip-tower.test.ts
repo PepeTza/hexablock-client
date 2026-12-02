@@ -1,4 +1,4 @@
-import { ChipTowerTestBuilder } from '../../../builders/chip-tower-test-builder';
+import { ChipTowerTestBuilder } from '@test/builders/chip-tower-test-builder';
 
 describe('chipTowerLayers', () => {
   it('should_raise_each_layer_one_step_above_the_one_below_when_the_stack_is_short', () => {
@@ -53,6 +53,19 @@ describe('chipTowerLayers', () => {
     // Assert: at most 0.9 of the cell size, shared by the 29 steps.
     tower.thenTheTowerIsAtMost(18);
     tower.thenEachLayerRisesBy(18 / 29);
+  });
+
+  it('should_reserve_exactly_the_rise_of_the_tallest_tower_when_asked_for_headroom', () => {
+    // Arrange
+    const tower = new ChipTowerTestBuilder()
+      .givenACellOfSize(20)
+      .givenAStackOf(100);
+
+    // Act
+    tower.whenTheTowerIsLaidOut();
+
+    // Assert
+    tower.thenTheHeadroomCoversTheTower();
   });
 
   it('should_return_no_layers_when_the_stack_is_empty', () => {

@@ -27,3 +27,12 @@ export function chipTowerLayers(
       : Math.min(LAYER_STEP * size, (MAX_TOWER_RISE * size) / steps);
   return Array.from({ length: chipCount }, (_, layer) => -layer * step);
 }
+
+/**
+ * Room to leave above a cell of `size` so the tallest tower fits: a screen
+ * adds it above its top row and its tray, so no tower paints over the text
+ * above them (#249).
+ */
+export function chipTowerHeadroom(size: number): number {
+  return MAX_TOWER_RISE * size;
+}
