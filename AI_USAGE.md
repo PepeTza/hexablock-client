@@ -2066,6 +2066,56 @@ One entry per significant use. Copy the template.
     surviving mutant can mean a missing test, not dead code.
   - Only the layout is unit tested; the drawing was checked by eye.
 
+### 2026-12-02 — Sort level validator and Kenneth's four levels (issue #89)
+
+- **Tool / model:** Claude Code (claude-opus-5-5).
+- **Issue / PR:** #89 (branch `feat/89-sort-levels`).
+- **Prompt (paraphrase):** start with four Hexa Sort levels that grow in
+  difficulty.
+- **Result:** a generic Sort level spec v1 validator and reader with a
+  Testing API builder and one mutant per rule; four level designs measured
+  with two throwaway bots (random and greedy, 300 seeds each); a PowerShell
+  script the owner ran to publish them one by one; the bundled files and a
+  test that validates every file of the folder.
+- **Team modifications:** the owner published the levels himself with his
+  admin account, so no credential went through the AI. The wiring into the
+  game was postponed until the open PRs #247/#248 merge.
+- **Lessons / limitations:**
+  - Publishing first showed `404`: the Render service had never deployed
+    after its creation (auto-deploy is not reaching it). The owner ran a
+    manual deploy; the permanent fix needs the repository owner.
+  - The first script read the level list wrongly (the answer is
+    `{ "levels": [...] }`) and re-encoded the server's answer with
+    PowerShell 5.1; both were fixed before they mattered.
+  - A surviving mutant (a stack with an unknown field) showed a missing
+    test, which was added.
+  - The AI wrongly told the owner that PRs #247/#248 were not Ronald's; the
+    GitHub login PepeTza is Ronald.
+  - The bots only show that the curve grows; real players have not tried
+    the levels.
+
+### 2026-12-02 — Hexa Sort level editor (issue #93)
+
+- **Tool / model:** Claude Code (claude-opus-5-5).
+- **Issue / PR:** #93 (branch `feat/93-sort-level-editor`).
+- **Prompt (paraphrase):** build the panel's Sort level editor with seed
+  mode that publishes through the API.
+- **Result:** the `ILevelPublisher` port and `CreateLevelUseCase` (CU-17),
+  the panel's HTTP adapter, the editor and its wiring, with tests through
+  the real use case and validator and one mutant per rule.
+- **Team modifications:** the gate 4 review found that an accepted level
+  whose answer could not be read was reported as "Nothing was published",
+  which could make the admin publish it twice (a level is final); the
+  editor built its own validator and repeated the spec's fixed values; it
+  asked to confirm before validating; the new port was missing from the
+  ports table. All were fixed. Checking `seedConfig` per game was left for
+  after #248's seed scope.
+- **Lessons / limitations:**
+  - Once a server call may have succeeded, an error message must not say
+    it failed; the `try` now covers only the network call.
+  - Not tried against the real server: publishing from a test would leave
+    a permanent level.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
