@@ -7,7 +7,6 @@ import type {
 import type { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-presenter';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { PieceId } from '@domain/variants/hexa-fit/fit-state';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
@@ -23,14 +22,13 @@ import Animated, {
 
 import { FitPieceTarget } from '../components/FitPieceTarget';
 import { SkiaHexCanvas, type SkiaHexCell } from '../components/SkiaHexCanvas';
-import type { RootStackParamList } from '../navigation/routes';
-import { useServices } from '../services/ServicesContext';
+import type {
+  GameScreen,
+  GameScreenProps,
+} from '../navigation/game-screen-registry';
 import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
 
 type PiecePalette = readonly [string, ...string[]];
-type Props = NativeStackScreenProps<RootStackParamList, 'Variant'> & {
-  readonly piecePalette?: PiecePalette;
-};
 type FitPreview<TCoord extends ICoord> = ReturnType<
   FitGamePresenter<TCoord>['preview']
 >;
@@ -45,26 +43,40 @@ const DEFAULT_PIECE_PALETTE: PiecePalette = [
 ];
 
 interface FitGameViewProps<TCoord extends ICoord> {
-  readonly navigation: Props['navigation'];
+  readonly navigation: GameScreenProps['navigation'];
   readonly piecePalette: PiecePalette;
   readonly game: FitGamePresenter<TCoord>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
 }
 
-export function FitGameScreen({
-  navigation,
+/** What the composition root gives the Hexa Fit screen (#241). */
+export interface FitGameScreenWiring<TCoord extends ICoord> {
+  readonly start: () => FitGamePresenter<TCoord>;
+  readonly createProjection: BoardProjectionFactory<TCoord>;
+  /** Colours of the pieces, by piece id; a default palette otherwise. */
+  readonly piecePalette?: PiecePalette;
+}
+
+/**
+ * Factory of the Hexa Fit game screen: the typed presenter stays inside this
+ * closure, so the `Variant` route only sees a `GameScreen` (#241, no casts).
+ */
+export function fitGameScreen<TCoord extends ICoord>({
+  start,
+  createProjection,
   piecePalette = DEFAULT_PIECE_PALETTE,
-}: Props) {
-  const { startFit, createBoardProjection } = useServices();
-  const [game] = useState(startFit);
-  return (
-    <FitGameView
-      navigation={navigation}
-      piecePalette={piecePalette}
-      game={game}
-      createProjection={createBoardProjection}
-    />
-  );
+}: FitGameScreenWiring<TCoord>): GameScreen {
+  return function FitGameScreen({ navigation }: GameScreenProps) {
+    const [game] = useState(start);
+    return (
+      <FitGameView
+        navigation={navigation}
+        piecePalette={piecePalette}
+        game={game}
+        createProjection={createProjection}
+      />
+    );
+  };
 }
 
 function FitGameView<TCoord extends ICoord>({

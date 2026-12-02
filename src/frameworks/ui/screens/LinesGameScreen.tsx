@@ -7,7 +7,6 @@ import type {
 import type { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines-game-presenter';
 import type { LinesPlacementPreview } from '@adapters/presentation/hexa-lines/lines-placement-preview';
 import type { ICoord } from '@domain/engine/geometry/coord';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
   useCallback,
   useEffect,
@@ -28,11 +27,12 @@ import { type SharedValue, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { SkiaHexCanvas, type SkiaHexCell } from '../components/SkiaHexCanvas';
-import type { RootStackParamList } from '../navigation/routes';
-import { useServices } from '../services/ServicesContext';
+import type {
+  GameScreen,
+  GameScreenProps,
+} from '../navigation/game-screen-registry';
 import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
 
-type Props = NativeStackScreenProps<RootStackParamList, 'Variant'>;
 const ORIGIN: BoardPoint = { x: 0, y: 0 };
 
 interface TrayPieceTargetProps {
@@ -167,38 +167,57 @@ interface DragPreview<TCoord extends ICoord> {
 }
 
 interface LinesGameViewProps<TCoord extends ICoord> {
-  readonly navigation: Props['navigation'];
+  readonly navigation: GameScreenProps['navigation'];
   readonly game: LinesGamePresenter<TCoord>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
 }
 
-export function LinesGameScreen({ navigation }: Props) {
-  const t = useMessages();
-  const { startLines, createBoardProjection, loadLinesSeed } = useServices();
-  const [game, setGame] = useState(() => (loadLinesSeed ? null : startLines()));
+/** What the composition root gives the Hexa Lines screen (#241). */
+export interface LinesGameScreenWiring<TCoord extends ICoord> {
+  /** Starts a game with the seed, or a random one when there is none. */
+  readonly start: (seed?: number) => LinesGamePresenter<TCoord>;
+  /** The seed the admin fixed (RN-05), read before the game starts. */
+  readonly loadSeed?: () => Promise<number | undefined>;
+  readonly createProjection: BoardProjectionFactory<TCoord>;
+}
 
-  useEffect(() => {
-    if (!loadLinesSeed) return;
-    let active = true;
-    void loadLinesSeed()
-      .catch(() => undefined)
-      .then((seed) => {
-        if (active) setGame(startLines(seed));
-      });
-    return () => {
-      active = false;
-    };
-  }, [loadLinesSeed, startLines]);
+/**
+ * Factory of the Hexa Lines game screen: the returned screen keeps the typed
+ * presenter inside this closure, so the `Variant` route only sees a
+ * `GameScreen` (`GameScreenRegistry`, no casts).
+ */
+export function linesGameScreen<TCoord extends ICoord>({
+  start,
+  loadSeed,
+  createProjection,
+}: LinesGameScreenWiring<TCoord>): GameScreen {
+  return function LinesGameScreen({ navigation }: GameScreenProps) {
+    const t = useMessages();
+    const [game, setGame] = useState(() => (loadSeed ? null : start()));
 
-  return game === null ? (
-    <Text accessibilityLiveRegion="polite">{t.lines.starting}</Text>
-  ) : (
-    <LinesGameView
-      navigation={navigation}
-      game={game}
-      createProjection={createBoardProjection}
-    />
-  );
+    useEffect(() => {
+      if (!loadSeed) return;
+      let active = true;
+      void loadSeed()
+        .catch(() => undefined)
+        .then((seed) => {
+          if (active) setGame(start(seed));
+        });
+      return () => {
+        active = false;
+      };
+    }, []);
+
+    return game === null ? (
+      <Text accessibilityLiveRegion="polite">{t.lines.starting}</Text>
+    ) : (
+      <LinesGameView
+        navigation={navigation}
+        game={game}
+        createProjection={createProjection}
+      />
+    );
+  };
 }
 
 function LinesGameView<TCoord extends ICoord>({

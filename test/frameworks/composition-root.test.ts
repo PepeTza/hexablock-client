@@ -2,6 +2,11 @@ import { SqlitePendingProgressSyncStore } from '@adapters/persistence/sqlite-pen
 import { SqliteProgressRepository } from '@adapters/persistence/sqlite-progress-repository';
 import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import { createAppServices } from '@frameworks/composition-root';
+import { MENU_VARIANTS } from '@adapters/presentation/main-menu/menu-variants';
+import {
+  aLinesGameIn,
+  aWiredApp,
+} from '@test/builders/app-services-test-builder';
 import {
   aSession,
   FakeAuthService,
@@ -39,10 +44,11 @@ it('should_log_the_result_once_when_the_same_lines_game_finishes_twice', async (
   const now = jest.spyOn(Date, 'now').mockReturnValue(42);
   const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
   try {
-    const game = createAppServices({
+    const app = aWiredApp({
       database: new NodeSqliteDatabase(),
       progressApi: new FakeProgressApi(),
-    }).startLines();
+    });
+    const game = aLinesGameIn(app, 42);
 
     // Act
     for (let turn = 0; turn < 100; turn++) {
@@ -85,11 +91,12 @@ it('should_finish_the_game_when_the_player_has_an_active_session', async () => {
   const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
   const authSessions = new FakeAuthSessionStore(aSession());
   try {
-    const game = createAppServices({
+    const app = aWiredApp({
       authSessions,
       database: new NodeSqliteDatabase(),
       progressApi: new FakeProgressApi(),
-    }).startLines(7);
+    });
+    const game = aLinesGameIn(app, 7);
 
     // Act
     for (let turn = 0; turn < 100; turn++) {
@@ -116,7 +123,7 @@ it('should_submit_pending_scores_when_a_session_starts', async () => {
   const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
   const scoreApi = new FakeScoreApi(['retry-later', 'accepted']);
   try {
-    const services = createAppServices({
+    const app = aWiredApp({
       database: new NodeSqliteDatabase(),
       progressApi: new FakeProgressApi(),
       auth: new FakeAuthService(),
@@ -124,7 +131,8 @@ it('should_submit_pending_scores_when_a_session_starts', async () => {
       scoreApi,
       ids: new FakeIdGenerator(),
     });
-    const game = services.startLines(7);
+    const { services } = app;
+    const game = aLinesGameIn(app, 7);
     for (let turn = 0; turn < 100; turn++) {
       const { board, tray } = game.view;
       const candidate = tray
@@ -163,13 +171,14 @@ it('should_send_the_progress_when_an_account_finishes_a_game', async () => {
     };
   });
   try {
-    const game = createAppServices({
+    const app = aWiredApp({
       authSessions: new FakeAuthSessionStore(aSession()),
       database: new NodeSqliteDatabase(),
       progressApi,
       scoreApi: new FakeScoreApi(['accepted']),
       ids: new FakeIdGenerator(),
-    }).startLines(7);
+    });
+    const game = aLinesGameIn(app, 7);
 
     // Act
     for (let turn = 0; turn < 100; turn++) {
@@ -549,13 +558,13 @@ it('should_play_move_and_outcome_effects_when_a_lines_game_plays_and_finishes', 
   const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
   const audioPlayer = new FakeAudioPlayer();
   try {
-    const services = createAppServices({
+    const app = aWiredApp({
       database: new NodeSqliteDatabase(),
       progressApi: new FakeProgressApi(),
       audioPlayer,
     });
-    await services.loadAudioSettings();
-    const game = services.startLines(7);
+    await app.services.loadAudioSettings();
+    const game = aLinesGameIn(app, 7);
 
     // Act
     for (let turn = 0; turn < 100; turn++) {
@@ -577,5 +586,27 @@ it('should_play_move_and_outcome_effects_when_a_lines_game_plays_and_finishes', 
     ).toBe('defeat');
   } finally {
     info.mockRestore();
+  }
+});
+
+it('should_give_every_registered_variant_a_game_screen_and_a_menu_entry', () => {
+  // Arrange
+  const menuGameIds = MENU_VARIANTS.map(({ gameId }) => gameId);
+
+  // Act
+  const { services, registrations } = aWiredApp({
+    database: new NodeSqliteDatabase(),
+  });
+
+  // Assert: a variant registered without its screen or its menu entry, or a
+  // menu entry without a registered variant, fails here (#241).
+  const registeredGameIds = registrations.map(({ factory }) => factory.gameId);
+  expect(registeredGameIds).not.toHaveLength(0);
+  for (const gameId of registeredGameIds) {
+    expect(services.gameScreens.screenFor(gameId)).toBeDefined();
+    expect(menuGameIds).toContain(gameId);
+  }
+  for (const gameId of menuGameIds) {
+    expect(registeredGameIds).toContain(gameId);
   }
 });

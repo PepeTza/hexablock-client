@@ -39,9 +39,14 @@ import { AsyncCoalescingCommandServiceDecorator } from '@application/aspects/coa
 import { AsyncLoggingCommandServiceDecorator } from '@application/aspects/logging-use-case-decorator';
 import { AsyncRetryCommandServiceDecorator } from '@application/aspects/retry-decorator';
 import { ChangeLanguageUseCase } from '@application/use-cases/change-language';
-import { FinishGameUseCase } from '@application/use-cases/finish-game';
+import {
+  type FinishGameDeps,
+  type FinishGameOutput,
+  FinishGameUseCase,
+} from '@application/use-cases/finish-game';
 import { LoadAudioSettingsUseCase } from '@application/use-cases/load-audio-settings';
 import { UpdateAudioSettingsUseCase } from '@application/use-cases/update-audio-settings';
+import type { FinishedGameSummary } from '@domain/progress/progress-model';
 import type { ILevelValidator } from '@domain/content/level-validator';
 import {
   type IGameSession,
@@ -124,6 +129,14 @@ import { ExpoDeviceLanguage } from './localization/expo-device-language';
 import { ExpoSqliteDatabase } from './storage/expo-sqlite-database';
 import { SecureStoreAuthSessionStore } from './storage/secure-store-auth-session-store';
 import { TimeoutDelay } from './timers/timeout-delay';
+import {
+  type GameScreen,
+  GameScreenRegistry,
+} from './ui/navigation/game-screen-registry';
+import { fitGameScreen } from './ui/screens/FitGameScreen';
+import { linesGameScreen } from './ui/screens/LinesGameScreen';
+import { mergeGameScreen } from './ui/screens/MergeGameScreen';
+import { sortGameScreen } from './ui/screens/SortGameScreen';
 
 /** Services exposed to UI screens through `ServicesProvider`. */
 export interface AppServices {
@@ -145,17 +158,8 @@ export interface AppServices {
    */
   readonly loadAudioSettings: () => Promise<void>;
   readonly loadLevels?: AsyncCommandService<LoadLevelsInput, LevelSelection>;
-  readonly createBoardProjection: BoardProjectionFactory<HexCoord>;
-  readonly startFit: () => FitGamePresenter<HexCoord>;
-  readonly startLines: (seed?: number) => LinesGamePresenter<HexCoord>;
-  readonly startMerge: (seed?: number) => MergeGamePresenter<HexCoord>;
-  /** Starts a Hexa Sort level; the demo level until #89 bundles the 10. */
-  readonly startSort: (
-    levelId: string,
-    seed?: number,
-  ) => SortGamePresenter<HexCoord>;
-  readonly loadLinesSeed?: () => Promise<number | undefined>;
-  readonly loadMergeSeed?: () => Promise<number | undefined>;
+  /** The game screen of each registered variant, by `gameId` (#241). */
+  readonly gameScreens: Pick<GameScreenRegistry, 'screenFor'>;
   /**
    * Called once when the app opens: sends what an earlier launch left queued
    * (CU-12) and refreshes levels and seed configuration (CU-15).
@@ -189,6 +193,35 @@ export interface AppServiceDependencies {
   readonly deviceLanguage?: IDeviceLanguage;
   /** Audio playback adapter (RF-18); `expo-audio` by default. */
   readonly audioPlayer?: IAudioPlayer;
+  /** The variants of the app; `appVariants` by default. */
+  readonly variants?: (wiring: VariantWiring) => readonly VariantRegistration[];
+}
+
+/**
+ * The shared services a variant's registration receives from the composition
+ * root to build its presenter and its game screen.
+ */
+export interface VariantWiring {
+  /** Saves the result, queues the score and the sync (CU-07), with its aspects. */
+  readonly finishGame: AsyncCommandService<
+    FinishedGameSummary,
+    FinishGameOutput
+  >;
+  readonly createBoardProjection: BoardProjectionFactory<HexCoord>;
+  /** The seed the admin fixed for the variant (RN-05), if any. */
+  readonly loadFixedSeed: (gameId: GameId) => Promise<number | undefined>;
+  /** Audio playback adapter for move effects (RF-18). */
+  readonly audioPlayer: IAudioPlayer;
+}
+
+/**
+ * One variant of the app: its domain factory and its game screen, registered
+ * together under the factory's `gameId`, so a variant can never have one
+ * without the other.
+ */
+export interface VariantRegistration {
+  readonly factory: IVariantFactory;
+  readonly screen: GameScreen;
 }
 
 /** Used when no API URL is configured: every account action is `unavailable`. */
@@ -258,6 +291,81 @@ const DEFAULT_LEVELS: Pick<ILevelRepository, 'findByGame'> = {
 };
 
 /**
+ * The variants of the app, each with its factory and its game screen
+ * (RNF-01). Adding a fifth variant is one more entry here and one in
+ * `MENU_VARIANTS` (docs/EXTENSIBILITY.md §3). Each screen factory receives
+ * its own start function, so the presenter keeps its typed move.
+ */
+export function appVariants({
+  finishGame,
+  createBoardProjection,
+  loadFixedSeed,
+  audioPlayer,
+}: VariantWiring): readonly VariantRegistration[] {
+  const linesFactory = new LinesVariantFactory();
+  const mergeFactory = new MergeVariantFactory();
+  return [
+    {
+      factory: linesFactory,
+      screen: linesGameScreen({
+        start: (seed = Date.now() >>> 0) =>
+          new LinesGamePresenter(
+            withMoveAudio(createLinesGame(seed), audioPlayer),
+            finishGame,
+            Date.now,
+          ),
+        loadSeed: () => loadFixedSeed(linesFactory.gameId),
+        createProjection: createBoardProjection,
+      }),
+    },
+    {
+      factory: mergeFactory,
+      screen: mergeGameScreen({
+        start: (seed = Date.now() >>> 0) =>
+          new MergeGamePresenter(
+            withMoveAudio(startMergeGame(seed), audioPlayer),
+            finishGame,
+            Date.now,
+          ),
+        loadSeed: () => loadFixedSeed(mergeFactory.gameId),
+        createProjection: createBoardProjection,
+      }),
+    },
+    {
+      factory: FIT_DEMO_FACTORY,
+      screen: fitGameScreen({
+        start: () =>
+          new FitGamePresenter(
+            withMoveAudio(FIT_DEMO_FACTORY.createEngine(), audioPlayer),
+            FIT_DEMO_ID,
+            finishGame,
+            () => performance.now(),
+          ),
+        createProjection: createBoardProjection,
+      }),
+    },
+    {
+      factory: SORT_DEMO_FACTORY,
+      // The demo level until #89 bundles the 10.
+      screen: sortGameScreen({
+        start: (levelId) =>
+          new SortGamePresenter(
+            withMoveAudio(
+              SORT_DEMO_FACTORY.createEngine({ seed: null }),
+              audioPlayer,
+            ),
+            levelId,
+            SORT_DEMO_SPEC.goalTarget,
+            finishGame,
+            Date.now,
+          ),
+        createProjection: createBoardProjection,
+      }),
+    },
+  ];
+}
+
+/**
  * Composition root: the only file in `frameworks/` that instantiates adapters
  * and wires use cases with their repositories (DIP).
  */
@@ -282,17 +390,8 @@ export function createAppServices(
   const texts = new LanguageTexts();
   const mainMenu = new MainMenuPresenter(loadSummary, MENU_VARIANTS, texts);
   const gameResult = new GameResultPresenter(texts);
+  // Filled below from the variant registrations, before any game starts.
   const factories = new VariantFactoryRegistry();
-  const linesFactory = new LinesVariantFactory();
-  const mergeFactory = new MergeVariantFactory();
-  // One list for the registry and the content refresh, so they never drift.
-  const variants: readonly IVariantFactory[] = [
-    linesFactory,
-    mergeFactory,
-    FIT_DEMO_FACTORY,
-    SORT_DEMO_FACTORY,
-  ];
-  for (const variant of variants) factories.register(variant.gameId, variant);
   const logger = console;
   const clock = { now: Date.now };
   const authSessions =
@@ -370,6 +469,34 @@ export function createAppServices(
     void submitPendingScores.execute(undefined);
     void pullProgress.execute(undefined);
   });
+  const finishGame = createFinishGame({
+    factories,
+    progress,
+    sessions: authSessions,
+    scoreQueue,
+    progressSyncQueue,
+    eventBus: events,
+    logger,
+    clock,
+  });
+  // Each variant registers its factory and its screen together (#241).
+  const registrations = (deps.variants ?? appVariants)({
+    finishGame,
+    createBoardProjection: (origin, size) =>
+      new HexBoardProjection(origin, size),
+    loadFixedSeed: async (gameId) => {
+      const config = await seedConfigs.findSeedConfig(gameId);
+      return config?.mode === 'fixed' ? config.value : undefined;
+    },
+    audioPlayer,
+  });
+  const gameScreens = new GameScreenRegistry();
+  for (const { factory, screen } of registrations) {
+    factories.register(factory.gameId, factory);
+    gameScreens.register(factory.gameId, screen);
+  }
+  // One list for the registries and the content refresh, so they never drift.
+  const variants = registrations.map(({ factory }) => factory);
   const refreshContent = createContentRefresh({
     variants,
     levelApi: deps.levelApi ?? configuredLevelApi(),
@@ -381,66 +508,6 @@ export function createAppServices(
     logger,
     clock,
   });
-  const finishGame = new AsyncLoggingCommandServiceDecorator(
-    'FinishGame',
-    new AsyncExceptionHandlingCommandServiceDecorator(
-      new FinishGameUseCase({
-        factories,
-        progress,
-        sessions: authSessions,
-        scoreQueue,
-        progressSyncQueue,
-        eventBus: events,
-        logger,
-      }),
-    ),
-    logger,
-    clock,
-    {
-      input: ({ gameId, reason }) => ({ gameId, reason }),
-      output: ({ saveFailed }) => ({ saveFailed }),
-    },
-  );
-  const createBoardProjection: BoardProjectionFactory<HexCoord> = (
-    origin,
-    size,
-  ) => new HexBoardProjection(origin, size);
-  const startLines = (seed = Date.now() >>> 0) =>
-    new LinesGamePresenter(
-      withMoveAudio(createLinesGame(seed), audioPlayer),
-      finishGame,
-      Date.now,
-    );
-  const startMerge = (seed = Date.now() >>> 0) =>
-    new MergeGamePresenter(
-      withMoveAudio(startMergeGame(seed), audioPlayer),
-      finishGame,
-      Date.now,
-    );
-  const startFit = () =>
-    new FitGamePresenter(
-      withMoveAudio(FIT_DEMO_FACTORY.createEngine(), audioPlayer),
-      FIT_DEMO_ID,
-      finishGame,
-      () => performance.now(),
-    );
-  const startSort = (levelId: string, seed?: number) =>
-    new SortGamePresenter(
-      withMoveAudio(
-        SORT_DEMO_FACTORY.createEngine({ seed: seed ?? null }),
-        audioPlayer,
-      ),
-      levelId,
-      SORT_DEMO_SPEC.goalTarget,
-      finishGame,
-      Date.now,
-    );
-  const loadSeedFor = (gameId: 'hexa-lines' | 'hexa-merge') => async () => {
-    const config = await seedConfigs.findSeedConfig(gameId);
-    return config?.mode === 'fixed' ? config.value : undefined;
-  };
-  const loadLinesSeed = loadSeedFor('hexa-lines');
-  const loadMergeSeed = loadSeedFor('hexa-merge');
   return {
     mainMenu,
     gameResult,
@@ -451,13 +518,7 @@ export function createAppServices(
     loadLanguage,
     loadAudioSettings,
     loadLevels,
-    createBoardProjection,
-    startLines,
-    startMerge,
-    startFit,
-    startSort,
-    loadLinesSeed,
-    loadMergeSeed,
+    gameScreens,
     onAppOpen: () => {
       void syncProgress.execute(undefined);
       void refreshContent.execute(undefined);
@@ -465,6 +526,31 @@ export function createAppServices(
     onContentRefreshed: (listener) =>
       events.subscribe('ContentRefreshed', listener),
   };
+}
+
+/**
+ * Wires the end of a game (CU-07) with logging and exception handling. The
+ * log keeps only the variant, the reason and whether saving failed.
+ */
+function createFinishGame({
+  clock,
+  ...deps
+}: FinishGameDeps & { readonly clock: IClock }): AsyncCommandService<
+  FinishedGameSummary,
+  FinishGameOutput
+> {
+  return new AsyncLoggingCommandServiceDecorator(
+    'FinishGame',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new FinishGameUseCase(deps),
+    ),
+    deps.logger,
+    clock,
+    {
+      input: ({ gameId, reason }) => ({ gameId, reason }),
+      output: ({ saveFailed }) => ({ saveFailed }),
+    },
+  );
 }
 
 /**

@@ -14,7 +14,7 @@ import { HomeScreen } from '../screens/HomeScreen';
 import { LeaderboardScreen } from '../screens/LeaderboardScreen';
 import { LevelSelectionScreen } from '../screens/LevelSelectionScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
-import { VariantPlaceholderScreen } from '../screens/VariantPlaceholderScreen';
+import { VariantScreen } from '../screens/VariantScreen';
 import type { RootStackParamList } from './routes';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -32,7 +32,7 @@ export interface RootNavigatorProps {
 export function RootNavigator({
   initialRouteName = 'Home',
   initialResultParams,
-  variantComponent = VariantPlaceholderScreen,
+  variantComponent = VariantScreen,
 }: RootNavigatorProps = {}) {
   const { navigation: titles } = useMessages();
   return (
