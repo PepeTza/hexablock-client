@@ -3,14 +3,16 @@ import type {
   LoadSeedConfigsInput,
   SaveSeedConfigInput,
 } from '@application/use-cases/seed-settings';
-import type {
-  SeedGameId,
-  SeedSettingsEntry,
-} from '@application/ports/admin-seed-config-repository';
-import type { SeedMode } from '@domain/content/seed-config';
+import type { SeedSettingsEntry } from '@application/ports/admin-seed-config-repository';
+import { type SeedMode, seedScopeOf } from '@domain/content/seed-config';
+import type { GameId } from '@domain/progress/player-progress';
 import { useEffect, useState, type FormEvent } from 'react';
 
+import type { SeedVariantOption } from './seed-variants';
+
 export interface SeedSettingsServices {
+  /** The variants of the panel; those that use a seed are listed (D-15). */
+  readonly variants: readonly SeedVariantOption[];
   readonly load: AsyncCommandService<
     LoadSeedConfigsInput,
     readonly SeedSettingsEntry[]
@@ -18,8 +20,12 @@ export interface SeedSettingsServices {
   readonly save: AsyncCommandService<SaveSeedConfigInput, void>;
 }
 
-export function SeedSettings({ load, save }: SeedSettingsServices) {
-  const [gameId, setGameId] = useState<SeedGameId>('hexa-lines');
+export function SeedSettings({ variants, load, save }: SeedSettingsServices) {
+  const seeded = variants.filter((variant) => seedScopeOf(variant) !== 'none');
+  const [gameId, setGameId] = useState<GameId>(seeded[0]?.gameId ?? '');
+  const selected = seeded.find((variant) => variant.gameId === gameId);
+  // A variant with a seed per level is edited one level at a time.
+  const perLevel = selected !== undefined && seedScopeOf(selected) === 'level';
   const [entries, setEntries] = useState<readonly SeedSettingsEntry[]>([]);
   const [levelId, setLevelId] = useState('');
   const [mode, setMode] = useState<SeedMode>('random');
@@ -62,7 +68,7 @@ export function SeedSettings({ load, save }: SeedSettingsServices) {
   }, [gameId, load]);
 
   const currentEntry = entries.find(
-    (entry) => entry.levelId === (gameId === 'hexa-sort' ? levelId : null),
+    (entry) => entry.levelId === (perLevel ? levelId : null),
   );
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -73,7 +79,7 @@ export function SeedSettings({ load, save }: SeedSettingsServices) {
     setSaving(true);
     const result = await save
       .execute({
-        target: gameId === 'hexa-sort' ? { gameId, levelId } : { gameId },
+        target: perLevel ? { gameId, levelId } : { gameId },
         config:
           mode === 'random'
             ? { mode }
@@ -90,7 +96,7 @@ export function SeedSettings({ load, save }: SeedSettingsServices) {
         mode === 'random' ? { mode } : { mode, value: Number(value) };
       setEntries(
         entries.map((entry) =>
-          entry.levelId === (gameId === 'hexa-sort' ? levelId : null)
+          entry.levelId === (perLevel ? levelId : null)
             ? { ...entry, config }
             : entry,
         ),
@@ -119,12 +125,7 @@ export function SeedSettings({ load, save }: SeedSettingsServices) {
             disabled={saving}
             onChange={(event) => {
               const next = event.target.value;
-              if (
-                next !== 'hexa-lines' &&
-                next !== 'hexa-merge' &&
-                next !== 'hexa-sort'
-              )
-                return;
+              if (!seeded.some((variant) => variant.gameId === next)) return;
               setEntries([]);
               setLoading(true);
               setError('');
@@ -132,9 +133,11 @@ export function SeedSettings({ load, save }: SeedSettingsServices) {
               setGameId(next);
             }}
           >
-            <option value="hexa-lines">Hexa Lines</option>
-            <option value="hexa-merge">Hexa Merge</option>
-            <option value="hexa-sort">Hexa Sort</option>
+            {seeded.map((variant) => (
+              <option key={variant.gameId} value={variant.gameId}>
+                {variant.name}
+              </option>
+            ))}
           </select>
         </label>
       </div>
@@ -155,7 +158,7 @@ export function SeedSettings({ load, save }: SeedSettingsServices) {
           <fieldset className="seed-fieldset" disabled={saving}>
             <legend>Seed configuration</legend>
             <div className="seed-fields">
-              {gameId === 'hexa-sort' && (
+              {perLevel && (
                 <label>
                   Level
                   <select

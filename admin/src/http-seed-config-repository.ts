@@ -2,11 +2,11 @@ import { Either } from '@application/common/either';
 import {
   SeedSettingsError,
   type IAdminSeedConfigRepository,
-  type SeedGameId,
   type SeedSettingsEntry,
   type SeedTarget,
 } from '@application/ports/admin-seed-config-repository';
 import { isSeedValue, type SeedConfig } from '@domain/content/seed-config';
+import type { GameId } from '@domain/progress/player-progress';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -21,12 +21,17 @@ function parseConfig(value: unknown): SeedConfig | null {
     : null;
 }
 
+/**
+ * The shape of the answer says where the seed is set, whatever the variant
+ * (`api-contracts.md` §7, #242): a `levels` list for a variant with a seed
+ * per level, one `config` for a variant with one seed.
+ */
 function parseEntries(
   data: unknown,
-  gameId: SeedGameId,
+  gameId: GameId,
 ): readonly SeedSettingsEntry[] | null {
   if (!isRecord(data) || data.gameId !== gameId) return null;
-  if (gameId !== 'hexa-sort') {
+  if (!Object.hasOwn(data, 'levels')) {
     const config = parseConfig(data.config);
     return config === null ? null : [{ levelId: null, config }];
   }
@@ -86,7 +91,7 @@ export class HttpSeedConfigRepository implements IAdminSeedConfigRepository {
   ) {}
 
   async read(
-    gameId: SeedGameId,
+    gameId: GameId,
   ): Promise<Either<SeedSettingsError, readonly SeedSettingsEntry[]>> {
     try {
       const response = await this.request(this.url(gameId));
@@ -104,9 +109,9 @@ export class HttpSeedConfigRepository implements IAdminSeedConfigRepository {
     config: SeedConfig,
   ): Promise<Either<SeedSettingsError, void>> {
     const suffix =
-      target.gameId === 'hexa-sort'
-        ? '?levelId=' + encodeURIComponent(target.levelId)
-        : '';
+      target.levelId === undefined
+        ? ''
+        : '?levelId=' + encodeURIComponent(target.levelId);
     try {
       const response = await this.request(this.url(target.gameId) + suffix, {
         method: 'PUT',
@@ -124,7 +129,7 @@ export class HttpSeedConfigRepository implements IAdminSeedConfigRepository {
     }
   }
 
-  private url(gameId: SeedGameId): string {
+  private url(gameId: GameId): string {
     return this.baseUrl.replace(/\/$/, '') + '/seed-config/' + gameId;
   }
 }

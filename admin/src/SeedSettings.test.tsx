@@ -7,18 +7,23 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { HttpSeedConfigRepository } from './http-seed-config-repository';
 import { SeedSettings } from './SeedSettings';
+import { PANEL_VARIANTS, type SeedVariantOption } from './seed-variants';
 
 const apiBaseUrl = 'http://localhost:3000/api/v1/';
 const token = 'synthetic-admin-token';
 
 afterEach(cleanup);
 
-function renderSeedSettings(request: typeof fetch) {
+function renderSeedSettings(
+  request: typeof fetch,
+  variants: readonly SeedVariantOption[] = PANEL_VARIANTS,
+) {
   const repository = new HttpSeedConfigRepository(apiBaseUrl, token, request);
   render(
     <SeedSettings
-      load={new LoadSeedConfigsUseCase(repository)}
-      save={new SaveSeedConfigUseCase(repository)}
+      variants={variants}
+      load={new LoadSeedConfigsUseCase(repository, variants)}
+      save={new SaveSeedConfigUseCase(repository, variants)}
     />,
   );
 }
@@ -134,6 +139,63 @@ describe('SeedSettings', () => {
         method: 'PUT',
         body: '{"mode":"random"}',
       }),
+    );
+  });
+
+  it('should_offer_only_games_with_a_seed_and_save_per_level_when_a_new_variant_has_levels', async () => {
+    // Arrange: a fifth, level-based variant with seeds and one without seeds.
+    const variants: readonly SeedVariantOption[] = [
+      {
+        gameId: 'hexa-quest',
+        name: 'Hexa Quest',
+        usesSeed: true,
+        usesLevels: true,
+      },
+      {
+        gameId: 'hexa-puzzle',
+        name: 'Hexa Puzzle',
+        usesSeed: false,
+        usesLevels: true,
+      },
+    ];
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json({
+          gameId: 'hexa-quest',
+          levels: [
+            { levelId: 'map-1', config: { mode: 'random' }, updatedAt: null },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          gameId: 'hexa-quest',
+          levels: [
+            { levelId: 'map-1', config: { mode: 'random' }, updatedAt: null },
+          ],
+        }),
+      );
+    renderSeedSettings(request, variants);
+    await screen.findByLabelText('Level');
+
+    // Act
+    fireEvent.click(screen.getByRole('button', { name: 'Save seed' }));
+
+    // Assert
+    const games = screen
+      .getAllByRole('option')
+      .filter((option) =>
+        option.closest('label')?.textContent?.startsWith('Game'),
+      )
+      .map((option) => option.textContent);
+    expect(games).toEqual(['Hexa Quest']);
+    expect((await screen.findByRole('status')).textContent).toBe(
+      'Seed settings saved.',
+    );
+    expect(request).toHaveBeenLastCalledWith(
+      apiBaseUrl + 'seed-config/hexa-quest?levelId=map-1',
+      expect.objectContaining({ method: 'PUT' }),
     );
   });
 });
