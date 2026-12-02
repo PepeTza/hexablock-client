@@ -2311,6 +2311,29 @@ One entry per significant use. Copy the template.
     repository's rules ask; the pause flow is checked at the presenter and
     composition-root levels.
 
+### 2026-12-02 — Portrait layout for screen sizes (issue #96)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (cloud session, unattended).
+- **Issue / PR:** #96 (branch `feat/96-portrait-layout`), fourth of the five
+  stacked issues; same prompt as #241.
+- **Result:** the presentation policy `fitBoard` (with `extentOf` and
+  `originFor`), `BoardArea` and `useAvailableArea` in the UI, the layout
+  values in `PORTRAIT_LAYOUT`, the four game screens moved onto them, and
+  an Object Mother of screen sizes and hex boards for the tests.
+- **Team modifications:** none yet; pending the owner's review.
+- **Lessons / limitations:**
+  - The `review` agent found that the first version would crash every game
+    screen on its first render (a zero cell size reached
+    `HexBoardProjection`), while all tests and the type-check passed: the
+    tests checked the layout math, not that a screen never builds a
+    projection with no size. Fixed with a nullable fit and `BoardArea`.
+  - It also found two drawings sized for today's board (Lines radius 4, the
+    demo Fit figure); both are now measured from the board.
+  - The app cannot be rendered in this environment (no `react-native-web`,
+    no emulator), so "no clipping on three screen sizes" is checked by the
+    layout policy's tests and the Android bundle, not on a phone. The team
+    should look at the three sizes on a device before the merge.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
