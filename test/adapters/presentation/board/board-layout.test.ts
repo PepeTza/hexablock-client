@@ -2,6 +2,7 @@ import { fitBoard } from '@adapters/presentation/board/board-layout';
 import { HexBoardProjection } from '@adapters/presentation/board/hex-board-projection';
 import { PORTRAIT_LAYOUT } from '@frameworks/ui/layout/portrait-layout';
 import {
+  aFittedBoard,
   aHexBoard,
   aHexBoardExtent,
   boardAreaOn,
@@ -19,7 +20,7 @@ describe('fitBoard', () => {
       const extent = aHexBoardExtent(4, 3);
 
       // Act
-      const fit = fitBoard(area, extent, PORTRAIT_LAYOUT);
+      const fit = aFittedBoard(area, extent);
 
       // Assert (RNF-07): nothing is clipped, the gutters are kept.
       expect(fit.cellSize).toBeGreaterThan(0);
@@ -37,7 +38,7 @@ describe('fitBoard', () => {
       const extent = aHexBoardExtent(3);
 
       // Act
-      const fit = fitBoard(boardAreaOn(screen), extent, PORTRAIT_LAYOUT);
+      const fit = aFittedBoard(boardAreaOn(screen), extent);
 
       // Assert: each hex cell, one cell size around its centre, is inside.
       const projection = new HexBoardProjection(fit.origin, fit.cellSize);
@@ -57,7 +58,7 @@ describe('fitBoard', () => {
     const area = boardAreaOn(SCREENS.tablet);
 
     // Act
-    const fit = fitBoard(area, aHexBoardExtent(2), PORTRAIT_LAYOUT);
+    const fit = aFittedBoard(area, aHexBoardExtent(2));
 
     // Assert: readable, not stretched across the whole tablet.
     expect(fit.width).toBeLessThanOrEqual(PORTRAIT_LAYOUT.maxContentWidth);
@@ -70,7 +71,7 @@ describe('fitBoard', () => {
     const extent = aHexBoardExtent(4);
 
     // Act
-    const fit = fitBoard(area, extent, PORTRAIT_LAYOUT);
+    const fit = aFittedBoard(area, extent);
 
     // Assert: the height decides, the board still fits.
     expect(fit.height).toBeCloseTo(area.height);
@@ -85,7 +86,19 @@ describe('fitBoard', () => {
       PORTRAIT_LAYOUT,
     );
 
+    // Assert: no cell size, so no projection is built (D-30).
+    expect(fit).toBeNull();
+  });
+
+  it('should_draw_nothing_when_the_area_is_narrower_than_the_gutters', () => {
+    // Act
+    const fit = fitBoard(
+      { width: 2 * PORTRAIT_LAYOUT.gutter, height: 400 },
+      aHexBoardExtent(2),
+      PORTRAIT_LAYOUT,
+    );
+
     // Assert
-    expect(fit).toMatchObject({ cellSize: 0, width: 0, height: 0 });
+    expect(fit).toBeNull();
   });
 });

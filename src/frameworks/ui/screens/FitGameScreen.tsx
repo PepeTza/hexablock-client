@@ -1,12 +1,10 @@
-import {
-  type BoardExtent,
-  fitBoard,
-} from '@adapters/presentation/board/board-layout';
+import { extentOf, originFor } from '@adapters/presentation/board/board-layout';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import { useFocusEffect } from '@react-navigation/native';
 import type {
   BoardPoint,
   BoardProjectionFactory,
+  IBoardProjection,
 } from '@adapters/presentation/board/board-projection';
 import type { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-presenter';
 import type { ICoord } from '@domain/engine/geometry/coord';
@@ -22,7 +20,7 @@ import { FitPieceTarget } from '../components/FitPieceTarget';
 import { GamePauseLayer } from '../components/GamePauseLayer';
 import { SkiaHexCanvas, type SkiaHexCell } from '../components/SkiaHexCanvas';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import { useAvailableArea } from '../layout/use-available-area';
+import { BoardArea } from '../layout/BoardArea';
 import type {
   GameScreen,
   GameScreenProps,
@@ -51,22 +49,25 @@ interface FitGameViewProps<TCoord extends ICoord> {
 }
 
 /**
- * The Hexa Fit drawing in cell units (RNF-07): the figure on top and the
- * tray of pieces under it, across the whole content width. `fitBoard`
- * scales it to the screen.
+ * The tray under the Hexa Fit figure, in cell units (RNF-07): its height,
+ * where its pieces and their touch areas sit from its top, and the width
+ * its pieces need side by side when the figure is narrower.
  */
-const FIT_DRAWING: BoardExtent & {
-  readonly figureCenterY: number;
+const FIT_TRAY = {
+  height: 3.8,
+  pieceCenterY: 2,
+  slotTop: 0.8,
+  slotHeight: 2.8,
+  minWidth: 7,
+} as const;
+
+/** Where the figure and the tray of a Fit board are, at its fitted size. */
+interface FitLayout<TCoord extends ICoord> {
+  readonly projection: IBoardProjection<TCoord>;
   readonly trayTop: number;
-  readonly trayCenterY: number;
-} = {
-  width: 7,
-  height: 6.8,
-  center: { x: 3.5, y: 3.4 },
-  figureCenterY: 1.35,
-  trayTop: 3,
-  trayCenterY: 5,
-};
+  readonly bottom: number;
+  readonly edge: number;
+}
 
 /** What the composition root gives the Hexa Fit screen (#241). */
 export interface FitGameScreenWiring<TCoord extends ICoord> {
@@ -136,17 +137,10 @@ function FitGameView<TCoord extends ICoord>({
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
   const [message, setMessage] = useLocalizedText((m) => m.fit.instructions);
-  const { area, onLayout } = useAvailableArea();
-  const fit = fitBoard(area, FIT_DRAWING, PORTRAIT_LAYOUT);
-  const size = fit.cellSize;
-  const edge = fit.contentWidth;
-  const trayTop = size * FIT_DRAWING.trayTop;
-  const playHeight = fit.height;
-  const slotWidth = edge / game.pieceCount;
-  const pieceSize = size * 0.69;
-  const projection = createProjection(
-    { x: edge / 2, y: size * FIT_DRAWING.figureCenterY },
-    size,
+  const unit = createProjection({ x: 0, y: 0 }, 1);
+  const figure = extentOf(
+    view.board.map(({ coord }) => unit.centerOf(coord)),
+    PORTRAIT_LAYOUT.cellMargin,
   );
   const selectedPlacement = view.placed.find(({ id }) => id === selected);
   const floatingNumberStyle = useAnimatedStyle(() => ({
@@ -195,7 +189,12 @@ function FitGameView<TCoord extends ICoord>({
     return { x: origin.x + delta.x, y: origin.y + delta.y };
   }
 
-  function dragTo(id: PieceId, origin: BoardPoint, delta: BoardPoint) {
+  function dragTo(
+    { projection, trayTop }: FitLayout<TCoord>,
+    id: PieceId,
+    origin: BoardPoint,
+    delta: BoardPoint,
+  ) {
     const point = pointFrom(origin, delta);
     if (point.y >= trayTop) {
       if (previewKey.current !== null) {
@@ -212,6 +211,7 @@ function FitGameView<TCoord extends ICoord>({
   }
 
   function drop(
+    { projection, trayTop, bottom, edge }: FitLayout<TCoord>,
     id: PieceId,
     origin: BoardPoint,
     delta: BoardPoint,
@@ -219,12 +219,7 @@ function FitGameView<TCoord extends ICoord>({
   ) {
     const point = pointFrom(origin, delta);
     if (point.y >= trayTop) {
-      if (
-        fromBoard &&
-        point.y <= playHeight &&
-        point.x >= 0 &&
-        point.x <= edge
-      ) {
+      if (fromBoard && point.y <= bottom && point.x >= 0 && point.x <= edge) {
         run(() => game.remove(id));
       } else {
         clearDrag();
@@ -234,70 +229,8 @@ function FitGameView<TCoord extends ICoord>({
     run(() => game.place(id, projection.coordAt(point)));
   }
 
-  const board = view.board.map(({ coord, pieceId }) => {
-    const center = projection.centerOf(coord);
-    const placement = view.placed.find(({ id }) => id === pieceId);
-    const origin = placement ? projection.centerOf(placement.anchor) : center;
-    return { coord, pieceId, center, placement, origin };
-  });
-  const tray = view.tray.map(({ id, cells }) => {
-    const center = {
-      x: slotWidth * (id + 0.5),
-      y: size * FIT_DRAWING.trayCenterY,
-    };
-    const trayProjection = createProjection(center, pieceSize);
-    return {
-      id,
-      center,
-      points: cells.map((cell) => trayProjection.centerOf(cell)),
-    };
-  });
   const highlighted = new Set(preview?.cells.map((cell) => cell.key()));
   const previewColor = preview?.valid ? '#66b693' : '#d56b6b';
-  const canvasCells: SkiaHexCell[] = [];
-  const floatingCells: SkiaHexCell[] = [];
-
-  function addFloatingCell(
-    id: PieceId,
-    point: BoardPoint,
-    origin: BoardPoint,
-    cellSize: number,
-  ) {
-    floatingCells.push({
-      point: { x: point.x - origin.x, y: point.y - origin.y },
-      size: cellSize,
-      color: pieceColor(id),
-    });
-  }
-
-  for (const { coord, pieceId, center, origin } of board) {
-    const dragging = pieceId !== undefined && pieceId === draggedPiece;
-    if (dragging) {
-      addFloatingCell(pieceId, center, origin, size * 0.94);
-    }
-    canvasCells.push({
-      point: center,
-      size: size * 0.94,
-      color: highlighted.has(coord.key())
-        ? previewColor
-        : pieceId === undefined || dragging
-          ? EMPTY_CELL_COLOR
-          : pieceColor(pieceId),
-    });
-  }
-  for (const { id, center, points } of tray) {
-    for (const point of points) {
-      if (id === draggedPiece) {
-        addFloatingCell(id, point, center, pieceSize * 0.94);
-      } else {
-        canvasCells.push({
-          point,
-          size: pieceSize * 0.94,
-          color: pieceColor(id),
-        });
-      }
-    }
-  }
 
   return (
     <View style={styles.screen}>
@@ -308,114 +241,206 @@ function FitGameView<TCoord extends ICoord>({
         <Text style={styles.stat}>{t.common.moves(view.moveCount)}</Text>
         <FitClock game={game} />
       </View>
-      <View style={styles.boardArea} onLayout={onLayout}>
-        <View style={{ width: edge, height: playHeight }}>
-          <View pointerEvents="none" style={[styles.tray, { top: trayTop }]}>
-            <Text style={styles.trayLabel}>{t.fit.tray}</Text>
-          </View>
-          <SkiaHexCanvas
-            width={edge}
-            height={playHeight}
-            cells={canvasCells}
-            floatingCells={floatingCells}
-            dragX={dragX}
-            dragY={dragY}
-          />
-          {board.map(({ coord, pieceId, center, placement, origin }) => (
-            <FitPieceTarget
-              key={coord.key()}
-              label={t.common.cell(coord.key())}
-              hint={
-                pieceId === undefined
-                  ? t.fit.empty
-                  : t.common.piece(pieceId + 1)
+      <BoardArea
+        extent={{
+          ...figure,
+          width: Math.max(figure.width, FIT_TRAY.minWidth),
+          height: figure.height + FIT_TRAY.height,
+        }}
+      >
+        {({ cellSize: size, contentWidth: edge, height }) => {
+          const trayTop = figure.height * size;
+          const slotWidth = edge / game.pieceCount;
+          const pieceSize = size * 0.69;
+          const layout: FitLayout<TCoord> = {
+            projection: createProjection(
+              {
+                x: edge / 2 - figure.center.x * size,
+                y: originFor(figure, size).y,
+              },
+              size,
+            ),
+            trayTop,
+            bottom: height,
+            edge,
+          };
+          const { projection } = layout;
+          const board = view.board.map(({ coord, pieceId }) => {
+            const center = projection.centerOf(coord);
+            const placement = view.placed.find(({ id }) => id === pieceId);
+            const origin = placement
+              ? projection.centerOf(placement.anchor)
+              : center;
+            return { coord, pieceId, center, placement, origin };
+          });
+          const tray = view.tray.map(({ id, cells }) => {
+            const center = {
+              x: slotWidth * (id + 0.5),
+              y: trayTop + size * FIT_TRAY.pieceCenterY,
+            };
+            const trayProjection = createProjection(center, pieceSize);
+            return {
+              id,
+              center,
+              points: cells.map((cell) => trayProjection.centerOf(cell)),
+            };
+          });
+          const canvasCells: SkiaHexCell[] = [];
+          const floatingCells: SkiaHexCell[] = [];
+          const addFloatingCell = (
+            id: PieceId,
+            point: BoardPoint,
+            origin: BoardPoint,
+            cellSize: number,
+          ) => {
+            floatingCells.push({
+              point: { x: point.x - origin.x, y: point.y - origin.y },
+              size: cellSize,
+              color: pieceColor(id),
+            });
+          };
+          for (const { coord, pieceId, center, origin } of board) {
+            const dragging = pieceId !== undefined && pieceId === draggedPiece;
+            if (dragging) {
+              addFloatingCell(pieceId, center, origin, size * 0.94);
+            }
+            canvasCells.push({
+              point: center,
+              size: size * 0.94,
+              color: highlighted.has(coord.key())
+                ? previewColor
+                : pieceId === undefined || dragging
+                  ? EMPTY_CELL_COLOR
+                  : pieceColor(pieceId),
+            });
+          }
+          for (const { id, center, points } of tray) {
+            for (const point of points) {
+              if (id === draggedPiece) {
+                addFloatingCell(id, point, center, pieceSize * 0.94);
+              } else {
+                canvasCells.push({
+                  point,
+                  size: pieceSize * 0.94,
+                  color: pieceColor(id),
+                });
               }
-              selected={pieceId !== undefined && pieceId === selected}
-              style={{
-                position: 'absolute',
-                left: center.x - size * 0.82,
-                top: center.y - size * 0.85,
-                width: size * 1.64,
-                height: size * 1.7,
-              }}
-              onPress={() => {
-                if (selected !== null) run(() => game.place(selected, coord));
-                else if (pieceId !== undefined) select(pieceId);
-              }}
-              dragOrigin={origin}
-              dragX={dragX}
-              dragY={dragY}
-              onDragStart={() => {
-                if (pieceId !== undefined) setDraggedPiece(pieceId);
-              }}
-              onDrag={
-                pieceId === undefined
-                  ? undefined
-                  : (delta) => dragTo(pieceId, origin, delta)
-              }
-              onDrop={
-                pieceId === undefined
-                  ? undefined
-                  : (delta) => drop(pieceId, origin, delta, true)
-              }
-              onCancel={clearDrag}
-            >
-              {placement &&
-                placement.id !== draggedPiece &&
-                placement.anchor.key() === coord.key() && (
-                  <View pointerEvents="none" style={styles.boardNumber}>
-                    <Text accessible={false} style={styles.cellNumber}>
-                      {placement.id + 1}
-                    </Text>
-                  </View>
-                )}
-            </FitPieceTarget>
-          ))}
-          {tray.map(({ id, center }) => (
-            <FitPieceTarget
-              key={id}
-              label={t.common.piece(id + 1)}
-              selected={selected === id}
-              style={[
-                styles.slot,
-                {
-                  left: id * slotWidth + 4,
-                  top: trayTop + size * 0.8,
-                  width: slotWidth - 8,
-                  height: size * 2.8,
-                  borderColor: selected === id ? '#2859aa' : 'transparent',
-                },
-              ]}
-              onPress={() => select(id)}
-              dragOrigin={center}
-              dragX={dragX}
-              dragY={dragY}
-              onDragStart={() => setDraggedPiece(id)}
-              onDrag={(delta) => dragTo(id, center, delta)}
-              onDrop={(delta) => drop(id, center, delta, false)}
-              onCancel={clearDrag}
-            >
-              {id !== draggedPiece && (
-                <View pointerEvents="none" style={styles.trayNumber}>
+            }
+          }
+          return (
+            <View style={{ width: edge, height }}>
+              <View
+                pointerEvents="none"
+                style={[styles.tray, { top: trayTop }]}
+              >
+                <Text style={styles.trayLabel}>{t.fit.tray}</Text>
+              </View>
+              <SkiaHexCanvas
+                width={edge}
+                height={height}
+                cells={canvasCells}
+                floatingCells={floatingCells}
+                dragX={dragX}
+                dragY={dragY}
+              />
+              {board.map(({ coord, pieceId, center, placement, origin }) => (
+                <FitPieceTarget
+                  key={coord.key()}
+                  label={t.common.cell(coord.key())}
+                  hint={
+                    pieceId === undefined
+                      ? t.fit.empty
+                      : t.common.piece(pieceId + 1)
+                  }
+                  selected={pieceId !== undefined && pieceId === selected}
+                  style={{
+                    position: 'absolute',
+                    left: center.x - size * 0.82,
+                    top: center.y - size * 0.85,
+                    width: size * 1.64,
+                    height: size * 1.7,
+                  }}
+                  onPress={() => {
+                    if (selected !== null)
+                      run(() => game.place(selected, coord));
+                    else if (pieceId !== undefined) select(pieceId);
+                  }}
+                  dragOrigin={origin}
+                  dragX={dragX}
+                  dragY={dragY}
+                  onDragStart={() => {
+                    if (pieceId !== undefined) setDraggedPiece(pieceId);
+                  }}
+                  onDrag={
+                    pieceId === undefined
+                      ? undefined
+                      : (delta) => dragTo(layout, pieceId, origin, delta)
+                  }
+                  onDrop={
+                    pieceId === undefined
+                      ? undefined
+                      : (delta) => drop(layout, pieceId, origin, delta, true)
+                  }
+                  onCancel={clearDrag}
+                >
+                  {placement &&
+                    placement.id !== draggedPiece &&
+                    placement.anchor.key() === coord.key() && (
+                      <View pointerEvents="none" style={styles.boardNumber}>
+                        <Text accessible={false} style={styles.cellNumber}>
+                          {placement.id + 1}
+                        </Text>
+                      </View>
+                    )}
+                </FitPieceTarget>
+              ))}
+              {tray.map(({ id, center }) => (
+                <FitPieceTarget
+                  key={id}
+                  label={t.common.piece(id + 1)}
+                  selected={selected === id}
+                  style={[
+                    styles.slot,
+                    {
+                      left: id * slotWidth + 4,
+                      top: trayTop + size * FIT_TRAY.slotTop,
+                      width: slotWidth - 8,
+                      height: size * FIT_TRAY.slotHeight,
+                      borderColor: selected === id ? '#2859aa' : 'transparent',
+                    },
+                  ]}
+                  onPress={() => select(id)}
+                  dragOrigin={center}
+                  dragX={dragX}
+                  dragY={dragY}
+                  onDragStart={() => setDraggedPiece(id)}
+                  onDrag={(delta) => dragTo(layout, id, center, delta)}
+                  onDrop={(delta) => drop(layout, id, center, delta, false)}
+                  onCancel={clearDrag}
+                >
+                  {id !== draggedPiece && (
+                    <View pointerEvents="none" style={styles.trayNumber}>
+                      <Text accessible={false} style={styles.cellNumber}>
+                        {id + 1}
+                      </Text>
+                    </View>
+                  )}
+                </FitPieceTarget>
+              ))}
+              {draggedPiece !== null && (
+                <Animated.View
+                  pointerEvents="none"
+                  style={[styles.floatingNumber, floatingNumberStyle]}
+                >
                   <Text accessible={false} style={styles.cellNumber}>
-                    {id + 1}
+                    {draggedPiece + 1}
                   </Text>
-                </View>
+                </Animated.View>
               )}
-            </FitPieceTarget>
-          ))}
-          {draggedPiece !== null && (
-            <Animated.View
-              pointerEvents="none"
-              style={[styles.floatingNumber, floatingNumberStyle]}
-            >
-              <Text accessible={false} style={styles.cellNumber}>
-                {draggedPiece + 1}
-              </Text>
-            </Animated.View>
-          )}
-        </View>
-      </View>
+            </View>
+          );
+        }}
+      </BoardArea>
       <View style={styles.actions}>
         <Action
           label={t.fit.rotate}
@@ -448,7 +473,11 @@ function FitGameView<TCoord extends ICoord>({
           onPress={() => run(() => game.redo())}
         />
       </View>
-      <Text accessibilityLiveRegion="polite" style={styles.status}>
+      <Text
+        accessibilityLiveRegion="polite"
+        numberOfLines={PORTRAIT_LAYOUT.status.lines}
+        style={styles.status}
+      >
         {message}
       </Text>
     </View>
@@ -499,12 +528,6 @@ function Action({
 
 const styles = StyleSheet.create({
   frame: { flex: 1 },
-  boardArea: {
-    flex: 1,
-    alignSelf: 'stretch',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   screen: {
     flex: 1,
     alignItems: 'center',
@@ -565,6 +588,7 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.43 },
   actionLabel: { color: '#fff', fontWeight: '600' },
   status: {
+    minHeight: PORTRAIT_LAYOUT.status.minHeight,
     fontSize: 15,
     color: '#465671',
     textAlign: 'center',
