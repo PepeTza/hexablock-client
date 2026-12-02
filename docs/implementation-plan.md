@@ -517,7 +517,7 @@ approval per commit, every agent needs its human at each gate of the
 
 ## 7. Pending decisions
 
-Twenty-five decisions, each with a recommendation. The five due on 11-12 block
+Twenty-six decisions, each with a recommendation. The five due on 11-12 block
 the setup. The **Status** column is updated when a decision is taken (the
 record is `architecture.md` §10, or the document named in **Status**) or
 resolved by a pull request.
@@ -549,6 +549,7 @@ resolved by a pull request.
 | 23 | Web build (PWA / Expo Web) for iOS | Skia on the web too / SVG across platforms / Skia mobile + SVG web / no web build | **Skia on the web too:** the web spike of 11-29 ran at about 60 FPS on WebKit and on Safari on an iPhone, so one renderer serves every platform; web storage gets its own adapters behind the storage ports | 12-06 | Taken (11-29, client #107, by the task owner; iPhone test by Kenneth): architecture §10 D-24 |
 | 24 | Android package id and APK signing (T15) | Debug key of Expo's template / project keystore in a GitHub secret / EAS Build | **Debug key** with package `com.hexablock.suite`: the APK is only sideloaded from GitHub Releases, so it needs no secret or account. Accepted risk: anyone can sign an APK with the public debug key, so it is not meant for Google Play; a project keystore replaces it if the app is ever published | 11-30 | Taken (11-30, client #39, by Kenneth): architecture §10 D-25 |
 | 25 | How the app picks a variant's game screen (found in #64) | One `if` per `gameId` in the `Variant` screen and one start field per variant in `AppServices` / a game screen registry filled by the composition root / the finer `ICellRenderer` + `IInputMapper` registry | **Game screen registry:** each screen exports a factory that receives its own start function (no casts), registered next to the domain factory; the finer registry needs a shared board screen first | 12-11 (before the rehearsals) | Taken (12-02, client #241, approved by PepeTza): architecture §10 D-27 |
+| 26 | Where per-variant data lives: bundled levels, level validators, where the seed is set (found in #64) | Closed lists and `gameId` branches in the application, the HTTP adapter and the composition root / data in each variant's registration, the seed scope derived from `usesSeed` and `usesLevels` / an explicit `seedScope` on `IVariantFactory` | **Registration + derived scope:** no domain interface changes, and the seed scope already matches D-15 and CU-01 | 12-11 (before the rehearsals) | Proposed and implemented (12-02, client #242): architecture §10 D-28; PepeTza confirms it before the merge |
 
 ### Possible over-engineering
 

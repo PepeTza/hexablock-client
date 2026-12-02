@@ -109,10 +109,12 @@ end of the order (RN-37); in Fit, the pieces' area equals the figure's and
 there is a solution (RN-13).
 
 **Entity: `SeedConfig`.** One per variant, and per level in Sort. Invariant: if
-the mode is fixed, it has a value.
+the mode is fixed, it has a value. Where a variant's configuration lives is its
+`SeedScope` (`none`, `game` or `level`), derived from its factory's
+`usesSeed` and `usesLevels` (`seedScopeOf`, D-28).
 
 **Value objects:** `Figure`, `StarThresholds`, the parameters of a Sort level,
-`SeedMode`.
+`SeedMode`, `SeedScope`.
 
 **Validators & builder:** level validators behind `ILevelValidator` (Fit
 searches for a solution), the candidate generator (D-09), and the level
