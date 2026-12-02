@@ -19,9 +19,8 @@ export function chipTowerLayers(
   size: number,
 ): readonly number[] {
   const steps = chipCount - 1;
-  const step =
-    steps <= 0
-      ? 0
-      : Math.min(LAYER_STEP * size, (MAX_TOWER_RISE * size) / steps);
+  // One chip divides by zero: Infinity, so the plain step wins, and the
+  // single tile still sits at 0. No chips: the array below is empty.
+  const step = Math.min(LAYER_STEP * size, (MAX_TOWER_RISE * size) / steps);
   return Array.from({ length: chipCount }, (_, layer) => -layer * step);
 }
