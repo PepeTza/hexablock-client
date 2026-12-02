@@ -4,6 +4,7 @@ import {
 } from '@application/use-cases/seed-settings';
 import { CreateLevelUseCase } from '@application/use-cases/create-level';
 import { LoginUseCase } from '@application/use-cases/login';
+import { createHexFitLevelValidator } from '@domain/variants/hexa-fit/hex-fit-level-validator';
 import { createHexSortLevelValidator } from '@domain/variants/hexa-sort/hex-sort-level-validator';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -29,6 +30,7 @@ const login = new LoginUseCase(
   { publish: () => undefined },
 );
 
+const fitValidator = createHexFitLevelValidator();
 const sortValidator = createHexSortLevelValidator();
 
 createRoot(root).render(
@@ -42,6 +44,13 @@ createRoot(root).render(
           save: new SaveSeedConfigUseCase(repository),
         };
       }}
+      fitLevelEditorFor={({ accessToken }) => ({
+        validator: fitValidator,
+        createLevel: new CreateLevelUseCase(
+          new Map([['hexa-fit', fitValidator]]),
+          new HttpLevelPublisher(apiUrl, accessToken),
+        ),
+      })}
       sortLevelEditorFor={({ accessToken }) => ({
         // One validator for "Validate" and for the use case, so they agree.
         validator: sortValidator,

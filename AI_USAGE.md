@@ -2200,6 +2200,18 @@ One entry per significant use. Copy the template.
     requires enabling GitHub Pages (source: GitHub Actions) in repository
     settings and configuring `CORS_ORIGINS` on Render.
 
+### 2026-12-02 — Publish Hexa Fit levels from the admin panel
+
+- **Tool / model:** Codex (GPT-6).
+- **Issue / PR:** Client #92.
+- **Prompt:** Wire the Fit editor to the existing publication use case and test
+  validation, confirmation, success, and errors.
+- **Result:** The admin panel shares the Fit validator between the editor and
+  the use case and publishes with the signed-in admin's token.
+- **Team modifications:** The task owner specified the flow and test cases.
+- **Lessons / limitations:** Tests use simulated publisher responses. Live
+  publication waits for the backend to register `FitSpecV1Validator` (#34).
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
