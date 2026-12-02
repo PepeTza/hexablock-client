@@ -1,3 +1,9 @@
+import type { LevelDraft } from '@application/ports/level-publisher';
+import type { AsyncCommandService } from '@application/use-cases/use-case';
+import type {
+  LevelDefinition,
+  LevelSpec,
+} from '@domain/content/level-definition';
 import { BoardShape } from '@domain/engine/board/board-shape';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
 import { HexGeometry } from '@domain/engine/hex/hex-geometry';
@@ -8,7 +14,9 @@ import { useEffect, useState } from 'react';
 const CELL_SIZE = 20;
 const GRID = BoardShape.ofRadius(new HexGeometry(), 4).coords;
 const CATALOG = loadHexPieceCatalog();
-const VALIDATOR = createHexFitLevelValidator();
+const DEFAULT_VALIDATOR = createHexFitLevelValidator();
+const CONFIRM_MESSAGE =
+  'Publish this Hexa Fit level? A published level can never be changed or removed.';
 const PIECE_COLORS = ['#327a70', '#b75d40', '#5377af', '#8a5c9e', '#927823'];
 
 interface Draft {
@@ -17,6 +25,19 @@ interface Draft {
   readonly twoStars: string;
   readonly threeStars: string;
 }
+
+export interface FitSpecChecker {
+  validateSpec(
+    spec: unknown,
+  ): ReturnType<typeof DEFAULT_VALIDATOR.validateSpec>;
+}
+
+export interface FitLevelEditorServices {
+  readonly createLevel: AsyncCommandService<LevelDraft, LevelDefinition>;
+  readonly validator: FitSpecChecker;
+}
+
+type PublishMessage = { readonly kind: 'error' | 'ok'; readonly text: string };
 
 const EMPTY_DRAFT: Draft = {
   cells: [],
@@ -74,8 +95,12 @@ function polygon({ q, r }: HexCoord): string {
 
 export function FitLevelEditor({
   accountKey = 'local',
-}: {
+  createLevel,
+  validator = DEFAULT_VALIDATOR,
+  confirm = (message) => window.confirm(message),
+}: Partial<FitLevelEditorServices> & {
   readonly accountKey?: string;
+  readonly confirm?: (message: string) => boolean;
 }) {
   const storageKey = 'hexablock.fit-draft.v1.' + accountKey;
   const [draft, setDraft] = useState(() => readDraft(storageKey));
@@ -83,9 +108,13 @@ export function FitLevelEditor({
     CATALOG.shapes[0]?.id ?? '',
   );
   const [result, setResult] = useState<ReturnType<
-    typeof VALIDATOR.validateSpec
+    FitSpecChecker['validateSpec']
   > | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [publishMessage, setPublishMessage] = useState<PublishMessage | null>(
+    null,
+  );
 
   useEffect(() => {
     try {
@@ -99,6 +128,7 @@ export function FitLevelEditor({
   function update(change: Partial<Draft>) {
     setDraft({ ...draft, ...change });
     setResult(null);
+    setPublishMessage(null);
   }
 
   function toggleCell(key: string) {
@@ -109,19 +139,62 @@ export function FitLevelEditor({
     });
   }
 
+  function buildSpec(): LevelSpec {
+    return {
+      figure: GRID.filter((cell) => draft.cells.includes(cell.key())).map(
+        ({ q, r }) => ({ q, r }),
+      ),
+      pieces: draft.pieces,
+      starThresholds: {
+        twoStars: Number(draft.twoStars),
+        threeStars: Number(draft.threeStars),
+      },
+    };
+  }
+
   function validate() {
-    setResult(
-      VALIDATOR.validateSpec({
-        figure: GRID.filter((cell) => draft.cells.includes(cell.key())).map(
-          ({ q, r }) => ({ q, r }),
-        ),
-        pieces: draft.pieces,
-        starThresholds: {
-          twoStars: Number(draft.twoStars),
-          threeStars: Number(draft.threeStars),
-        },
-      }),
-    );
+    setResult(validator.validateSpec(buildSpec()));
+  }
+
+  async function publish() {
+    if (!createLevel || publishing) return;
+
+    const spec = buildSpec();
+    const checked = validator.validateSpec(spec);
+    setResult(checked);
+    setPublishMessage(null);
+    if (!checked.valid || !confirm(CONFIRM_MESSAGE)) return;
+
+    setPublishing(true);
+    try {
+      const outcome = await createLevel.execute({
+        gameId: 'hexa-fit',
+        schemaVersion: 1,
+        spec,
+      });
+      if (outcome.isLeft()) {
+        setPublishMessage({ kind: 'error', text: outcome.value.message });
+        return;
+      }
+      const { id, order } = outcome.value;
+      setPublishMessage({
+        kind: 'ok',
+        text: `Published as level ${order} (${id}).`,
+      });
+    } catch (error) {
+      const text =
+        typeof error === 'object' &&
+        error !== null &&
+        'message' in error &&
+        typeof error.message === 'string'
+          ? error.message
+          : typeof error === 'string'
+            ? error
+            : 'Unable to publish the level.';
+      setPublishMessage({ kind: 'error', text });
+    } finally {
+      setPublishing(false);
+    }
   }
 
   const pieceArea = draft.pieces.reduce(
@@ -258,12 +331,32 @@ export function FitLevelEditor({
             <button type="button" className="btn-primary" onClick={validate}>
               Validate
             </button>
+            {createLevel && (
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={publishing}
+                onClick={() => void publish()}
+              >
+                Publish
+              </button>
+            )}
           </div>
         </div>
       </div>
       {saveFailed && (
         <p role="alert" className="alert-banner">
           This browser could not save the draft.
+        </p>
+      )}
+      {publishMessage?.kind === 'ok' && (
+        <p role="status" className="status-banner">
+          {publishMessage.text}
+        </p>
+      )}
+      {publishMessage?.kind === 'error' && (
+        <p role="alert" className="alert-banner">
+          {publishMessage.text}
         </p>
       )}
       {result?.valid === false && (

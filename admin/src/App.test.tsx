@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { LoginUseCase } from '@application/use-cases/login';
+import { createHexFitLevelValidator } from '@domain/variants/hexa-fit/hex-fit-level-validator';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -26,9 +27,11 @@ function loginResponse(role: string, tokenRole = role) {
 function renderPanel(
   request = vi.fn<typeof fetch>(),
   sortLevelEditorFor?: ComponentProps<typeof App>['sortLevelEditorFor'],
+  fitLevelEditorFor?: ComponentProps<typeof App>['fitLevelEditorFor'],
 ) {
   render(
     <App
+      fitLevelEditorFor={fitLevelEditorFor}
       sortLevelEditorFor={sortLevelEditorFor}
       login={
         new LoginUseCase(
@@ -93,6 +96,35 @@ describe('App', () => {
           username: 'test_admin',
           password: 'synthetic-password',
         }),
+      }),
+    );
+  });
+
+  it('should_enable_fit_publication_with_the_admin_session_when_an_admin_signs_in', async () => {
+    // Arrange
+    const fitLevelEditorFor = vi.fn(() => ({
+      createLevel: { execute: vi.fn() },
+      validator: createHexFitLevelValidator(),
+    }));
+    renderPanel(
+      vi.fn<typeof fetch>().mockResolvedValue(loginResponse('admin')),
+      undefined,
+      fitLevelEditorFor,
+    );
+
+    // Act
+    submit();
+    const publish = await screen.findByRole<HTMLButtonElement>('button', {
+      name: 'Publish',
+    });
+
+    // Assert
+    expect(publish.disabled).toBe(false);
+    expect(fitLevelEditorFor).toHaveBeenCalledWith(
+      expect.objectContaining({
+        username: 'test_admin',
+        role: 'admin',
+        accessToken: 'header.eyJyb2xlIjoiYWRtaW4ifQ.signature',
       }),
     );
   });

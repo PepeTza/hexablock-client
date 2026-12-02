@@ -8,7 +8,7 @@ import { BoardShape } from '@domain/engine/board/board-shape';
 import { HexGeometry } from '@domain/engine/hex/hex-geometry';
 import { type FormEvent, useMemo, useState } from 'react';
 
-import { FitLevelEditor } from './FitLevelEditor';
+import { FitLevelEditor, type FitLevelEditorServices } from './FitLevelEditor';
 import { SeedSettings, type SeedSettingsServices } from './SeedSettings';
 import {
   SortLevelEditor,
@@ -27,13 +27,19 @@ const LOGIN_ERRORS = {
 interface AppProps {
   readonly login: AsyncCommandService<Credentials, LoginResult>;
   readonly seedSettingsFor?: (session: AuthSession) => SeedSettingsServices;
+  readonly fitLevelEditorFor?: (session: AuthSession) => FitLevelEditorServices;
   /** The Sort editor's services, publishing with the admin's token (CU-17). */
   readonly sortLevelEditorFor?: (
     session: AuthSession,
   ) => SortLevelEditorServices;
 }
 
-export function App({ login, seedSettingsFor, sortLevelEditorFor }: AppProps) {
+export function App({
+  login,
+  seedSettingsFor,
+  fitLevelEditorFor,
+  sortLevelEditorFor,
+}: AppProps) {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -87,6 +93,10 @@ export function App({ login, seedSettingsFor, sortLevelEditorFor }: AppProps) {
     () => (session ? sortLevelEditorFor?.(session) : null),
     [session, sortLevelEditorFor],
   );
+  const fitLevelEditor = useMemo(
+    () => (session ? fitLevelEditorFor?.(session) : null),
+    [session, fitLevelEditorFor],
+  );
 
   return (
     <main className="admin-shell">
@@ -108,7 +118,10 @@ export function App({ login, seedSettingsFor, sortLevelEditorFor }: AppProps) {
       {session ? (
         <div className="admin-content">
           {seedSettings && <SeedSettings {...seedSettings} />}
-          <FitLevelEditor accountKey={session.username} />
+          <FitLevelEditor
+            accountKey={session.username}
+            {...(fitLevelEditor ?? {})}
+          />
           {sortLevelEditor && <SortLevelEditor {...sortLevelEditor} />}
           <p className="board-meta">
             A radius-{LINES_BOARD_RADIUS} board has{' '}
