@@ -326,13 +326,9 @@ export class HexaSortTestBuilder {
     const stacks = this.stacksFor(this.dealOf(seed));
     const { game, stub } = this.start(seed, geometry, cells, stacks);
     return new HexaSortScenario(
-      new SortGamePresenter(
-        game,
-        LEVEL_ID,
-        this.goalTarget,
-        stub.finishGame,
-        () => 0,
-      ),
+      new SortGamePresenter(game, LEVEL_ID, this.goalTarget, stub.finishGame, {
+        now: () => 0,
+      }),
       stub.calls,
     );
   }
@@ -347,13 +343,9 @@ export class HexaSortTestBuilder {
       [],
     );
     return new HexaSortScenario(
-      new SortGamePresenter(
-        game,
-        LEVEL_ID,
-        this.goalTarget,
-        stub.finishGame,
-        () => 0,
-      ),
+      new SortGamePresenter(game, LEVEL_ID, this.goalTarget, stub.finishGame, {
+        now: () => 0,
+      }),
       stub.calls,
     );
   }

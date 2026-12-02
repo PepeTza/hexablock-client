@@ -13,8 +13,7 @@ export interface ILogger {
 
 /**
  * Port (DIP): injectable clock returning elapsed or epoch milliseconds so
- * duration measurements stay deterministic in tests (D-19).
+ * duration measurements stay deterministic in tests (D-19). The same port
+ * the domain measures game time with, so there is one clock interface.
  */
-export interface IClock {
-  now(): number;
-}
+export type { IClock } from '../../domain/engine/time/clock';

@@ -31,7 +31,9 @@ describe('MergeGamePresenter', () => {
       ])
       .build();
     const { finishGame } = createFinishGameStub();
-    const presenter = new MergeGamePresenter(session, finishGame, () => 1000);
+    const presenter = new MergeGamePresenter(session, finishGame, {
+      now: () => 1000,
+    });
 
     // Act
     const { view } = presenter;
@@ -61,7 +63,9 @@ describe('MergeGamePresenter', () => {
       ])
       .build();
     const { finishGame } = createFinishGameStub();
-    const presenter = new MergeGamePresenter(session, finishGame, () => 1000);
+    const presenter = new MergeGamePresenter(session, finishGame, {
+      now: () => 1000,
+    });
 
     // Act
     const applied = presenter.slide(HexDirection.EAST);
@@ -81,7 +85,9 @@ describe('MergeGamePresenter', () => {
     // Arrange
     const { session } = new HexaMergeTestBuilder().givenTile(2, 0, 2).build();
     const { finishGame } = createFinishGameStub();
-    const presenter = new MergeGamePresenter(session, finishGame, () => 1000);
+    const presenter = new MergeGamePresenter(session, finishGame, {
+      now: () => 1000,
+    });
 
     // Act
     const applied = presenter.slide(HexDirection.EAST);
@@ -101,7 +107,9 @@ describe('MergeGamePresenter', () => {
       ])
       .build();
     const { finishGame } = createFinishGameStub();
-    const presenter = new MergeGamePresenter(session, finishGame, () => 1000);
+    const presenter = new MergeGamePresenter(session, finishGame, {
+      now: () => 1000,
+    });
     presenter.slide(HexDirection.EAST);
 
     // Act
@@ -127,11 +135,9 @@ describe('MergeGamePresenter', () => {
       .build();
     let currentTime = 1_000;
     const { finishGame, calls } = createFinishGameStub();
-    const presenter = new MergeGamePresenter(
-      session,
-      finishGame,
-      () => currentTime,
-    );
+    const presenter = new MergeGamePresenter(session, finishGame, {
+      now: () => currentTime,
+    });
 
     // Act
     expect(presenter.finishIfOver()).toBeNull();
@@ -191,7 +197,9 @@ describe('MergeGamePresenter', () => {
       }),
     });
     const { finishGame } = createFinishGameStub();
-    const presenter = new MergeGamePresenter(engine, finishGame, () => 0);
+    const presenter = new MergeGamePresenter(engine, finishGame, {
+      now: () => 0,
+    });
 
     // Act
     const applied = presenter.slide(SQUARE_RIGHT);

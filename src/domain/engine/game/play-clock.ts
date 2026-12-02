@@ -3,6 +3,7 @@ import type {
   EngineEvent,
   EventListener,
 } from '../events/domain-event';
+import type { IClock } from '../time/clock';
 
 /** What the clock needs from a running game: its events. */
 export interface ObservableSession {
@@ -34,7 +35,7 @@ export const PAUSE_CHANGE_EVENTS: ReadonlySet<string> = new Set(
  * going to the background) or ends, and continues on resume. The duration
  * sent with the score comes from it (RN-39), and Hexa Fit scores it (D-08).
  *
- * `now` is injected (milliseconds, any origin), so tests use a fake clock.
+ * The time comes from an injected `IClock`, so tests use a fake clock.
  */
 export class PlayClock {
   private counted = 0;
@@ -42,26 +43,26 @@ export class PlayClock {
 
   constructor(
     session: ObservableSession,
-    private readonly now: () => number,
+    private readonly clock: IClock,
   ) {
-    this.runningSince = now();
+    this.runningSince = clock.now();
     session.subscribe((event) => this.follow(event));
   }
 
   /** Milliseconds played so far: frozen while paused and once the game ended. */
   get elapsedMs(): number {
     const running =
-      this.runningSince === null ? 0 : this.now() - this.runningSince;
+      this.runningSince === null ? 0 : this.clock.now() - this.runningSince;
     return Math.max(0, this.counted + running);
   }
 
   private follow(event: DomainEvent): void {
     const change = CLOCK_CHANGES.get(event.type);
     if (change === 'stop' && this.runningSince !== null) {
-      this.counted += this.now() - this.runningSince;
+      this.counted += this.clock.now() - this.runningSince;
       this.runningSince = null;
     } else if (change === 'run' && this.runningSince === null) {
-      this.runningSince = this.now();
+      this.runningSince = this.clock.now();
     }
   }
 }

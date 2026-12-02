@@ -10,7 +10,7 @@ describe('PlayClock', () => {
   it('should_count_the_time_played_when_the_game_is_never_paused', () => {
     // Arrange
     const clock = new FakeClock();
-    const playClock = new PlayClock(aPaintSession(), clock.now);
+    const playClock = new PlayClock(aPaintSession(), clock);
 
     // Act
     clock.advance(4_000);
@@ -23,7 +23,7 @@ describe('PlayClock', () => {
     // Arrange
     const clock = new FakeClock();
     const session = aPaintSession();
-    const playClock = new PlayClock(session, clock.now);
+    const playClock = new PlayClock(session, clock);
 
     // Act
     clock.advance(1_000);
@@ -42,7 +42,7 @@ describe('PlayClock', () => {
     // Arrange
     const clock = new FakeClock();
     const session = aPaintSession(1);
-    const playClock = new PlayClock(session, clock.now);
+    const playClock = new PlayClock(session, clock);
 
     // Act
     clock.advance(5_000);
@@ -58,7 +58,7 @@ describe('PlayClock', () => {
     // Arrange: the winning move is still being shown when the app pauses.
     const clock = new FakeClock();
     const session = aPaintSession(1);
-    const playClock = new PlayClock(session, clock.now);
+    const playClock = new PlayClock(session, clock);
     clock.advance(2_000);
     session.applyMove({ cell: PAINT_CELLS[0] });
     session.pause();
