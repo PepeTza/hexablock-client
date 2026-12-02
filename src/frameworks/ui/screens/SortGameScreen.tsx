@@ -70,27 +70,47 @@ interface SortGameViewProps<TCoord extends ICoord> {
 
 /** What the composition root gives the Hexa Sort screen (#241). */
 export interface SortGameScreenWiring<TCoord extends ICoord> {
-  /** Starts the chosen level. */
-  readonly start: (levelId: string) => SortGamePresenter<TCoord>;
+  /** Starts the chosen level with the seed, or a random one when there is none. */
+  readonly start: (levelId: string, seed?: number) => SortGamePresenter<TCoord>;
+  /** The seed the admin fixed for the level (RN-05, D-15), read before it starts. */
+  readonly loadSeed?: (levelId: string) => Promise<number | undefined>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
 }
 
 /**
- * Factory of the passive Hexa Sort screen: it starts the chosen level and
- * renders it. The typed presenter stays inside this closure, so the
- * `Variant` route only sees a `GameScreen` (#241, no casts).
+ * Factory of the passive Hexa Sort screen: it loads the level's seed, starts
+ * the chosen level and renders it. The typed presenter stays inside this
+ * closure, so the `Variant` route only sees a `GameScreen` (#241, no casts).
  */
 export function sortGameScreen<TCoord extends ICoord>({
   start,
+  loadSeed,
   createProjection,
 }: SortGameScreenWiring<TCoord>): GameScreen {
   return function SortGameScreen({ navigation, route }: GameScreenProps) {
     const t = useMessages();
     const levelId = route.params.levelId ?? null;
-    const [game] = useState(() => (levelId === null ? null : start(levelId)));
+    const [game, setGame] = useState(() =>
+      levelId === null || loadSeed ? null : start(levelId),
+    );
+
+    useEffect(() => {
+      if (levelId === null || !loadSeed) return;
+      let active = true;
+      void loadSeed(levelId)
+        .catch(() => undefined)
+        .then((seed) => {
+          if (active) setGame(start(levelId, seed));
+        });
+      return () => {
+        active = false;
+      };
+    }, [levelId]);
 
     return game === null || levelId === null ? (
-      <Text accessibilityLiveRegion="polite">{t.sort.chooseLevel}</Text>
+      <Text accessibilityLiveRegion="polite">
+        {levelId === null ? t.sort.chooseLevel : t.sort.starting}
+      </Text>
     ) : (
       <SortGameView
         navigation={navigation}

@@ -127,6 +127,7 @@ export interface Messages {
   };
   readonly sort: {
     readonly chooseLevel: string;
+    readonly starting: string;
     readonly instructions: string;
     readonly moveRejected: string;
     readonly sorting: string;

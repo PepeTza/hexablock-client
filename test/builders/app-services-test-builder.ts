@@ -1,5 +1,8 @@
 import type { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines-game-presenter';
+import type { LevelDefinition } from '@domain/content/level-definition';
+import type { ILevelValidator } from '@domain/content/level-validator';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
+import type { GameId } from '@domain/progress/player-progress';
 import {
   type AppServiceDependencies,
   type AppServices,
@@ -43,4 +46,35 @@ export function aLinesGameIn(
   seed: number,
 ): LinesGamePresenter<HexCoord> {
   return startLinesWith(app.wiring.finishGame, app.wiring.audioPlayer)(seed);
+}
+
+/** What a test variant brings to the app besides its id. */
+export interface TestVariantOptions {
+  readonly bundledLevels?: readonly LevelDefinition[];
+  readonly levelValidator?: ILevelValidator;
+}
+
+/**
+ * A level-based fifth variant registered only for the test, with no game
+ * behind it: its engine and progress model are never used by the tests that
+ * register it (levels and content refresh), so asking for them fails loudly.
+ */
+export function aLevelBasedVariant(
+  gameId: GameId,
+  options: TestVariantOptions = {},
+): VariantRegistration {
+  const unused = (): never => {
+    throw new Error(`The test variant ${gameId} is never played`);
+  };
+  return {
+    factory: {
+      gameId,
+      usesSeed: false,
+      usesLevels: true,
+      createEngine: unused,
+      createProgressModel: unused,
+    },
+    screen: () => null,
+    ...options,
+  };
 }

@@ -56,6 +56,9 @@ import {
 import type { GameId } from '@domain/progress/player-progress';
 import { LoadLanguageUseCase } from '@application/use-cases/load-language';
 import type { IAudioPlayer } from '@application/ports/audio-player';
+import { LoadFixedSeedUseCase } from '@application/use-cases/load-fixed-seed';
+import type { SeededVariant } from '@application/use-cases/seed-settings';
+import type { LevelDefinition } from '@domain/content/level-definition';
 import type { IDeviceLanguage } from '@application/ports/device-language';
 import {
   type AudioSettings,
@@ -208,8 +211,14 @@ export interface VariantWiring {
     FinishGameOutput
   >;
   readonly createBoardProjection: BoardProjectionFactory<HexCoord>;
-  /** The seed the admin fixed for the variant (RN-05), if any. */
-  readonly loadFixedSeed: (gameId: GameId) => Promise<number | undefined>;
+  /**
+   * The seed the admin fixed for the variant, or for the level when its
+   * seeds are per level (RN-05, D-15); `undefined` for a random seed.
+   */
+  readonly loadFixedSeed: (
+    variant: SeededVariant,
+    levelId?: string,
+  ) => Promise<number | undefined>;
   /** Audio playback adapter for move effects (RF-18). */
   readonly audioPlayer: IAudioPlayer;
 }
@@ -222,6 +231,14 @@ export interface VariantWiring {
 export interface VariantRegistration {
   readonly factory: IVariantFactory;
   readonly screen: GameScreen;
+  /** The levels bundled with the app (RN-38); none when omitted. */
+  readonly bundledLevels?: readonly LevelDefinition[];
+  /**
+   * Checks the variant's downloaded levels (D-16, CU-15 A2). A level-based
+   * variant without one gets none of them: they are rejected and logged,
+   * never stored unchecked.
+   */
+  readonly levelValidator?: ILevelValidator;
 }
 
 /** Used when no API URL is configured: every account action is `unavailable`. */
@@ -251,16 +268,6 @@ const OFFLINE_SEED_CONFIG: ISeedConfigApi = {
   fetch: () => Promise.resolve({ status: 'unavailable' }),
 };
 
-/**
- * The validators of downloaded levels, by variant (D-16). A variant with
- * levels and no validator gets none of them: they are rejected and logged,
- * never stored unchecked. Hexa Sort's arrives with #89; adding it is one
- * entry here.
- */
-const LEVEL_VALIDATORS: ReadonlyMap<GameId, ILevelValidator> = new Map([
-  ['hexa-fit', createHexFitLevelValidator()],
-]);
-
 /** Used when no API URL is configured: every leaderboard read is offline. */
 const OFFLINE_LEADERBOARD: ILeaderboardApi = {
   fetch: () => Promise.resolve({ status: 'unavailable' }),
@@ -278,17 +285,6 @@ const PROGRESS_SYNC_WAITS_MS = [2000, 4000, 8000, 16000, 32000];
 
 /** The app accepts every role: player endpoints take any valid token. */
 const APP_LOGIN_ROLES = ['player', 'admin'] as const;
-
-const DEFAULT_LEVELS: Pick<ILevelRepository, 'findByGame'> = {
-  findByGame: (gameId) =>
-    Promise.resolve(
-      gameId === 'hexa-fit'
-        ? [FIT_DEMO_LEVEL]
-        : gameId === 'hexa-sort'
-          ? [SORT_DEMO_LEVEL]
-          : [],
-    ),
-};
 
 /**
  * The variants of the app, each with its factory and its game screen
@@ -309,7 +305,7 @@ export function appVariants({
       factory: linesFactory,
       screen: linesGameScreen({
         start: startLinesWith(finishGame, audioPlayer),
-        loadSeed: () => loadFixedSeed(linesFactory.gameId),
+        loadSeed: () => loadFixedSeed(linesFactory),
         createProjection: createBoardProjection,
       }),
     },
@@ -322,12 +318,14 @@ export function appVariants({
             finishGame,
             Date.now,
           ),
-        loadSeed: () => loadFixedSeed(mergeFactory.gameId),
+        loadSeed: () => loadFixedSeed(mergeFactory),
         createProjection: createBoardProjection,
       }),
     },
     {
       factory: FIT_DEMO_FACTORY,
+      bundledLevels: [FIT_DEMO_LEVEL],
+      levelValidator: createHexFitLevelValidator(),
       screen: fitGameScreen({
         start: () =>
           new FitGamePresenter(
@@ -341,12 +339,13 @@ export function appVariants({
     },
     {
       factory: SORT_DEMO_FACTORY,
-      // The demo level until #89 bundles the 10.
+      // The demo level until #89 bundles the 10 and adds the validator.
+      bundledLevels: [SORT_DEMO_LEVEL],
       screen: sortGameScreen({
-        start: (levelId) =>
+        start: (levelId, seed) =>
           new SortGamePresenter(
             withMoveAudio(
-              SORT_DEMO_FACTORY.createEngine({ seed: null }),
+              SORT_DEMO_FACTORY.createEngine({ seed: seed ?? null }),
               audioPlayer,
             ),
             levelId,
@@ -354,6 +353,7 @@ export function appVariants({
             finishGame,
             Date.now,
           ),
+        loadSeed: (levelId) => loadFixedSeed(SORT_DEMO_FACTORY, levelId),
         createProjection: createBoardProjection,
       }),
     },
@@ -387,9 +387,13 @@ export function createAppServices(
   const schema = new SqliteSchema(deps.database ?? new ExpoSqliteDatabase());
   const progress = deps.progress ?? new SqliteProgressRepository(schema);
   // Bundled levels first, then the ones downloaded by the content refresh.
+  // The bundled ones come from the variant registrations, below.
+  const bundledLevels = new Map<GameId, readonly LevelDefinition[]>();
   const levelStore = new SqliteLevelStore(schema);
   const levels = new CombinedLevelRepository(
-    deps.levels ?? DEFAULT_LEVELS,
+    deps.levels ?? {
+      findByGame: (gameId) => Promise.resolve(bundledLevels.get(gameId) ?? []),
+    },
     levelStore,
   );
   // Games start from the last downloaded seed configuration (CU-01 step 4).
@@ -490,21 +494,34 @@ export function createAppServices(
     logger,
     clock,
   });
+  // A failing seed lookup never blocks a game: it starts with a random seed.
+  const loadFixedSeed = new AsyncExceptionHandlingCommandServiceDecorator(
+    new LoadFixedSeedUseCase(seedConfigs),
+  );
   // Each variant registers its factory and its screen together (#241).
   const registrations = (deps.variants ?? appVariants)({
     finishGame,
     createBoardProjection: (origin, size) =>
       new HexBoardProjection(origin, size),
-    loadFixedSeed: async (gameId) => {
-      const config = await seedConfigs.findSeedConfig(gameId);
-      return config?.mode === 'fixed' ? config.value : undefined;
+    loadFixedSeed: async (variant, levelId) => {
+      const outcome = await loadFixedSeed.execute({ variant, levelId });
+      return outcome.fold(
+        () => undefined,
+        (seed) => seed,
+      );
     },
     audioPlayer,
   });
+  // Each variant brings its own data: bundled levels and level validator.
   const gameScreens = new GameScreenRegistry();
-  for (const { factory, screen } of registrations) {
+  const levelValidators = new Map<GameId, ILevelValidator>();
+  for (const registration of registrations) {
+    const { factory, screen, levelValidator } = registration;
     factories.register(factory.gameId, factory);
     gameScreens.register(factory.gameId, screen);
+    bundledLevels.set(factory.gameId, registration.bundledLevels ?? []);
+    if (levelValidator !== undefined)
+      levelValidators.set(factory.gameId, levelValidator);
   }
   // One list for the registries and the content refresh, so they never drift.
   const variants = registrations.map(({ factory }) => factory);
@@ -512,7 +529,7 @@ export function createAppServices(
     variants,
     levelApi: deps.levelApi ?? configuredLevelApi(),
     levels: levelStore,
-    validators: deps.levelValidators ?? LEVEL_VALIDATORS,
+    validators: deps.levelValidators ?? levelValidators,
     seedApi: deps.seedConfigApi ?? configuredSeedConfigApi(),
     seedConfigs: seedConfigStore,
     events,
