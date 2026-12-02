@@ -1,0 +1,35 @@
+{
+  "id": "cf95158c-42cc-4be6-85b4-6bc7a20dea2a",
+  "gameId": "hexa-sort",
+  "order": 1,
+  "schemaVersion": 1,
+  "spec": {
+    "tray": {
+      "size": 1,
+      "maxHeight": 4,
+      "minHeight": 2,
+      "maxColorsPerStack": 1
+    },
+    "goals": 3,
+    "colors": 2,
+    "radius": 2,
+    "blocked": [],
+    "initialStacks": [
+      {
+        "cell": {
+          "q": 0,
+          "r": -2
+        },
+        "chips": [0, 0, 0]
+      },
+      {
+        "cell": {
+          "q": 0,
+          "r": 2
+        },
+        "chips": [1, 1, 1]
+      }
+    ]
+  },
+  "publishedAt": "2026-12-02T07:24:46.473Z"
+}
