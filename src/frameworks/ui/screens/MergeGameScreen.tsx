@@ -22,6 +22,7 @@ import {
   View,
 } from 'react-native';
 
+import { GamePauseLayer } from '../components/GamePauseLayer';
 import { HexCell } from '../components/HexCell';
 import type {
   GameScreen,
@@ -82,7 +83,7 @@ export function mergeGameScreen<TCoord extends ICoord>({
   loadSeed,
   createProjection,
 }: MergeGameScreenWiring<TCoord>): GameScreen {
-  return function MergeGameScreen({ navigation }: GameScreenProps) {
+  return function MergeGameScreen({ navigation, route }: GameScreenProps) {
     const t = useMessages();
     const [game, setGame] = useState(() => (loadSeed ? null : start()));
 
@@ -102,11 +103,18 @@ export function mergeGameScreen<TCoord extends ICoord>({
     return game === null ? (
       <Text accessibilityLiveRegion="polite">{t.merge.starting}</Text>
     ) : (
-      <MergeGameView
-        navigation={navigation}
-        game={game}
-        createProjection={createProjection}
-      />
+      <View style={styles.frame}>
+        <MergeGameView
+          navigation={navigation}
+          game={game}
+          createProjection={createProjection}
+        />
+        <GamePauseLayer
+          controls={game.controls}
+          navigation={navigation}
+          route={route}
+        />
+      </View>
     );
   };
 }
@@ -286,6 +294,7 @@ function MergeGameView<TCoord extends ICoord>({
 }
 
 const styles = StyleSheet.create({
+  frame: { flex: 1 },
   screen: {
     flex: 1,
     alignItems: 'center',

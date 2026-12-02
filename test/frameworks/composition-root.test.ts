@@ -5,6 +5,7 @@ import { createAppServices } from '@frameworks/composition-root';
 import { MENU_VARIANTS } from '@adapters/presentation/main-menu/menu-variants';
 import { LevelBuilder } from '@domain/content/level-builder';
 import { SORT_DEMO_FACTORY, SORT_DEMO_ID } from '@frameworks/sort-demo';
+import { FakeAppActivity } from '@test/builders/game-session-test-builder';
 import {
   aLevelBasedVariant,
   aLinesGameIn,
@@ -744,4 +745,51 @@ it('should_start_a_hexa_sort_level_with_the_seed_the_admin_fixed_for_it', async 
   } finally {
     info.mockRestore();
   }
+});
+
+it('should_save_a_new_record_without_a_result_when_a_lines_game_is_quit_from_pause', async () => {
+  // Arrange: a few pieces placed, then the pause menu.
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const database = new NodeSqliteDatabase();
+  try {
+    const app = aWiredApp({ database, progressApi: new FakeProgressApi() });
+    const game = aLinesGameIn(app, 7);
+    for (const slot of [0, 1]) {
+      const anchor = game.view.board.find(
+        ({ coord }) => game.preview(slot, coord).valid,
+      )?.coord;
+      if (anchor !== undefined) game.place(slot, anchor);
+    }
+    const score = game.view.score;
+    game.controls.pause();
+
+    // Act
+    const quit = await game.controls.quit();
+
+    // Assert (CU-06 A5 → CU-07): saved as the record, no end-of-game result.
+    const saved = await new SqliteProgressRepository(
+      new SqliteSchema(database),
+    ).findByGame('hexa-lines');
+    expect(score).toBeGreaterThan(0);
+    expect(quit?.isRight()).toBe(true);
+    expect(saved?.highScore).toBe(score);
+    expect(game.finishIfOver()).toBeNull();
+  } finally {
+    info.mockRestore();
+  }
+});
+
+it('should_pause_the_game_on_screen_when_the_app_goes_to_the_background', () => {
+  // Arrange
+  const appActivity = new FakeAppActivity();
+  const app = aWiredApp({ database: new NodeSqliteDatabase(), appActivity });
+  const game = aLinesGameIn(app, 7);
+  app.services.watchBackground(game.controls);
+
+  // Act
+  appActivity.goTo('background');
+  appActivity.goTo('foreground');
+
+  // Assert (RN-07, CU-06 A3)
+  expect(game.controls.isPaused).toBe(true);
 });

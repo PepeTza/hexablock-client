@@ -21,6 +21,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { FitPieceTarget } from '../components/FitPieceTarget';
+import { GamePauseLayer } from '../components/GamePauseLayer';
 import { SkiaHexCanvas, type SkiaHexCell } from '../components/SkiaHexCanvas';
 import type {
   GameScreen,
@@ -66,15 +67,22 @@ export function fitGameScreen<TCoord extends ICoord>({
   createProjection,
   piecePalette = DEFAULT_PIECE_PALETTE,
 }: FitGameScreenWiring<TCoord>): GameScreen {
-  return function FitGameScreen({ navigation }: GameScreenProps) {
+  return function FitGameScreen({ navigation, route }: GameScreenProps) {
     const [game] = useState(start);
     return (
-      <FitGameView
-        navigation={navigation}
-        piecePalette={piecePalette}
-        game={game}
-        createProjection={createProjection}
-      />
+      <View style={styles.frame}>
+        <FitGameView
+          navigation={navigation}
+          piecePalette={piecePalette}
+          game={game}
+          createProjection={createProjection}
+        />
+        <GamePauseLayer
+          controls={game.controls}
+          navigation={navigation}
+          route={route}
+        />
+      </View>
     );
   };
 }
@@ -461,6 +469,7 @@ function Action({
 }
 
 const styles = StyleSheet.create({
+  frame: { flex: 1 },
   screen: {
     flex: 1,
     alignItems: 'center',

@@ -2,16 +2,22 @@ import type { Either } from '@application/common/either';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 import type { GameEngine } from '@domain/engine/game/game-engine';
+import { PlayClock } from '@domain/engine/game/play-clock';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { Direction } from '@domain/engine/geometry/direction';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
-import type { FinishedGameSummary } from '@domain/progress/progress-model';
+import type {
+  FinishedGameSummary,
+  FinishReason,
+} from '@domain/progress/progress-model';
 import type {
   MergeEvent,
   MergeState,
 } from '@domain/variants/hexa-merge/merge-rules';
 import type { SlideMove } from '@domain/variants/hexa-merge/slide-tiles';
 import type { Tile } from '@domain/variants/hexa-merge/tile';
+
+import { GameSessionControls } from '../game-session/game-session-controls';
 
 export type MergeGameSession<TCoord extends ICoord> = GameEngine<
   Tile,
@@ -40,7 +46,9 @@ export interface MergeGameViewModel<TCoord extends ICoord> {
 
 /** Presenter: exposes Hexa Merge board and session actions independently of board geometry. */
 export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
-  private readonly startedAt: number;
+  /** Pause, resume and quit (CU-06). */
+  readonly controls: GameSessionControls;
+  private readonly clock: PlayClock;
   private result: Promise<Either<Error, FinishGameOutput>> | null = null;
 
   constructor(
@@ -49,9 +57,12 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
       FinishedGameSummary,
       FinishGameOutput
     >,
-    private readonly now: () => number,
+    now: () => number,
   ) {
-    this.startedAt = now();
+    this.clock = new PlayClock(game, now);
+    this.controls = new GameSessionControls(game, () =>
+      this.finish(this.summary('quit')),
+    );
   }
 
   get view(): MergeGameViewModel<TCoord> {
@@ -82,19 +93,28 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
   }
 
   finishIfOver(): Promise<Either<Error, FinishGameOutput>> | null {
-    if (this.result !== null) return this.result;
-
     const reason = this.game.outcome;
     if (reason === null) return null;
-    this.result = this.finishGame.execute({
+    return this.finish(this.summary(reason));
+  }
+
+  /** Runs CU-07 once, whether the game ended or the player quit. */
+  private finish(
+    summary: FinishedGameSummary,
+  ): Promise<Either<Error, FinishGameOutput>> {
+    this.result ??= this.finishGame.execute(summary);
+    return this.result;
+  }
+
+  private summary(reason: FinishReason): FinishedGameSummary {
+    return {
       gameId: 'hexa-merge',
       levelId: null,
       reason,
       score: this.game.state.score,
       moveCount: this.game.state.moveCount,
-      durationMs: Math.max(0, this.now() - this.startedAt),
+      durationMs: this.clock.elapsedMs,
       seed: this.game.seed,
-    });
-    return this.result;
+    };
   }
 }

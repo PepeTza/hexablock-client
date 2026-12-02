@@ -17,6 +17,14 @@ export const SPANISH: Messages = {
     resultNotSaved: 'Fin de la partida. No se pudo guardar el resultado.',
     comingSoon: (variantName) => `${variantName} llegará pronto.`,
   },
+  pause: {
+    pause: 'Pausa',
+    paused: 'En pausa',
+    resume: 'Continuar',
+    restart: 'Reiniciar',
+    settings: 'Ajustes',
+    quit: 'Salir al menú',
+  },
   navigation: {
     settings: 'Ajustes',
     account: 'Cuenta',

@@ -7,6 +7,10 @@ import { Piece } from '@domain/engine/pieces/piece';
 import { startFitGame } from '@domain/variants/hexa-fit/fit-game';
 
 import { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-presenter';
+import {
+  FakeClock,
+  RecordingFinishGame,
+} from '@test/builders/game-session-test-builder';
 
 describe('FitGamePresenter', () => {
   it('should_keep_elapsed_time_when_undoing_and_freeze_it_at_victory', async () => {
@@ -67,5 +71,34 @@ describe('FitGamePresenter', () => {
       durationMs: 3000,
       seed: null,
     });
+  });
+
+  it('should_leave_the_paused_time_out_of_the_score_when_a_fit_level_is_paused', async () => {
+    // Arrange
+    const origin = HexCoord.ORIGIN;
+    const single = Piece.of(loadHexPieceCatalog().get('p1-01'));
+    const session = startFitGame(BoardShape.of([origin]), [single]);
+    const clock = new FakeClock();
+    const finishGame = new RecordingFinishGame();
+    const presenter = new FitGamePresenter(
+      session,
+      'fit-demo',
+      finishGame,
+      clock.now,
+    );
+
+    // Act
+    clock.advance(3_000);
+    presenter.controls.pause();
+    clock.advance(120_000);
+    presenter.controls.resume();
+    clock.advance(2_000);
+    presenter.place(0, origin);
+    await presenter.finishIfOver();
+
+    // Assert (RN-07: the clock stops while paused)
+    expect(finishGame.finished).toEqual([
+      expect.objectContaining({ reason: 'victory', durationMs: 5_000 }),
+    ]);
   });
 });

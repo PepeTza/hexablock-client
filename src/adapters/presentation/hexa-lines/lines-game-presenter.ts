@@ -2,15 +2,20 @@ import type { Either } from '@application/common/either';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 import type { GameEngine } from '@domain/engine/game/game-engine';
+import { PlayClock } from '@domain/engine/game/play-clock';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
-import type { FinishedGameSummary } from '@domain/progress/progress-model';
+import type {
+  FinishedGameSummary,
+  FinishReason,
+} from '@domain/progress/progress-model';
 import type {
   LinesGameState,
   PlacePieceMove,
 } from '@domain/variants/hexa-lines/lines-game';
 import type { LineCleared } from '@domain/variants/hexa-lines/resolve-lines';
 
+import { GameSessionControls } from '../game-session/game-session-controls';
 import {
   previewLinesPlacement,
   type LinesPlacementPreview,
@@ -26,7 +31,9 @@ export type LinesGameSession<TCoord extends ICoord> = GameEngine<
 
 /** Presenter: exposes Lines board, tray and session actions independently of board geometry. */
 export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
-  private readonly startedAt: number;
+  /** Pause, resume and quit (CU-06). */
+  readonly controls: GameSessionControls;
+  private readonly clock: PlayClock;
   private result: Promise<Either<Error, FinishGameOutput>> | null = null;
 
   constructor(
@@ -35,9 +42,12 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
       FinishedGameSummary,
       FinishGameOutput
     >,
-    private readonly now: () => number,
+    now: () => number,
   ) {
-    this.startedAt = now();
+    this.clock = new PlayClock(game, now);
+    this.controls = new GameSessionControls(game, () =>
+      this.finish(this.summary('quit')),
+    );
   }
 
   get view() {
@@ -63,19 +73,28 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
   }
 
   finishIfOver(): Promise<Either<Error, FinishGameOutput>> | null {
-    if (this.result !== null) return this.result;
-
     const reason = this.game.outcome;
     if (reason === null) return null;
-    this.result = this.finishGame.execute({
+    return this.finish(this.summary(reason));
+  }
+
+  /** Runs CU-07 once, whether the game ended or the player quit. */
+  private finish(
+    summary: FinishedGameSummary,
+  ): Promise<Either<Error, FinishGameOutput>> {
+    this.result ??= this.finishGame.execute(summary);
+    return this.result;
+  }
+
+  private summary(reason: FinishReason): FinishedGameSummary {
+    return {
       gameId: 'hexa-lines',
       levelId: null,
       reason,
       score: this.game.state.score,
       moveCount: this.game.state.moveCount,
-      durationMs: Math.max(0, this.now() - this.startedAt),
+      durationMs: this.clock.elapsedMs,
       seed: this.game.seed,
-    });
-    return this.result;
+    };
   }
 }
