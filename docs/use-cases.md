@@ -772,6 +772,10 @@ and seed configuration are public (guests receive them too).
   wrapped in the logging and exception handling aspects. Which variants have
   levels or a seed comes from their factories (`usesLevels`, `usesSeed`), so
   a new variant needs no change here (OCP).
+- The bundled levels (15 Fit, 10 Sort) are copies of levels published on the
+  server, saved from `GET /levels/{gameId}` with the server's `id`, `order`
+  and `publishedAt` (decided on 2026-12-02, option A: publish first, then
+  bundle). Progress, scores and the leaderboard reference that `id`.
 - `after` is the last order among the **downloaded** levels
   (`ILevelStore`), not the bundled ones: the bundled copies are downloaded
   once more and listed once by their order (`CombinedLevelRepository`,
