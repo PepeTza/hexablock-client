@@ -2333,6 +2333,10 @@ One entry per significant use. Copy the template.
     no emulator), so "no clipping on three screen sizes" is checked by the
     layout policy's tests and the Android bundle, not on a phone. The team
     should look at the three sizes on a device before the merge.
+  - Rebased onto `main` after #229 and #249: the Skia Lines screen was moved
+    into `BoardArea` (its tray as data, `LINES_TRAY`, at least 16.5 cells
+    wide so a flat five-cell piece fits its slot), and the tower headroom of
+    #249 is part of the Sort board and tray extent, so towers never clip.
 
 ## 3. Critical evaluation
 
