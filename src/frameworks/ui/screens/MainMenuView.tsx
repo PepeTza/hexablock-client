@@ -1,14 +1,13 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   Animated,
-  type GestureResponderEvent,
-  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 
 import {
   resolveCarouselSwipe,
@@ -52,7 +51,6 @@ export function MainMenuView({
   const [activeIndex, setActiveIndex] = useState(0);
   const cardOpacity = useRef(new Animated.Value(1)).current;
   const translateX = useRef(new Animated.Value(0)).current;
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const didDragRef = useRef(false);
 
   const count = viewModel.variants.length;
@@ -73,96 +71,34 @@ export function MainMenuView({
     [cardOpacity, count, translateX],
   );
 
-  const handleDragStart = useCallback((x: number, y: number) => {
-    touchStartRef.current = { x, y };
-    didDragRef.current = false;
-  }, []);
-
-  const handleDragMove = useCallback(
-    (x: number, y: number) => {
-      if (touchStartRef.current === null) {
-        return;
-      }
-      const dx = x - touchStartRef.current.x;
-      const dy = y - touchStartRef.current.y;
-      if (Math.abs(dx) > DRAG_CAPTURE_DISTANCE && Math.abs(dx) > Math.abs(dy)) {
-        didDragRef.current = true;
-        translateX.setValue(dx);
-      }
+  const pan = usePanGesture({
+    runOnJS: true,
+    activeOffsetX: [-DRAG_CAPTURE_DISTANCE, DRAG_CAPTURE_DISTANCE],
+    failOffsetY: [-DRAG_CAPTURE_DISTANCE, DRAG_CAPTURE_DISTANCE],
+    onBegin: () => {
+      didDragRef.current = false;
     },
-    [translateX],
-  );
-
-  const handleDragEnd = useCallback(
-    (x: number) => {
-      if (touchStartRef.current === null) {
+    onActivate: () => {
+      didDragRef.current = true;
+    },
+    onUpdate: ({ translationX }) => {
+      translateX.setValue(translationX);
+    },
+    onDeactivate: ({ translationX, canceled }) => {
+      translateX.setValue(0);
+      if (canceled) {
         return;
       }
-      const dx = x - touchStartRef.current.x;
-      touchStartRef.current = null;
-      translateX.setValue(0);
-      const step = resolveCarouselSwipe(dx);
+      const step = resolveCarouselSwipe(translationX);
       if (step !== 0) {
         didDragRef.current = true;
         moveCarousel(step);
       }
     },
-    [moveCarousel, translateX],
-  );
-
-  const handleDragCancel = useCallback(() => {
-    touchStartRef.current = null;
-    translateX.setValue(0);
-  }, [translateX]);
-
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_event, gestureState) =>
-          Math.abs(gestureState.dx) > DRAG_CAPTURE_DISTANCE &&
-          Math.abs(gestureState.dx) > Math.abs(gestureState.dy),
-        onMoveShouldSetPanResponder: (_event, gestureState) =>
-          Math.abs(gestureState.dx) > DRAG_CAPTURE_DISTANCE &&
-          Math.abs(gestureState.dx) > Math.abs(gestureState.dy),
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: (_event, gestureState) => {
-          if (touchStartRef.current === null) {
-            handleDragStart(gestureState.x0, gestureState.y0);
-          }
-        },
-        onPanResponderMove: (_event, gestureState) => {
-          if (touchStartRef.current !== null) {
-            handleDragMove(
-              touchStartRef.current.x + gestureState.dx,
-              touchStartRef.current.y + gestureState.dy,
-            );
-          }
-        },
-        onPanResponderRelease: (_event, gestureState) => {
-          if (touchStartRef.current !== null) {
-            handleDragEnd(touchStartRef.current.x + gestureState.dx);
-          }
-        },
-        onPanResponderTerminate: (_event, gestureState) => {
-          if (touchStartRef.current !== null) {
-            handleDragEnd(touchStartRef.current.x + gestureState.dx);
-          }
-        },
-      }),
-    [handleDragEnd, handleDragMove, handleDragStart],
-  );
-
-  const onTouchStart = (event: GestureResponderEvent) => {
-    handleDragStart(event.nativeEvent.pageX, event.nativeEvent.pageY);
-  };
-
-  const onTouchMove = (event: GestureResponderEvent) => {
-    handleDragMove(event.nativeEvent.pageX, event.nativeEvent.pageY);
-  };
-
-  const onTouchEnd = (event: GestureResponderEvent) => {
-    handleDragEnd(event.nativeEvent.pageX);
-  };
+    onFinalize: () => {
+      translateX.setValue(0);
+    },
+  });
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -207,53 +143,50 @@ export function MainMenuView({
             <View
               testID="carousel-card-wrapper"
               style={styles.carouselCardWrapper}
-              onTouchStart={onTouchStart}
-              onTouchMove={onTouchMove}
-              onTouchEnd={onTouchEnd}
-              onTouchCancel={handleDragCancel}
             >
-              <Animated.View
-                style={{ opacity: cardOpacity, transform: [{ translateX }] }}
-                {...panResponder.panHandlers}
-              >
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={activeVariant.name}
-                  accessibilityHint={activeVariant.progressLabel ?? undefined}
-                  onPress={() => {
-                    if (didDragRef.current) {
-                      didDragRef.current = false;
-                      return;
-                    }
-                    onSelectVariant(activeVariant.gameId, activeVariant.name);
-                  }}
-                  style={({ pressed }) => [
-                    styles.carouselCard,
-                    pressed && styles.cardPressed,
-                  ]}
+              <GestureDetector gesture={pan}>
+                <Animated.View
+                  style={{ opacity: cardOpacity, transform: [{ translateX }] }}
                 >
-                  <Text style={styles.variantName}>{activeVariant.name}</Text>
-
-                  {/* Placeholder until live engine demos arrive in issue #118. */}
-                  <View
-                    style={styles.demoPlaceholder}
-                    accessibilityLabel={t.mainMenu.demoPlaceholder(
-                      activeVariant.name,
-                    )}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={activeVariant.name}
+                    accessibilityHint={activeVariant.progressLabel ?? undefined}
+                    onPress={() => {
+                      if (didDragRef.current) {
+                        didDragRef.current = false;
+                        return;
+                      }
+                      onSelectVariant(activeVariant.gameId, activeVariant.name);
+                    }}
+                    style={({ pressed }) => [
+                      styles.carouselCard,
+                      pressed && styles.cardPressed,
+                    ]}
                   >
-                    <Text style={styles.demoHex}>⬡</Text>
-                    <Text style={styles.demoPlaceholderText}>
-                      {t.mainMenu.demoComingSoon}
-                    </Text>
-                  </View>
+                    <Text style={styles.variantName}>{activeVariant.name}</Text>
 
-                  {activeVariant.progressLabel !== null && (
-                    <Text style={styles.progressLabel}>
-                      {activeVariant.progressLabel}
-                    </Text>
-                  )}
-                </Pressable>
-              </Animated.View>
+                    {/* Placeholder until live engine demos arrive in issue #118. */}
+                    <View
+                      style={styles.demoPlaceholder}
+                      accessibilityLabel={t.mainMenu.demoPlaceholder(
+                        activeVariant.name,
+                      )}
+                    >
+                      <Text style={styles.demoHex}>⬡</Text>
+                      <Text style={styles.demoPlaceholderText}>
+                        {t.mainMenu.demoComingSoon}
+                      </Text>
+                    </View>
+
+                    {activeVariant.progressLabel !== null && (
+                      <Text style={styles.progressLabel}>
+                        {activeVariant.progressLabel}
+                      </Text>
+                    )}
+                  </Pressable>
+                </Animated.View>
+              </GestureDetector>
             </View>
 
             <Pressable

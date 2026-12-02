@@ -2116,6 +2116,34 @@ One entry per significant use. Copy the template.
   - Not tried against the real server: publishing from a test would leave
     a permanent level.
 
+### 2026-12-02 — Draw Hexa Lines with Skia and move menu to gesture-handler (issue #229)
+
+- **Tool / model:** Antigravity (Gemini 4 Neon).
+- **Issue / PR:** #229 (first screen PR: Hexa Lines + MainMenuView).
+- **Prompt (paraphrase):** add `@shopify/react-native-skia`,
+  `react-native-reanimated` and `react-native-worklets`, extract a
+  geometry-agnostic Skia board renderer, migrate `LinesGameScreen` to Skia
+  + `Gesture.Pan()` without canvas clipping, and replace `PanResponder` in
+  `MainMenuView` with `usePanGesture`.
+- **Result:**
+  - Installed `@shopify/react-native-skia@2.14.0`,
+    `react-native-reanimated@4.7.1`, and `react-native-worklets@0.13.0`
+    matching the verified Expo SDK 58 spike (#11, D-17, D-24).
+  - Created `SkiaHexCanvas` in `src/frameworks/ui/components/` batching hex
+    cells by fill color into `SkPath` layers and translating floating dragged
+    pieces on the Reanimated UI thread via `useDerivedValue`.
+  - Migrated `LinesGameScreen` from 3-View `HexCell` and `PanResponder` to a
+    full play-area `SkiaHexCanvas` with `Gesture.Pan()` + `scheduleOnRN`
+    (only triggering React state updates when hovered anchor coords change),
+    preserving tap-to-place accessibility targets and zero `HexCoord` imports.
+  - Replaced `PanResponder` and touch handlers in `MainMenuView` carousel
+    with `usePanGesture` (`activeOffsetX` / `failOffsetY`).
+- **Team modifications:** Kept `HexCell.tsx` untouched for Fit until the
+  follow-up Fit Skia PR, and left Merge and Sort screens to their owners.
+- **Lessons / limitations:** Local Jest runs `753 / 753` domain,
+  application, adapter and composition tests; native Skia drawing and APK
+  packaging are verified through CI (`app`, `admin`, `release-apk`).
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
