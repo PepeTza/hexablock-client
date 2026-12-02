@@ -15,9 +15,11 @@ export interface SortTrayConfig {
   readonly maxColorsPerStack: number;
 }
 
-const MIN_COLORS = 2;
-const MAX_COLORS = 8;
-const MAX_HEIGHT = 9;
+/** Colours a level may use (RN-25, level spec v1). */
+export const MIN_COLORS = 2;
+export const MAX_COLORS = 8;
+/** Most chips a stack starts with or the tray offers (level spec v1). */
+export const MAX_HEIGHT = 9;
 
 /**
  * Strategy (`IPieceSource`): the endless, seeded source of tray stacks in
