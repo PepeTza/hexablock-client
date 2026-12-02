@@ -25,10 +25,16 @@ const SPEC_FIELDS = [
 const TRAY_FIELDS = ['size', 'minHeight', 'maxHeight', 'maxColorsPerStack'];
 const STACK_FIELDS = ['cell', 'chips'];
 
-/** Spec v1 boards are the hexagon of radius 2: the statement's 19 cells. */
-const SPEC_V1_RADIUS = 2;
-/** The tray offers one stack at a time (RN-20). */
-const TRAY_SIZE = 1;
+/**
+ * The fixed values of the Sort level spec v1 (api-contracts §6): boards are
+ * the hexagon of radius 2 (the statement's 19 cells) and the tray offers one
+ * stack at a time (RN-20). Another value needs a new schema version.
+ */
+export const SORT_SPEC_V1 = {
+  schemaVersion: 1,
+  radius: 2,
+  traySize: 1,
+} as const;
 /** Most goals a level may ask for (level spec v1). */
 const MAX_GOALS = 99;
 
@@ -90,8 +96,8 @@ function readTray(value: unknown, colors: number): Read<SortTrayConfig> {
     return fail('spec.tray', `Expected exactly ${TRAY_FIELDS.join(', ')}`);
   }
   const { size, minHeight, maxHeight, maxColorsPerStack } = value;
-  if (size !== TRAY_SIZE) {
-    return fail('spec.tray.size', `Expected ${TRAY_SIZE}`);
+  if (size !== SORT_SPEC_V1.traySize) {
+    return fail('spec.tray.size', `Expected ${SORT_SPEC_V1.traySize}`);
   }
   if (!isIntIn(minHeight, 1, MAX_HEIGHT)) {
     return fail(
@@ -133,8 +139,11 @@ export class SortLevelValidator<
     if (level.gameId !== 'hexa-sort') {
       return invalid('gameId', 'Expected hexa-sort');
     }
-    if (level.schemaVersion !== 1) {
-      return invalid('schemaVersion', 'Expected version 1');
+    if (level.schemaVersion !== SORT_SPEC_V1.schemaVersion) {
+      return invalid(
+        'schemaVersion',
+        `Expected version ${SORT_SPEC_V1.schemaVersion}`,
+      );
     }
     const reading = this.readSpec(level.spec);
     return reading.valid ? { valid: true } : reading;
@@ -152,8 +161,8 @@ export class SortLevelValidator<
     if (!isObject(spec) || !hasExactly(spec, SPEC_FIELDS)) {
       return fail('spec', `Expected exactly ${SPEC_FIELDS.join(', ')}`);
     }
-    if (spec.radius !== SPEC_V1_RADIUS) {
-      return fail('spec.radius', `Expected ${SPEC_V1_RADIUS}`);
+    if (spec.radius !== SORT_SPEC_V1.radius) {
+      return fail('spec.radius', `Expected ${SORT_SPEC_V1.radius}`);
     }
     const { colors, goals } = spec;
     if (!isIntIn(colors, MIN_COLORS, MAX_COLORS)) {
@@ -163,7 +172,7 @@ export class SortLevelValidator<
       );
     }
 
-    const board = this.boardOf(SPEC_V1_RADIUS);
+    const board = this.boardOf(SORT_SPEC_V1.radius);
     // Keys of the cells already used, so no cell appears twice in or across
     // the two lists.
     const used = new Set<string>();
@@ -187,7 +196,7 @@ export class SortLevelValidator<
       return fail('spec', 'Expected at least one free cell to place a stack');
     }
     return ok({
-      radius: SPEC_V1_RADIUS,
+      radius: SORT_SPEC_V1.radius,
       blocked: blocked.value,
       initialStacks: initialStacks.value,
       tray: tray.value,

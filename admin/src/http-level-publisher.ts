@@ -8,6 +8,8 @@ import { LevelBuilder } from '@domain/content/level-builder';
 import type { LevelDefinition } from '@domain/content/level-definition';
 
 const UNAVAILABLE = 'The server could not be reached. Nothing was published.';
+const UNREADABLE_ANSWER =
+  "The level was published, but the server's answer could not be read. Check the level list before publishing again.";
 
 /** The `message` of an error answer (api-contracts §1), when it has one. */
 async function serverMessage(response: Response): Promise<string | null> {
@@ -60,8 +62,9 @@ export class HttpLevelPublisher implements ILevelPublisher {
     gameId,
     ...body
   }: LevelDraft): Promise<Either<LevelPublishError, LevelDefinition>> {
+    let response: Response;
     try {
-      const response = await this.request(
+      response = await this.request(
         this.baseUrl.replace(/\/$/, '') + '/levels/' + gameId,
         {
           method: 'POST',
@@ -72,10 +75,18 @@ export class HttpLevelPublisher implements ILevelPublisher {
           body: JSON.stringify(body),
         },
       );
-      if (!response.ok) return Either.left(await responseError(response));
-      return Either.right(LevelBuilder.fromData(await response.json()));
     } catch {
       return Either.left(new LevelPublishError('unavailable', UNAVAILABLE));
+    }
+    if (!response.ok) return Either.left(await responseError(response));
+    // From here the level is published (RN-37): a failure must not say
+    // "nothing was published", or the admin could publish it twice.
+    try {
+      return Either.right(LevelBuilder.fromData(await response.json()));
+    } catch {
+      return Either.left(
+        new LevelPublishError('unreadable-answer', UNREADABLE_ANSWER),
+      );
     }
   }
 }

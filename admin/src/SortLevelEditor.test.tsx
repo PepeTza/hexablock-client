@@ -35,11 +35,18 @@ function renderEditor(confirmed = true) {
       ),
   );
   const confirm = vi.fn(() => confirmed);
+  const validator = createHexSortLevelValidator();
   const createLevel = new CreateLevelUseCase(
-    new Map([['hexa-sort', createHexSortLevelValidator()]]),
+    new Map([['hexa-sort', validator]]),
     { publish },
   );
-  render(<SortLevelEditor createLevel={createLevel} confirm={confirm} />);
+  render(
+    <SortLevelEditor
+      createLevel={createLevel}
+      validator={validator}
+      confirm={confirm}
+    />,
+  );
   return { publish, confirm };
 }
 
@@ -95,9 +102,9 @@ it('should_show_the_assigned_order_when_the_server_accepts_the_level', async () 
   );
 });
 
-it('should_show_the_validator_error_and_not_publish_when_the_level_is_invalid', async () => {
+it('should_show_the_validator_error_before_asking_to_confirm_when_the_level_is_invalid', async () => {
   // Arrange
-  const { publish } = renderEditor();
+  const { publish, confirm } = renderEditor();
   setField('Colors', '9');
 
   // Act
@@ -107,6 +114,7 @@ it('should_show_the_validator_error_and_not_publish_when_the_level_is_invalid', 
   expect((await screen.findByRole('alert')).textContent).toContain(
     'spec.colors',
   );
+  expect(confirm).not.toHaveBeenCalled();
   expect(publish).not.toHaveBeenCalled();
 });
 

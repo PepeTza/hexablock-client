@@ -1,5 +1,6 @@
 import type { LevelDraft } from '@application/ports/level-publisher';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
+import type { ILevelValidationError } from '@domain/content/level-validator';
 import type {
   LevelDefinition,
   LevelSpec,
@@ -8,15 +9,11 @@ import { isSeedValue, type SeedConfig } from '@domain/content/seed-config';
 import { BoardShape } from '@domain/engine/board/board-shape';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
 import { HexGeometry } from '@domain/engine/hex/hex-geometry';
-import { createHexSortLevelValidator } from '@domain/variants/hexa-sort/hex-sort-level-validator';
+import { SORT_SPEC_V1 } from '@domain/variants/hexa-sort/sort-level-validator';
 import { useState } from 'react';
 
-/** Spec v1 boards are the hexagon of radius 2 (api-contracts §6). */
-const RADIUS = 2;
-const SCHEMA_VERSION = 1;
 const CELL_SIZE = 26;
-const GRID = BoardShape.ofRadius(new HexGeometry(), RADIUS).coords;
-const VALIDATOR = createHexSortLevelValidator();
+const GRID = BoardShape.ofRadius(new HexGeometry(), SORT_SPEC_V1.radius).coords;
 const CONFIRM_MESSAGE =
   'Publish this Hexa Sort level? A published level can never be changed or removed.';
 
@@ -82,6 +79,22 @@ function fillOf(mark: MarkedCell | undefined): string {
   return mark.kind === 'blocked' ? '#415969' : '#b75d40';
 }
 
+/** Checks a Sort spec: the same validator the use case runs (`main.tsx`). */
+export interface SortSpecChecker {
+  readSpec(spec: unknown):
+    | { readonly valid: true }
+    | {
+        readonly valid: false;
+        readonly errors: readonly ILevelValidationError[];
+      };
+}
+
+/** What the editor needs: the publish use case and the Sort validator. */
+export interface SortLevelEditorServices {
+  readonly createLevel: AsyncCommandService<LevelDraft, LevelDefinition>;
+  readonly validator: SortSpecChecker;
+}
+
 /**
  * Hexa Sort level editor (CU-17): the admin marks blocked cells and initial
  * stacks on the radius-2 board, sets colours, goals, tray and seed mode, and
@@ -90,9 +103,9 @@ function fillOf(mark: MarkedCell | undefined): string {
  */
 export function SortLevelEditor({
   createLevel,
+  validator,
   confirm = (message) => window.confirm(message),
-}: {
-  readonly createLevel: AsyncCommandService<LevelDraft, LevelDefinition>;
+}: SortLevelEditorServices & {
   readonly confirm?: (message: string) => boolean;
 }) {
   const [marks, setMarks] = useState<ReadonlyMap<string, MarkedCell>>(
@@ -136,12 +149,12 @@ export function SortLevelEditor({
       }
     }
     return {
-      radius: RADIUS,
+      radius: SORT_SPEC_V1.radius,
       blocked,
       initialStacks,
       colors: Number(fields.colors),
       tray: {
-        size: 1,
+        size: SORT_SPEC_V1.traySize,
         minHeight: Number(fields.minHeight),
         maxHeight: Number(fields.maxHeight),
         maxColorsPerStack: Number(fields.maxColorsPerStack),
@@ -150,13 +163,19 @@ export function SortLevelEditor({
     };
   }
 
-  function validate() {
-    const reading = VALIDATOR.readSpec(buildSpec());
+  /** The first problem of the drawn level, or `null` when it is valid. */
+  function firstError(): string | null {
+    const reading = validator.readSpec(buildSpec());
     const [first] = reading.valid ? [] : reading.errors;
+    return first === undefined ? null : `${first.field}: ${first.message}`;
+  }
+
+  function validate() {
+    const error = firstError();
     setMessage(
-      first === undefined
+      error === null
         ? { kind: 'ok', text: 'The level is valid. It can be published.' }
-        : { kind: 'error', text: `${first.field}: ${first.message}` },
+        : { kind: 'error', text: error },
     );
   }
 
@@ -173,13 +192,19 @@ export function SortLevelEditor({
       });
       return;
     }
+    // Validate before asking: confirming a level that then fails is noise.
+    const error = firstError();
+    if (error !== null) {
+      setMessage({ kind: 'error', text: error });
+      return;
+    }
     if (!confirm(CONFIRM_MESSAGE)) return;
 
     setPublishing(true);
     setMessage(null);
     const outcome = await createLevel.execute({
       gameId: 'hexa-sort',
-      schemaVersion: SCHEMA_VERSION,
+      schemaVersion: SORT_SPEC_V1.schemaVersion,
       spec: buildSpec(),
       seedConfig:
         seedMode === 'fixed'

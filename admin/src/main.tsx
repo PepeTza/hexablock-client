@@ -29,6 +29,8 @@ const login = new LoginUseCase(
   { publish: () => undefined },
 );
 
+const sortValidator = createHexSortLevelValidator();
+
 createRoot(root).render(
   <StrictMode>
     <App
@@ -40,12 +42,14 @@ createRoot(root).render(
           save: new SaveSeedConfigUseCase(repository),
         };
       }}
-      createLevelFor={({ accessToken }) =>
-        new CreateLevelUseCase(
-          new Map([['hexa-sort', createHexSortLevelValidator()]]),
+      sortLevelEditorFor={({ accessToken }) => ({
+        // One validator for "Validate" and for the use case, so they agree.
+        validator: sortValidator,
+        createLevel: new CreateLevelUseCase(
+          new Map([['hexa-sort', sortValidator]]),
           new HttpLevelPublisher(apiUrl, accessToken),
-        )
-      }
+        ),
+      })}
     />
   </StrictMode>,
 );

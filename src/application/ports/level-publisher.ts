@@ -18,7 +18,12 @@ export interface LevelDraft {
 
 export class LevelPublishError extends Error {
   constructor(
-    readonly code: 'invalid-level' | 'forbidden' | 'unavailable',
+    /**
+     * `unreadable-answer`: the server accepted the level but its answer could
+     * not be read, so the level IS published and must not be sent again.
+     */
+    readonly code:
+      'invalid-level' | 'forbidden' | 'unavailable' | 'unreadable-answer',
     message: string,
   ) {
     super(message);

@@ -25,11 +25,11 @@ function loginResponse(role: string, tokenRole = role) {
 
 function renderPanel(
   request = vi.fn<typeof fetch>(),
-  createLevelFor?: ComponentProps<typeof App>['createLevelFor'],
+  sortLevelEditorFor?: ComponentProps<typeof App>['sortLevelEditorFor'],
 ) {
   render(
     <App
-      createLevelFor={createLevelFor}
+      sortLevelEditorFor={sortLevelEditorFor}
       login={
         new LoginUseCase(
           new HttpAuthService(apiBaseUrl, request),
@@ -99,12 +99,13 @@ describe('App', () => {
 
   it('should_show_the_sort_editor_with_the_admins_session_when_an_admin_signs_in', async () => {
     // Arrange
-    const createLevelFor = vi.fn(() => ({
-      execute: vi.fn(),
+    const sortLevelEditorFor = vi.fn(() => ({
+      createLevel: { execute: vi.fn() },
+      validator: { readSpec: () => ({ valid: true as const }) },
     }));
     renderPanel(
       vi.fn<typeof fetch>().mockResolvedValue(loginResponse('admin')),
-      createLevelFor,
+      sortLevelEditorFor,
     );
 
     // Act
@@ -115,7 +116,7 @@ describe('App', () => {
 
     // Assert
     expect(editor).toBeTruthy();
-    expect(createLevelFor).toHaveBeenCalledWith(
+    expect(sortLevelEditorFor).toHaveBeenCalledWith(
       expect.objectContaining({ username: 'test_admin', role: 'admin' }),
     );
   });

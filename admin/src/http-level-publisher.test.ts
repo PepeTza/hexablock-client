@@ -44,6 +44,26 @@ it('should_post_the_level_with_the_admin_token_when_publishing', async () => {
   expect(result).toMatchObject({ kind: 'right', value: created });
 });
 
+it('should_warn_that_the_level_was_published_when_the_answer_cannot_be_read', async () => {
+  // Arrange
+  const mock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response('not json', { status: 201 }));
+
+  // Act
+  const result = await publish(mock);
+
+  // Assert
+  expect(result).toMatchObject({
+    kind: 'left',
+    value: {
+      code: 'unreadable-answer',
+      message:
+        "The level was published, but the server's answer could not be read. Check the level list before publishing again.",
+    },
+  });
+});
+
 it('should_return_the_server_message_when_it_answers_422', async () => {
   // Arrange
   const mock = vi
