@@ -1,3 +1,7 @@
+import {
+  type BoardExtent,
+  fitBoard,
+} from '@adapters/presentation/board/board-layout';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import { useFocusEffect } from '@react-navigation/native';
 import type {
@@ -8,13 +12,7 @@ import type { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { PieceId } from '@domain/variants/hexa-fit/fit-state';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -23,6 +21,8 @@ import Animated, {
 import { FitPieceTarget } from '../components/FitPieceTarget';
 import { GamePauseLayer } from '../components/GamePauseLayer';
 import { SkiaHexCanvas, type SkiaHexCell } from '../components/SkiaHexCanvas';
+import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
+import { useAvailableArea } from '../layout/use-available-area';
 import type {
   GameScreen,
   GameScreenProps,
@@ -49,6 +49,24 @@ interface FitGameViewProps<TCoord extends ICoord> {
   readonly game: FitGamePresenter<TCoord>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
 }
+
+/**
+ * The Hexa Fit drawing in cell units (RNF-07): the figure on top and the
+ * tray of pieces under it, across the whole content width. `fitBoard`
+ * scales it to the screen.
+ */
+const FIT_DRAWING: BoardExtent & {
+  readonly figureCenterY: number;
+  readonly trayTop: number;
+  readonly trayCenterY: number;
+} = {
+  width: 7,
+  height: 6.8,
+  center: { x: 3.5, y: 3.4 },
+  figureCenterY: 1.35,
+  trayTop: 3,
+  trayCenterY: 5,
+};
 
 /** What the composition root gives the Hexa Fit screen (#241). */
 export interface FitGameScreenWiring<TCoord extends ICoord> {
@@ -118,14 +136,18 @@ function FitGameView<TCoord extends ICoord>({
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
   const [message, setMessage] = useLocalizedText((m) => m.fit.instructions);
-  const { width, height } = useWindowDimensions();
-  const size = Math.max(16, Math.min(38, (width - 24) / 7, (height - 240) / 7));
-  const edge = Math.min(width - 24, 440);
-  const trayTop = size * 3;
-  const playHeight = size * 6.8;
+  const { area, onLayout } = useAvailableArea();
+  const fit = fitBoard(area, FIT_DRAWING, PORTRAIT_LAYOUT);
+  const size = fit.cellSize;
+  const edge = fit.contentWidth;
+  const trayTop = size * FIT_DRAWING.trayTop;
+  const playHeight = fit.height;
   const slotWidth = edge / game.pieceCount;
   const pieceSize = size * 0.69;
-  const projection = createProjection({ x: edge / 2, y: size * 1.35 }, size);
+  const projection = createProjection(
+    { x: edge / 2, y: size * FIT_DRAWING.figureCenterY },
+    size,
+  );
   const selectedPlacement = view.placed.find(({ id }) => id === selected);
   const floatingNumberStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: dragX.value }, { translateY: dragY.value }],
@@ -219,7 +241,10 @@ function FitGameView<TCoord extends ICoord>({
     return { coord, pieceId, center, placement, origin };
   });
   const tray = view.tray.map(({ id, cells }) => {
-    const center = { x: slotWidth * (id + 0.5), y: size * 5 };
+    const center = {
+      x: slotWidth * (id + 0.5),
+      y: size * FIT_DRAWING.trayCenterY,
+    };
     const trayProjection = createProjection(center, pieceSize);
     return {
       id,
@@ -283,109 +308,113 @@ function FitGameView<TCoord extends ICoord>({
         <Text style={styles.stat}>{t.common.moves(view.moveCount)}</Text>
         <FitClock game={game} />
       </View>
-      <View style={{ width: edge, height: playHeight }}>
-        <View pointerEvents="none" style={[styles.tray, { top: trayTop }]}>
-          <Text style={styles.trayLabel}>{t.fit.tray}</Text>
-        </View>
-        <SkiaHexCanvas
-          width={edge}
-          height={playHeight}
-          cells={canvasCells}
-          floatingCells={floatingCells}
-          dragX={dragX}
-          dragY={dragY}
-        />
-        {board.map(({ coord, pieceId, center, placement, origin }) => (
-          <FitPieceTarget
-            key={coord.key()}
-            label={t.common.cell(coord.key())}
-            hint={
-              pieceId === undefined ? t.fit.empty : t.common.piece(pieceId + 1)
-            }
-            selected={pieceId !== undefined && pieceId === selected}
-            style={{
-              position: 'absolute',
-              left: center.x - size * 0.82,
-              top: center.y - size * 0.85,
-              width: size * 1.64,
-              height: size * 1.7,
-            }}
-            onPress={() => {
-              if (selected !== null) run(() => game.place(selected, coord));
-              else if (pieceId !== undefined) select(pieceId);
-            }}
-            dragOrigin={origin}
+      <View style={styles.boardArea} onLayout={onLayout}>
+        <View style={{ width: edge, height: playHeight }}>
+          <View pointerEvents="none" style={[styles.tray, { top: trayTop }]}>
+            <Text style={styles.trayLabel}>{t.fit.tray}</Text>
+          </View>
+          <SkiaHexCanvas
+            width={edge}
+            height={playHeight}
+            cells={canvasCells}
+            floatingCells={floatingCells}
             dragX={dragX}
             dragY={dragY}
-            onDragStart={() => {
-              if (pieceId !== undefined) setDraggedPiece(pieceId);
-            }}
-            onDrag={
-              pieceId === undefined
-                ? undefined
-                : (delta) => dragTo(pieceId, origin, delta)
-            }
-            onDrop={
-              pieceId === undefined
-                ? undefined
-                : (delta) => drop(pieceId, origin, delta, true)
-            }
-            onCancel={clearDrag}
-          >
-            {placement &&
-              placement.id !== draggedPiece &&
-              placement.anchor.key() === coord.key() && (
-                <View pointerEvents="none" style={styles.boardNumber}>
+          />
+          {board.map(({ coord, pieceId, center, placement, origin }) => (
+            <FitPieceTarget
+              key={coord.key()}
+              label={t.common.cell(coord.key())}
+              hint={
+                pieceId === undefined
+                  ? t.fit.empty
+                  : t.common.piece(pieceId + 1)
+              }
+              selected={pieceId !== undefined && pieceId === selected}
+              style={{
+                position: 'absolute',
+                left: center.x - size * 0.82,
+                top: center.y - size * 0.85,
+                width: size * 1.64,
+                height: size * 1.7,
+              }}
+              onPress={() => {
+                if (selected !== null) run(() => game.place(selected, coord));
+                else if (pieceId !== undefined) select(pieceId);
+              }}
+              dragOrigin={origin}
+              dragX={dragX}
+              dragY={dragY}
+              onDragStart={() => {
+                if (pieceId !== undefined) setDraggedPiece(pieceId);
+              }}
+              onDrag={
+                pieceId === undefined
+                  ? undefined
+                  : (delta) => dragTo(pieceId, origin, delta)
+              }
+              onDrop={
+                pieceId === undefined
+                  ? undefined
+                  : (delta) => drop(pieceId, origin, delta, true)
+              }
+              onCancel={clearDrag}
+            >
+              {placement &&
+                placement.id !== draggedPiece &&
+                placement.anchor.key() === coord.key() && (
+                  <View pointerEvents="none" style={styles.boardNumber}>
+                    <Text accessible={false} style={styles.cellNumber}>
+                      {placement.id + 1}
+                    </Text>
+                  </View>
+                )}
+            </FitPieceTarget>
+          ))}
+          {tray.map(({ id, center }) => (
+            <FitPieceTarget
+              key={id}
+              label={t.common.piece(id + 1)}
+              selected={selected === id}
+              style={[
+                styles.slot,
+                {
+                  left: id * slotWidth + 4,
+                  top: trayTop + size * 0.8,
+                  width: slotWidth - 8,
+                  height: size * 2.8,
+                  borderColor: selected === id ? '#2859aa' : 'transparent',
+                },
+              ]}
+              onPress={() => select(id)}
+              dragOrigin={center}
+              dragX={dragX}
+              dragY={dragY}
+              onDragStart={() => setDraggedPiece(id)}
+              onDrag={(delta) => dragTo(id, center, delta)}
+              onDrop={(delta) => drop(id, center, delta, false)}
+              onCancel={clearDrag}
+            >
+              {id !== draggedPiece && (
+                <View pointerEvents="none" style={styles.trayNumber}>
                   <Text accessible={false} style={styles.cellNumber}>
-                    {placement.id + 1}
+                    {id + 1}
                   </Text>
                 </View>
               )}
-          </FitPieceTarget>
-        ))}
-        {tray.map(({ id, center }) => (
-          <FitPieceTarget
-            key={id}
-            label={t.common.piece(id + 1)}
-            selected={selected === id}
-            style={[
-              styles.slot,
-              {
-                left: id * slotWidth + 4,
-                top: trayTop + size * 0.8,
-                width: slotWidth - 8,
-                height: size * 2.8,
-                borderColor: selected === id ? '#2859aa' : 'transparent',
-              },
-            ]}
-            onPress={() => select(id)}
-            dragOrigin={center}
-            dragX={dragX}
-            dragY={dragY}
-            onDragStart={() => setDraggedPiece(id)}
-            onDrag={(delta) => dragTo(id, center, delta)}
-            onDrop={(delta) => drop(id, center, delta, false)}
-            onCancel={clearDrag}
-          >
-            {id !== draggedPiece && (
-              <View pointerEvents="none" style={styles.trayNumber}>
-                <Text accessible={false} style={styles.cellNumber}>
-                  {id + 1}
-                </Text>
-              </View>
-            )}
-          </FitPieceTarget>
-        ))}
-        {draggedPiece !== null && (
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.floatingNumber, floatingNumberStyle]}
-          >
-            <Text accessible={false} style={styles.cellNumber}>
-              {draggedPiece + 1}
-            </Text>
-          </Animated.View>
-        )}
+            </FitPieceTarget>
+          ))}
+          {draggedPiece !== null && (
+            <Animated.View
+              pointerEvents="none"
+              style={[styles.floatingNumber, floatingNumberStyle]}
+            >
+              <Text accessible={false} style={styles.cellNumber}>
+                {draggedPiece + 1}
+              </Text>
+            </Animated.View>
+          )}
+        </View>
       </View>
       <View style={styles.actions}>
         <Action
@@ -470,10 +499,16 @@ function Action({
 
 const styles = StyleSheet.create({
   frame: { flex: 1 },
+  boardArea: {
+    flex: 1,
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   screen: {
     flex: 1,
     alignItems: 'center',
-    paddingTop: 14,
+    paddingTop: PORTRAIT_LAYOUT.topInset,
     backgroundColor: '#f4f7fb',
   },
   title: { fontSize: 24, fontWeight: '700', color: '#17243c' },
