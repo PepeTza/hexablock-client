@@ -1,0 +1,66 @@
+# T37 (client #77): builds and deploys the admin panel (`admin/dist`) to
+# GitHub Pages at https://pepetza.github.io/hexablock-client/.
+name: Deploy Admin Panel
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - admin/**
+      - src/domain/**
+      - src/application/**
+      - .github/workflows/deploy-panel.yml
+      - package-lock.json
+      - admin/package-lock.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            admin/package-lock.json
+      # Vite loads the root Expo tsconfig when compiling shared source files.
+      - name: Install shared source tooling
+        env:
+          HUSKY: '0'
+        run: npm ci
+      - name: Install panel dependencies
+        run: npm --prefix admin ci
+      - name: Build admin panel
+        env:
+          VITE_BASE: /hexablock-client/
+          VITE_API_URL: https://hexablock-api.onrender.com/api/v1
+        run: npm --prefix admin run build
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: admin/dist
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

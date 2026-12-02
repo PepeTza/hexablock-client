@@ -2177,6 +2177,29 @@ One entry per significant use. Copy the template.
   - Checked with Jest/lint/typecheck; not yet tested interactively on a
     physical device.
 
+### 2026-12-02 — Host the admin panel on GitHub Pages (issue #77)
+
+- **Tool / model:** Antigravity (Gemini 4 Neon).
+- **Issue / PR:** #77 (T37, branch `chore/77-panel-github-pages`).
+- **Prompt (paraphrase):** configure the admin panel Vite base path and add a
+  GitHub Actions workflow to build and deploy `admin/dist` to GitHub Pages,
+  record decision 15 in the docs, and verify locally.
+- **Result:** parameterised `base` in `admin/vite.config.ts` via
+  `VITE_BASE ?? '/'`, added `.github/workflows/deploy-panel.yml` building with
+  `VITE_BASE=/hexablock-client/` and the Render API URL and deploying via
+  `actions/configure-pages@v5`, `upload-pages-artifact@v3` and
+  `deploy-pages@v4`, and recorded decision 15 in `docs/implementation-plan.md`
+  and `docs/architecture.md`.
+- **Team modifications:** recorded the hosting decision under `D-18` in
+  `docs/architecture.md` §10 instead of claiming `D-27` to avoid colliding
+  with parallel PRs `#247`/`#248`.
+- **Lessons / limitations:**
+  - GitHub Pages serves the repository site under `/hexablock-client/`, so
+    `VITE_BASE` must be set at build time while Render `CORS_ORIGINS` only
+    needs the origin (`https://pepetza.github.io`); live deployment still
+    requires enabling GitHub Pages (source: GitHub Actions) in repository
+    settings and configuring `CORS_ORIGINS` on Render.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
