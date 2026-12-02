@@ -27,9 +27,12 @@ registration entry** in the composition root (its factory and its game
 screen) and **one menu entry**. A level-based variant puts its bundled
 levels and its level validator in that same entry, and a seeded one needs
 nothing more: where its seed is set (nowhere, per game or per level) is
-derived from its factory's `usesSeed` and `usesLevels` (#242). Only the
-admin panel lists it once more, to offer its seed settings. §3 lists every
-file, new and touched.
+derived from its factory's `usesSeed` and `usesLevels` (#242); a seeded
+variant is also listed once in the admin panel, to offer its seed
+settings. These level and seed claims are checked by the tests of #242 (a
+level-based fifth variant registered in the composition-root tests, a new
+variant in the panel tests), not yet by a §4 rehearsal. §3 lists every file,
+new and touched.
 
 ## 2. Extension points
 
@@ -142,7 +145,7 @@ rejected and logged, never stored unchecked.
 
 | File | Change |
 |---|---|
-| `admin/src/seed-variants.ts` | One `PANEL_VARIANTS` entry (`gameId`, `name`, `usesSeed`, `usesLevels`), so the panel lists its seed settings, per game or per level |
+| `admin/src/seed-variants.ts` | One `PANEL_VARIANTS` entry (`gameId`, `name`, `usesSeed`, `usesLevels`), so the panel lists its seed settings, per game or per level. It must say what the factory says: the panel cannot import the app's composition root (D-19) and the app's Jest ignores `admin/` (D-18), so no test compares them yet |
 
 The app needs nothing more: the seed settings use cases, the HTTP adapters
 and `LoadFixedSeedUseCase` follow the variant's `SeedScope`, derived from

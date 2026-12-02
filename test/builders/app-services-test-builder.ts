@@ -1,4 +1,5 @@
 import type { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines-game-presenter';
+import type { SortGamePresenter } from '@adapters/presentation/hexa-sort/sort-game-presenter';
 import type { LevelDefinition } from '@domain/content/level-definition';
 import type { ILevelValidator } from '@domain/content/level-validator';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
@@ -9,6 +10,7 @@ import {
   appVariants,
   createAppServices,
   startLinesWith,
+  startSortWith,
   type VariantRegistration,
   type VariantWiring,
 } from '@frameworks/composition-root';
@@ -46,6 +48,18 @@ export function aLinesGameIn(
   seed: number,
 ): LinesGamePresenter<HexCoord> {
   return startLinesWith(app.wiring.finishGame, app.wiring.audioPlayer)(seed);
+}
+
+/** A Hexa Sort level with `seed`, started as the app starts it (`startSortWith`). */
+export function aSortGameIn(
+  app: WiredApp,
+  levelId: string,
+  seed: number | undefined,
+): SortGamePresenter<HexCoord> {
+  return startSortWith(app.wiring.finishGame, app.wiring.audioPlayer)(
+    levelId,
+    seed,
+  );
 }
 
 /** What a test variant brings to the app besides its id. */

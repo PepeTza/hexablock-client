@@ -57,7 +57,7 @@ import type { GameId } from '@domain/progress/player-progress';
 import { LoadLanguageUseCase } from '@application/use-cases/load-language';
 import type { IAudioPlayer } from '@application/ports/audio-player';
 import { LoadFixedSeedUseCase } from '@application/use-cases/load-fixed-seed';
-import type { SeededVariant } from '@application/use-cases/seed-settings';
+import type { VariantSeedUsage } from '@domain/content/seed-config';
 import type { LevelDefinition } from '@domain/content/level-definition';
 import type { IDeviceLanguage } from '@application/ports/device-language';
 import {
@@ -216,7 +216,7 @@ export interface VariantWiring {
    * seeds are per level (RN-05, D-15); `undefined` for a random seed.
    */
   readonly loadFixedSeed: (
-    variant: SeededVariant,
+    variant: VariantSeedUsage,
     levelId?: string,
   ) => Promise<number | undefined>;
   /** Audio playback adapter for move effects (RF-18). */
@@ -342,17 +342,7 @@ export function appVariants({
       // The demo level until #89 bundles the 10 and adds the validator.
       bundledLevels: [SORT_DEMO_LEVEL],
       screen: sortGameScreen({
-        start: (levelId, seed) =>
-          new SortGamePresenter(
-            withMoveAudio(
-              SORT_DEMO_FACTORY.createEngine({ seed: seed ?? null }),
-              audioPlayer,
-            ),
-            levelId,
-            SORT_DEMO_SPEC.goalTarget,
-            finishGame,
-            Date.now,
-          ),
+        start: startSortWith(finishGame, audioPlayer),
         loadSeed: (levelId) => loadFixedSeed(SORT_DEMO_FACTORY, levelId),
         createProjection: createBoardProjection,
       }),
@@ -371,6 +361,28 @@ export function startLinesWith(
   return (seed = Date.now() >>> 0) =>
     new LinesGamePresenter(
       withMoveAudio(createLinesGame(seed), audioPlayer),
+      finishGame,
+      Date.now,
+    );
+}
+
+/**
+ * How the app starts a Hexa Sort level: with the seed the admin fixed for it,
+ * or a random one, and its end wired to `finishGame` (CU-01, CU-07). The
+ * demo level until #89 bundles the 10.
+ */
+export function startSortWith(
+  finishGame: VariantWiring['finishGame'],
+  audioPlayer: IAudioPlayer,
+): (levelId: string, seed?: number) => SortGamePresenter<HexCoord> {
+  return (levelId, seed) =>
+    new SortGamePresenter(
+      withMoveAudio(
+        SORT_DEMO_FACTORY.createEngine({ seed: seed ?? null }),
+        audioPlayer,
+      ),
+      levelId,
+      SORT_DEMO_SPEC.goalTarget,
       finishGame,
       Date.now,
     );
@@ -495,8 +507,17 @@ export function createAppServices(
     clock,
   });
   // A failing seed lookup never blocks a game: it starts with a random seed.
-  const loadFixedSeed = new AsyncExceptionHandlingCommandServiceDecorator(
-    new LoadFixedSeedUseCase(seedConfigs),
+  const loadFixedSeed = new AsyncLoggingCommandServiceDecorator(
+    'LoadFixedSeed',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new LoadFixedSeedUseCase(seedConfigs),
+    ),
+    logger,
+    clock,
+    {
+      input: ({ variant, levelId }) => ({ gameId: variant.gameId, levelId }),
+      output: (seed) => ({ fixed: seed !== undefined }),
+    },
   );
   // Each variant registers its factory and its screen together (#241).
   const registrations = (deps.variants ?? appVariants)({

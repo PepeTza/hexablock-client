@@ -3,7 +3,7 @@ import {
   type SeedConfig,
   type SeedScope,
   seedScopeOf,
-  type SeedUsage,
+  type VariantSeedUsage,
 } from '@domain/content/seed-config';
 import type { GameId } from '@domain/progress/player-progress';
 
@@ -16,14 +16,6 @@ import {
 } from '../ports/admin-seed-config-repository';
 import type { AsyncCommandService } from './use-case';
 
-/**
- * A variant as the seed settings see it: its id and what its factory declares
- * about seeds and levels (`IVariantFactory` fits it as it is).
- */
-export interface SeededVariant extends SeedUsage {
-  readonly gameId: GameId;
-}
-
 export interface LoadSeedConfigsInput {
   readonly gameId: GameId;
 }
@@ -35,7 +27,7 @@ export interface SaveSeedConfigInput {
 
 /** The variant's `SeedScope`; `'none'` for a game that is not in `variants`. */
 function scopeOf(
-  variants: readonly SeededVariant[],
+  variants: readonly VariantSeedUsage[],
   gameId: GameId,
 ): SeedScope {
   const variant = variants.find((each) => each.gameId === gameId);
@@ -62,7 +54,7 @@ export class LoadSeedConfigsUseCase implements AsyncCommandService<
 > {
   constructor(
     private readonly repository: Pick<IAdminSeedConfigRepository, 'read'>,
-    private readonly variants: readonly SeededVariant[],
+    private readonly variants: readonly VariantSeedUsage[],
   ) {}
 
   execute({
@@ -87,7 +79,7 @@ export class SaveSeedConfigUseCase implements AsyncCommandService<
 > {
   constructor(
     private readonly repository: Pick<IAdminSeedConfigRepository, 'save'>,
-    private readonly variants: readonly SeededVariant[],
+    private readonly variants: readonly VariantSeedUsage[],
   ) {}
 
   execute({

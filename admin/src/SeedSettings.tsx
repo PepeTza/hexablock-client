@@ -30,7 +30,7 @@ export function SeedSettings({ variants, load, save }: SeedSettingsServices) {
   const [levelId, setLevelId] = useState('');
   const [mode, setMode] = useState<SeedMode>('random');
   const [value, setValue] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(selected !== undefined);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
@@ -42,6 +42,7 @@ export function SeedSettings({ variants, load, save }: SeedSettingsServices) {
   }
 
   useEffect(() => {
+    if (selected === undefined) return;
     let active = true;
     void load
       .execute({ gameId })
@@ -65,7 +66,7 @@ export function SeedSettings({ variants, load, save }: SeedSettingsServices) {
     return () => {
       active = false;
     };
-  }, [gameId, load]);
+  }, [gameId, load, selected]);
 
   const currentEntry = entries.find(
     (entry) => entry.levelId === (perLevel ? levelId : null),
@@ -103,6 +104,15 @@ export function SeedSettings({ variants, load, save }: SeedSettingsServices) {
       );
       setStatus('Seed settings saved.');
     }
+  }
+
+  if (selected === undefined) {
+    return (
+      <section className="seed-card" aria-labelledby="seed-settings-heading">
+        <h2 id="seed-settings-heading">Seed settings</h2>
+        <p className="status-muted">No game has seed settings.</p>
+      </section>
+    );
   }
 
   return (

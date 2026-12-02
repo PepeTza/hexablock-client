@@ -1,3 +1,5 @@
+import type { GameId } from '../progress/player-progress';
+
 /** How a game's seed is chosen when a session starts (RN-05, D-15). */
 export type SeedMode = 'random' | 'fixed';
 
@@ -32,6 +34,14 @@ export type SeedScope = 'none' | 'game' | 'level';
 export interface SeedUsage {
   readonly usesSeed: boolean;
   readonly usesLevels: boolean;
+}
+
+/**
+ * A variant as the seed configuration sees it: its id and what its factory
+ * declares (`IVariantFactory` fits it as it is).
+ */
+export interface VariantSeedUsage extends SeedUsage {
+  readonly gameId: GameId;
 }
 
 /** The `SeedScope` of a variant from its `usesSeed` and `usesLevels`. */

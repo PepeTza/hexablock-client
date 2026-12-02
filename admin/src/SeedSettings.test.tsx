@@ -2,7 +2,13 @@ import {
   LoadSeedConfigsUseCase,
   SaveSeedConfigUseCase,
 } from '@application/use-cases/seed-settings';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { HttpSeedConfigRepository } from './http-seed-config-repository';
@@ -183,11 +189,8 @@ describe('SeedSettings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save seed' }));
 
     // Assert
-    const games = screen
+    const games = within(screen.getByLabelText('Game'))
       .getAllByRole('option')
-      .filter((option) =>
-        option.closest('label')?.textContent?.startsWith('Game'),
-      )
       .map((option) => option.textContent);
     expect(games).toEqual(['Hexa Quest']);
     expect((await screen.findByRole('status')).textContent).toBe(
@@ -197,5 +200,25 @@ describe('SeedSettings', () => {
       apiBaseUrl + 'seed-config/hexa-quest?levelId=map-1',
       expect.objectContaining({ method: 'PUT' }),
     );
+  });
+
+  it('should_say_no_game_has_seed_settings_without_asking_the_server_when_no_variant_uses_a_seed', () => {
+    // Arrange
+    const request = vi.fn<typeof fetch>();
+    const variants: readonly SeedVariantOption[] = [
+      {
+        gameId: 'hexa-puzzle',
+        name: 'Hexa Puzzle',
+        usesSeed: false,
+        usesLevels: true,
+      },
+    ];
+
+    // Act
+    renderSeedSettings(request, variants);
+
+    // Assert
+    expect(screen.getByText('No game has seed settings.')).toBeTruthy();
+    expect(request).not.toHaveBeenCalled();
   });
 });

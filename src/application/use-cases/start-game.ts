@@ -1,3 +1,4 @@
+import type { VariantSeedUsage } from '@domain/content/seed-config';
 import type { EventListener } from '@domain/engine/events/domain-event';
 import type {
   IGameSession,
@@ -15,6 +16,7 @@ import type {
   ISeedConfigRepository,
   ISeedGenerator,
 } from '../ports/seed-config-repository';
+import { findFixedSeed } from './load-fixed-seed';
 import type { AsyncCommandService } from './use-case';
 
 /** Command required to start a new game session (CU-01). */
@@ -76,7 +78,7 @@ export class StartGameUseCase implements AsyncCommandService<
     }
 
     const seed = factory.usesSeed
-      ? await this.resolveSeed(input.gameId, level?.id)
+      ? await this.resolveSeed(factory, level?.id)
       : null;
     const engine = factory.createEngine({
       seed,
@@ -131,13 +133,13 @@ export class StartGameUseCase implements AsyncCommandService<
   }
 
   private async resolveSeed(
-    gameId: GameId,
+    variant: VariantSeedUsage,
     levelId: string | undefined,
   ): Promise<number> {
-    const config = await this.deps.seedConfigs.findSeedConfig(gameId, levelId);
-    if (config?.mode === 'fixed') {
-      return config.value;
-    }
-    return this.deps.seedGenerator.generate();
+    const fixed = await findFixedSeed(this.deps.seedConfigs, {
+      variant,
+      levelId,
+    });
+    return fixed ?? this.deps.seedGenerator.generate();
   }
 }
