@@ -1,3 +1,4 @@
+import { extentOf, fitBoard } from '@adapters/presentation/board/board-layout';
 import type { BoardProjectionFactory } from '@adapters/presentation/board/board-projection';
 import { resolveHexSwipeDirection } from '@adapters/presentation/hexa-merge/hex-swipe-direction';
 import type { MergeGamePresenter } from '@adapters/presentation/hexa-merge/merge-game-presenter';
@@ -13,16 +14,11 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  PanResponder,
-  Pressable,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { GamePauseLayer } from '../components/GamePauseLayer';
+import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
+import { useAvailableArea } from '../layout/use-available-area';
 import { HexCell } from '../components/HexCell';
 import type {
   GameScreen,
@@ -188,33 +184,15 @@ function MergeGameView<TCoord extends ICoord>({
     [],
   );
 
-  const { width, height } = useWindowDimensions();
+  const { area, onLayout } = useAvailableArea();
   const unitProjection = createProjection({ x: 0, y: 0 }, 1);
-  const unitPoints = view.board.map(({ coord }) =>
-    unitProjection.centerOf(coord),
+  const extent = extentOf(
+    view.board.map(({ coord }) => unitProjection.centerOf(coord)),
+    PORTRAIT_LAYOUT.cellMargin,
   );
-  const minX =
-    unitPoints.length > 0 ? Math.min(...unitPoints.map((p) => p.x)) : 0;
-  const maxX =
-    unitPoints.length > 0 ? Math.max(...unitPoints.map((p) => p.x)) : 0;
-  const minY =
-    unitPoints.length > 0 ? Math.min(...unitPoints.map((p) => p.y)) : 0;
-  const maxY =
-    unitPoints.length > 0 ? Math.max(...unitPoints.map((p) => p.y)) : 0;
-  const spanX = Math.max(2, maxX - minX + 2);
-  const spanY = Math.max(2, maxY - minY + 2);
-  const maxWidth = Math.max(120, Math.min(width - 24, 440));
-  const maxHeight = Math.max(120, height - 260);
-  const size = Math.min(maxWidth / spanX, maxHeight / spanY);
-  const boardWidth = spanX * size;
-  const boardHeight = spanY * size;
-  const projection = createProjection(
-    {
-      x: boardWidth / 2 - ((minX + maxX) / 2) * size,
-      y: boardHeight / 2 - ((minY + maxY) / 2) * size,
-    },
-    size,
-  );
+  const fit = fitBoard(area, extent, PORTRAIT_LAYOUT);
+  const size = fit.cellSize;
+  const projection = createProjection(fit.origin, size);
 
   return (
     <View style={styles.screen}>
@@ -229,51 +207,53 @@ function MergeGameView<TCoord extends ICoord>({
           {t.merge.targetReached}
         </Text>
       )}
-      <View
-        testID="merge-board"
-        {...pan.panHandlers}
-        style={{ width: boardWidth, height: boardHeight }}
-      >
-        {view.board.map(({ coord, value }) => {
-          const center = projection.centerOf(coord);
-          const tileStyle = value === null ? null : styleForTile(value);
-          const cellSize = size * 0.92;
-          return (
-            <Fragment key={coord.key()}>
-              <HexCell
-                point={center}
-                size={cellSize}
-                color={tileStyle?.background ?? EMPTY_CELL_COLOR}
-              />
-              {value !== null && tileStyle !== null && (
-                <View
-                  pointerEvents="none"
-                  style={[
-                    styles.tileLabelContainer,
-                    {
-                      left: center.x - cellSize * 0.85,
-                      top: center.y - cellSize * 0.55,
-                      width: cellSize * 1.7,
-                      height: cellSize * 1.1,
-                    },
-                  ]}
-                >
-                  <Text
+      <View style={styles.boardArea} onLayout={onLayout}>
+        <View
+          testID="merge-board"
+          {...pan.panHandlers}
+          style={{ width: fit.width, height: fit.height }}
+        >
+          {view.board.map(({ coord, value }) => {
+            const center = projection.centerOf(coord);
+            const tileStyle = value === null ? null : styleForTile(value);
+            const cellSize = size * 0.92;
+            return (
+              <Fragment key={coord.key()}>
+                <HexCell
+                  point={center}
+                  size={cellSize}
+                  color={tileStyle?.background ?? EMPTY_CELL_COLOR}
+                />
+                {value !== null && tileStyle !== null && (
+                  <View
+                    pointerEvents="none"
                     style={[
-                      styles.tileLabel,
+                      styles.tileLabelContainer,
                       {
-                        color: tileStyle.text,
-                        fontSize: Math.max(12, Math.round(size * 0.48)),
+                        left: center.x - cellSize * 0.85,
+                        top: center.y - cellSize * 0.55,
+                        width: cellSize * 1.7,
+                        height: cellSize * 1.1,
                       },
                     ]}
                   >
-                    {value}
-                  </Text>
-                </View>
-              )}
-            </Fragment>
-          );
-        })}
+                    <Text
+                      style={[
+                        styles.tileLabel,
+                        {
+                          color: tileStyle.text,
+                          fontSize: Math.max(12, Math.round(size * 0.48)),
+                        },
+                      ]}
+                    >
+                      {value}
+                    </Text>
+                  </View>
+                )}
+              </Fragment>
+            );
+          })}
+        </View>
       </View>
       <View style={styles.actions}>
         <Pressable
@@ -295,10 +275,16 @@ function MergeGameView<TCoord extends ICoord>({
 
 const styles = StyleSheet.create({
   frame: { flex: 1 },
+  boardArea: {
+    flex: 1,
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   screen: {
     flex: 1,
     alignItems: 'center',
-    paddingTop: 18,
+    paddingTop: PORTRAIT_LAYOUT.topInset,
     backgroundColor: '#f4f7fb',
   },
   stats: {

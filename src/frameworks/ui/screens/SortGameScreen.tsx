@@ -1,3 +1,8 @@
+import {
+  extentOf,
+  fitBoard,
+  originFor,
+} from '@adapters/presentation/board/board-layout';
 import type {
   BoardPoint,
   BoardProjectionFactory,
@@ -18,7 +23,6 @@ import {
   type HostInstance,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
@@ -30,12 +34,19 @@ import type {
   GameScreenProps,
 } from '../navigation/game-screen-registry';
 import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
+import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
+import { useAvailableArea } from '../layout/use-available-area';
 
 /** A drawn cell is a little smaller than its slot, so cells show a gap. */
 const CELL_SCALE = 0.92;
 
 /** How long each cascade step stays on screen: animation timing only. */
 const FRAME_MS = 350;
+/**
+ * Cell units under the board for the next stack (two) and its label (one),
+ * so the board and the tray fit together (RNF-07).
+ */
+const SORT_TRAY_CELLS = 3;
 /** How long the moved chips take to fly to their target, within a step. */
 const FLY_MS = 250;
 
@@ -265,35 +276,38 @@ function SortGameView<TCoord extends ICoord>({
     onFinalize: () => dragOffset.setValue({ x: 0, y: 0 }),
   });
 
-  const { width, height } = useWindowDimensions();
+  const { area, onLayout } = useAvailableArea();
   const board = shown?.board ?? view.board;
   const flight = shown?.flight ?? null;
   const unitProjection = createProjection({ x: 0, y: 0 }, 1);
-  const unitPoints = board.map(({ coord }) => unitProjection.centerOf(coord));
-  const xs = unitPoints.map((p) => p.x);
-  const ys = unitPoints.map((p) => p.y);
-  const minX = xs.length > 0 ? Math.min(...xs) : 0;
-  const maxX = xs.length > 0 ? Math.max(...xs) : 0;
-  const minY = ys.length > 0 ? Math.min(...ys) : 0;
-  const maxY = ys.length > 0 ? Math.max(...ys) : 0;
-  const spanX = Math.max(2, maxX - minX + 2);
-  const spanY = Math.max(2, maxY - minY + 2);
-  const maxWidth = Math.max(120, Math.min(width - 24, 440));
-  const maxHeight = Math.max(120, height - 300);
   // Room above the top row for the tallest tower (#249), in slot units:
   // the drawn cell is CELL_SCALE slots, and the headroom grows with it.
   const headroomSpan = chipTowerHeadroom(CELL_SCALE);
-  const size = Math.min(maxWidth / spanX, maxHeight / (spanY + headroomSpan));
-  const boardWidth = spanX * size;
-  const headroom = headroomSpan * size;
-  const boardHeight = spanY * size + headroom;
-  const projection = createProjection(
-    {
-      x: boardWidth / 2 - ((minX + maxX) / 2) * size,
-      y: headroom + (spanY * size) / 2 - ((minY + maxY) / 2) * size,
-    },
-    size,
+  const cells = extentOf(
+    board.map(({ coord }) => unitProjection.centerOf(coord)),
+    PORTRAIT_LAYOUT.cellMargin,
   );
+  // The headroom goes on top, so the cells' centre moves down by half of it.
+  const boardExtent = {
+    width: cells.width,
+    height: cells.height + headroomSpan,
+    center: { x: cells.center.x, y: cells.center.y - headroomSpan / 2 },
+  };
+  // The board and, under it, the next stack (with its own tower room) share
+  // the measured space.
+  const fit = fitBoard(
+    area,
+    {
+      ...boardExtent,
+      height: boardExtent.height + SORT_TRAY_CELLS + headroomSpan,
+    },
+    PORTRAIT_LAYOUT,
+  );
+  const size = fit.cellSize;
+  const boardWidth = boardExtent.width * size;
+  const headroom = headroomSpan * size;
+  const boardHeight = boardExtent.height * size;
+  const projection = createProjection(originFor(boardExtent, size), size);
   const cellSize = size * CELL_SCALE;
   // Top to bottom: a tall tower covers part of the cell above it (#249).
   const cellsTopToBottom = [...board].sort(
@@ -324,65 +338,67 @@ function SortGameView<TCoord extends ICoord>({
         <Text style={styles.detail}>{t.common.score(view.score)}</Text>
         <Text style={styles.detail}>{t.common.moves(view.moveCount)}</Text>
       </View>
-      <View
-        ref={boardRef}
-        testID="sort-board"
-        style={{ width: boardWidth, height: boardHeight }}
-      >
-        {cellsTopToBottom.map(({ coord, chips }) => {
-          const center = projection.centerOf(coord);
-          return (
-            <View
-              key={coord.key()}
-              accessibilityLabel={
-                chips === null ? t.sort.emptyCell : t.sort.stack(chips.length)
-              }
-              style={[
-                styles.cell,
-                {
-                  left: center.x - cellSize,
-                  top: center.y - cellSize,
-                  width: cellSize * 2,
-                  height: cellSize * 2,
-                },
-              ]}
+      <View style={styles.boardArea} onLayout={onLayout}>
+        <View
+          ref={boardRef}
+          testID="sort-board"
+          style={{ width: boardWidth, height: boardHeight }}
+        >
+          {cellsTopToBottom.map(({ coord, chips }) => {
+            const center = projection.centerOf(coord);
+            return (
+              <View
+                key={coord.key()}
+                accessibilityLabel={
+                  chips === null ? t.sort.emptyCell : t.sort.stack(chips.length)
+                }
+                style={[
+                  styles.cell,
+                  {
+                    left: center.x - cellSize,
+                    top: center.y - cellSize,
+                    width: cellSize * 2,
+                    height: cellSize * 2,
+                  },
+                ]}
+              >
+                <ColorStackCell
+                  point={{ x: cellSize, y: cellSize }}
+                  size={cellSize}
+                  chips={chips}
+                />
+              </View>
+            );
+          })}
+          {flight !== null && (
+            <FlyingChips
+              from={projection.centerOf(flight.from)}
+              to={projection.centerOf(flight.to)}
+              size={cellSize}
+              chips={flight.chips}
+              progress={flightProgress}
+            />
+          )}
+        </View>
+        <View style={styles.tray}>
+          <Text style={styles.trayLabel}>{t.sort.nextStack}</Text>
+          <GestureDetector gesture={pan}>
+            <Animated.View
+              accessibilityLabel={t.sort.nextStackHint}
+              style={{
+                width: size * 2,
+                height: size * 2 + headroom,
+                transform: dragOffset.getTranslateTransform(),
+              }}
             >
               <ColorStackCell
-                point={{ x: cellSize, y: cellSize }}
+                point={{ x: size, y: size + headroom }}
                 size={cellSize}
-                chips={chips}
+                chips={view.tray}
               />
-            </View>
-          );
-        })}
-        {flight !== null && (
-          <FlyingChips
-            from={projection.centerOf(flight.from)}
-            to={projection.centerOf(flight.to)}
-            size={cellSize}
-            chips={flight.chips}
-            progress={flightProgress}
-          />
-        )}
-      </View>
-      <View style={styles.tray}>
-        <Text style={styles.trayLabel}>{t.sort.nextStack}</Text>
-        <GestureDetector gesture={pan}>
-          <Animated.View
-            accessibilityLabel={t.sort.nextStackHint}
-            style={{
-              width: size * 2,
-              height: size * 2 + headroom,
-              transform: dragOffset.getTranslateTransform(),
-            }}
-          >
-            <ColorStackCell
-              point={{ x: size, y: size + headroom }}
-              size={cellSize}
-              chips={view.tray}
-            />
-          </Animated.View>
-        </GestureDetector>
+            </Animated.View>
+          </GestureDetector>
+        </View>
       </View>
       <Text accessibilityLiveRegion="polite" style={styles.status}>
         {message}
@@ -449,10 +465,16 @@ function FlyingChips({
 
 const styles = StyleSheet.create({
   frame: { flex: 1 },
+  boardArea: {
+    flex: 1,
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   screen: {
     flex: 1,
     alignItems: 'center',
-    paddingTop: 18,
+    paddingTop: PORTRAIT_LAYOUT.topInset,
     backgroundColor: '#f4f7fb',
   },
   stats: {
@@ -469,7 +491,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   cell: { position: 'absolute' },
-  tray: { alignItems: 'center', marginTop: 12 },
+  tray: { alignItems: 'center' },
   trayLabel: { fontSize: 14, color: '#465671', fontWeight: '600' },
   status: {
     fontSize: 15,

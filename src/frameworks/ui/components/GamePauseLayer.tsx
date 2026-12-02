@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useMessages } from '../i18n/LanguageContext';
+import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
 import type { GameScreenProps } from '../navigation/game-screen-registry';
 import { useServices } from '../services/ServicesContext';
 
@@ -101,8 +102,7 @@ export function GamePauseLayer({
 const styles = StyleSheet.create({
   pauseButton: {
     position: 'absolute',
-    top: 8,
-    right: 12,
+    ...PORTRAIT_LAYOUT.pauseButton,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 8,
