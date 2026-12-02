@@ -2283,6 +2283,34 @@ One entry per significant use. Copy the template.
   - One existing test changed: the HTTP reader no longer skips the request
     for Hexa Fit by name; the server's 400 gives the same `null`.
 
+### 2026-12-02 — Pause, resume and background (issue #95)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (cloud session, unattended).
+- **Issue / PR:** #95 (branch `feat/95-pause-resume-background`), third of
+  the five stacked issues; same prompt as #241.
+- **Result:** `PlayClock` in the engine; the `IAppActivity` port, its
+  `AppState` adapter and `PauseOnBackgroundUseCase`; `GameSessionControls`
+  in the four presenters and one shared `GamePauseLayer`; quitting from
+  pause through CU-07 with no result screen; `GameEngine.pendingOutcome`
+  and the domain policy `quitReason`; a paint test variant in
+  `test/builders/game-session-test-builder.ts`, so no test depends on one
+  of the four variants.
+- **Team modifications:** none yet; pending the owner's review.
+- **Lessons / limitations:**
+  - The `review` agent found that a Hexa Sort level paused during its
+    winning cascade and then quit was saved as a quit, losing its stars.
+    The fix adds `pendingOutcome` to the engine, a change to a public
+    domain interface written in the PR for the owner's approval.
+  - The first commit of the branch referenced the activity port before the
+    commit that created it; the history was rebuilt so every commit passes
+    on its own.
+  - iOS `inactive` (notification centre, system dialogs) counts as the
+    background and pauses the game; RN-07 does not say, so the owner
+    confirms it.
+  - Nothing tests the React components (`GamePauseLayer`), as the
+    repository's rules ask; the pause flow is checked at the presenter and
+    composition-root levels.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
