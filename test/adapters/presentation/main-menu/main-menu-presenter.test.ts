@@ -29,11 +29,14 @@ function createFakeLoadSummary(
 
 describe('MainMenuPresenter', () => {
   it('should_list_variants_in_configured_order_when_loaded', async () => {
-    // Arrange
-    const presenter = new MainMenuPresenter(
-      createFakeLoadSummary(),
-      MENU_VARIANTS,
-    );
+    // Arrange: the test's own configuration, so a new variant in the app's
+    // menu never breaks it (RNF-01).
+    const entries: readonly MenuVariantEntry[] = [
+      { gameId: 'variant-c', name: 'Variant C', progressKind: 'high-score' },
+      { gameId: 'variant-a', name: 'Variant A', progressKind: 'levels' },
+      { gameId: 'variant-b', name: 'Variant B', progressKind: 'high-score' },
+    ];
+    const presenter = new MainMenuPresenter(createFakeLoadSummary(), entries);
 
     // Act
     const viewModel = await presenter.load();
@@ -41,10 +44,9 @@ describe('MainMenuPresenter', () => {
     // Assert
     expect(viewModel.title).toBe('HexaBlock Suite');
     expect(viewModel.variants.map((variant) => variant.gameId)).toEqual([
-      'hexa-lines',
-      'hexa-fit',
-      'hexa-sort',
-      'hexa-merge',
+      'variant-c',
+      'variant-a',
+      'variant-b',
     ]);
   });
 
@@ -135,7 +137,8 @@ describe('MainMenuPresenter', () => {
   });
 
   it('should_list_new_variant_when_its_entry_is_added_to_configuration', async () => {
-    // Arrange
+    // Arrange: the app's menu plus one more entry, whatever the app's menu
+    // holds today.
     const entries: readonly MenuVariantEntry[] = [
       ...MENU_VARIANTS,
       { gameId: 'hexa-quest', name: 'Hexa Quest', progressKind: 'levels' },
@@ -151,8 +154,8 @@ describe('MainMenuPresenter', () => {
     const viewModel = await presenter.load();
 
     // Assert
-    expect(viewModel.variants).toHaveLength(5);
-    expect(viewModel.variants[4]).toEqual({
+    expect(viewModel.variants).toHaveLength(entries.length);
+    expect(viewModel.variants.at(-1)).toEqual({
       gameId: 'hexa-quest',
       name: 'Hexa Quest',
       progressLabel: 'Levels completed: 2',
