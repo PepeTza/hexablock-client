@@ -51,20 +51,22 @@ source as a field of the rules. Name every pattern in the class doc comment
   the `MoveResult` of `applyMove` (`kind`, `reason`, `points`,
   `pendingOutcome`) instead of guessing from `status`.
 - `src/frameworks/ui/screens/<Variant>GameScreen.tsx`: a Humble View of the
-  presenter. Reuse `HexCell`, `HexBoardProjection` and
-  `resolveHexSwipeDirection` when they fit.
-- The presentation registry (`ICellRenderer`, `IInputMapper`) is planned,
-  not built (`EXTENSIBILITY.md` §2).
+  presenter. It exports a screen factory (`<variant>GameScreen({ start,
+  createProjection, ... })`) that receives the variant's start function and
+  returns a `GameScreen`, so the typed presenter stays in the closure. Reuse
+  `HexCell`, `HexBoardProjection` and `resolveHexSwipeDirection` when they
+  fit.
+- The finer presentation registry (`ICellRenderer`, `IInputMapper`) is
+  planned, not built (`EXTENSIBILITY.md` §2).
 
 ## 4. Register — the only changes outside the variant's files
 
 `EXTENSIBILITY.md` §3, "Existing files touched":
 
-- `src/frameworks/composition-root.ts`: `factories.register(...)` and a
-  `start<Variant>` function exposed in `AppServices`.
+- `src/frameworks/composition-root.ts`: one entry in `appVariants`, the
+  factory and its game screen (registered together in
+  `VariantFactoryRegistry` and `GameScreenRegistry`).
 - `src/adapters/presentation/main-menu/menu-variants.ts`: one entry.
-- `src/frameworks/ui/screens/VariantPlaceholderScreen.tsx`: one branch to
-  the new screen (until the presentation registry exists).
 - With levels or an admin-configured seed, the extra files of
   `EXTENSIBILITY.md` §3.
 
@@ -73,9 +75,8 @@ source as a field of the rules. Name every pattern in the class doc comment
 - [ ] `git diff --stat main` shows only new files and the touched files of
       `EXTENSIBILITY.md` §3.
 - [ ] Lint passes: the variant imports nothing from another variant.
-- [ ] No **new** `if` or `switch` on `gameId`, except the branch of
-      `VariantPlaceholderScreen` and the known-debt places of
-      `EXTENSIBILITY.md` §3.
+- [ ] No **new** `if` or `switch` on `gameId`, except the known-debt places
+      of `EXTENSIBILITY.md` §3.
 - [ ] One test file per new behaviour, coverage at 80 % or more
       (`aaa-test` skill).
 - [ ] `EXTENSIBILITY.md` still describes the steps accurately; update it in

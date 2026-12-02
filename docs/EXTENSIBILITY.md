@@ -19,16 +19,14 @@ Lines share the turn sequence and substitute their own validation, resolution
 and end checks. The sections below distinguish extension points implemented
 in the engine from the planned app presentation wiring.
 
-**What is true today** (checked by the rehearsal of §4 on 2026-12-01, on
-`main` at `868e5b9`): for a variant without levels and without a seed set
-from the admin panel, the domain and the application layer need **no
-change at all**; the variant is new files plus **one registration line** and
-**one menu entry**. Variants with levels or an admin-configured seed touch a
-few more places, listed in §3. Making it playable on screen still touches two more
-places (a `start<Variant>` field in `AppServices`, in the composition root,
-and one branch in the screen that picks the game screen by `gameId`),
-because the presentation registry of §2 is not built yet. §3 lists every
-file, new and touched.
+**What is true today** (checked by the rehearsal of §4 on 2026-12-02, after
+#241): for a variant without levels and without a seed set from the admin
+panel, the domain, the application layer and the existing screens need **no
+change at all**; the variant, playable on screen, is new files plus **one
+registration entry** in the composition root (its factory and its game
+screen) and **one menu entry**. Variants with levels or an admin-configured
+seed touch a few more places, listed in §3. §3 lists every file, new and
+touched.
 
 ## 2. Extension points
 
@@ -60,30 +58,45 @@ What exists today, per variant:
 | Gesture helpers | No | `resolveHexSwipeDirection` (Merge), `previewLinesPlacement` (Lines) |
 | Menu entry (`MenuVariantEntry`: `gameId`, `name`, `progressKind`, `showStars`) | Yes | — |
 
-**Planned, not built:** a presentation registry where each variant registers
-a cell renderer (`ICellRenderer<TCell>`) and an input mapper
-(`IInputMapper<TMove>`) under its `gameId`, so a new variant needs no change
-to the screen chooser. Until it exists, the concrete move type stays in the
-variant's presenter, which receives the engine returned by its own start
-function, and the generic code keeps the erased `IGameSession`.
+The concrete move type never leaves the variant: its presenter receives the
+engine returned by its own start function, and its game screen keeps that
+presenter in a closure (below), so the generic code keeps the erased
+`IGameSession` and a plain `GameScreen`, with no cast.
+
+**Planned, not built:** a finer presentation registry where each variant
+registers a cell renderer (`ICellRenderer<TCell>`) and an input mapper
+(`IInputMapper<TMove>`), so a variant could reuse a shared board screen.
+Today each variant brings its whole game screen instead.
 
 ### Frameworks (layer 4)
 
 | Extension point | Required | Can reuse |
 |---|---|---|
-| Game screen (`<Variant>GameScreen.tsx`), a Humble View of its presenter | Yes | `HexCell`, `ColorStackCell`, the layout of an existing screen |
+| Game screen (`<Variant>GameScreen.tsx`), a Humble View of its presenter. The file exports a **screen factory** (`linesGameScreen(...)`) that receives the variant's own start function (and its seed loader and board projection, if it uses them) and returns a `GameScreen` | Yes | `HexCell`, `ColorStackCell`, the layout of an existing screen |
+| Game screen registration (`GameScreenRegistry`, `src/frameworks/ui/navigation/`): the `Variant` route renders the screen registered for its `gameId`, or "coming soon" | Filled by the composition root | — |
 
 ### Registration (layer 4, composition root)
 
 `GameId` is an open `string`, so there is no list of game IDs to extend.
-Register the domain factory in `createAppServices`:
+Add one entry to `appVariants` in the composition root: the domain factory
+and the game screen, which the composition root registers together under
+the factory's `gameId` (`VariantFactoryRegistry` and `GameScreenRegistry`),
+so a variant can never have one without the other:
 
 ```ts
-const questFactory = new HexaQuestFactory();
-factories.register(questFactory.gameId, questFactory);
+{
+  factory: questFactory,
+  screen: questGameScreen({
+    start: () => new QuestGamePresenter(startQuestGame(), finishGame, Date.now),
+    createProjection: createBoardProjection,
+  }),
+},
 ```
 
-Then add its menu entry and its presentation wiring (§3). If the variant
+`finishGame`, `createBoardProjection` and `loadFixedSeed` come from the
+`VariantWiring` that `appVariants` receives. Then add its menu entry (§3).
+A test of the composition root fails if a registered variant has no menu
+entry or a menu entry has no registered variant. If the variant
 syncs with the server, coordinate support for its ID in the API and
 persistence layer as a separate contract change: today the server answers
 `400` to an unknown `gameId`, so its scores and progress are dropped and
@@ -101,7 +114,7 @@ Checked by the rehearsal of §4. Paths are from the repository root;
 | Domain | `src/domain/variants/<variant>/*.ts` | Cell, move, state, rules (`BaseGameRules` or `SourcedGameRules`), scoring policy, the start function that builds the board and calls `GameEngine.start`, the progress model and the factory (`IVariantFactory`). It may import anything in `src/domain/` except another variant, which lint forbids |
 | Domain (levels) | `src/domain/variants/<variant>/<variant>-level-validator.ts` | Only if level-based: an `ILevelValidator` for its levels (D-16, CU-15 A2) |
 | Adapters | `src/adapters/presentation/<variant>/<variant>-game-presenter.ts` | The game presenter and its view model |
-| Frameworks | `src/frameworks/ui/screens/<Variant>GameScreen.tsx` | The game screen |
+| Frameworks | `src/frameworks/ui/screens/<Variant>GameScreen.tsx` | The game screen factory (`<variant>GameScreen(...)`, §2) |
 | Tests | `test/domain/variants/<variant>/*.test.ts`, `test/adapters/presentation/<variant>/*.test.ts` | Session tests through `GameEngine` and presenter tests (`aaa-test` skill); a builder in `test/builders/` if the scenarios repeat |
 | Data | Level JSON files | Only if level-based (`design-level` skill) |
 
@@ -109,9 +122,8 @@ Checked by the rehearsal of §4. Paths are from the repository root;
 
 | File | Change | Why it cannot be avoided today |
 |---|---|---|
-| `src/frameworks/composition-root.ts` | Register the factory; add a `start<Variant>` function that builds the presenter and expose it as a field of `AppServices` | The composition root is the only place that creates objects (DIP); the field exists because each presenter keeps its typed move and there is no presentation registry yet (§2) |
+| `src/frameworks/composition-root.ts` | One entry in `appVariants`: the factory and the game screen built with its start function (§2) | The composition root is the only place that creates objects (DIP) |
 | `src/adapters/presentation/main-menu/menu-variants.ts` | One `MenuVariantEntry` | Configuration: the menu, the leaderboard and the progress pull read this list |
-| `src/frameworks/ui/screens/VariantPlaceholderScreen.tsx` | One `if (gameId === '<variant>')` branch to the new screen | No presentation registry yet; without it the variant shows "coming soon" |
 
 **Level-based variants also touch:**
 
@@ -147,9 +159,10 @@ rule of §1 and are candidates for a refactor that reads `usesSeed` and
 - Storage and HTTP adapters: `src/adapters/persistence/**`,
   `src/adapters/http/**`, `src/adapters/queue/**`, except the seed reader
   above for a seeded variant.
-- Navigation (`RootNavigator.tsx`, `routes.ts`), the main menu, result,
-  level selection, leaderboard and account screens: they read the menu list
-  and the generic result.
+- Navigation (`RootNavigator.tsx`, `routes.ts`, `GameScreenRegistry`), the
+  `Variant` route (`VariantScreen.tsx`), the other game screens, the main
+  menu, result, level selection, leaderboard and account screens: they read
+  the menu list, the screen registry and the generic result.
 
 ### Existing tests
 
@@ -164,8 +177,8 @@ build their own variant lists instead of asserting the app's
       the tables above that apply to the variant.
 - [ ] Every existing test still passes without being edited.
 - [ ] Lint passes: the variant imports nothing from another variant.
-- [ ] No **new** `if` or `switch` on `gameId`, except the branch of
-      `VariantPlaceholderScreen` and the known-debt places above.
+- [ ] No **new** `if` or `switch` on `gameId`, except the known-debt
+      places above.
 - [ ] One test file per new behaviour, coverage at 80 % or more.
 - [ ] This guide still matches; update it in the same PR if not.
 
@@ -186,6 +199,7 @@ worktree; it is never merged.
 |---|---|---|---|
 | 2026-12-01 | Claude Code, dry run for #64 | `hexa-paint`: tap a cell to paint it, win when all are painted; one domain file (`Paint` cell, `PaintMove`, rules on `BaseGameRules`, scoring, `startPaintGame`, progress model, factory) | Type-check and lint passed with no change to the engine or the application layer. Registering it took one line in the composition root and one menu entry. Two main-menu presenter tests failed because they asserted the real menu list. Not wired to a screen: that needs the `AppServices` field and the screen branch of §3 |
 | 2026-12-02 | Claude Code, after rewriting those two tests (#64) | `hexa-paint` again | Type-check and lint passed and all 654 tests passed with no test edited; only the composition root and `menu-variants.ts` changed |
+| 2026-12-02 | Claude Code, after the game screen registry (#241) | `hexa-paint` again, now playable: the domain file, a `PaintGamePresenter` and a `PaintGameScreen.tsx` exporting `paintGameScreen(...)` | Type-check, lint, the Android bundle and all 713 tests passed with no test edited; only the composition root (one `appVariants` entry) and `menu-variants.ts` changed. Removing the menu entry made the composition-root test of #241 fail, as intended |
 | 2026-12-11 | | | |
 | 2026-12-12 | | | |
 
@@ -284,7 +298,9 @@ history and generic use cases are reused.
 The diagram shows the **target** architecture. The dashed Hexa Quest box
 illustrates the domain and presentation extension points from §2. Its
 presentation factory, cell renderer and input mapper are planned, not built
-(§2); today a variant brings a presenter and a screen instead (§3).
+(§2); today a variant brings a presenter and a game screen factory, and the
+composition root registers the screen in `GameScreenRegistry` next to the
+domain factory (§2, §3).
 See the [diagram index](./diagrams/README.md) for the editable Mermaid source.
 
 ![Four variants share the generic engine. Hexa Quest shows the extension points and the two factory registrations; the presentation registration is planned.](./diagrams/client-extensibility.svg)
