@@ -15,6 +15,20 @@ describe('chipTowerLayers', () => {
     tower.thenTheBottomChipSitsOnTheCell();
   });
 
+  it('should_place_the_chip_on_the_cell_when_the_stack_has_one_chip', () => {
+    // Arrange
+    const tower = new ChipTowerTestBuilder()
+      .givenACellOfSize(20)
+      .givenAStackOf(1);
+
+    // Act
+    tower.whenTheTowerIsLaidOut();
+
+    // Assert
+    tower.thenEachLayerRisesBy(0);
+    tower.thenTheBottomChipSitsOnTheCell();
+  });
+
   it('should_keep_the_tower_within_its_maximum_height_when_the_stack_is_tall', () => {
     // Arrange
     const tower = new ChipTowerTestBuilder()
