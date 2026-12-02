@@ -78,7 +78,7 @@ Today each variant brings its whole game screen instead.
 
 | Extension point | Required | Can reuse |
 |---|---|---|
-| Game screen (`<Variant>GameScreen.tsx`), a Humble View of its presenter. The file exports a **screen factory** (`linesGameScreen(...)`) that receives the variant's own start function (and its seed loader and board projection, if it uses them) and returns a `GameScreen` | Yes | `HexCell`, `ColorStackCell`, the layout of an existing screen |
+| Game screen (`<Variant>GameScreen.tsx`), a Humble View of its presenter. The file exports a **screen factory** (`linesGameScreen(...)`) that receives the variant's own start function (and its seed loader and board projection, if it uses them) and returns a `GameScreen` | Yes | `HexCell`, `ColorStackCell`; the board layout (`useAvailableArea`, `fitBoard`, `PORTRAIT_LAYOUT`, D-30) and the pause menu (`GamePauseLayer`, D-29) |
 | Game screen registration (`GameScreenRegistry`, `src/frameworks/ui/navigation/`): the `Variant` route renders the screen registered for its `gameId`, or "coming soon" | Filled by the composition root | — |
 
 ### Registration (layer 4, composition root)

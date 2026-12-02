@@ -56,6 +56,12 @@ source as a field of the rules. Name every pattern in the class doc comment
   returns a `GameScreen`, so the typed presenter stays in the closure. Reuse
   `HexCell`, `HexBoardProjection` and `resolveHexSwipeDirection` when they
   fit.
+- Layout (RNF-07, D-30): draw the board in a `flex: 1` view measured with
+  `useAvailableArea` and size the cells with `fitBoard(area, extent,
+  PORTRAIT_LAYOUT)`. Give the extent in cell units (`extentOf` of the cell
+  centres, plus the tray if it shares the area), never pixels or the
+  window's size. Leave `PORTRAIT_LAYOUT.topInset` above the header for the
+  pause button (`GamePauseLayer`, D-29).
 - The finer presentation registry (`ICellRenderer`, `IInputMapper`) is
   planned, not built (`EXTENSIBILITY.md` §2).
 
