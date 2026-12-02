@@ -26,6 +26,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { type SharedValue, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { GamePauseLayer } from '../components/GamePauseLayer';
 import { SkiaHexCanvas, type SkiaHexCell } from '../components/SkiaHexCanvas';
 import type {
   GameScreen,
@@ -191,7 +192,7 @@ export function linesGameScreen<TCoord extends ICoord>({
   loadSeed,
   createProjection,
 }: LinesGameScreenWiring<TCoord>): GameScreen {
-  return function LinesGameScreen({ navigation }: GameScreenProps) {
+  return function LinesGameScreen({ navigation, route }: GameScreenProps) {
     const t = useMessages();
     const [game, setGame] = useState(() => (loadSeed ? null : start()));
 
@@ -211,11 +212,18 @@ export function linesGameScreen<TCoord extends ICoord>({
     return game === null ? (
       <Text accessibilityLiveRegion="polite">{t.lines.starting}</Text>
     ) : (
-      <LinesGameView
-        navigation={navigation}
-        game={game}
-        createProjection={createProjection}
-      />
+      <View style={styles.frame}>
+        <LinesGameView
+          navigation={navigation}
+          game={game}
+          createProjection={createProjection}
+        />
+        <GamePauseLayer
+          controls={game.controls}
+          navigation={navigation}
+          route={route}
+        />
+      </View>
     );
   };
 }
@@ -413,6 +421,7 @@ function LinesGameView<TCoord extends ICoord>({
 }
 
 const styles = StyleSheet.create({
+  frame: { flex: 1 },
   trayTouch: { flex: 1 },
   screen: {
     flex: 1,

@@ -2,6 +2,7 @@ import type { Either } from '@application/common/either';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 import type { GameEngine } from '@domain/engine/game/game-engine';
+import { PlayClock } from '@domain/engine/game/play-clock';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
 import type { FinishedGameSummary } from '@domain/progress/progress-model';
@@ -17,6 +18,8 @@ import {
   type PlaceStackMove,
   type SortGameState,
 } from '@domain/variants/hexa-sort/sort-game';
+
+import { GameSessionControls } from '../game-session/game-session-controls';
 
 export type SortGameSession<TCoord extends ICoord> = GameEngine<
   ColorStack,
@@ -84,7 +87,9 @@ export interface SortGameViewModel<TCoord extends ICoord> {
  * ends (D-22). Input is ignored meanwhile by the session itself (RN-06).
  */
 export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
-  private readonly startedAt: number;
+  /** Pause, resume and quit (CU-06). */
+  readonly controls: GameSessionControls;
+  private readonly clock: PlayClock;
   private result: Promise<Either<Error, FinishGameOutput>> | null = null;
 
   constructor(
@@ -96,9 +101,20 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
       FinishedGameSummary,
       FinishGameOutput
     >,
-    private readonly now: () => number,
+    now: () => number,
   ) {
-    this.startedAt = now();
+    this.clock = new PlayClock(game, now);
+    this.controls = new GameSessionControls(game, () =>
+      this.finish({
+        gameId: 'hexa-sort',
+        levelId: this.levelId,
+        reason: 'quit',
+        score: this.game.state.score,
+        moveCount: this.game.state.moveCount,
+        durationMs: this.clock.elapsedMs,
+        seed: this.game.seed,
+      }),
+    );
   }
 
   get view(): SortGameViewModel<TCoord> {
@@ -152,15 +168,20 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
 
   /** Finishes the game once, when it is over (CU-07). */
   finishIfOver(): Promise<Either<Error, FinishGameOutput>> | null {
-    if (this.result !== null) return this.result;
-
     const summary = summarizeSortGame(
       this.game,
       this.levelId,
-      Math.max(0, this.now() - this.startedAt),
+      this.clock.elapsedMs,
     );
     if (summary === null) return null;
-    this.result = this.finishGame.execute(summary);
+    return this.finish(summary);
+  }
+
+  /** Runs CU-07 once, whether the game ended or the player quit. */
+  private finish(
+    summary: FinishedGameSummary,
+  ): Promise<Either<Error, FinishGameOutput>> {
+    this.result ??= this.finishGame.execute(summary);
     return this.result;
   }
 

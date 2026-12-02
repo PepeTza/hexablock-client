@@ -24,6 +24,7 @@ import {
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 
 import { ChipStack, ColorStackCell } from '../components/ColorStackCell';
+import { GamePauseLayer } from '../components/GamePauseLayer';
 import type {
   GameScreen,
   GameScreenProps,
@@ -112,13 +113,20 @@ export function sortGameScreen<TCoord extends ICoord>({
         {levelId === null ? t.sort.chooseLevel : t.sort.starting}
       </Text>
     ) : (
-      <SortGameView
-        navigation={navigation}
-        variantName={route.params.name}
-        levelId={levelId}
-        game={game}
-        createProjection={createProjection}
-      />
+      <View style={styles.frame}>
+        <SortGameView
+          navigation={navigation}
+          variantName={route.params.name}
+          levelId={levelId}
+          game={game}
+          createProjection={createProjection}
+        />
+        <GamePauseLayer
+          controls={game.controls}
+          navigation={navigation}
+          route={route}
+        />
+      </View>
     );
   };
 }
@@ -180,6 +188,17 @@ function SortGameView<TCoord extends ICoord>({
       .then((either) => either.fold(showFinishError, setResult))
       .catch(showFinishError);
   }, [game]);
+
+  // Pausing mid-cascade drops the lock (D-22): on resume the board is shown
+  // as it is and, if that cascade ended the game, it finishes.
+  useEffect(
+    () =>
+      game.controls.onPauseChange(() => {
+        setView(game.view);
+        finish();
+      }),
+    [game, finish],
+  );
 
   const place = useCallback(
     (coord: TCoord) => {
@@ -429,6 +448,7 @@ function FlyingChips({
 }
 
 const styles = StyleSheet.create({
+  frame: { flex: 1 },
   screen: {
     flex: 1,
     alignItems: 'center',

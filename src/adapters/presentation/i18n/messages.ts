@@ -21,6 +21,15 @@ export interface Messages {
     readonly resultNotSaved: string;
     readonly comingSoon: (variantName: string) => string;
   };
+  /** The pause button and menu of every game (CU-06). */
+  readonly pause: {
+    readonly pause: string;
+    readonly paused: string;
+    readonly resume: string;
+    readonly restart: string;
+    readonly settings: string;
+    readonly quit: string;
+  };
   readonly navigation: {
     readonly settings: string;
     readonly account: string;

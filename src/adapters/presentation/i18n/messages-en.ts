@@ -17,6 +17,14 @@ export const ENGLISH: Messages = {
     resultNotSaved: 'Game over. The result could not be saved.',
     comingSoon: (variantName) => `${variantName} is coming soon.`,
   },
+  pause: {
+    pause: 'Pause',
+    paused: 'Paused',
+    resume: 'Resume',
+    restart: 'Restart',
+    settings: 'Settings',
+    quit: 'Quit to menu',
+  },
   navigation: {
     settings: 'Settings',
     account: 'Account',

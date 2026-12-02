@@ -57,6 +57,12 @@ import type { GameId } from '@domain/progress/player-progress';
 import { LoadLanguageUseCase } from '@application/use-cases/load-language';
 import type { IAudioPlayer } from '@application/ports/audio-player';
 import { LoadFixedSeedUseCase } from '@application/use-cases/load-fixed-seed';
+import type { IAppActivity } from '@application/ports/app-activity';
+import {
+  type IPausableGame,
+  PauseOnBackgroundUseCase,
+  type StopWatching,
+} from '@application/use-cases/pause-on-background';
 import type { VariantSeedUsage } from '@domain/content/seed-config';
 import type { LevelDefinition } from '@domain/content/level-definition';
 import type { IDeviceLanguage } from '@application/ports/device-language';
@@ -128,6 +134,7 @@ import {
 } from './sort-demo';
 import { ExpoAudioPlayer } from './audio/expo-audio-player';
 import { ExpoCryptoIdGenerator } from './ids/expo-crypto-id-generator';
+import { ReactNativeAppActivity } from './lifecycle/react-native-app-activity';
 import { ExpoDeviceLanguage } from './localization/expo-device-language';
 import { ExpoSqliteDatabase } from './storage/expo-sqlite-database';
 import { SecureStoreAuthSessionStore } from './storage/secure-store-auth-session-store';
@@ -164,6 +171,11 @@ export interface AppServices {
   /** The game screen of each registered variant, by `gameId` (#241). */
   readonly gameScreens: Pick<GameScreenRegistry, 'screenFor'>;
   /**
+   * While a game is on screen, going to the background pauses it (CU-06,
+   * RN-07); returns how to stop watching when the game leaves the screen.
+   */
+  readonly watchBackground: (game: IPausableGame) => StopWatching;
+  /**
    * Called once when the app opens: sends what an earlier launch left queued
    * (CU-12) and refreshes levels and seed configuration (CU-15).
    */
@@ -196,6 +208,8 @@ export interface AppServiceDependencies {
   readonly deviceLanguage?: IDeviceLanguage;
   /** Audio playback adapter (RF-18); `expo-audio` by default. */
   readonly audioPlayer?: IAudioPlayer;
+  /** When the app goes to the background (CU-06); React Native's `AppState` by default. */
+  readonly appActivity?: IAppActivity;
   /** The variants of the app; `appVariants` by default. */
   readonly variants?: (wiring: VariantWiring) => readonly VariantRegistration[];
 }
@@ -544,6 +558,9 @@ export function createAppServices(
     if (levelValidator !== undefined)
       levelValidators.set(factory.gameId, levelValidator);
   }
+  const pauseOnBackground = new PauseOnBackgroundUseCase(
+    deps.appActivity ?? new ReactNativeAppActivity(),
+  );
   // One list for the registries and the content refresh, so they never drift.
   const variants = registrations.map(({ factory }) => factory);
   const refreshContent = createContentRefresh({
@@ -568,6 +585,11 @@ export function createAppServices(
     loadAudioSettings,
     loadLevels,
     gameScreens,
+    watchBackground: (game) =>
+      pauseOnBackground.execute(game).fold(
+        () => () => undefined,
+        (stop) => stop,
+      ),
     onAppOpen: () => {
       void syncProgress.execute(undefined);
       void refreshContent.execute(undefined);
