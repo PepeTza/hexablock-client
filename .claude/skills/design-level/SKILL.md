@@ -44,6 +44,14 @@ of the order (RN-37), so a level must be right before it ships.
 
 ## 4. Add it
 
+- **Publish first, then bundle.** A bundled level is a copy of the level
+  published on the server: publish it from the admin panel (or
+  `POST /levels/{gameId}`), then save what `GET /levels/{gameId}` returns
+  (server `id` UUID, `order`, `publishedAt`, `spec`) as the bundled file,
+  unchanged. Progress, scores and the leaderboard reference the server's
+  `id`, and the content refresh lists one level per `order` (CU-15, #91).
+  A published level can never be fixed or removed, so validate before
+  publishing.
 - One file per level, in `levels/<game-id>/`, with a name that keeps the
   order obvious (the exact convention is set by the first level task).
 - A test loads every file of the folder and validates it, so a broken level
