@@ -7,6 +7,7 @@ import { LevelBuilder } from '@domain/content/level-builder';
 import { SORT_DEMO_FACTORY, SORT_DEMO_ID } from '@frameworks/sort-demo';
 import { HexDirection } from '@domain/engine/hex/hex-geometry';
 import { FakeAppActivity } from '@test/builders/game-session-test-builder';
+import { playThrough } from '@test/builders/demo-test-builder';
 import {
   aLevelBasedVariant,
   aLinesGameIn,
@@ -847,4 +848,52 @@ it('should_pause_the_game_on_screen_when_the_app_goes_to_the_background', () => 
 
   // Assert (RN-07, CU-06 A3)
   expect(game.controls.isPaused).toBe(true);
+});
+
+it('should_replay_the_same_states_on_every_run_when_a_registered_variant_has_a_demo', () => {
+  // Arrange: whatever variants the app registers with a demo (#118).
+  const app = aWiredApp({ database: new NodeSqliteDatabase() });
+  const demos = app.registrations.flatMap(({ demo }) =>
+    demo === undefined ? [] : [demo],
+  );
+
+  // Act
+  const runs = demos.map((demo) => [playThrough(demo()), playThrough(demo())]);
+
+  // Assert (RN-05): each demo plays every move it lists, the same each time.
+  expect(demos.length).toBeGreaterThan(0);
+  for (const [first, second] of runs) {
+    expect(first?.steps.every((step) => step === 'played')).toBe(true);
+    expect(second?.frames).toEqual(first?.frames);
+  }
+});
+
+it('should_offer_the_demo_of_each_registered_variant_that_has_one_and_no_other', () => {
+  // Arrange
+  const app = aWiredApp({ database: new NodeSqliteDatabase() });
+
+  // Act
+  const offered = app.registrations.map(({ factory, demo }) => ({
+    registered: demo !== undefined,
+    offered: app.services.menuDemos.demoFor(factory.gameId) !== undefined,
+  }));
+
+  // Assert: the menu shows exactly the registered demos.
+  for (const { registered, offered: isOffered } of offered) {
+    expect(isOffered).toBe(registered);
+  }
+});
+
+it('should_keep_the_placeholder_when_a_variant_is_registered_without_a_demo', () => {
+  // Arrange
+  const services = createAppServices({
+    database: new NodeSqliteDatabase(),
+    variants: () => [aLevelBasedVariant('hexa-quest')],
+  });
+
+  // Act
+  const demo = services.menuDemos.demoFor('hexa-quest');
+
+  // Assert
+  expect(demo).toBeUndefined();
 });

@@ -5,6 +5,7 @@ import type {
   BoardPoint,
   BoardProjectionFactory,
 } from '@adapters/presentation/board/board-projection';
+import type { ICellRenderer } from '@adapters/presentation/demo/demo-replay';
 import type { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines-game-presenter';
 import type { LinesPlacementPreview } from '@adapters/presentation/hexa-lines/lines-placement-preview';
 import type { ICoord } from '@domain/engine/geometry/coord';
@@ -170,6 +171,17 @@ interface LinesGameViewProps<TCoord extends ICoord> {
   readonly createProjection: BoardProjectionFactory<TCoord>;
 }
 
+const EMPTY_CELL_COLOR = '#cfd9e8';
+const PLACED_CELL_COLOR = '#2859aa';
+
+/** Cell renderer of Hexa Lines for the menu demo (#118): placed or empty. */
+export const linesCellRenderer: ICellRenderer<string> = {
+  look: (cell) => ({
+    color: cell === undefined ? EMPTY_CELL_COLOR : PLACED_CELL_COLOR,
+    label: null,
+  }),
+};
+
 /**
  * The tray under the Hexa Lines board, in cell units (RNF-07): its height,
  * the height of the centre of its pieces from its top, and the width its
@@ -323,8 +335,8 @@ function LinesGameView<TCoord extends ICoord>({
             ? '#66b693'
             : '#d56b6b'
           : occupied
-            ? '#2859aa'
-            : '#cfd9e8';
+            ? PLACED_CELL_COLOR
+            : EMPTY_CELL_COLOR;
       canvasCells.push({ point: center, size: size * 0.91, color });
     }
 
