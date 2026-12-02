@@ -23,14 +23,16 @@ function readConfig(value: unknown): SeedConfig | null {
 /**
  * Translates the body of `GET /seed-config/{gameId}` (`api-contracts.md` §7)
  * into entries; `null` when any part cannot be read, so a half-read answer
- * never replaces a good stored one.
+ * never replaces a good stored one. The shape of the answer says where the
+ * seed is set, whatever the variant (#242): a `levels` list for a variant
+ * with a seed per level, one `config` for a variant with one seed.
  */
 function readEntries(
   gameId: GameId,
   data: unknown,
 ): readonly SeedSettingsEntry[] | null {
   if (!record(data) || data.gameId !== gameId) return null;
-  if (gameId !== 'hexa-sort') {
+  if (!Object.hasOwn(data, 'levels')) {
     const config = readConfig(data.config);
     return config === null ? null : [{ levelId: null, config }];
   }
@@ -52,7 +54,9 @@ function readEntries(
  * (`ISeedConfigApi`) and stores it on the phone. `findSeedConfig` reads one
  * entry straight from the server with a short deadline; the app now starts
  * games from the stored copy, so it is kept for callers that need the live
- * value. Unavailable data is never an error: the caller keeps what it has.
+ * value; a game without a seed is answered `400` by the server, so it gets
+ * `null` too. Unavailable data is never an error: the caller keeps what it
+ * has.
  */
 export class HttpSeedConfigReader
   implements ISeedConfigRepository, ISeedConfigApi
@@ -79,8 +83,6 @@ export class HttpSeedConfigReader
     gameId: GameId,
     levelId?: string,
   ): Promise<SeedConfig | null> {
-    if (gameId === 'hexa-fit' || (gameId === 'hexa-sort' && !levelId))
-      return null;
     const entries = await this.withDeadline((signal) =>
       this.read(gameId, signal),
     );
