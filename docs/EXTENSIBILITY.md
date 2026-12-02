@@ -151,18 +151,18 @@ rule of §1 and are candidates for a refactor that reads `usesSeed` and
   level selection, leaderboard and account screens: they read the menu list
   and the generic result.
 
-### Tests that change
+### Existing tests
 
-`test/adapters/presentation/main-menu/main-menu-presenter.test.ts` has two
-tests that assert the real `MENU_VARIANTS` list (the four IDs in order, and
-the new entry at index 4). Adding a variant breaks them, so they are updated
-in the same pull request; a follow-up can make them build their own list,
-as the other tests of that file do.
+No existing test changes: adding a variant must not break any test (a test
+that fails only because a variant was added is a false positive). Tests
+build their own variant lists instead of asserting the app's
+`MENU_VARIANTS`.
 
 ### Checklist
 
 - [ ] `git diff --stat main` shows only the new files, the touched files of
-      the tables above that apply to the variant, and the menu tests.
+      the tables above that apply to the variant.
+- [ ] Every existing test still passes without being edited.
 - [ ] Lint passes: the variant imports nothing from another variant.
 - [ ] No **new** `if` or `switch` on `gameId`, except the branch of
       `VariantPlaceholderScreen` and the known-debt places above.
@@ -184,7 +184,8 @@ worktree; it is never merged.
 
 | Date | Who | Variant | Result |
 |---|---|---|---|
-| 2026-12-01 | Claude Code, dry run for #64 | `hexa-paint`: tap a cell to paint it, win when all are painted; one domain file (`Paint` cell, `PaintMove`, rules on `BaseGameRules`, scoring, `startPaintGame`, progress model, factory) | Type-check and lint passed with no change to the engine or the application layer. Registering it took one line in the composition root and one menu entry. Two main-menu presenter tests failed because they assert the real menu list (§3). Not wired to a screen: that needs the `AppServices` field and the screen branch of §3 |
+| 2026-12-01 | Claude Code, dry run for #64 | `hexa-paint`: tap a cell to paint it, win when all are painted; one domain file (`Paint` cell, `PaintMove`, rules on `BaseGameRules`, scoring, `startPaintGame`, progress model, factory) | Type-check and lint passed with no change to the engine or the application layer. Registering it took one line in the composition root and one menu entry. Two main-menu presenter tests failed because they asserted the real menu list. Not wired to a screen: that needs the `AppServices` field and the screen branch of §3 |
+| 2026-12-02 | Claude Code, after rewriting those two tests (#64) | `hexa-paint` again | Type-check and lint passed and all 654 tests passed with no test edited; only the composition root and `menu-variants.ts` changed |
 | 2026-12-11 | | | |
 | 2026-12-12 | | | |
 
