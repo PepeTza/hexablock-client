@@ -55,9 +55,11 @@ it('should_return_no_configuration_when_the_network_is_unavailable', async () =>
   expect(result).toBeNull();
 });
 
-it('should_skip_the_request_when_the_game_does_not_use_a_seed', async () => {
-  // Arrange
-  const request = jest.fn();
+it('should_return_no_configuration_when_the_server_rejects_a_game_without_a_seed', async () => {
+  // Arrange: `400` is the contract's answer for a variant without a seed.
+  const request = jest
+    .fn()
+    .mockResolvedValue(Response.json({ code: 'bad-request' }, { status: 400 }));
   const repository = new HttpSeedConfigReader(base, request);
 
   // Act
@@ -65,7 +67,26 @@ it('should_skip_the_request_when_the_game_does_not_use_a_seed', async () => {
 
   // Assert
   expect(result).toBeNull();
-  expect(request).not.toHaveBeenCalled();
+});
+
+it('should_read_the_level_list_when_any_variant_answers_with_levels', async () => {
+  // Arrange: a fifth, level-based variant the reader has never heard of.
+  const request = jest.fn().mockResolvedValue(
+    Response.json({
+      gameId: 'hexa-quest',
+      levels: [{ levelId: 'map-1', config: { mode: 'fixed', value: 7 } }],
+    }),
+  );
+  const api = new HttpSeedConfigReader(base, request);
+
+  // Act
+  const download = await api.fetch('hexa-quest');
+
+  // Assert
+  expect(download).toEqual({
+    status: 'ok',
+    entries: [{ levelId: 'map-1', config: { mode: 'fixed', value: 7 } }],
+  });
 });
 it('should_fall_back_and_cancel_when_the_seed_request_never_settles', async () => {
   // Arrange
