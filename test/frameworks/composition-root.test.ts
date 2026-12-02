@@ -20,7 +20,11 @@ import {
   FakeSeedConfigApi,
 } from '@test/builders/content-test-builder';
 import { FakeDeviceLanguage } from '@test/builders/language-test-builder';
-import { NodeSqliteDatabase } from '@test/builders/node-sqlite-database';
+import { FakeAudioPlayer } from '@test/builders/audio-test-builder';
+import {
+  aTemporaryDatabaseFile,
+  NodeSqliteDatabase,
+} from '@test/builders/node-sqlite-database';
 import {
   aLinesProgress,
   FakeProgressApi,
@@ -496,6 +500,81 @@ it('should_start_in_the_phones_language_and_switch_the_menu_when_the_player_pick
     expect(english.variants[0]?.progressLabel).toBe('Best: 0');
     expect(services.texts.language).toBe('en');
     expect(redrawn).toEqual(['en']);
+  } finally {
+    info.mockRestore();
+  }
+});
+
+it('should_load_persisted_audio_settings_and_apply_them_when_the_app_opens', async () => {
+  // Arrange: the player previously muted music in an earlier launch.
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const file = aTemporaryDatabaseFile();
+  try {
+    const firstDb = new NodeSqliteDatabase(file.path);
+    const firstServices = createAppServices({
+      database: firstDb,
+      audioPlayer: new FakeAudioPlayer(),
+    });
+    await firstServices.loadAudioSettings();
+    const toggleError = await firstServices.settings.toggleMusic();
+    firstDb.close();
+
+    // Act: a new app launch loads from the same SQLite database file.
+    const secondDb = new NodeSqliteDatabase(file.path);
+    const secondAudio = new FakeAudioPlayer();
+    const secondServices = createAppServices({
+      database: secondDb,
+      audioPlayer: secondAudio,
+    });
+    await secondServices.loadAudioSettings();
+    secondDb.close();
+
+    // Assert
+    expect(toggleError).toBeNull();
+    expect(secondServices.settings.audioSettings).toEqual({
+      soundEffectsEnabled: true,
+      musicEnabled: false,
+    });
+    expect(secondAudio.applied).toEqual([
+      { soundEffectsEnabled: true, musicEnabled: false },
+    ]);
+  } finally {
+    file.cleanUp();
+    info.mockRestore();
+  }
+});
+
+it('should_play_move_and_outcome_effects_when_a_lines_game_plays_and_finishes', async () => {
+  // Arrange
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const audioPlayer = new FakeAudioPlayer();
+  try {
+    const services = createAppServices({
+      database: new NodeSqliteDatabase(),
+      progressApi: new FakeProgressApi(),
+      audioPlayer,
+    });
+    await services.loadAudioSettings();
+    const game = services.startLines(7);
+
+    // Act
+    for (let turn = 0; turn < 100; turn++) {
+      const { board, tray } = game.view;
+      const candidate = tray
+        .flatMap((piece, slot) =>
+          piece === null ? [] : board.map(({ coord }) => ({ coord, slot })),
+        )
+        .find(({ coord, slot }) => game.preview(slot, coord).valid);
+      if (candidate === undefined) break;
+      game.place(candidate.slot, candidate.coord);
+    }
+    await game.finishIfOver();
+
+    // Assert
+    expect(audioPlayer.playedEffects).toContain('move');
+    expect(
+      audioPlayer.playedEffects[audioPlayer.playedEffects.length - 1],
+    ).toBe('defeat');
   } finally {
     info.mockRestore();
   }

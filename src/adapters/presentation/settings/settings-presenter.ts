@@ -1,6 +1,11 @@
 import type { Either } from '@application/common/either';
 import type { ChangeLanguageCommand } from '@application/use-cases/change-language';
+import type { UpdateAudioSettingsCommand } from '@application/use-cases/update-audio-settings';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
+import {
+  type AudioSettings,
+  DEFAULT_AUDIO_SETTINGS,
+} from '@domain/settings/audio-settings';
 import { type Language, SUPPORTED_LANGUAGES } from '@domain/settings/language';
 
 import { LANGUAGE_NAMES } from '../i18n/catalogs';
@@ -18,32 +23,59 @@ export interface LanguageOption {
 export interface SettingsViewModel {
   readonly languageTitle: string;
   readonly languages: readonly LanguageOption[];
+  readonly audioTitle: string;
+  readonly soundEffectsLabel: string;
+  readonly soundEffectsEnabled: boolean;
+  readonly musicLabel: string;
+  readonly musicEnabled: boolean;
 }
 
 /** Dependencies of `SettingsPresenter`, wired in the composition root. */
 export interface SettingsPresenterDependencies {
   readonly changeLanguage: AsyncCommandService<ChangeLanguageCommand, Language>;
+  readonly updateAudioSettings: AsyncCommandService<
+    UpdateAudioSettingsCommand,
+    AudioSettings
+  >;
   readonly texts: ITextSource;
+  readonly initialAudioSettings?: AudioSettings;
 }
 
 /**
- * Presenter for the settings screen (CU-09, HU06): lists the supported
- * languages, marking the current one, and forwards the player's choice to
- * `ChangeLanguageUseCase`. The texts switch through `LanguageChanged`, not
- * through this presenter.
+ * Presenter for the settings screen (CU-09, HU05, HU06): lists the supported
+ * languages, exposes the sound-effect and music toggles, and forwards changes
+ * to their respective use cases.
  */
 export class SettingsPresenter {
-  constructor(private readonly deps: SettingsPresenterDependencies) {}
+  private currentAudio: AudioSettings;
+
+  constructor(private readonly deps: SettingsPresenterDependencies) {
+    this.currentAudio = deps.initialAudioSettings ?? DEFAULT_AUDIO_SETTINGS;
+  }
+
+  get audioSettings(): AudioSettings {
+    return this.currentAudio;
+  }
+
+  setAudioSettings(audioSettings: AudioSettings): void {
+    this.currentAudio = audioSettings;
+  }
 
   load(): SettingsViewModel {
     const current = this.deps.texts.language;
+    const settingsMessages = this.deps.texts.messages().settings;
     return {
-      languageTitle: this.deps.texts.messages().settings.language,
+      languageTitle: settingsMessages.language,
       languages: SUPPORTED_LANGUAGES.map((language) => ({
         language,
         label: LANGUAGE_NAMES[language],
         selected: language === current,
       })),
+      audioTitle: settingsMessages.audio,
+      soundEffectsLabel: settingsMessages.soundEffects,
+      soundEffectsEnabled: this.currentAudio.soundEffectsEnabled,
+      musicLabel: settingsMessages.music,
+      musicEnabled: this.currentAudio.musicEnabled,
     };
   }
 
@@ -54,5 +86,31 @@ export class SettingsPresenter {
     return outcome !== null && outcome.isRight()
       ? null
       : this.deps.texts.messages().settings.languageSaveFailed;
+  }
+
+  /** `null` when sound effects toggled; otherwise the message to show. */
+  toggleSoundEffects(): Promise<string | null> {
+    return this.saveAudioSettings({
+      ...this.currentAudio,
+      soundEffectsEnabled: !this.currentAudio.soundEffectsEnabled,
+    });
+  }
+
+  /** `null` when music toggled; otherwise the message to show. */
+  toggleMusic(): Promise<string | null> {
+    return this.saveAudioSettings({
+      ...this.currentAudio,
+      musicEnabled: !this.currentAudio.musicEnabled,
+    });
+  }
+
+  private async saveAudioSettings(next: AudioSettings): Promise<string | null> {
+    const outcome: Either<Error, AudioSettings> | null =
+      await this.deps.updateAudioSettings.execute(next).catch(() => null);
+    if (outcome !== null && outcome.isRight()) {
+      this.currentAudio = outcome.value;
+      return null;
+    }
+    return this.deps.texts.messages().settings.audioSaveFailed;
   }
 }

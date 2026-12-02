@@ -43,6 +43,10 @@ export interface Messages {
   readonly settings: {
     readonly language: string;
     readonly languageSaveFailed: string;
+    readonly audio: string;
+    readonly soundEffects: string;
+    readonly music: string;
+    readonly audioSaveFailed: string;
   };
   readonly account: {
     readonly loading: string;
