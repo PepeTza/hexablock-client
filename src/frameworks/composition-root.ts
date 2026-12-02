@@ -308,12 +308,7 @@ export function appVariants({
     {
       factory: linesFactory,
       screen: linesGameScreen({
-        start: (seed = Date.now() >>> 0) =>
-          new LinesGamePresenter(
-            withMoveAudio(createLinesGame(seed), audioPlayer),
-            finishGame,
-            Date.now,
-          ),
+        start: startLinesWith(finishGame, audioPlayer),
         loadSeed: () => loadFixedSeed(linesFactory.gameId),
         createProjection: createBoardProjection,
       }),
@@ -363,6 +358,22 @@ export function appVariants({
       }),
     },
   ];
+}
+
+/**
+ * How the app starts a Hexa Lines game: with the seed, or a random one, and
+ * its end wired to `finishGame` (CU-01, CU-07).
+ */
+export function startLinesWith(
+  finishGame: VariantWiring['finishGame'],
+  audioPlayer: IAudioPlayer,
+): (seed?: number) => LinesGamePresenter<HexCoord> {
+  return (seed = Date.now() >>> 0) =>
+    new LinesGamePresenter(
+      withMoveAudio(createLinesGame(seed), audioPlayer),
+      finishGame,
+      Date.now,
+    );
 }
 
 /**
