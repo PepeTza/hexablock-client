@@ -69,10 +69,16 @@ engine returned by its own start function, and its game screen keeps that
 presenter in a closure (below), so the generic code keeps the erased
 `IGameSession` and a plain `GameScreen`, with no cast.
 
-**Planned, not built:** a finer presentation registry where each variant
-registers a cell renderer (`ICellRenderer<TCell>`) and an input mapper
-(`IInputMapper<TMove>`), so a variant could reuse a shared board screen.
-Today each variant brings its whole game screen instead.
+**Menu demo (optional, #118, D-31):** a `DemoScript<TMove>` (a seed and a
+fixed list of moves, next to the presenter) and a cell renderer
+(`ICellRenderer<TCell>`: colour and label of a cell, implemented in the
+game screen file with its own colours). The composition root wraps them in
+a `DemoReplay` on the variant's real engine; the main menu plays it on the
+variant's card. Without one, the card keeps its placeholder.
+
+**Planned, not built:** an input mapper (`IInputMapper<TMove>`), which with
+the cell renderer would let a variant reuse a shared board screen. Today
+each variant brings its whole game screen instead.
 
 ### Frameworks (layer 4)
 

@@ -64,8 +64,13 @@ source as a field of the rules. Name every pattern in the class doc comment
   the status message at `PORTRAIT_LAYOUT.status` so it never moves the
   board. Leave `PORTRAIT_LAYOUT.topInset` above the header for the
   pause button (`GamePauseLayer`, D-29).
-- The finer presentation registry (`ICellRenderer`, `IInputMapper`) is
-  planned, not built (`EXTENSIBILITY.md` §2).
+- Menu demo (optional, D-31): a `DemoScript` (seed + moves the engine
+  accepts) next to the presenter and an `ICellRenderer<TCell>` exported by
+  the screen file; register `demo: () => new DemoReplay(start, script,
+  renderer, unit)` in the `appVariants` entry. The composition-root test
+  replays every registered demo, so a move the engine rejects fails it.
+- The input mapper (`IInputMapper`) is planned, not built
+  (`EXTENSIBILITY.md` §2).
 
 ## 4. Register — the only changes outside the variant's files
 
