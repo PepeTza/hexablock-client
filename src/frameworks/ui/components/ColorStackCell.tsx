@@ -1,4 +1,6 @@
 import type { BoardPoint } from '@adapters/presentation/board/board-projection';
+import { chipTowerLayers } from '@adapters/presentation/board/chip-tower';
+import { Fragment } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { HexCell } from './HexCell';
@@ -24,9 +26,27 @@ function chipColor(color: number): string {
   return CHIP_COLORS[color % CHIP_COLORS.length] ?? '#000000';
 }
 
+/** The same colour with each channel scaled down, for a tile's edge. */
+function darker(hex: string): string {
+  const value = parseInt(hex.slice(1), 16);
+  const channel = (shift: number) =>
+    Math.round(((value >> shift) & 0xff) * EDGE_SHADE)
+      .toString(16)
+      .padStart(2, '0');
+  return `#${channel(16)}${channel(8)}${channel(0)}`;
+}
+
+/** A chip tile is a little smaller than its cell, so the cell rim shows. */
+const TILE_SCALE = 0.9;
+/** How far a tile's darker edge shows below it, in cell sizes. */
+const EDGE_DEPTH = 0.07;
+/** Brightness of a tile's edge compared with its face. */
+const EDGE_SHADE = 0.62;
+
 /**
- * A hex cell with its stack of chips drawn bottom to top, as thin bars, and
- * the number of chips on top so tall stacks stay readable.
+ * A hex cell with its stack of chips drawn as a tower of hex tiles, bottom
+ * to top, and the number of chips on the top tile so tall stacks stay
+ * readable.
  */
 export function ColorStackCell({
   point,
@@ -50,8 +70,11 @@ export function ColorStackCell({
 }
 
 /**
- * Chips drawn bottom to top around `point`, without a cell: on a stack, or
- * flying between stacks during a cascade (then without the count).
+ * Chips drawn as a tower of hex tiles around `point`, without a cell: on a
+ * stack, or flying between stacks during a cascade (then without the count).
+ * Each tile has a darker edge under it, so the tower reads as stacked chips;
+ * `chipTowerLayers` decides where each tile goes (#249). A tall tower covers
+ * part of the cell above it, so the board draws its cells top to bottom.
  */
 export function ChipStack({
   point,
@@ -64,54 +87,63 @@ export function ChipStack({
   chips: readonly number[];
   showCount?: boolean;
 }) {
-  const barWidth = size * 1.1;
-  const space = size * 1.3;
-  const barHeight = Math.min(size * 0.2, space / Math.max(1, chips.length));
+  const tile = size * TILE_SCALE;
+  const edge = Math.max(1, size * EDGE_DEPTH);
+  const layers = chipTowerLayers(chips.length, size);
+  const top = layers[layers.length - 1] ?? 0;
   return (
-    <View
-      pointerEvents="none"
-      style={[
-        styles.stack,
-        {
-          left: point.x - barWidth / 2,
-          top: point.y - space / 2,
-          width: barWidth,
-          height: space,
-        },
-      ]}
-    >
-      {chips.map((color, index) => (
+    <>
+      {chips.map((color, index) => {
+        const y = point.y + (layers[index] ?? 0);
+        const face = chipColor(color);
+        return (
+          <Fragment key={index}>
+            <HexCell
+              point={{ x: point.x, y: y + edge }}
+              size={tile}
+              color={darker(face)}
+            />
+            <HexCell point={{ x: point.x, y }} size={tile} color={face} />
+          </Fragment>
+        );
+      })}
+      {showCount && chips.length > 0 && (
         <View
-          key={index}
-          style={[
-            styles.chip,
-            {
-              height: Math.max(1, barHeight - 1),
-              backgroundColor: chipColor(color),
-            },
-          ]}
-        />
-      ))}
-      {showCount && (
-        <Text
+          pointerEvents="none"
           style={[
             styles.count,
-            { fontSize: Math.max(10, Math.round(size * 0.32)) },
+            {
+              left: point.x - size,
+              top: point.y + top - size,
+              width: size * 2,
+              height: size * 2,
+            },
           ]}
         >
-          {chips.length}
-        </Text>
+          <Text
+            style={[
+              styles.countText,
+              { fontSize: Math.max(10, Math.round(size * 0.36)) },
+            ]}
+          >
+            {chips.length}
+          </Text>
+        </View>
       )}
-    </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  stack: {
+  count: {
     position: 'absolute',
-    flexDirection: 'column-reverse',
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  chip: { width: '100%', borderRadius: 2, marginTop: 1 },
-  count: { fontWeight: '700', color: '#17243c' },
+  countText: {
+    fontWeight: '700',
+    color: '#ffffff',
+    textShadowColor: 'rgba(0, 0, 0, 0.45)',
+    textShadowRadius: 2,
+  },
 });

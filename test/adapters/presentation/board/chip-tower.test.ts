@@ -1,0 +1,44 @@
+import { ChipTowerTestBuilder } from '../../../builders/chip-tower-test-builder';
+
+describe('chipTowerLayers', () => {
+  it('should_raise_each_layer_one_step_above_the_one_below_when_the_stack_is_short', () => {
+    // Arrange
+    const tower = new ChipTowerTestBuilder()
+      .givenACellOfSize(20)
+      .givenAStackOf(3);
+
+    // Act
+    tower.whenTheTowerIsLaidOut();
+
+    // Assert: one step is 0.13 of the cell size.
+    tower.thenEachLayerRisesBy(2.6);
+    tower.thenTheBottomChipSitsOnTheCell();
+  });
+
+  it('should_keep_the_tower_within_its_maximum_height_when_the_stack_is_tall', () => {
+    // Arrange
+    const tower = new ChipTowerTestBuilder()
+      .givenACellOfSize(20)
+      .givenAStackOf(30);
+
+    // Act
+    tower.whenTheTowerIsLaidOut();
+
+    // Assert: at most 0.9 of the cell size, shared by the 29 steps.
+    tower.thenTheTowerIsAtMost(18);
+    tower.thenEachLayerRisesBy(18 / 29);
+  });
+
+  it('should_return_no_layers_when_the_stack_is_empty', () => {
+    // Arrange
+    const tower = new ChipTowerTestBuilder()
+      .givenACellOfSize(20)
+      .givenAStackOf(0);
+
+    // Act
+    tower.whenTheTowerIsLaidOut();
+
+    // Assert
+    tower.thenThereAreNoLayers();
+  });
+});

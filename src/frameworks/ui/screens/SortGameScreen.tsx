@@ -234,6 +234,10 @@ function SortGameView<TCoord extends ICoord>({
     size,
   );
   const cellSize = size * 0.92;
+  // Top to bottom: a tall tower covers part of the cell above it (#249).
+  const cellsTopToBottom = [...board].sort(
+    (a, b) => projection.centerOf(a.coord).y - projection.centerOf(b.coord).y,
+  );
 
   drop.current = (finger) => {
     const origin = boardOrigin.current;
@@ -264,7 +268,7 @@ function SortGameView<TCoord extends ICoord>({
         testID="sort-board"
         style={{ width: boardWidth, height: boardHeight }}
       >
-        {board.map(({ coord, chips }) => {
+        {cellsTopToBottom.map(({ coord, chips }) => {
           const center = projection.centerOf(coord);
           return (
             <View
