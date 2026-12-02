@@ -2260,6 +2260,29 @@ One entry per significant use. Copy the template.
 - **Lessons / limitations:** The board view supplies the occupied cells of a
   placed piece. Its actual drag performance still needs a device run.
 
+### 2026-12-02 — Per-variant data in the registration (issue #242)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (cloud session, unattended).
+- **Issue / PR:** #242 (branch `refactor/242-variant-registration-data`),
+  second of the five stacked issues; same prompt as #241.
+- **Result:** `SeedScope` and `seedScopeOf` in the domain; the seed settings
+  use cases validate against the variants they receive; the app's and the
+  panel's HTTP adapters read the answer's shape; `LoadFixedSeedUseCase`;
+  bundled levels and level validators in each `appVariants` entry; the panel
+  lists its variants once; Object Mother fakes for the seed ports and a
+  level-based test variant.
+- **Team modifications:** none yet; pending the owner's review.
+- **Lessons / limitations:**
+  - Making seeds load per level means Hexa Sort now plays the seed the admin
+    fixed for a level; before, it always drew a random one. It is a
+    behaviour change, written in the PR for the owner's approval.
+  - The `review` agent found the seed lookup rule twice (here and in
+    `StartGameUseCase`); both now call `findFixedSeed`.
+  - The panel's list of variants cannot be checked against the factories
+    from a test today (the app's Jest ignores `admin/`), so it can drift.
+  - One existing test changed: the HTTP reader no longer skips the request
+    for Hexa Fit by name; the server's 400 gives the same `null`.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
