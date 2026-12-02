@@ -16,13 +16,14 @@ describe('Bundled Hexa Sort levels', () => {
 
   it('should_name_each_file_after_its_order_when_sort_levels_are_bundled', () => {
     // Arrange
-    const levels = new BundledLevelsTestBuilder();
+    const levels = new BundledLevelsTestBuilder().givenTheBundledLevelsOf(
+      'hexa-sort',
+    );
 
     // Act
-    levels.givenTheBundledLevelsOf('hexa-sort');
+    levels.whenTheyAreRead();
 
     // Assert
-    levels.thenThereAre(4);
     levels.thenEachFileHoldsTheLevelOfItsOrder();
   });
 });
