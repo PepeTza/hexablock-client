@@ -517,7 +517,7 @@ approval per commit, every agent needs its human at each gate of the
 
 ## 7. Pending decisions
 
-Twenty-eight decisions, each with a recommendation. The five due on 11-12 block
+Twenty-nine decisions, each with a recommendation. The five due on 11-12 block
 the setup. The **Status** column is updated when a decision is taken (the
 record is `architecture.md` §10, or the document named in **Status**) or
 resolved by a pull request.
@@ -552,6 +552,7 @@ resolved by a pull request.
 | 26 | Where per-variant data lives: bundled levels, level validators, where the seed is set (found in #64) | Closed lists and `gameId` branches in the application, the HTTP adapter and the composition root / data in each variant's registration, the seed scope derived from `usesSeed` and `usesLevels` / an explicit `seedScope` on `IVariantFactory` | **Registration + derived scope:** no domain interface changes, and the seed scope already matches D-15 and CU-01 | 12-11 (before the rehearsals) | Taken (12-02, client #242, approved by PepeTza): architecture §10 D-28 |
 | 27 | How pause, background and the game clock are built (T35) | Presenters listen to `AppState` and time themselves / a port for the app's activity, a use case that pauses on background and a clock that observes the session's events | **Port + use case + `PlayClock`:** the application never imports React Native, and the clock follows the D-22 states without checking the status | 12-07 (I4) | Taken (12-02, client #95, approved by PepeTza): architecture §10 D-29 |
 | 28 | How the game screens fit different screen sizes (HU02) | Each screen subtracts a guessed controls height from the window / a scroll view / measure the space left for the board and fit a drawing given in cell units | **Measure + fit:** no guessed heights, one policy tested on three screens, the values as data | 12-07 (I4) | Taken (12-02, client #96, approved by PepeTza): architecture §10 D-30 |
+| 29 | Where the menu demos come from (#118) | Recorded videos / a separate presentation factory per variant / a `demo` in each variant's registration, replayed on its engine through its cell renderer | **Registration + `DemoReplay`:** the same place as the screen and the levels (D-27, D-28), no assets, the generic engine at work | 12-07 (I4) | Proposed and implemented (12-02, client #118): architecture §10 D-31; PepeTza confirms it before the merge |
 
 ### Possible over-engineering
 
