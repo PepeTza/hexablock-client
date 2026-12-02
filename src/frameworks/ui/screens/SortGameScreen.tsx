@@ -12,7 +12,6 @@ import type {
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import { useFocusEffect } from '@react-navigation/native';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -25,14 +24,14 @@ import {
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 
 import { ChipStack, ColorStackCell } from '../components/ColorStackCell';
-import type { RootStackParamList } from '../navigation/routes';
-import { useServices } from '../services/ServicesContext';
+import type {
+  GameScreen,
+  GameScreenProps,
+} from '../navigation/game-screen-registry';
 import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
 
 /** A drawn cell is a little smaller than its slot, so cells show a gap. */
 const CELL_SCALE = 0.92;
-
-type Props = NativeStackScreenProps<RootStackParamList, 'Variant'>;
 
 /** How long each cascade step stays on screen: animation timing only. */
 const FRAME_MS = 350;
@@ -62,31 +61,46 @@ function boardInFlight<TCoord extends ICoord>(
 }
 
 interface SortGameViewProps<TCoord extends ICoord> {
-  readonly navigation: Props['navigation'];
+  readonly navigation: GameScreenProps['navigation'];
   readonly variantName: string;
   readonly levelId: string;
   readonly game: SortGamePresenter<TCoord>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
 }
 
-/** Passive screen for Hexa Sort: starts the chosen level and renders it. */
-export function SortGameScreen({ navigation, route }: Props) {
-  const t = useMessages();
-  const { startSort, createBoardProjection } = useServices();
-  const levelId = route.params.levelId ?? null;
-  const [game] = useState(() => (levelId === null ? null : startSort(levelId)));
+/** What the composition root gives the Hexa Sort screen (#241). */
+export interface SortGameScreenWiring<TCoord extends ICoord> {
+  /** Starts the chosen level. */
+  readonly start: (levelId: string) => SortGamePresenter<TCoord>;
+  readonly createProjection: BoardProjectionFactory<TCoord>;
+}
 
-  return game === null || levelId === null ? (
-    <Text accessibilityLiveRegion="polite">{t.sort.chooseLevel}</Text>
-  ) : (
-    <SortGameView
-      navigation={navigation}
-      variantName={route.params.name}
-      levelId={levelId}
-      game={game}
-      createProjection={createBoardProjection}
-    />
-  );
+/**
+ * Factory of the passive Hexa Sort screen: it starts the chosen level and
+ * renders it. The typed presenter stays inside this closure, so the
+ * `Variant` route only sees a `GameScreen` (#241, no casts).
+ */
+export function sortGameScreen<TCoord extends ICoord>({
+  start,
+  createProjection,
+}: SortGameScreenWiring<TCoord>): GameScreen {
+  return function SortGameScreen({ navigation, route }: GameScreenProps) {
+    const t = useMessages();
+    const levelId = route.params.levelId ?? null;
+    const [game] = useState(() => (levelId === null ? null : start(levelId)));
+
+    return game === null || levelId === null ? (
+      <Text accessibilityLiveRegion="polite">{t.sort.chooseLevel}</Text>
+    ) : (
+      <SortGameView
+        navigation={navigation}
+        variantName={route.params.name}
+        levelId={levelId}
+        game={game}
+        createProjection={createProjection}
+      />
+    );
+  };
 }
 
 /**

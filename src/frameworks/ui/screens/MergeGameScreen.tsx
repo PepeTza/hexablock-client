@@ -4,7 +4,6 @@ import type { MergeGamePresenter } from '@adapters/presentation/hexa-merge/merge
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import { useFocusEffect } from '@react-navigation/native';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
   Fragment,
   useCallback,
@@ -24,11 +23,11 @@ import {
 } from 'react-native';
 
 import { HexCell } from '../components/HexCell';
-import type { RootStackParamList } from '../navigation/routes';
-import { useServices } from '../services/ServicesContext';
+import type {
+  GameScreen,
+  GameScreenProps,
+} from '../navigation/game-screen-registry';
 import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
-
-type Props = NativeStackScreenProps<RootStackParamList, 'Variant'>;
 
 interface TilePaletteEntry {
   readonly background: string;
@@ -59,39 +58,57 @@ function styleForTile(value: number): TilePaletteEntry {
 }
 
 interface MergeGameViewProps<TCoord extends ICoord> {
-  readonly navigation: Props['navigation'];
+  readonly navigation: GameScreenProps['navigation'];
   readonly game: MergeGamePresenter<TCoord>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
 }
 
-/** Passive screen for Hexa Merge: delegates seed loading to `AppServices` and renders `MergeGameView`. */
-export function MergeGameScreen({ navigation }: Props) {
-  const t = useMessages();
-  const { startMerge, createBoardProjection, loadMergeSeed } = useServices();
-  const [game, setGame] = useState(() => (loadMergeSeed ? null : startMerge()));
+/** What the composition root gives the Hexa Merge screen (#241). */
+export interface MergeGameScreenWiring<TCoord extends ICoord> {
+  /** Starts a game with the seed, or a random one when there is none. */
+  readonly start: (seed?: number) => MergeGamePresenter<TCoord>;
+  /** The seed the admin fixed (RN-05), read before the game starts. */
+  readonly loadSeed?: () => Promise<number | undefined>;
+  readonly createProjection: BoardProjectionFactory<TCoord>;
+}
 
-  useEffect(() => {
-    if (!loadMergeSeed) return;
-    let active = true;
-    void loadMergeSeed()
-      .catch(() => undefined)
-      .then((seed) => {
-        if (active) setGame(startMerge(seed));
-      });
-    return () => {
-      active = false;
-    };
-  }, [loadMergeSeed, startMerge]);
+/**
+ * Factory of the passive Hexa Merge screen: it loads the seed, starts the
+ * game and renders `MergeGameView`. The typed presenter stays inside this
+ * closure, so the `Variant` route only sees a `GameScreen` (#241, no casts).
+ */
+export function mergeGameScreen<TCoord extends ICoord>({
+  start,
+  loadSeed,
+  createProjection,
+}: MergeGameScreenWiring<TCoord>): GameScreen {
+  return function MergeGameScreen({ navigation }: GameScreenProps) {
+    const t = useMessages();
+    const [game, setGame] = useState(() => (loadSeed ? null : start()));
 
-  return game === null ? (
-    <Text accessibilityLiveRegion="polite">{t.merge.starting}</Text>
-  ) : (
-    <MergeGameView
-      navigation={navigation}
-      game={game}
-      createProjection={createBoardProjection}
-    />
-  );
+    useEffect(() => {
+      if (!loadSeed) return;
+      let active = true;
+      void loadSeed()
+        .catch(() => undefined)
+        .then((seed) => {
+          if (active) setGame(start(seed));
+        });
+      return () => {
+        active = false;
+      };
+    }, []);
+
+    return game === null ? (
+      <Text accessibilityLiveRegion="polite">{t.merge.starting}</Text>
+    ) : (
+      <MergeGameView
+        navigation={navigation}
+        game={game}
+        createProjection={createProjection}
+      />
+    );
+  };
 }
 
 function MergeGameView<TCoord extends ICoord>({
