@@ -1,7 +1,7 @@
-import type { SeededVariant } from '@application/use-cases/seed-settings';
+import type { VariantSeedUsage } from '@domain/content/seed-config';
 
 /** A variant as the seed settings screen lists it. */
-export interface SeedVariantOption extends SeededVariant {
+export interface SeedVariantOption extends VariantSeedUsage {
   readonly name: string;
 }
 

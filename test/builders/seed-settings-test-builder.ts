@@ -6,7 +6,7 @@ import type {
   SeedTarget,
 } from '@application/ports/admin-seed-config-repository';
 import type { ISeedConfigRepository } from '@application/ports/seed-config-repository';
-import type { SeededVariant } from '@application/use-cases/seed-settings';
+import type { VariantSeedUsage } from '@domain/content/seed-config';
 import type { SeedConfig } from '@domain/content/seed-config';
 import type { GameId } from '@domain/progress/player-progress';
 
@@ -16,27 +16,27 @@ import type { GameId } from '@domain/progress/player-progress';
  */
 
 /** Like Hexa Lines or Hexa Merge: one seed for every game. */
-export const A_VARIANT_WITH_ONE_SEED: SeededVariant = {
+export const A_VARIANT_WITH_ONE_SEED: VariantSeedUsage = {
   gameId: 'endless-game',
   usesSeed: true,
   usesLevels: false,
 };
 
 /** Like Hexa Sort: level-based, one seed per level. */
-export const A_VARIANT_WITH_A_SEED_PER_LEVEL: SeededVariant = {
+export const A_VARIANT_WITH_A_SEED_PER_LEVEL: VariantSeedUsage = {
   gameId: 'level-game',
   usesSeed: true,
   usesLevels: true,
 };
 
 /** Like Hexa Fit: level-based, without randomness. */
-export const A_VARIANT_WITHOUT_SEED: SeededVariant = {
+export const A_VARIANT_WITHOUT_SEED: VariantSeedUsage = {
   gameId: 'seedless-game',
   usesSeed: false,
   usesLevels: true,
 };
 
-export const THE_VARIANTS: readonly SeededVariant[] = [
+export const THE_VARIANTS: readonly VariantSeedUsage[] = [
   A_VARIANT_WITH_ONE_SEED,
   A_VARIANT_WITH_A_SEED_PER_LEVEL,
   A_VARIANT_WITHOUT_SEED,

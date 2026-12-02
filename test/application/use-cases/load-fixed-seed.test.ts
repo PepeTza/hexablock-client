@@ -19,7 +19,7 @@ describe('LoadFixedSeedUseCase', () => {
     const result = await useCase.execute({ variant: A_VARIANT_WITH_ONE_SEED });
 
     // Assert
-    expect(result).toEqual(expect.objectContaining({ value: 42 }));
+    expect(result).toMatchObject({ kind: 'right', value: 42 });
   });
 
   it('should_return_the_fixed_seed_of_the_level_when_the_variant_has_a_seed_per_level', async () => {
@@ -37,7 +37,7 @@ describe('LoadFixedSeedUseCase', () => {
     });
 
     // Assert
-    expect(result).toEqual(expect.objectContaining({ value: 2 }));
+    expect(result).toMatchObject({ kind: 'right', value: 2 });
   });
 
   it('should_use_the_variant_seed_when_a_level_is_given_to_a_variant_with_one_seed', async () => {
@@ -55,7 +55,7 @@ describe('LoadFixedSeedUseCase', () => {
     });
 
     // Assert
-    expect(result).toEqual(expect.objectContaining({ value: 42 }));
+    expect(result).toMatchObject({ kind: 'right', value: 42 });
   });
 
   it.each([

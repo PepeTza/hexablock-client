@@ -4,9 +4,11 @@ import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import { createAppServices } from '@frameworks/composition-root';
 import { MENU_VARIANTS } from '@adapters/presentation/main-menu/menu-variants';
 import { LevelBuilder } from '@domain/content/level-builder';
+import { SORT_DEMO_FACTORY, SORT_DEMO_ID } from '@frameworks/sort-demo';
 import {
   aLevelBasedVariant,
   aLinesGameIn,
+  aSortGameIn,
   aWiredApp,
 } from '@test/builders/app-services-test-builder';
 import {
@@ -715,4 +717,31 @@ it('should_give_a_game_the_fixed_seed_of_its_level_when_the_variant_has_a_seed_p
 
   // Assert
   expect(seed).toBe(22);
+});
+
+it('should_start_a_hexa_sort_level_with_the_seed_the_admin_fixed_for_it', async () => {
+  // Arrange: the downloaded configuration fixes a seed for the demo level.
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  try {
+    const app = aWiredApp({
+      database: new NodeSqliteDatabase(),
+      seedConfigs: new FakeSeedConfigRepository().with(
+        SORT_DEMO_FACTORY.gameId,
+        { mode: 'fixed', value: 4242 },
+        SORT_DEMO_ID,
+      ),
+    });
+
+    // Act: what the Sort screen does before starting the level.
+    const seed = await app.wiring.loadFixedSeed(
+      SORT_DEMO_FACTORY,
+      SORT_DEMO_ID,
+    );
+    const game = aSortGameIn(app, SORT_DEMO_ID, seed);
+
+    // Assert: the session plays that seed (RN-05, D-15).
+    expect(game.view.seed).toBe(4242);
+  } finally {
+    info.mockRestore();
+  }
 });
