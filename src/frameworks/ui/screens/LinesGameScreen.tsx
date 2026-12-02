@@ -171,10 +171,11 @@ interface LinesGameViewProps<TCoord extends ICoord> {
 }
 
 /**
- * The tray under the Hexa Lines board, in cell units (RNF-07): its height
- * and the height of the centre of its pieces, from its top.
+ * The tray under the Hexa Lines board, in cell units (RNF-07): its height,
+ * the height of the centre of its pieces from its top, and the width its
+ * three slots need so a flat five-cell piece fits its slot.
  */
-const LINES_TRAY = { height: 6, pieceCenterY: 2.6 } as const;
+const LINES_TRAY = { height: 6, pieceCenterY: 2.6, minWidth: 16.5 } as const;
 
 /** What the composition root gives the Hexa Lines screen (#241). */
 export interface LinesGameScreenWiring<TCoord extends ICoord> {
@@ -290,7 +291,14 @@ function LinesGameView<TCoord extends ICoord>({
 
   /** The board, the tray and the dragged piece at the fitted cell size. */
   function drawAt(size: number, edge: number) {
-    const projection = createProjection(originFor(boardExtent, size), size);
+    // Centred across the drawing, which may be wider than the board.
+    const projection = createProjection(
+      {
+        x: edge / 2 - boardExtent.center.x * size,
+        y: originFor(boardExtent, size).y,
+      },
+      size,
+    );
     const ghostProjection = createProjection(ORIGIN, size);
     const slotWidth = edge / view.tray.length;
     const trayTop = boardExtent.height * size;
@@ -361,6 +369,7 @@ function LinesGameView<TCoord extends ICoord>({
       <BoardArea
         extent={{
           ...boardExtent,
+          width: Math.max(boardExtent.width, LINES_TRAY.minWidth),
           height: boardExtent.height + LINES_TRAY.height,
         }}
       >

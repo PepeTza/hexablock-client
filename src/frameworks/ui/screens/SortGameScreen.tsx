@@ -282,7 +282,8 @@ function SortGameView<TCoord extends ICoord>({
     board.map(({ coord }) => unitProjection.centerOf(coord)),
     PORTRAIT_LAYOUT.cellMargin,
   );
-  // The headroom goes on top, so the cells' centre moves down by half of it.
+  // The headroom goes on top, so the extent's centre moves up by half of it
+  // and the cells sit lower in the box.
   const boardExtent = {
     width: cells.width,
     height: cells.height + headroomSpan,
