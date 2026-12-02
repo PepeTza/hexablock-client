@@ -18,3 +18,24 @@ export function isSeedValue(value: unknown): value is number {
     value <= 0xffffffff
   );
 }
+
+/**
+ * Where an admin configures a variant's seed (RN-05, D-15): nowhere when the
+ * variant uses no seed (Hexa Fit), once for every game when it has no levels
+ * (Hexa Lines, Hexa Merge), or once per level when it is level-based (Hexa
+ * Sort). Derived from what the variant's factory declares, so no list of
+ * variants is kept anywhere (RNF-01, #242).
+ */
+export type SeedScope = 'none' | 'game' | 'level';
+
+/** What a variant declares about its seed and its levels (`IVariantFactory`). */
+export interface SeedUsage {
+  readonly usesSeed: boolean;
+  readonly usesLevels: boolean;
+}
+
+/** The `SeedScope` of a variant from its `usesSeed` and `usesLevels`. */
+export function seedScopeOf({ usesSeed, usesLevels }: SeedUsage): SeedScope {
+  if (!usesSeed) return 'none';
+  return usesLevels ? 'level' : 'game';
+}

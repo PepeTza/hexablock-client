@@ -14,6 +14,7 @@ import { HttpSeedConfigRepository } from './http-seed-config-repository';
 import { HttpAuthService } from './http-auth-service';
 import { HttpLevelPublisher } from './http-level-publisher';
 import { MemorySessionStore } from './memory-session-store';
+import { PANEL_VARIANTS } from './seed-variants';
 import './styles.css';
 
 const root = document.getElementById('root');
@@ -40,8 +41,9 @@ createRoot(root).render(
       seedSettingsFor={({ accessToken }) => {
         const repository = new HttpSeedConfigRepository(apiUrl, accessToken);
         return {
-          load: new LoadSeedConfigsUseCase(repository),
-          save: new SaveSeedConfigUseCase(repository),
+          variants: PANEL_VARIANTS,
+          load: new LoadSeedConfigsUseCase(repository, PANEL_VARIANTS),
+          save: new SaveSeedConfigUseCase(repository, PANEL_VARIANTS),
         };
       }}
       fitLevelEditorFor={({ accessToken }) => ({

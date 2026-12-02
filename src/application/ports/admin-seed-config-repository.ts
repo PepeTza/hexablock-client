@@ -1,10 +1,16 @@
 import type { SeedConfig } from '@domain/content/seed-config';
+import type { GameId } from '@domain/progress/player-progress';
 import type { Either } from '../common/either';
 
-export type SeedGameId = 'hexa-lines' | 'hexa-merge' | 'hexa-sort';
-export type SeedTarget =
-  | { readonly gameId: 'hexa-lines' | 'hexa-merge' }
-  | { readonly gameId: 'hexa-sort'; readonly levelId: string };
+/**
+ * What a seed configuration applies to: a whole variant, or one of its levels
+ * when the variant's seeds are per level (`SeedScope`, D-15).
+ */
+export interface SeedTarget {
+  readonly gameId: GameId;
+  /** Only for a variant whose seeds are per level. */
+  readonly levelId?: string;
+}
 
 export interface SeedSettingsEntry {
   readonly levelId: string | null;
@@ -23,7 +29,7 @@ export class SeedSettingsError extends Error {
 /** Port for reading and administering the published seed configuration (CU-18). */
 export interface IAdminSeedConfigRepository {
   read(
-    gameId: SeedGameId,
+    gameId: GameId,
   ): Promise<Either<SeedSettingsError, readonly SeedSettingsEntry[]>>;
   save(
     target: SeedTarget,
