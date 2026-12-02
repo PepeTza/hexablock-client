@@ -3,13 +3,16 @@ import type {
   Credentials,
   LoginResult,
 } from '@application/ports/auth-service';
+import type { LevelDraft } from '@application/ports/level-publisher';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
+import type { LevelDefinition } from '@domain/content/level-definition';
 import { BoardShape } from '@domain/engine/board/board-shape';
 import { HexGeometry } from '@domain/engine/hex/hex-geometry';
 import { type FormEvent, useMemo, useState } from 'react';
 
 import { FitLevelEditor } from './FitLevelEditor';
 import { SeedSettings, type SeedSettingsServices } from './SeedSettings';
+import { SortLevelEditor } from './SortLevelEditor';
 
 const LINES_BOARD_RADIUS = 4;
 const LOGIN_ERRORS = {
@@ -23,9 +26,13 @@ const LOGIN_ERRORS = {
 interface AppProps {
   readonly login: AsyncCommandService<Credentials, LoginResult>;
   readonly seedSettingsFor?: (session: AuthSession) => SeedSettingsServices;
+  /** Publishes levels with the signed-in admin's token (CU-17). */
+  readonly createLevelFor?: (
+    session: AuthSession,
+  ) => AsyncCommandService<LevelDraft, LevelDefinition>;
 }
 
-export function App({ login, seedSettingsFor }: AppProps) {
+export function App({ login, seedSettingsFor, createLevelFor }: AppProps) {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -75,6 +82,10 @@ export function App({ login, seedSettingsFor }: AppProps) {
     () => (session ? seedSettingsFor?.(session) : null),
     [session, seedSettingsFor],
   );
+  const createLevel = useMemo(
+    () => (session ? createLevelFor?.(session) : null),
+    [session, createLevelFor],
+  );
 
   return (
     <main className="admin-shell">
@@ -97,6 +108,7 @@ export function App({ login, seedSettingsFor }: AppProps) {
         <div className="admin-content">
           {seedSettings && <SeedSettings {...seedSettings} />}
           <FitLevelEditor accountKey={session.username} />
+          {createLevel && <SortLevelEditor createLevel={createLevel} />}
           <p className="board-meta">
             A radius-{LINES_BOARD_RADIUS} board has{' '}
             {BoardShape.ofRadius(new HexGeometry(), LINES_BOARD_RADIUS).size}{' '}

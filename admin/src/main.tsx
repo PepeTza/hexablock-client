@@ -2,13 +2,16 @@ import {
   LoadSeedConfigsUseCase,
   SaveSeedConfigUseCase,
 } from '@application/use-cases/seed-settings';
+import { CreateLevelUseCase } from '@application/use-cases/create-level';
 import { LoginUseCase } from '@application/use-cases/login';
+import { createHexSortLevelValidator } from '@domain/variants/hexa-sort/hex-sort-level-validator';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { App } from './App';
 import { HttpSeedConfigRepository } from './http-seed-config-repository';
 import { HttpAuthService } from './http-auth-service';
+import { HttpLevelPublisher } from './http-level-publisher';
 import { MemorySessionStore } from './memory-session-store';
 import './styles.css';
 
@@ -37,6 +40,12 @@ createRoot(root).render(
           save: new SaveSeedConfigUseCase(repository),
         };
       }}
+      createLevelFor={({ accessToken }) =>
+        new CreateLevelUseCase(
+          new Map([['hexa-sort', createHexSortLevelValidator()]]),
+          new HttpLevelPublisher(apiUrl, accessToken),
+        )
+      }
     />
   </StrictMode>,
 );
