@@ -2143,6 +2143,7 @@ One entry per significant use. Copy the template.
 - **Lessons / limitations:** Local Jest runs `753 / 753` domain,
   application, adapter and composition tests; native Skia drawing and APK
   packaging are verified through CI (`app`, `admin`, `release-apk`).
+
 ### 2026-12-02 — Game screen registry (issue #241)
 
 - **Tool / model:** Claude Code, Claude Opus 5.5 (cloud session, unattended).
@@ -2170,6 +2171,12 @@ One entry per significant use. Copy the template.
   - The `Variant` route still needs a typed start per variant inside the
     composition root; the finer `ICellRenderer` / `IInputMapper` registry
     stays planned.
+  - Rebased onto `main` after #229 (Hexa Lines on Skia): since the
+    composition root imports the game screens, the composition-root tests
+    now load the Skia screen. Jest maps Skia, Reanimated and Worklets to
+    import-only stand-ins (`test/support/native-modules/`) and runs Gesture
+    Handler's own `jestSetup`; their official mocks need a native runtime.
+    No test draws a screen, and the type-check still uses the real types.
 
 ### 2026-12-02 — Settings with sound effects and music toggles & audio (issue #65)
 
