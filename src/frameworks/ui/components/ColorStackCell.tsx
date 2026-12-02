@@ -1,13 +1,11 @@
 import type { BoardPoint } from '@adapters/presentation/board/board-projection';
 import { chipTowerLayers } from '@adapters/presentation/board/chip-tower';
-import type { ICellRenderer } from '@adapters/presentation/demo/demo-replay';
-import type { ColorStack } from '@domain/variants/hexa-sort/color-stack';
 import { Fragment } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { HexCell } from './HexCell';
+import { BOARD_COLORS } from '../theme/board-colors';
 
-const EMPTY_CELL_COLOR = '#cfd9e8';
 const STACK_CELL_COLOR = '#e8eef7';
 /**
  * One display colour per chip colour index (the level spec allows 2 to 8
@@ -24,25 +22,10 @@ const CHIP_COLORS = [
   '#57534e',
 ];
 
-function chipColor(color: number): string {
+/** The display colour of a chip colour index. */
+export function chipColor(color: number): string {
   return CHIP_COLORS[color % CHIP_COLORS.length] ?? '#000000';
 }
-
-/**
- * Cell renderer of Hexa Sort for the menu demo (#118): the colour of the
- * top chip and the number of chips.
- */
-export const colorStackRenderer: ICellRenderer<ColorStack> = {
-  look: (stack) => {
-    const top = stack?.chips.at(-1);
-    return top === undefined || stack === undefined
-      ? { color: EMPTY_CELL_COLOR, label: null }
-      : {
-          color: chipColor(top),
-          label: { text: String(stack.chips.length), color: '#ffffff' },
-        };
-  },
-};
 
 /** A chip tile is a little smaller than its cell, so the cell rim shows. */
 const TILE_SCALE = 0.9;
@@ -82,7 +65,7 @@ export function ColorStackCell({
       <HexCell
         point={point}
         size={size}
-        color={chips === null ? EMPTY_CELL_COLOR : STACK_CELL_COLOR}
+        color={chips === null ? BOARD_COLORS.emptyCell : STACK_CELL_COLOR}
       />
       {chips !== null && <ChipStack point={point} size={size} chips={chips} />}
     </>

@@ -65,8 +65,9 @@ source as a field of the rules. Name every pattern in the class doc comment
   board. Leave `PORTRAIT_LAYOUT.topInset` above the header for the
   pause button (`GamePauseLayer`, D-29).
 - Menu demo (optional, D-31): a `DemoScript` (seed + moves the engine
-  accepts) next to the presenter and an `ICellRenderer<TCell>` exported by
-  the screen file; register `demo: () => new DemoReplay(start, script,
+  accepts) in `<variant>-demo-script.ts` next to the presenter and an
+  `ICellRenderer<TCell>` (`board/cell-renderer.ts`) exported by the screen
+  file, with the colours its board uses (`BOARD_COLORS` for empty cells); register `demo: () => new DemoReplay(start, script,
   renderer, unit)` in the `appVariants` entry. The composition-root test
   replays every registered demo, so a move the engine rejects fails it.
 - The input mapper (`IInputMapper`) is planned, not built

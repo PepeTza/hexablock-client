@@ -1,9 +1,9 @@
 import { HexBoardProjection } from '@adapters/presentation/board/hex-board-projection';
+import type { ICellRenderer } from '@adapters/presentation/board/cell-renderer';
 import {
   type DemoCellView,
   DemoReplay,
   type DemoScript,
-  type ICellRenderer,
   type IDemoPlayer,
 } from '@adapters/presentation/demo/demo-replay';
 import { HexCoord } from '@domain/engine/hex/hex-coord';

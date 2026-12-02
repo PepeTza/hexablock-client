@@ -6,7 +6,7 @@ import type { DemoScript } from '../demo/demo-replay';
 const { EAST, SOUTH_WEST, NORTH_WEST } = HexDirection;
 
 /** The Hexa Merge demo of the main menu (#118): ten slides, a few merges. */
-export const MERGE_DEMO: DemoScript<SlideMove> = {
+export const MERGE_DEMO_SCRIPT: DemoScript<SlideMove> = {
   seed: 11,
   moves: [
     EAST,

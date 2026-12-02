@@ -9,7 +9,7 @@ const place = (slot: number, q: number, r: number): PlacePieceMove => ({
 });
 
 /** The Hexa Lines demo of the main menu (#118): eight pieces placed. */
-export const LINES_DEMO: DemoScript<PlacePieceMove> = {
+export const LINES_DEMO_SCRIPT: DemoScript<PlacePieceMove> = {
   seed: 11,
   moves: [
     place(0, 0, 0),
