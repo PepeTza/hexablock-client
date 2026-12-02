@@ -2006,9 +2006,10 @@ One entry per significant use. Copy the template.
   Testing API.
 - **Team modifications:** none yet; pending the owner's review.
 - **Lessons / limitations:**
-  - No variant validator exists yet in the app, so the composition root
-    passes none and every downloaded level is rejected and logged until #72
-    and #89 add theirs. The use case tests use a fake validator.
+  - Only the Hexa Fit validator exists (#72, merged while this branch was
+    open, so the branch was rebased and wires it); Hexa Sort levels are
+    rejected and logged until #89 adds its validator. The use case tests use
+    a fake validator.
   - Games now read the stored seed configuration instead of asking the
     server at start (CU-01 step 4): the first game after installing, before
     any refresh, is random.

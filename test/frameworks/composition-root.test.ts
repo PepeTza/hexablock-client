@@ -431,3 +431,44 @@ it('should_list_a_level_downloaded_when_the_app_opens', async () => {
     info.mockRestore();
   }
 });
+
+it('should_store_a_valid_fit_level_and_list_it_in_place_of_the_demo_when_the_app_opens', async () => {
+  // Arrange: the server's first Hexa Fit level, a one-cell figure.
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const levelApi = new FakeLevelCatalogApi([
+    aLevelData(1, {
+      id: '0b7c2a4e-6f1d-4c3a-9e2b-1a2b3c4d5e6f',
+      gameId: 'hexa-fit',
+      spec: {
+        figure: [{ q: 0, r: 0 }],
+        pieces: ['p1-01'],
+        starThresholds: { twoStars: 600, threeStars: 850 },
+      },
+    }),
+  ]);
+  try {
+    const services = createAppServices({
+      database: new NodeSqliteDatabase(),
+      levelApi,
+      seedConfigApi: new FakeSeedConfigApi({ status: 'unavailable' }),
+    });
+    const refreshed = new Promise<void>((resolve) => {
+      services.onContentRefreshed(resolve);
+    });
+
+    // Act
+    services.onAppOpen();
+    await refreshed;
+    const result = await services.loadLevels?.execute({ gameId: 'hexa-fit' });
+
+    // Assert
+    expect(
+      result?.fold(
+        () => [],
+        (selection) => selection.levels.map((level) => level.id),
+      ),
+    ).toEqual(['0b7c2a4e-6f1d-4c3a-9e2b-1a2b3c4d5e6f']);
+  } finally {
+    info.mockRestore();
+  }
+});
