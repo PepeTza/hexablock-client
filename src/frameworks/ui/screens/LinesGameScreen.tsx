@@ -9,7 +9,6 @@ import type { LinesPlacementPreview } from '@adapters/presentation/hexa-lines/li
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
-  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -18,82 +17,129 @@ import {
   useState,
 } from 'react';
 import {
-  PanResponder,
   Pressable,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { type SharedValue, useSharedValue } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
-import { HexCell } from '../components/HexCell';
+import { SkiaHexCanvas, type SkiaHexCell } from '../components/SkiaHexCanvas';
 import type { RootStackParamList } from '../navigation/routes';
 import { useServices } from '../services/ServicesContext';
 import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Variant'>;
-const ORIGIN = { x: 0, y: 0 };
+const ORIGIN: BoardPoint = { x: 0, y: 0 };
 
-interface TrayPieceProps<TCoord extends ICoord> {
+interface TrayPieceTargetProps {
   readonly slot: number;
-  readonly cells: readonly TCoord[];
   readonly center: BoardPoint;
   readonly size: number;
   readonly touchWidth: number;
   readonly selected: boolean;
-  readonly createProjection: BoardProjectionFactory<TCoord>;
+  readonly dragX: SharedValue<number>;
+  readonly dragY: SharedValue<number>;
   readonly onSelect: () => void;
-  readonly onDrag: (point: BoardPoint) => void;
-  readonly onDrop: (point: BoardPoint) => void;
+  readonly onDragStart: () => void;
+  readonly onDragMove: (x: number, y: number) => void;
+  readonly onDrop: (x: number, y: number) => void;
   readonly onCancel: () => void;
 }
 
-function TrayPiece<TCoord extends ICoord>({
+function TrayPieceTarget({
   slot,
-  cells,
   center,
   size,
   touchWidth,
   selected,
-  createProjection,
+  dragX,
+  dragY,
   onSelect,
-  onDrag,
+  onDragStart,
+  onDragMove,
   onDrop,
   onCancel,
-}: TrayPieceProps<TCoord>) {
+}: TrayPieceTargetProps) {
   const t = useMessages();
-  const callbacks = useRef({ onDrag, onDrop, onCancel });
+  const startX = useSharedValue(center.x);
+  const startY = useSharedValue(center.y);
+  const callbacks = useRef({
+    onDragStart,
+    onDragMove,
+    onDrop,
+    onCancel,
+  });
   useLayoutEffect(() => {
-    callbacks.current = { onDrag, onDrop, onCancel };
-  }, [onDrag, onDrop, onCancel]);
-  const pan = useMemo(() => {
-    const point = (dx: number, dy: number) => ({
-      x: center.x + dx,
-      y: center.y + dy,
-    });
-    return PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (_, gesture) =>
-        Math.hypot(gesture.dx, gesture.dy) > 6,
-      onPanResponderMove: (_, gesture) =>
-        callbacks.current.onDrag(point(gesture.dx, gesture.dy)),
-      onPanResponderRelease: (_, gesture) =>
-        callbacks.current.onDrop(point(gesture.dx, gesture.dy)),
-      onPanResponderTerminate: () => callbacks.current.onCancel(),
-    });
-  }, [center.x, center.y]);
-  const projection = createProjection(center, size * 0.63);
+    callbacks.current = { onDragStart, onDragMove, onDrop, onCancel };
+  }, [onDragStart, onDragMove, onDrop, onCancel]);
+
+  const notifyStart = useCallback(() => callbacks.current.onDragStart(), []);
+  const notifyMove = useCallback(
+    (x: number, y: number) => callbacks.current.onDragMove(x, y),
+    [],
+  );
+  const notifyDrop = useCallback(
+    (x: number, y: number) => callbacks.current.onDrop(x, y),
+    [],
+  );
+  const notifyCancel = useCallback(() => callbacks.current.onCancel(), []);
+
+  const pan = useMemo(
+    () =>
+      Gesture.Pan()
+        .minDistance(6)
+        .maxPointers(1)
+        .onStart(() => {
+          'worklet';
+          startX.value = center.x;
+          startY.value = center.y;
+          dragX.value = center.x;
+          dragY.value = center.y;
+          scheduleOnRN(notifyStart);
+        })
+        .onUpdate((event) => {
+          'worklet';
+          const nextX = startX.value + event.translationX;
+          const nextY = startY.value + event.translationY;
+          dragX.value = nextX;
+          dragY.value = nextY;
+          scheduleOnRN(notifyMove, nextX, nextY);
+        })
+        .onEnd((event) => {
+          'worklet';
+          scheduleOnRN(
+            notifyDrop,
+            startX.value + event.translationX,
+            startY.value + event.translationY,
+          );
+        })
+        .onFinalize((_event, success) => {
+          'worklet';
+          if (!success) {
+            scheduleOnRN(notifyCancel);
+          }
+        }),
+    [
+      center.x,
+      center.y,
+      dragX,
+      dragY,
+      notifyCancel,
+      notifyDrop,
+      notifyMove,
+      notifyStart,
+      startX,
+      startY,
+    ],
+  );
+
   return (
-    <>
-      {cells.map((coord) => (
-        <HexCell
-          key={coord.key()}
-          point={projection.centerOf(coord)}
-          size={size * 0.55}
-          color={selected ? '#2e826d' : '#2859aa'}
-        />
-      ))}
+    <GestureDetector gesture={pan}>
       <View
-        {...pan.panHandlers}
         style={{
           position: 'absolute',
           left: center.x - touchWidth / 2,
@@ -110,12 +156,11 @@ function TrayPiece<TCoord extends ICoord>({
           style={styles.trayTouch}
         />
       </View>
-    </>
+    </GestureDetector>
   );
 }
 
-interface DragState<TCoord extends ICoord> {
-  readonly point: BoardPoint;
+interface DragPreview<TCoord extends ICoord> {
   readonly slot: number;
   readonly anchor: TCoord;
   readonly preview: LinesPlacementPreview<TCoord>;
@@ -177,18 +222,28 @@ function LinesGameView<TCoord extends ICoord>({
     }, [navigation, result]),
   );
   const [selected, setSelected] = useState<number | null>(null);
-  const [drag, setDrag] = useState<DragState<TCoord> | null>(null);
+  const [dragSlot, setDragSlot] = useState<number | null>(null);
+  const [dragPreview, setDragPreview] = useState<DragPreview<TCoord> | null>(
+    null,
+  );
   const [message, setMessage] = useLocalizedText((m) => m.lines.instructions);
+  const dragX = useSharedValue(0);
+  const dragY = useSharedValue(0);
   const { width, height } = useWindowDimensions();
   const edge = Math.max(64, Math.min(width - 20, (height - 220) * 0.85, 480));
   const size = edge / 16.5;
+  const playHeight = size * 20;
   const slotWidth = edge / view.tray.length;
   const projection = createProjection({ x: edge / 2, y: size * 7.2 }, size);
-  const ghostProjection = createProjection(drag?.point ?? ORIGIN, size);
-  const ghostCells = drag ? view.tray[drag.slot] : null;
+  const ghostProjection = createProjection(ORIGIN, size);
+
+  function clearDrag() {
+    setDragSlot(null);
+    setDragPreview(null);
+  }
 
   function place(slot: number, anchor: TCoord) {
-    setDrag(null);
+    clearDrag();
     if (!game.place(slot, anchor)) {
       setMessage((m) => m.lines.doesNotFit);
       return;
@@ -205,91 +260,131 @@ function LinesGameView<TCoord extends ICoord>({
     }
   }
 
+  const canvasCells: SkiaHexCell[] = [];
+  for (const { coord, occupied } of view.board) {
+    const center = projection.centerOf(coord);
+    const clearing = dragPreview?.preview.clearing.some(
+      (cell) => cell.key() === coord.key(),
+    );
+    const preview = dragPreview?.preview.cells.some(
+      (cell) => cell.key() === coord.key(),
+    );
+    const color = clearing
+      ? '#e3a745'
+      : preview
+        ? dragPreview?.preview.valid
+          ? '#66b693'
+          : '#d56b6b'
+        : occupied
+          ? '#2859aa'
+          : '#cfd9e8';
+    canvasCells.push({ point: center, size: size * 0.91, color });
+  }
+
+  view.tray.forEach((cells, slot) => {
+    if (cells === null) return;
+    const trayCenter = { x: slotWidth * (slot + 0.5), y: size * 16.6 };
+    const trayProjection = createProjection(trayCenter, size * 0.63);
+    const color =
+      dragSlot === slot
+        ? '#94a3b866'
+        : selected === slot
+          ? '#2e826d'
+          : '#2859aa';
+    for (const coord of cells) {
+      canvasCells.push({
+        point: trayProjection.centerOf(coord),
+        size: size * 0.55,
+        color,
+      });
+    }
+  });
+
+  const activeGhostCells =
+    dragSlot === null ? null : (view.tray[dragSlot] ?? null);
+  const floatingColor = dragPreview?.preview.valid ? '#4eaa84b0' : '#db6b6ba8';
+  const floatingCells: SkiaHexCell[] = activeGhostCells
+    ? activeGhostCells.map((coord) => ({
+        point: ghostProjection.centerOf(coord),
+        size: size * 0.87,
+        color: floatingColor,
+      }))
+    : [];
+
   return (
     <View style={styles.screen}>
       <Text accessibilityRole="header" style={styles.score}>
         {t.common.score(view.score)}
       </Text>
-      <View style={{ width: edge, height: size * 20 }}>
-        {view.board.map(({ coord, occupied }) => {
+      <View style={{ width: edge, height: playHeight }}>
+        <SkiaHexCanvas
+          width={edge}
+          height={playHeight}
+          cells={canvasCells}
+          floatingCells={floatingCells}
+          dragX={dragX}
+          dragY={dragY}
+        />
+        {view.board.map(({ coord }) => {
           const center = projection.centerOf(coord);
-          const clearing = drag?.preview.clearing.some(
-            (cell) => cell.key() === coord.key(),
-          );
-          const preview = drag?.preview.cells.some(
-            (cell) => cell.key() === coord.key(),
-          );
-          const color = clearing
-            ? '#e3a745'
-            : preview
-              ? drag?.preview.valid
-                ? '#66b693'
-                : '#d56b6b'
-              : occupied
-                ? '#2859aa'
-                : '#cfd9e8';
           return (
-            <Fragment key={coord.key()}>
-              <HexCell point={center} size={size * 0.91} color={color} />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t.common.cell(coord.key())}
-                onPress={() => {
-                  if (selected !== null) place(selected, coord);
-                }}
-                style={{
-                  position: 'absolute',
-                  left: center.x - size * 0.73,
-                  top: center.y - size * 0.72,
-                  width: size * 1.46,
-                  height: size * 1.44,
-                }}
-              />
-            </Fragment>
+            <Pressable
+              key={coord.key()}
+              accessibilityRole="button"
+              accessibilityLabel={t.common.cell(coord.key())}
+              onPress={() => {
+                if (selected !== null) place(selected, coord);
+              }}
+              style={{
+                position: 'absolute',
+                left: center.x - size * 0.73,
+                top: center.y - size * 0.72,
+                width: size * 1.46,
+                height: size * 1.44,
+              }}
+            />
           );
         })}
         {view.tray.map(
           (cells, slot) =>
             cells && (
-              <TrayPiece
+              <TrayPieceTarget
                 key={slot}
                 slot={slot}
-                cells={cells}
                 center={{ x: slotWidth * (slot + 0.5), y: size * 16.6 }}
                 touchWidth={Math.min(slotWidth, size * 4.5)}
                 size={size}
                 selected={selected === slot}
-                createProjection={createProjection}
+                dragX={dragX}
+                dragY={dragY}
                 onSelect={() => {
                   setSelected(slot);
                   setMessage((m) => m.common.chooseCell);
                 }}
-                onDrag={(point) => {
-                  const anchor = projection.coordAt(point);
-                  setDrag((previous) => ({
-                    point,
-                    slot,
-                    anchor,
-                    preview:
+                onDragStart={() => {
+                  setDragSlot(slot);
+                }}
+                onDragMove={(x, y) => {
+                  const anchor = projection.coordAt({ x, y });
+                  setDragPreview((previous) => {
+                    if (
                       previous?.slot === slot &&
                       previous.anchor.key() === anchor.key()
-                        ? previous.preview
-                        : game.preview(slot, anchor),
-                  }));
+                    ) {
+                      return previous;
+                    }
+                    return {
+                      slot,
+                      anchor,
+                      preview: game.preview(slot, anchor),
+                    };
+                  });
                 }}
-                onDrop={(point) => place(slot, projection.coordAt(point))}
-                onCancel={() => setDrag(null)}
+                onDrop={(x, y) => place(slot, projection.coordAt({ x, y }))}
+                onCancel={clearDrag}
               />
             ),
         )}
-        {ghostCells?.map((coord) => (
-          <HexCell
-            key={coord.key()}
-            point={ghostProjection.centerOf(coord)}
-            size={size * 0.87}
-            color={drag?.preview.valid ? '#4eaa84b0' : '#db6b6ba8'}
-          />
-        ))}
       </View>
       <Text accessibilityLiveRegion="polite" style={styles.status}>
         {message}
