@@ -227,7 +227,8 @@ function SortGameView<TCoord extends ICoord>({
   const spanY = Math.max(2, maxY - minY + 2);
   const maxWidth = Math.max(120, Math.min(width - 24, 440));
   const maxHeight = Math.max(120, height - 300);
-  // Room above the top row for the tallest tower (#249).
+  // Room above the top row for the tallest tower (#249), in slot units:
+  // the drawn cell is CELL_SCALE slots, and the headroom grows with it.
   const headroomSpan = chipTowerHeadroom(CELL_SCALE);
   const size = Math.min(maxWidth / spanX, maxHeight / (spanY + headroomSpan));
   const boardWidth = spanX * size;

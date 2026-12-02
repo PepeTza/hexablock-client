@@ -57,9 +57,7 @@ export class ChipTowerTestBuilder {
   /** The room reserved above a cell covers how high this tower rises. */
   thenTheHeadroomCoversTheTower(): void {
     const rise = -(this.layers[this.layers.length - 1] ?? 0);
-    const headroom = chipTowerHeadroom(this.size);
-    expect(headroom).toBeGreaterThanOrEqual(rise);
-    expect(headroom).toBeCloseTo(rise);
+    expect(chipTowerHeadroom(this.size)).toBeCloseTo(rise);
   }
 
   thenThereAreNoLayers(): void {

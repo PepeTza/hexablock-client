@@ -56,7 +56,8 @@ describe('chipTowerLayers', () => {
   });
 
   it('should_reserve_exactly_the_rise_of_the_tallest_tower_when_asked_for_headroom', () => {
-    // Arrange
+    // Arrange: 100 chips are far past the height cap, so the tower rises
+    // as high as any tower can.
     const tower = new ChipTowerTestBuilder()
       .givenACellOfSize(20)
       .givenAStackOf(100);
