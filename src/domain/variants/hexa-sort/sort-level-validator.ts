@@ -218,7 +218,7 @@ export class SortLevelValidator<
     colors: number,
   ): Read<{ readonly cell: TCoord; readonly chips: readonly number[] }> {
     if (!isObject(value) || !hasExactly(value, STACK_FIELDS)) {
-      return fail(field, 'Expected exactly cell and chips');
+      return fail(field, `Expected exactly ${STACK_FIELDS.join(', ')}`);
     }
     const cell = this.claimCell(value.cell, `${field}.cell`, board, used);
     if (!cell.ok) return cell;
