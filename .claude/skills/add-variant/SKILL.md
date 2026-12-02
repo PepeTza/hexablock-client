@@ -65,7 +65,6 @@ source as a field of the rules. Name every pattern in the class doc comment
 - `src/adapters/presentation/main-menu/menu-variants.ts`: one entry.
 - `src/frameworks/ui/screens/VariantPlaceholderScreen.tsx`: one branch to
   the new screen (until the presentation registry exists).
-- The two main-menu presenter tests that assert the real menu list.
 - With levels or an admin-configured seed, the extra files of
   `EXTENSIBILITY.md` §3.
 
