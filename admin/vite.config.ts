@@ -11,6 +11,7 @@ const APPLICATION_DIR = fileURLToPath(
 );
 
 export default defineConfig({
+  base: process.env.VITE_BASE ?? '/',
   plugins: [react()],
   resolve: {
     alias: {
