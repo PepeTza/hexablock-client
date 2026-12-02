@@ -69,13 +69,15 @@ export function extentOf(
 /**
  * Presentation policy (RNF-07): the largest cell size at which `extent`
  * fits inside `area` without clipping, keeping the gutters and the widest
- * content width. Before the area is measured (zero size) nothing is drawn.
+ * content width. `null` when nothing fits: before the area is measured
+ * (zero size) or when it is narrower than the gutters, so a screen never
+ * builds a projection with no cell size.
  */
 export function fitBoard(
   area: ScreenBox,
   extent: BoardExtent,
   rules: PortraitLayoutRules,
-): BoardFit {
+): BoardFit | null {
   const contentWidth = Math.max(
     0,
     Math.min(area.width - 2 * rules.gutter, rules.maxContentWidth),
@@ -85,6 +87,7 @@ export function fitBoard(
     contentWidth / extent.width,
     height / extent.height,
   );
+  if (!(cellSize > 0)) return null;
   return {
     cellSize,
     width: extent.width * cellSize,

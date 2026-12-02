@@ -1,6 +1,8 @@
 import {
   type BoardExtent,
+  type BoardFit,
   extentOf,
+  fitBoard,
   type ScreenBox,
 } from '@adapters/presentation/board/board-layout';
 import { HexBoardProjection } from '@adapters/presentation/board/hex-board-projection';
@@ -20,17 +22,31 @@ export const SCREENS = {
 } as const satisfies Record<string, ScreenBox>;
 
 /**
+ * Height of the header and controls of the busiest game screen (Hexa Fit:
+ * title, stats, five actions and a two-line status) on a small phone, the
+ * worst case for the board. Only the tests use it: the screens measure.
+ */
+const BUSIEST_HEADER_AND_CONTROLS = 260;
+
+/**
  * The space a game screen leaves for its board once its header and
- * controls (`controlsHeight`) took theirs, as `useAvailableArea` measures it.
+ * controls took theirs, as `BoardArea` measures it.
  */
 export function boardAreaOn(
   screen: ScreenBox,
-  controlsHeight = 260,
+  headerAndControlsHeight = BUSIEST_HEADER_AND_CONTROLS,
 ): ScreenBox {
   return {
     width: screen.width,
-    height: screen.height - PORTRAIT_LAYOUT.topInset - controlsHeight,
+    height: screen.height - PORTRAIT_LAYOUT.topInset - headerAndControlsHeight,
   };
+}
+
+/** `fitBoard` with the app's rules, failing the test when nothing fits. */
+export function aFittedBoard(area: ScreenBox, extent: BoardExtent): BoardFit {
+  const fit = fitBoard(area, extent, PORTRAIT_LAYOUT);
+  if (fit === null) throw new Error('The board does not fit the area');
+  return fit;
 }
 
 /** The cells of a hex board of `radius`, as a board screen draws them. */

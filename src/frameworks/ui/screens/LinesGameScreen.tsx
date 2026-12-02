@@ -1,7 +1,4 @@
-import {
-  type BoardExtent,
-  fitBoard,
-} from '@adapters/presentation/board/board-layout';
+import { extentOf, originFor } from '@adapters/presentation/board/board-layout';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import { useFocusEffect } from '@react-navigation/native';
 import type {
@@ -26,7 +23,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { GamePauseLayer } from '../components/GamePauseLayer';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import { useAvailableArea } from '../layout/use-available-area';
+import { BoardArea } from '../layout/BoardArea';
 import { SkiaHexCanvas, type SkiaHexCell } from '../components/SkiaHexCanvas';
 import type {
   GameScreen,
@@ -174,21 +171,10 @@ interface LinesGameViewProps<TCoord extends ICoord> {
 }
 
 /**
- * The Hexa Lines drawing in cell units (RNF-07): the board and, under it,
- * the tray of three pieces. `fitBoard` scales it to the screen.
+ * The tray under the Hexa Lines board, in cell units (RNF-07): its height
+ * and the height of the centre of its pieces, from its top.
  */
-const LINES_DRAWING: BoardExtent & {
-  readonly boardCenterY: number;
-  readonly trayCenterY: number;
-} = {
-  width: 16.5,
-  height: 20,
-  center: { x: 8.25, y: 10 },
-  /** Height of the board's centre cell. */
-  boardCenterY: 7.2,
-  /** Height of the centre of the tray pieces. */
-  trayCenterY: 16.6,
-};
+const LINES_TRAY = { height: 6, pieceCenterY: 2.6 } as const;
 
 /** What the composition root gives the Hexa Lines screen (#241). */
 export interface LinesGameScreenWiring<TCoord extends ICoord> {
@@ -273,17 +259,11 @@ function LinesGameView<TCoord extends ICoord>({
   const [message, setMessage] = useLocalizedText((m) => m.lines.instructions);
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
-  const { area, onLayout } = useAvailableArea();
-  const fit = fitBoard(area, LINES_DRAWING, PORTRAIT_LAYOUT);
-  const edge = fit.width;
-  const size = fit.cellSize;
-  const playHeight = fit.height;
-  const slotWidth = edge / view.tray.length;
-  const projection = createProjection(
-    { x: edge / 2, y: size * LINES_DRAWING.boardCenterY },
-    size,
+  const unit = createProjection(ORIGIN, 1);
+  const boardExtent = extentOf(
+    view.board.map(({ coord }) => unit.centerOf(coord)),
+    PORTRAIT_LAYOUT.cellMargin,
   );
-  const ghostProjection = createProjection(ORIGIN, size);
 
   function clearDrag() {
     setDragSlot(null);
@@ -308,141 +288,171 @@ function LinesGameView<TCoord extends ICoord>({
     }
   }
 
-  const canvasCells: SkiaHexCell[] = [];
-  for (const { coord, occupied } of view.board) {
-    const center = projection.centerOf(coord);
-    const clearing = dragPreview?.preview.clearing.some(
-      (cell) => cell.key() === coord.key(),
-    );
-    const preview = dragPreview?.preview.cells.some(
-      (cell) => cell.key() === coord.key(),
-    );
-    const color = clearing
-      ? '#e3a745'
-      : preview
-        ? dragPreview?.preview.valid
-          ? '#66b693'
-          : '#d56b6b'
-        : occupied
-          ? '#2859aa'
-          : '#cfd9e8';
-    canvasCells.push({ point: center, size: size * 0.91, color });
-  }
-
-  view.tray.forEach((cells, slot) => {
-    if (cells === null) return;
-    const trayCenter = {
+  /** The board, the tray and the dragged piece at the fitted cell size. */
+  function drawAt(size: number, edge: number) {
+    const projection = createProjection(originFor(boardExtent, size), size);
+    const ghostProjection = createProjection(ORIGIN, size);
+    const slotWidth = edge / view.tray.length;
+    const trayTop = boardExtent.height * size;
+    const trayCenter = (slot: number) => ({
       x: slotWidth * (slot + 0.5),
-      y: size * LINES_DRAWING.trayCenterY,
-    };
-    const trayProjection = createProjection(trayCenter, size * 0.63);
-    const color =
-      dragSlot === slot
-        ? '#94a3b866'
-        : selected === slot
-          ? '#2e826d'
-          : '#2859aa';
-    for (const coord of cells) {
-      canvasCells.push({
-        point: trayProjection.centerOf(coord),
-        size: size * 0.55,
-        color,
-      });
-    }
-  });
+      y: trayTop + size * LINES_TRAY.pieceCenterY,
+    });
 
-  const activeGhostCells =
-    dragSlot === null ? null : (view.tray[dragSlot] ?? null);
-  const floatingColor = dragPreview?.preview.valid ? '#4eaa84b0' : '#db6b6ba8';
-  const floatingCells: SkiaHexCell[] = activeGhostCells
-    ? activeGhostCells.map((coord) => ({
-        point: ghostProjection.centerOf(coord),
-        size: size * 0.87,
-        color: floatingColor,
-      }))
-    : [];
+    const canvasCells: SkiaHexCell[] = [];
+    for (const { coord, occupied } of view.board) {
+      const center = projection.centerOf(coord);
+      const clearing = dragPreview?.preview.clearing.some(
+        (cell) => cell.key() === coord.key(),
+      );
+      const preview = dragPreview?.preview.cells.some(
+        (cell) => cell.key() === coord.key(),
+      );
+      const color = clearing
+        ? '#e3a745'
+        : preview
+          ? dragPreview?.preview.valid
+            ? '#66b693'
+            : '#d56b6b'
+          : occupied
+            ? '#2859aa'
+            : '#cfd9e8';
+      canvasCells.push({ point: center, size: size * 0.91, color });
+    }
+
+    view.tray.forEach((cells, slot) => {
+      if (cells === null) return;
+      const trayProjection = createProjection(trayCenter(slot), size * 0.63);
+      const color =
+        dragSlot === slot
+          ? '#94a3b866'
+          : selected === slot
+            ? '#2e826d'
+            : '#2859aa';
+      for (const coord of cells) {
+        canvasCells.push({
+          point: trayProjection.centerOf(coord),
+          size: size * 0.55,
+          color,
+        });
+      }
+    });
+
+    const activeGhostCells =
+      dragSlot === null ? null : (view.tray[dragSlot] ?? null);
+    const floatingColor = dragPreview?.preview.valid
+      ? '#4eaa84b0'
+      : '#db6b6ba8';
+    const floatingCells: SkiaHexCell[] = activeGhostCells
+      ? activeGhostCells.map((coord) => ({
+          point: ghostProjection.centerOf(coord),
+          size: size * 0.87,
+          color: floatingColor,
+        }))
+      : [];
+    return { projection, slotWidth, trayCenter, canvasCells, floatingCells };
+  }
 
   return (
     <View style={styles.screen}>
       <Text accessibilityRole="header" style={styles.score}>
         {t.common.score(view.score)}
       </Text>
-      <View style={styles.boardArea} onLayout={onLayout}>
-        <View style={{ width: edge, height: playHeight }}>
-          <SkiaHexCanvas
-            width={edge}
-            height={playHeight}
-            cells={canvasCells}
-            floatingCells={floatingCells}
-            dragX={dragX}
-            dragY={dragY}
-          />
-          {view.board.map(({ coord }) => {
-            const center = projection.centerOf(coord);
-            return (
-              <Pressable
-                key={coord.key()}
-                accessibilityRole="button"
-                accessibilityLabel={t.common.cell(coord.key())}
-                onPress={() => {
-                  if (selected !== null) place(selected, coord);
-                }}
-                style={{
-                  position: 'absolute',
-                  left: center.x - size * 0.73,
-                  top: center.y - size * 0.72,
-                  width: size * 1.46,
-                  height: size * 1.44,
-                }}
+      <BoardArea
+        extent={{
+          ...boardExtent,
+          height: boardExtent.height + LINES_TRAY.height,
+        }}
+      >
+        {({ cellSize: size, width: edge, height: playHeight }) => {
+          const {
+            projection,
+            slotWidth,
+            trayCenter,
+            canvasCells,
+            floatingCells,
+          } = drawAt(size, edge);
+          return (
+            <View style={{ width: edge, height: playHeight }}>
+              <SkiaHexCanvas
+                width={edge}
+                height={playHeight}
+                cells={canvasCells}
+                floatingCells={floatingCells}
+                dragX={dragX}
+                dragY={dragY}
               />
-            );
-          })}
-          {view.tray.map(
-            (cells, slot) =>
-              cells && (
-                <TrayPieceTarget
-                  key={slot}
-                  slot={slot}
-                  center={{
-                    x: slotWidth * (slot + 0.5),
-                    y: size * LINES_DRAWING.trayCenterY,
-                  }}
-                  touchWidth={Math.min(slotWidth, size * 4.5)}
-                  size={size}
-                  selected={selected === slot}
-                  dragX={dragX}
-                  dragY={dragY}
-                  onSelect={() => {
-                    setSelected(slot);
-                    setMessage((m) => m.common.chooseCell);
-                  }}
-                  onDragStart={() => {
-                    setDragSlot(slot);
-                  }}
-                  onDragMove={(x, y) => {
-                    const anchor = projection.coordAt({ x, y });
-                    setDragPreview((previous) => {
-                      if (
-                        previous?.slot === slot &&
-                        previous.anchor.key() === anchor.key()
-                      ) {
-                        return previous;
+              {view.board.map(({ coord }) => {
+                const center = projection.centerOf(coord);
+                return (
+                  <Pressable
+                    key={coord.key()}
+                    accessibilityRole="button"
+                    accessibilityLabel={t.common.cell(coord.key())}
+                    onPress={() => {
+                      if (selected !== null) place(selected, coord);
+                    }}
+                    style={{
+                      position: 'absolute',
+                      left: center.x - size * 0.73,
+                      top: center.y - size * 0.72,
+                      width: size * 1.46,
+                      height: size * 1.44,
+                    }}
+                  />
+                );
+              })}
+              {view.tray.map(
+                (cells, slot) =>
+                  cells && (
+                    <TrayPieceTarget
+                      key={slot}
+                      slot={slot}
+                      center={trayCenter(slot)}
+                      touchWidth={Math.min(slotWidth, size * 4.5)}
+                      size={size}
+                      selected={selected === slot}
+                      dragX={dragX}
+                      dragY={dragY}
+                      onSelect={() => {
+                        setSelected(slot);
+                        setMessage((m) => m.common.chooseCell);
+                      }}
+                      onDragStart={() => {
+                        setDragSlot(slot);
+                      }}
+                      onDragMove={(x, y) => {
+                        const anchor = projection.coordAt({ x, y });
+                        setDragPreview((previous) => {
+                          if (
+                            previous?.slot === slot &&
+                            previous.anchor.key() === anchor.key()
+                          ) {
+                            return previous;
+                          }
+                          return {
+                            slot,
+                            anchor,
+                            preview: game.preview(slot, anchor),
+                          };
+                        });
+                      }}
+                      onDrop={(x, y) =>
+                        place(slot, projection.coordAt({ x, y }))
                       }
-                      return {
-                        slot,
-                        anchor,
-                        preview: game.preview(slot, anchor),
-                      };
-                    });
-                  }}
-                  onDrop={(x, y) => place(slot, projection.coordAt({ x, y }))}
-                  onCancel={clearDrag}
-                />
-              ),
-          )}
-        </View>
-      </View>
-      <Text accessibilityLiveRegion="polite" style={styles.status}>
+                      onCancel={clearDrag}
+                    />
+                  ),
+              )}
+            </View>
+          );
+        }}
+      </BoardArea>
+      <Text
+        accessibilityLiveRegion="polite"
+        numberOfLines={PORTRAIT_LAYOUT.status.lines}
+        style={styles.status}
+      >
         {message}
       </Text>
     </View>
@@ -452,12 +462,6 @@ function LinesGameView<TCoord extends ICoord>({
 const styles = StyleSheet.create({
   frame: { flex: 1 },
   trayTouch: { flex: 1 },
-  boardArea: {
-    flex: 1,
-    alignSelf: 'stretch',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   screen: {
     flex: 1,
     alignItems: 'center',
@@ -466,6 +470,7 @@ const styles = StyleSheet.create({
   },
   score: { fontSize: 24, color: '#17243c', fontWeight: '700' },
   status: {
+    minHeight: PORTRAIT_LAYOUT.status.minHeight,
     fontSize: 15,
     color: '#465671',
     paddingHorizontal: 16,

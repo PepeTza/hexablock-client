@@ -1,4 +1,4 @@
-import { extentOf, fitBoard } from '@adapters/presentation/board/board-layout';
+import { extentOf } from '@adapters/presentation/board/board-layout';
 import type { BoardProjectionFactory } from '@adapters/presentation/board/board-projection';
 import { resolveHexSwipeDirection } from '@adapters/presentation/hexa-merge/hex-swipe-direction';
 import type { MergeGamePresenter } from '@adapters/presentation/hexa-merge/merge-game-presenter';
@@ -18,7 +18,7 @@ import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { GamePauseLayer } from '../components/GamePauseLayer';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import { useAvailableArea } from '../layout/use-available-area';
+import { BoardArea } from '../layout/BoardArea';
 import { HexCell } from '../components/HexCell';
 import type {
   GameScreen,
@@ -184,15 +184,11 @@ function MergeGameView<TCoord extends ICoord>({
     [],
   );
 
-  const { area, onLayout } = useAvailableArea();
   const unitProjection = createProjection({ x: 0, y: 0 }, 1);
   const extent = extentOf(
     view.board.map(({ coord }) => unitProjection.centerOf(coord)),
     PORTRAIT_LAYOUT.cellMargin,
   );
-  const fit = fitBoard(area, extent, PORTRAIT_LAYOUT);
-  const size = fit.cellSize;
-  const projection = createProjection(fit.origin, size);
 
   return (
     <View style={styles.screen}>
@@ -202,59 +198,70 @@ function MergeGameView<TCoord extends ICoord>({
         </Text>
         <Text style={styles.moves}>{t.common.moves(view.moveCount)}</Text>
       </View>
-      {view.targetReached && (
-        <Text accessibilityLiveRegion="polite" style={styles.targetNotice}>
-          {t.merge.targetReached}
-        </Text>
-      )}
-      <View style={styles.boardArea} onLayout={onLayout}>
-        <View
-          testID="merge-board"
-          {...pan.panHandlers}
-          style={{ width: fit.width, height: fit.height }}
-        >
-          {view.board.map(({ coord, value }) => {
-            const center = projection.centerOf(coord);
-            const tileStyle = value === null ? null : styleForTile(value);
-            const cellSize = size * 0.92;
-            return (
-              <Fragment key={coord.key()}>
-                <HexCell
-                  point={center}
-                  size={cellSize}
-                  color={tileStyle?.background ?? EMPTY_CELL_COLOR}
-                />
-                {value !== null && tileStyle !== null && (
-                  <View
-                    pointerEvents="none"
-                    style={[
-                      styles.tileLabelContainer,
-                      {
-                        left: center.x - cellSize * 0.85,
-                        top: center.y - cellSize * 0.55,
-                        width: cellSize * 1.7,
-                        height: cellSize * 1.1,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.tileLabel,
-                        {
-                          color: tileStyle.text,
-                          fontSize: Math.max(12, Math.round(size * 0.48)),
-                        },
-                      ]}
-                    >
-                      {value}
-                    </Text>
-                  </View>
-                )}
-              </Fragment>
-            );
-          })}
-        </View>
-      </View>
+      {/* Always takes its space, so the board does not move when it shows. */}
+      <Text
+        accessibilityLiveRegion="polite"
+        accessibilityElementsHidden={!view.targetReached}
+        importantForAccessibility={
+          view.targetReached ? 'auto' : 'no-hide-descendants'
+        }
+        style={[styles.targetNotice, !view.targetReached && styles.hidden]}
+      >
+        {t.merge.targetReached}
+      </Text>
+      <BoardArea extent={extent}>
+        {({ cellSize: size, width, height, origin }) => {
+          const projection = createProjection(origin, size);
+          return (
+            <View
+              testID="merge-board"
+              {...pan.panHandlers}
+              style={{ width, height }}
+            >
+              {view.board.map(({ coord, value }) => {
+                const center = projection.centerOf(coord);
+                const tileStyle = value === null ? null : styleForTile(value);
+                const cellSize = size * 0.92;
+                return (
+                  <Fragment key={coord.key()}>
+                    <HexCell
+                      point={center}
+                      size={cellSize}
+                      color={tileStyle?.background ?? EMPTY_CELL_COLOR}
+                    />
+                    {value !== null && tileStyle !== null && (
+                      <View
+                        pointerEvents="none"
+                        style={[
+                          styles.tileLabelContainer,
+                          {
+                            left: center.x - cellSize * 0.85,
+                            top: center.y - cellSize * 0.55,
+                            width: cellSize * 1.7,
+                            height: cellSize * 1.1,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.tileLabel,
+                            {
+                              color: tileStyle.text,
+                              fontSize: Math.max(12, Math.round(size * 0.48)),
+                            },
+                          ]}
+                        >
+                          {value}
+                        </Text>
+                      </View>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </View>
+          );
+        }}
+      </BoardArea>
       <View style={styles.actions}>
         <Pressable
           accessibilityRole="button"
@@ -266,7 +273,11 @@ function MergeGameView<TCoord extends ICoord>({
           <Text style={styles.actionLabel}>{t.common.undo}</Text>
         </Pressable>
       </View>
-      <Text accessibilityLiveRegion="polite" style={styles.status}>
+      <Text
+        accessibilityLiveRegion="polite"
+        numberOfLines={PORTRAIT_LAYOUT.status.lines}
+        style={styles.status}
+      >
         {message}
       </Text>
     </View>
@@ -275,12 +286,6 @@ function MergeGameView<TCoord extends ICoord>({
 
 const styles = StyleSheet.create({
   frame: { flex: 1 },
-  boardArea: {
-    flex: 1,
-    alignSelf: 'stretch',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   screen: {
     flex: 1,
     alignItems: 'center',
@@ -300,6 +305,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
+  hidden: { opacity: 0 },
   targetNotice: {
     fontSize: 14,
     fontWeight: '600',
@@ -338,6 +344,7 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.43 },
   actionLabel: { color: '#fff', fontWeight: '600', fontSize: 16 },
   status: {
+    minHeight: PORTRAIT_LAYOUT.status.minHeight,
     fontSize: 15,
     color: '#465671',
     paddingHorizontal: 16,

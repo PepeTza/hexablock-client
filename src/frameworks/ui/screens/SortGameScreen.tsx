@@ -1,8 +1,4 @@
-import {
-  extentOf,
-  fitBoard,
-  originFor,
-} from '@adapters/presentation/board/board-layout';
+import { extentOf, originFor } from '@adapters/presentation/board/board-layout';
 import type {
   BoardPoint,
   BoardProjectionFactory,
@@ -35,7 +31,7 @@ import type {
 } from '../navigation/game-screen-registry';
 import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import { useAvailableArea } from '../layout/use-available-area';
+import { BoardArea } from '../layout/BoardArea';
 
 /** A drawn cell is a little smaller than its slot, so cells show a gap. */
 const CELL_SCALE = 0.92;
@@ -43,10 +39,10 @@ const CELL_SCALE = 0.92;
 /** How long each cascade step stays on screen: animation timing only. */
 const FRAME_MS = 350;
 /**
- * Cell units under the board for the next stack (two) and its label (one),
- * so the board and the tray fit together (RNF-07).
+ * Cell units under the board for the next stack, so the board and the tray
+ * fit together (RNF-07); its label keeps `PORTRAIT_LAYOUT.labelHeight`.
  */
-const SORT_TRAY_CELLS = 3;
+const SORT_TRAY_CELLS = 2;
 /** How long the moved chips take to fly to their target, within a step. */
 const FLY_MS = 250;
 
@@ -276,7 +272,6 @@ function SortGameView<TCoord extends ICoord>({
     onFinalize: () => dragOffset.setValue({ x: 0, y: 0 }),
   });
 
-  const { area, onLayout } = useAvailableArea();
   const board = shown?.board ?? view.board;
   const flight = shown?.flight ?? null;
   const unitProjection = createProjection({ x: 0, y: 0 }, 1);
@@ -293,41 +288,6 @@ function SortGameView<TCoord extends ICoord>({
     height: cells.height + headroomSpan,
     center: { x: cells.center.x, y: cells.center.y - headroomSpan / 2 },
   };
-  // The board and, under it, the next stack (with its own tower room) share
-  // the measured space.
-  const fit = fitBoard(
-    area,
-    {
-      ...boardExtent,
-      height: boardExtent.height + SORT_TRAY_CELLS + headroomSpan,
-    },
-    PORTRAIT_LAYOUT,
-  );
-  const size = fit.cellSize;
-  const boardWidth = boardExtent.width * size;
-  const headroom = headroomSpan * size;
-  const boardHeight = boardExtent.height * size;
-  const projection = createProjection(originFor(boardExtent, size), size);
-  const cellSize = size * CELL_SCALE;
-  // Top to bottom: a tall tower covers part of the cell above it (#249).
-  const cellsTopToBottom = [...board].sort(
-    (a, b) => projection.centerOf(a.coord).y - projection.centerOf(b.coord).y,
-  );
-
-  drop.current = (finger) => {
-    const origin = boardOrigin.current;
-    if (origin === null) return;
-    const coord = projection.coordAt({
-      x: finger.x - origin.x,
-      y: finger.y - origin.y,
-    });
-    const onBoard = board.some((cell) => cell.coord.key() === coord.key());
-    if (!onBoard) {
-      setMessage((m) => m.sort.dropOnBoard);
-      return;
-    }
-    place(coord);
-  };
 
   return (
     <View style={styles.screen}>
@@ -338,69 +298,118 @@ function SortGameView<TCoord extends ICoord>({
         <Text style={styles.detail}>{t.common.score(view.score)}</Text>
         <Text style={styles.detail}>{t.common.moves(view.moveCount)}</Text>
       </View>
-      <View style={styles.boardArea} onLayout={onLayout}>
-        <View
-          ref={boardRef}
-          testID="sort-board"
-          style={{ width: boardWidth, height: boardHeight }}
-        >
-          {cellsTopToBottom.map(({ coord, chips }) => {
-            const center = projection.centerOf(coord);
-            return (
-              <View
-                key={coord.key()}
-                accessibilityLabel={
-                  chips === null ? t.sort.emptyCell : t.sort.stack(chips.length)
-                }
-                style={[
-                  styles.cell,
-                  {
-                    left: center.x - cellSize,
-                    top: center.y - cellSize,
-                    width: cellSize * 2,
-                    height: cellSize * 2,
-                  },
-                ]}
-              >
-                <ColorStackCell
-                  point={{ x: cellSize, y: cellSize }}
-                  size={cellSize}
-                  chips={chips}
-                />
-              </View>
+      {/* The board and, under it, the next stack (with its own tower room)
+          share the measured space; the label keeps its pixel height. */}
+      <BoardArea
+        extent={{
+          ...boardExtent,
+          height: boardExtent.height + SORT_TRAY_CELLS + headroomSpan,
+        }}
+        reservedHeight={PORTRAIT_LAYOUT.labelHeight}
+      >
+        {({ cellSize: size }) => {
+          const boardWidth = boardExtent.width * size;
+          const headroom = headroomSpan * size;
+          const boardHeight = boardExtent.height * size;
+          const projection = createProjection(
+            originFor(boardExtent, size),
+            size,
+          );
+          const cellSize = size * CELL_SCALE;
+          // Top to bottom: a tall tower covers part of the cell above it (#249).
+          const cellsTopToBottom = [...board].sort(
+            (a, b) =>
+              projection.centerOf(a.coord).y - projection.centerOf(b.coord).y,
+          );
+          drop.current = (finger) => {
+            const origin = boardOrigin.current;
+            if (origin === null) return;
+            const coord = projection.coordAt({
+              x: finger.x - origin.x,
+              y: finger.y - origin.y,
+            });
+            const onBoard = board.some(
+              (cell) => cell.coord.key() === coord.key(),
             );
-          })}
-          {flight !== null && (
-            <FlyingChips
-              from={projection.centerOf(flight.from)}
-              to={projection.centerOf(flight.to)}
-              size={cellSize}
-              chips={flight.chips}
-              progress={flightProgress}
-            />
-          )}
-        </View>
-        <View style={styles.tray}>
-          <Text style={styles.trayLabel}>{t.sort.nextStack}</Text>
-          <GestureDetector gesture={pan}>
-            <Animated.View
-              accessibilityLabel={t.sort.nextStackHint}
-              style={{
-                width: size * 2,
-                height: size * 2 + headroom,
-                transform: dragOffset.getTranslateTransform(),
-              }}
-            >
-              <ColorStackCell
-                point={{ x: size, y: size + headroom }}
-                size={cellSize}
-                chips={view.tray}
-              />
-            </Animated.View>
-          </GestureDetector>
-        </View>
-      </View>
-      <Text accessibilityLiveRegion="polite" style={styles.status}>
+            if (!onBoard) {
+              setMessage((m) => m.sort.dropOnBoard);
+              return;
+            }
+            place(coord);
+          };
+          return (
+            <>
+              <View
+                ref={boardRef}
+                testID="sort-board"
+                style={{ width: boardWidth, height: boardHeight }}
+              >
+                {cellsTopToBottom.map(({ coord, chips }) => {
+                  const center = projection.centerOf(coord);
+                  return (
+                    <View
+                      key={coord.key()}
+                      accessibilityLabel={
+                        chips === null
+                          ? t.sort.emptyCell
+                          : t.sort.stack(chips.length)
+                      }
+                      style={[
+                        styles.cell,
+                        {
+                          left: center.x - cellSize,
+                          top: center.y - cellSize,
+                          width: cellSize * 2,
+                          height: cellSize * 2,
+                        },
+                      ]}
+                    >
+                      <ColorStackCell
+                        point={{ x: cellSize, y: cellSize }}
+                        size={cellSize}
+                        chips={chips}
+                      />
+                    </View>
+                  );
+                })}
+                {flight !== null && (
+                  <FlyingChips
+                    from={projection.centerOf(flight.from)}
+                    to={projection.centerOf(flight.to)}
+                    size={cellSize}
+                    chips={flight.chips}
+                    progress={flightProgress}
+                  />
+                )}
+              </View>
+              <View style={styles.tray}>
+                <Text style={styles.trayLabel}>{t.sort.nextStack}</Text>
+                <GestureDetector gesture={pan}>
+                  <Animated.View
+                    accessibilityLabel={t.sort.nextStackHint}
+                    style={{
+                      width: size * 2,
+                      height: size * 2 + headroom,
+                      transform: dragOffset.getTranslateTransform(),
+                    }}
+                  >
+                    <ColorStackCell
+                      point={{ x: size, y: size + headroom }}
+                      size={cellSize}
+                      chips={view.tray}
+                    />
+                  </Animated.View>
+                </GestureDetector>
+              </View>
+            </>
+          );
+        }}
+      </BoardArea>
+      <Text
+        accessibilityLiveRegion="polite"
+        numberOfLines={PORTRAIT_LAYOUT.status.lines}
+        style={styles.status}
+      >
         {message}
       </Text>
     </View>
@@ -465,12 +474,6 @@ function FlyingChips({
 
 const styles = StyleSheet.create({
   frame: { flex: 1 },
-  boardArea: {
-    flex: 1,
-    alignSelf: 'stretch',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   screen: {
     flex: 1,
     alignItems: 'center',
@@ -492,8 +495,14 @@ const styles = StyleSheet.create({
   },
   cell: { position: 'absolute' },
   tray: { alignItems: 'center' },
-  trayLabel: { fontSize: 14, color: '#465671', fontWeight: '600' },
+  trayLabel: {
+    height: PORTRAIT_LAYOUT.labelHeight,
+    fontSize: 14,
+    color: '#465671',
+    fontWeight: '600',
+  },
   status: {
+    minHeight: PORTRAIT_LAYOUT.status.minHeight,
     fontSize: 15,
     color: '#465671',
     paddingHorizontal: 16,
