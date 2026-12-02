@@ -151,6 +151,15 @@ export class GameEngine<
     return this.session.outcome;
   }
 
+  /**
+   * How the last move ended the game while that end is not reached yet: the
+   * resolution is still on screen or the game was paused meanwhile (D-22).
+   * `null` when the last move did not end the game, or once it is finished.
+   */
+  get pendingOutcome(): GameOutcome | null {
+    return this.session.pendingOutcome;
+  }
+
   /** Whether `undo()` can currently revert a move (playing and permitted). */
   get canUndo(): boolean {
     return this.status === 'playing' && this.history.canUndo;

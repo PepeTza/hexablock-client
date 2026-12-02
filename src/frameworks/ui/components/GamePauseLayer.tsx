@@ -26,14 +26,21 @@ export function GamePauseLayer({
   const t = useMessages();
   const { watchBackground } = useServices();
   const [paused, setPaused] = useState(controls.isPaused);
+  const [finished, setFinished] = useState(controls.isFinished);
   const [quitting, setQuitting] = useState(false);
 
   useEffect(
-    () => controls.onPauseChange(() => setPaused(controls.isPaused)),
+    () =>
+      controls.onPauseChange(() => {
+        setPaused(controls.isPaused);
+        setFinished(controls.isFinished);
+      }),
     [controls],
   );
   useEffect(() => watchBackground(controls), [controls, watchBackground]);
 
+  // The game is over: the screen shows its end, there is nothing to pause.
+  if (finished) return null;
   if (!paused) {
     return (
       <Pressable

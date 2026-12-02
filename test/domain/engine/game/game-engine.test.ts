@@ -597,6 +597,19 @@ describe('GameEngine', () => {
       });
     });
 
+    it('should_keep_the_pending_outcome_when_paused_during_final_resolution', () => {
+      // Arrange
+      const { engine } = numberGame({ radius: 0 });
+      engine.applyMove({ cell: HexCoord.ORIGIN, value: 4 });
+
+      // Act
+      engine.pause();
+
+      // Assert: decided by the move, not reached yet (D-22).
+      expect(engine.pendingOutcome).toBe('victory');
+      expect(engine.outcome).toBeNull();
+    });
+
     it('should_reject_move_when_finished', () => {
       // Arrange
       const { engine, types } = numberGame({ radius: 0 });

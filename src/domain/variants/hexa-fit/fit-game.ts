@@ -6,7 +6,10 @@ import type { HexCoord } from '../../engine/hex/hex-coord';
 import { HexGeometry } from '../../engine/hex/hex-geometry';
 import type { Piece } from '../../engine/pieces/piece';
 import type { ICoord } from '../../engine/geometry/coord';
-import type { FinishedGameSummary } from '../../progress/progress-model';
+import {
+  quitReason,
+  type FinishedGameSummary,
+} from '../../progress/progress-model';
 import { completedFitScore, type FitScoreConfig } from './fit-progress-model';
 import { FitRules, type FitMove } from './fit-rules';
 import type { FitState, PieceId } from './fit-state';
@@ -42,18 +45,47 @@ export function summarizeFitVictory<TCoord extends ICoord>(
   scoreConfig?: FitScoreConfig,
 ): FinishedGameSummary | null {
   if (game.outcome !== 'victory') return null;
+  return fitSummary(game.state, levelId, durationMs, 'victory', scoreConfig);
+}
 
-  const { moveCount, placedPieces } = game.state;
+/**
+ * Domain policy (CU-06 A5): the summary of a Fit level quit from pause. A
+ * level its last move already completed is scored as won (`quitReason`);
+ * otherwise it is a quit that keeps the progress as it was (CU-07 A1).
+ */
+export function summarizeFitQuit<TCoord extends ICoord>(
+  game: Pick<
+    GameEngine<PieceId, TCoord, FitMove<TCoord>, FitState<TCoord>>,
+    'state' | 'outcome' | 'pendingOutcome'
+  >,
+  levelId: string,
+  durationMs: number,
+  scoreConfig?: FitScoreConfig,
+): FinishedGameSummary {
+  const reason = quitReason(game) === 'victory' ? 'victory' : 'quit';
+  return fitSummary(game.state, levelId, durationMs, reason, scoreConfig);
+}
+
+function fitSummary<TCoord extends ICoord>(
+  { moveCount, placedPieces, score }: FitState<TCoord>,
+  levelId: string,
+  durationMs: number,
+  reason: 'victory' | 'quit',
+  scoreConfig: FitScoreConfig | undefined,
+): FinishedGameSummary {
   return {
     gameId: 'hexa-fit',
     levelId,
-    reason: 'victory',
-    score: completedFitScore(
-      moveCount,
-      placedPieces.length,
-      durationMs,
-      scoreConfig,
-    ),
+    reason,
+    score:
+      reason === 'victory'
+        ? completedFitScore(
+            moveCount,
+            placedPieces.length,
+            durationMs,
+            scoreConfig,
+          )
+        : score,
     moveCount,
     durationMs,
     seed: null,

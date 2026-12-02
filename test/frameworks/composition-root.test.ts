@@ -5,10 +5,12 @@ import { createAppServices } from '@frameworks/composition-root';
 import { MENU_VARIANTS } from '@adapters/presentation/main-menu/menu-variants';
 import { LevelBuilder } from '@domain/content/level-builder';
 import { SORT_DEMO_FACTORY, SORT_DEMO_ID } from '@frameworks/sort-demo';
+import { HexDirection } from '@domain/engine/hex/hex-geometry';
 import { FakeAppActivity } from '@test/builders/game-session-test-builder';
 import {
   aLevelBasedVariant,
   aLinesGameIn,
+  aMergeGameIn,
   aSortGameIn,
   aWiredApp,
 } from '@test/builders/app-services-test-builder';
@@ -774,6 +776,59 @@ it('should_save_a_new_record_without_a_result_when_a_lines_game_is_quit_from_pau
     expect(quit?.isRight()).toBe(true);
     expect(saved?.highScore).toBe(score);
     expect(game.finishIfOver()).toBeNull();
+  } finally {
+    info.mockRestore();
+  }
+});
+
+it('should_save_a_new_record_without_a_result_when_a_merge_game_is_quit_from_pause', async () => {
+  // Arrange: slide round the six directions until a merge scores.
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const database = new NodeSqliteDatabase();
+  try {
+    const app = aWiredApp({ database, progressApi: new FakeProgressApi() });
+    const game = aMergeGameIn(app, 7);
+    const directions = Object.values(HexDirection);
+    for (let turn = 0; game.view.score === 0 && turn < 60; turn += 1) {
+      const direction = directions[turn % directions.length];
+      if (direction !== undefined) game.slide(direction);
+    }
+    const score = game.view.score;
+    game.controls.pause();
+
+    // Act
+    const quit = await game.controls.quit();
+
+    // Assert (CU-06 A5 → CU-07): saved as the record, no end-of-game result.
+    const saved = await new SqliteProgressRepository(
+      new SqliteSchema(database),
+    ).findByGame('hexa-merge');
+    expect(score).toBeGreaterThan(0);
+    expect(quit?.isRight()).toBe(true);
+    expect(saved?.highScore).toBe(score);
+    expect(game.finishIfOver()).toBeNull();
+  } finally {
+    info.mockRestore();
+  }
+});
+
+it('should_keep_the_progress_when_a_sort_level_is_quit_from_pause', async () => {
+  // Arrange
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const database = new NodeSqliteDatabase();
+  try {
+    const app = aWiredApp({ database, progressApi: new FakeProgressApi() });
+    const progress = new SqliteProgressRepository(new SqliteSchema(database));
+    const before = await progress.findByGame('hexa-sort');
+    const game = aSortGameIn(app, SORT_DEMO_ID, 7);
+    game.controls.pause();
+
+    // Act
+    const quit = await game.controls.quit();
+
+    // Assert (CU-07 A1): quitting a level neither completes nor unlocks one.
+    expect(quit?.isRight()).toBe(true);
+    expect(await progress.findByGame('hexa-sort')).toEqual(before);
   } finally {
     info.mockRestore();
   }

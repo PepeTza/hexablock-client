@@ -1,7 +1,21 @@
+import type { GameOutcome } from '../engine/events/domain-event';
 import type { GameId, PlayerProgress } from './player-progress';
 
 /** Why a game ended when handed to `FinishGameUseCase` (CU-07). */
 export type FinishReason = 'victory' | 'defeat' | 'quit';
+
+/**
+ * Domain policy (CU-06 A5, D-29): why a game the player quit from pause
+ * ended. A game that its last move already ended (won or lost, the end only
+ * waiting for the resolution to be shown) keeps that end, so quitting never
+ * loses a won level's stars or unlock; otherwise it is a quit.
+ */
+export function quitReason(game: {
+  readonly outcome: GameOutcome | null;
+  readonly pendingOutcome: GameOutcome | null;
+}): FinishReason {
+  return game.outcome ?? game.pendingOutcome ?? 'quit';
+}
 
 /** Facts about a finished game passed to the variant's progress model (CU-07). */
 export interface FinishedGameSummary {
