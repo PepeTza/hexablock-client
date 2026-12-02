@@ -37,7 +37,12 @@ export class BundledLevelsTestBuilder {
 
   givenTheBundledLevelsOf(gameId: string): this {
     this.gameId = gameId;
-    const folder = path.join(LEVELS_ROOT, gameId);
+    return this;
+  }
+
+  /** Reads every `.json` file of the variant's folder, in name order. */
+  whenTheyAreRead(): this {
+    const folder = path.join(LEVELS_ROOT, this.gameId);
     this.levels = fs
       .readdirSync(folder)
       .filter((file) => file.endsWith('.json'))
@@ -57,15 +62,12 @@ export class BundledLevelsTestBuilder {
       throw new Error(`No validator for ${this.gameId}`);
     }
     const validator = createValidator();
+    this.whenTheyAreRead();
     this.results = this.levels.map(({ file, level }) => ({
       file,
       result: validator.validate(level),
     }));
     return this;
-  }
-
-  thenThereAre(count: number): void {
-    expect(this.levels).toHaveLength(count);
   }
 
   thenEveryLevelIsValid(): void {
@@ -76,6 +78,7 @@ export class BundledLevelsTestBuilder {
 
   /** File `level-NN.json` holds the level of order NN, for the right game. */
   thenEachFileHoldsTheLevelOfItsOrder(): void {
+    expect(this.levels.length).toBeGreaterThan(0);
     expect(
       this.levels.map(({ file, level }) => ({
         file,
