@@ -1,4 +1,8 @@
 import { Either } from '@application/common/either';
+import type {
+  AppActivity,
+  IAppActivity,
+} from '@application/ports/app-activity';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import { Board } from '@domain/engine/board/board';
 import { BoardShape } from '@domain/engine/board/board-shape';
@@ -15,8 +19,8 @@ import type { FinishedGameSummary } from '@domain/progress/progress-model';
 
 /**
  * Object Mother for game sessions (CU-06): a tiny test variant played on a
- * real `GameEngine`, a clock the test moves by hand and a recording end of
- * game. No test depends on one of the four variants.
+ * real `GameEngine`, a clock the test moves by hand, the app's activity and
+ * a recording end of game. No test depends on one of the four variants.
  */
 
 /** Paint one empty cell: one point per cell, won when every cell is painted. */
@@ -104,6 +108,24 @@ export class FakeClock {
 
   advance(ms: number): void {
     this.time += ms;
+  }
+}
+
+/** Fake of `IAppActivity`: the test sends the app to the background and back. */
+export class FakeAppActivity implements IAppActivity {
+  private readonly listeners = new Set<(activity: AppActivity) => void>();
+
+  subscribe(listener: (activity: AppActivity) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  goTo(activity: AppActivity): void {
+    this.listeners.forEach((listener) => listener(activity));
+  }
+
+  get watchers(): number {
+    return this.listeners.size;
   }
 }
 
