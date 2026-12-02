@@ -2143,6 +2143,33 @@ One entry per significant use. Copy the template.
 - **Lessons / limitations:** Local Jest runs `753 / 753` domain,
   application, adapter and composition tests; native Skia drawing and APK
   packaging are verified through CI (`app`, `admin`, `release-apk`).
+### 2026-12-02 — Game screen registry (issue #241)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (cloud session, unattended).
+- **Issue / PR:** #241 (branch `refactor/241-game-screen-registry`), first
+  of five stacked issues (#241, #242, #95, #96, #118).
+- **Prompt (paraphrase):** do the five issues one after another, each in its
+  own branch and draft PR stacked on the previous one, with approval for
+  every gate given in advance and the recommended options; respect SOLID,
+  the layers and ports, no casts, clean tests without structural coupling;
+  run the `review` agent at gate 4 and leave a summary in Spanish for the
+  owner on each PR.
+- **Result:** `GameScreenRegistry`, a screen factory in each of the four game
+  screens, `appVariants` in the composition root (factory and screen
+  registered together), `VariantScreen` without branches, the invariant test
+  and an Object Mother for the wired app; the fifth-variant rehearsal
+  repeated with a playable `hexa-paint` (not committed); `EXTENSIBILITY.md`,
+  the `add-variant` skill, D-27, plan decision 25 and the diagram updated.
+- **Team modifications:** none yet; pending the owner's review.
+- **Lessons / limitations:**
+  - The end-of-game integration tests called `startLines` on `AppServices`;
+    they now get the app's own Lines start function through the wiring the
+    composition root hands its variants. The `review` agent noticed that a
+    first version built the presenter in the test, which no longer covered
+    the app's entry.
+  - The `Variant` route still needs a typed start per variant inside the
+    composition root; the finer `ICellRenderer` / `IInputMapper` registry
+    stays planned.
 
 ### 2026-12-02 — Settings with sound effects and music toggles & audio (issue #65)
 
