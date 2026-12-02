@@ -2212,6 +2212,20 @@ One entry per significant use. Copy the template.
 - **Lessons / limitations:** Tests use simulated publisher responses. Live
   publication waits for the backend to register `FitSpecV1Validator` (#34).
 
+### 2026-12-02 — Draw Hexa Fit with Skia (issue #229)
+
+- **Tool / model:** Codex (GPT-6).
+- **Issue / PR:** Client #229, second renderer migration.
+- **Prompt:** Migrate Fit to the shared Skia canvas and Gesture Handler
+  while preserving previews, accessibility, piece numbers, and game controls.
+- **Result:** The canvas covers the board and tray. The gesture moves a
+  floating piece and its number on the UI thread, and React updates the
+  placement preview only when the target cell changes or leaves the board.
+- **Team modifications:** The task owner specified the migration scope and
+  the behavior to preserve.
+- **Lessons / limitations:** The board view supplies the occupied cells of a
+  placed piece. Its actual drag performance still needs a device run.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
