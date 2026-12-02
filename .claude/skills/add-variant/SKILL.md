@@ -67,16 +67,19 @@ source as a field of the rules. Name every pattern in the class doc comment
   factory and its game screen (registered together in
   `VariantFactoryRegistry` and `GameScreenRegistry`).
 - `src/adapters/presentation/main-menu/menu-variants.ts`: one entry.
-- With levels or an admin-configured seed, the extra files of
-  `EXTENSIBILITY.md` §3.
+- Level-based: `bundledLevels` and `levelValidator` in the same
+  `appVariants` entry. Seeded: the screen's `loadSeed` calls
+  `loadFixedSeed(factory)` (or `loadFixedSeed(factory, levelId)`); where the
+  seed is set follows `usesSeed` and `usesLevels` (`SeedScope`).
+- With a seed set from the admin panel: one entry in
+  `admin/src/seed-variants.ts`.
 
 ## 5. Check
 
 - [ ] `git diff --stat main` shows only new files and the touched files of
       `EXTENSIBILITY.md` §3.
 - [ ] Lint passes: the variant imports nothing from another variant.
-- [ ] No **new** `if` or `switch` on `gameId`, except the known-debt places
-      of `EXTENSIBILITY.md` §3.
+- [ ] No **new** `if` or `switch` on `gameId`.
 - [ ] One test file per new behaviour, coverage at 80 % or more
       (`aaa-test` skill).
 - [ ] `EXTENSIBILITY.md` still describes the steps accurately; update it in

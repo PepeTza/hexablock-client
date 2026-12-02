@@ -24,9 +24,12 @@ in the engine from the planned app presentation wiring.
 panel, the domain, the application layer and the existing screens need **no
 change at all**; the variant, playable on screen, is new files plus **one
 registration entry** in the composition root (its factory and its game
-screen) and **one menu entry**. Variants with levels or an admin-configured
-seed touch a few more places, listed in §3. §3 lists every file, new and
-touched.
+screen) and **one menu entry**. A level-based variant puts its bundled
+levels and its level validator in that same entry, and a seeded one needs
+nothing more: where its seed is set (nowhere, per game or per level) is
+derived from its factory's `usesSeed` and `usesLevels` (#242). Only the
+admin panel lists it once more, to offer its seed settings. §3 lists every
+file, new and touched.
 
 ## 2. Extension points
 
@@ -94,7 +97,12 @@ so a variant can never have one without the other:
 ```
 
 `finishGame`, `createBoardProjection` and `loadFixedSeed` come from the
-`VariantWiring` that `appVariants` receives. Then add its menu entry (§3).
+`VariantWiring` that `appVariants` receives. A level-based variant adds
+`bundledLevels` (the levels shipped with the app, RN-38) and
+`levelValidator` (checks its downloaded levels, D-16) to the same entry; a
+seeded one passes `loadSeed: () => loadFixedSeed(questFactory)` (or
+`(levelId) => loadFixedSeed(questFactory, levelId)` with levels) to its
+screen factory. Then add its menu entry (§3).
 A test of the composition root fails if a registered variant has no menu
 entry or a menu entry has no registered variant. If the variant
 syncs with the server, coordinate support for its ID in the API and
@@ -125,25 +133,20 @@ Checked by the rehearsal of §4. Paths are from the repository root;
 | `src/frameworks/composition-root.ts` | One entry in `appVariants`: the factory and the game screen built with its start function (§2) | The composition root is the only place that creates objects (DIP) |
 | `src/adapters/presentation/main-menu/menu-variants.ts` | One `MenuVariantEntry` | Configuration: the menu, the leaderboard and the progress pull read this list |
 
-**Level-based variants also touch:**
-
-| File | Change |
-|---|---|
-| `src/frameworks/composition-root.ts` (`DEFAULT_LEVELS`) | Its bundled levels: the list branches on `gameId` today, so a new variant gets none until it is added |
-| The level validators of the content refresh, once #91 is merged | One entry with its `ILevelValidator`, or its downloaded levels are rejected |
+**Level-based variants** put their bundled levels (`bundledLevels`) and
+their level validator (`levelValidator`) in their `appVariants` entry; no
+other file changes. Without a validator their downloaded levels are
+rejected and logged, never stored unchecked.
 
 **Variants with a seed configured from the admin panel also touch:**
 
 | File | Change |
 |---|---|
-| `src/application/ports/admin-seed-config-repository.ts` | `SeedGameId` and `SeedTarget` are closed unions of the seeded variants |
-| `src/application/use-cases/seed-settings.ts` | It checks the `gameId` against the seeded variants |
-| `src/adapters/http/http-seed-config-reader.ts` | It branches on `hexa-fit` and `hexa-sort` |
-| `src/frameworks/composition-root.ts` | `loadSeedFor` takes a closed union and each variant has its own `load<Variant>Seed` field |
+| `admin/src/seed-variants.ts` | One `PANEL_VARIANTS` entry (`gameId`, `name`, `usesSeed`, `usesLevels`), so the panel lists its seed settings, per game or per level |
 
-These `gameId` branches are known debt: they break the "only new files"
-rule of §1 and are candidates for a refactor that reads `usesSeed` and
-`usesLevels` from the factories.
+The app needs nothing more: the seed settings use cases, the HTTP adapters
+and `LoadFixedSeedUseCase` follow the variant's `SeedScope`, derived from
+`usesSeed` and `usesLevels` (D-28), or the shape of the server's answer.
 
 ### Existing files left untouched
 
@@ -154,11 +157,9 @@ rule of §1 and are candidates for a refactor that reads `usesSeed` and
 - Progress and content: `src/domain/progress/**`, `src/domain/content/**`.
 - The whole application layer: `src/application/**` (every use case,
   aspect and port: starting, finishing, saving, syncing, scores,
-  leaderboard), except the seed configuration files above for a seeded
-  variant.
+  leaderboard, seed settings).
 - Storage and HTTP adapters: `src/adapters/persistence/**`,
-  `src/adapters/http/**`, `src/adapters/queue/**`, except the seed reader
-  above for a seeded variant.
+  `src/adapters/http/**`, `src/adapters/queue/**`.
 - Navigation (`RootNavigator.tsx`, `routes.ts`, `GameScreenRegistry`), the
   `Variant` route (`VariantScreen.tsx`), the other game screens, the main
   menu, result, level selection, leaderboard and account screens: they read
@@ -177,8 +178,7 @@ build their own variant lists instead of asserting the app's
       the tables above that apply to the variant.
 - [ ] Every existing test still passes without being edited.
 - [ ] Lint passes: the variant imports nothing from another variant.
-- [ ] No **new** `if` or `switch` on `gameId`, except the known-debt
-      places above.
+- [ ] No **new** `if` or `switch` on `gameId`.
 - [ ] One test file per new behaviour, coverage at 80 % or more.
 - [ ] This guide still matches; update it in the same PR if not.
 
