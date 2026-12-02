@@ -2041,6 +2041,31 @@ One entry per significant use. Copy the template.
     settings table became migration 4.
   - Not tried on a phone: only type-check, lint and tests ran.
 
+### 2026-12-02 — Sort stacks as hex towers (issue #249)
+
+- **Tool / model:** Claude Code (claude-opus-5-5).
+- **Issue / PR:** #249 (branch `feat/249-sort-chip-tower`).
+- **Prompt (paraphrase):** the owner did not like the thin bars inside the
+  Hexa Sort cells and wanted the stack filled like the hex sort games
+  online.
+- **Result:** a pure layout function (`chipTowerLayers`) with a Testing
+  API builder and mutants, `ChipStack` drawing hex tiles with a darker edge,
+  the board drawn top to bottom, three HTML mock-ups to choose the look, and
+  follow-up issue #250.
+- **Team modifications:** the owner rejected two versions on the phone (a
+  tower kept inside its cell, then tiles filling the whole cell, which hid
+  both the cell lines and the stack) and picked the online look from the
+  mock-ups. He also pointed out that the game must work with other cell
+  shapes; the AI checked that positions already come from the injected
+  projection but every screen still paints `HexCell`, and opened #250.
+- **Lessons / limitations:**
+  - Tuning a look blind on the phone wasted two rounds; side-by-side
+    mock-ups settled it at once.
+  - The AI removed a guard as dead code after a mutant survived; a review
+    found that it protected a cell not measured yet (size 0 gave NaN). A
+    surviving mutant can mean a missing test, not dead code.
+  - Only the layout is unit tested; the drawing was checked by eye.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
