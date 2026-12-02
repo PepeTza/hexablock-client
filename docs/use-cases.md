@@ -350,6 +350,12 @@ back in progress.
 - Of the six states proposed by the statement, `MenuState` was dropped (the
   menu is navigation, D-20) and `GameOverState` and `VictoryState` became
   `FinishedState`, because they allow the same actions.
+- Implementation (#95, D-29): the screens show one shared pause menu
+  (`GamePauseLayer`) driven by each presenter's `GameSessionControls`; the
+  app's activity arrives through the `IAppActivity` port and
+  `PauseOnBackgroundUseCase`; `PlayClock` stops the game time while paused.
+  Quitting runs CU-07 with the reason `quit` in every variant; in Fit and
+  Sort the progress model saves nothing (CU-07 A1).
 - Saving is not part of this use case: the save component listens to the
   "game paused" event (**Observer**).
 
