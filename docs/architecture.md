@@ -274,7 +274,11 @@ UI boundary:
   for a short interval (1 minute on `GetLeaderboardUseCase`, CU-14, #85) and
   exposes `clear()` for when the active session changes (`SessionStarted`).
 - **Other planned aspects:** profiling of the Hexa Sort cascade.
-- **Backend:** NestJS interceptors, guards and exception filters.
+- **Backend:** NestJS interceptors, guards and exception filters. One
+  exception: body-parser errors (malformed JSON, body over the size limit)
+  are translated by one Express error middleware registered right after the
+  parsers, because Nest wraps them before any filter sees them and the raw
+  `JSON.parse` text would reach the client (backend #50).
 
 ## 7. Persistence and sync
 
