@@ -1,4 +1,7 @@
-import { chipTowerLayers } from '@adapters/presentation/board/chip-tower';
+import {
+  chipTowerHeadroom,
+  chipTowerLayers,
+} from '@adapters/presentation/board/chip-tower';
 
 /**
  * Testing API (Builder) for `chipTowerLayers`: a stack of chips on a cell of
@@ -49,6 +52,14 @@ export class ChipTowerTestBuilder {
     offsets.forEach((offset, index) => {
       expect(this.layers[index]).toBeCloseTo(offset);
     });
+  }
+
+  /** The room reserved above a cell covers how high this tower rises. */
+  thenTheHeadroomCoversTheTower(): void {
+    const rise = -(this.layers[this.layers.length - 1] ?? 0);
+    const headroom = chipTowerHeadroom(this.size);
+    expect(headroom).toBeGreaterThanOrEqual(rise);
+    expect(headroom).toBeCloseTo(rise);
   }
 
   thenThereAreNoLayers(): void {
