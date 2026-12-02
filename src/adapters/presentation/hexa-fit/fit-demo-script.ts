@@ -6,6 +6,8 @@ import type { DemoScript } from '../demo/demo-replay';
 /**
  * The Hexa Fit demo of the main menu (#118): the demo level solved, the
  * two-cell piece turned once. Fit uses no seed (D-15); the replay ignores it.
+ * Written for the temporary `FIT_DEMO_FACTORY` level: record it again when
+ * #89 bundles the real levels (the composition-root test fails until then).
  */
 export const FIT_DEMO_SCRIPT: DemoScript<FitMove<HexCoord>> = {
   seed: 0,

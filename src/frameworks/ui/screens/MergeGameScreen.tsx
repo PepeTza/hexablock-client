@@ -1,7 +1,7 @@
 import { extentOf } from '@adapters/presentation/board/board-layout';
 import type { BoardProjectionFactory } from '@adapters/presentation/board/board-projection';
 import { resolveHexSwipeDirection } from '@adapters/presentation/hexa-merge/hex-swipe-direction';
-import type { ICellRenderer } from '@adapters/presentation/demo/demo-replay';
+import type { ICellRenderer } from '@adapters/presentation/board/cell-renderer';
 import type { Tile } from '@domain/variants/hexa-merge/tile';
 import type { MergeGamePresenter } from '@adapters/presentation/hexa-merge/merge-game-presenter';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
@@ -27,13 +27,13 @@ import type {
   GameScreenProps,
 } from '../navigation/game-screen-registry';
 import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
+import { BOARD_COLORS } from '../theme/board-colors';
 
 interface TilePaletteEntry {
   readonly background: string;
   readonly text: string;
 }
 
-const EMPTY_CELL_COLOR = '#cfd9e8';
 const DEFAULT_HIGH_TILE_STYLE: TilePaletteEntry = {
   background: '#1e293b',
   text: '#ffffff',
@@ -60,7 +60,7 @@ function styleForTile(value: number): TilePaletteEntry {
 export const mergeCellRenderer: ICellRenderer<Tile> = {
   look: (tile) =>
     tile === undefined
-      ? { color: EMPTY_CELL_COLOR, label: null }
+      ? { color: BOARD_COLORS.emptyCell, label: null }
       : {
           color: styleForTile(tile.value).background,
           label: {
@@ -243,7 +243,7 @@ function MergeGameView<TCoord extends ICoord>({
                     <HexCell
                       point={center}
                       size={cellSize}
-                      color={tileStyle?.background ?? EMPTY_CELL_COLOR}
+                      color={tileStyle?.background ?? BOARD_COLORS.emptyCell}
                     />
                     {value !== null && tileStyle !== null && (
                       <View

@@ -8,7 +8,7 @@ import type {
 } from '@adapters/presentation/board/board-projection';
 import type { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-presenter';
 import type { ICoord } from '@domain/engine/geometry/coord';
-import type { ICellRenderer } from '@adapters/presentation/demo/demo-replay';
+import type { ICellRenderer } from '@adapters/presentation/board/cell-renderer';
 import type { PieceId } from '@domain/variants/hexa-fit/fit-state';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -27,6 +27,7 @@ import type {
   GameScreenProps,
 } from '../navigation/game-screen-registry';
 import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
+import { BOARD_COLORS } from '../theme/board-colors';
 
 type PiecePalette = readonly [string, ...string[]];
 type FitPreview<TCoord extends ICoord> = ReturnType<
@@ -41,8 +42,6 @@ const DEFAULT_PIECE_PALETTE: PiecePalette = [
   '#647134',
 ];
 
-const EMPTY_CELL_COLOR = '#cfd9e8';
-
 function paletteColor(palette: PiecePalette, id: PieceId): string {
   return palette[id % palette.length] ?? palette[0];
 }
@@ -52,7 +51,7 @@ export const fitCellRenderer: ICellRenderer<PieceId> = {
   look: (pieceId) => ({
     color:
       pieceId === undefined
-        ? EMPTY_CELL_COLOR
+        ? BOARD_COLORS.emptyCell
         : paletteColor(DEFAULT_PIECE_PALETTE, pieceId),
     label: null,
   }),
@@ -326,7 +325,7 @@ function FitGameView<TCoord extends ICoord>({
               color: highlighted.has(coord.key())
                 ? previewColor
                 : pieceId === undefined || dragging
-                  ? EMPTY_CELL_COLOR
+                  ? BOARD_COLORS.emptyCell
                   : pieceColor(pieceId),
             });
           }

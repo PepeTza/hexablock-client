@@ -857,18 +857,30 @@ it('should_replay_the_same_states_on_every_run_when_a_registered_variant_has_a_d
     demo === undefined ? [] : [demo],
   );
 
-  // Act
-  const runs = demos.map((demo) => [playThrough(demo()), playThrough(demo())]);
+  // Act: two players, and a second lap of the first one after its loop.
+  const runs = demos.map((demo) => {
+    const player = demo();
+    const first = playThrough(player);
+    const loop = player.step();
+    return {
+      first,
+      loop,
+      again: playThrough(player),
+      other: playThrough(demo()),
+    };
+  });
 
   // Assert (RN-05): each demo plays every move it lists, the same each time.
   expect(demos.length).toBeGreaterThan(0);
-  for (const [first, second] of runs) {
-    expect(first?.steps.every((step) => step === 'played')).toBe(true);
-    expect(second?.frames).toEqual(first?.frames);
+  for (const { first, loop, again, other } of runs) {
+    expect(first.steps.every((step) => step === 'played')).toBe(true);
+    expect(loop).toBe('restarted');
+    expect(again.frames).toEqual(first.frames);
+    expect(other.frames).toEqual(first.frames);
   }
 });
 
-it('should_offer_the_demo_of_each_registered_variant_that_has_one_and_no_other', () => {
+it('should_offer_a_demo_only_when_the_variant_registers_one', () => {
   // Arrange
   const app = aWiredApp({ database: new NodeSqliteDatabase() });
 

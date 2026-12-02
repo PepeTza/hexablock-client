@@ -23,7 +23,11 @@ import {
 } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 
-import { ChipStack, ColorStackCell } from '../components/ColorStackCell';
+import {
+  ChipStack,
+  chipColor,
+  ColorStackCell,
+} from '../components/ColorStackCell';
 import { GamePauseLayer } from '../components/GamePauseLayer';
 import type {
   GameScreen,
@@ -32,6 +36,9 @@ import type {
 import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
 import { BoardArea } from '../layout/BoardArea';
+import type { ICellRenderer } from '@adapters/presentation/board/cell-renderer';
+import type { ColorStack } from '@domain/variants/hexa-sort/color-stack';
+import { BOARD_COLORS } from '../theme/board-colors';
 
 /** A drawn cell is a little smaller than its slot, so cells show a gap. */
 const CELL_SCALE = 0.92;
@@ -75,6 +82,22 @@ interface SortGameViewProps<TCoord extends ICoord> {
   readonly game: SortGamePresenter<TCoord>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
 }
+
+/**
+ * Cell renderer of Hexa Sort for the menu demo (#118): the colour of the
+ * top chip and the number of chips.
+ */
+export const sortCellRenderer: ICellRenderer<ColorStack> = {
+  look: (stack) => {
+    const top = stack?.chips.at(-1);
+    return top === undefined || stack === undefined
+      ? { color: BOARD_COLORS.emptyCell, label: null }
+      : {
+          color: chipColor(top),
+          label: { text: String(stack.chips.length), color: '#ffffff' },
+        };
+  },
+};
 
 /** What the composition root gives the Hexa Sort screen (#241). */
 export interface SortGameScreenWiring<TCoord extends ICoord> {

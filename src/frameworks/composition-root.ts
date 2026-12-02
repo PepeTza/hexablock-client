@@ -3,11 +3,10 @@ import {
   type DemoFactory,
   MenuDemoRegistry,
 } from '@adapters/presentation/demo/menu-demo-registry';
-import { LINES_DEMO } from '@adapters/presentation/hexa-lines/lines-demo';
-import { MERGE_DEMO } from '@adapters/presentation/hexa-merge/merge-demo';
+import { LINES_DEMO_SCRIPT } from '@adapters/presentation/hexa-lines/lines-demo-script';
+import { MERGE_DEMO_SCRIPT } from '@adapters/presentation/hexa-merge/merge-demo-script';
 import { FIT_DEMO_SCRIPT } from '@adapters/presentation/hexa-fit/fit-demo-script';
 import { SORT_DEMO_SCRIPT } from '@adapters/presentation/hexa-sort/sort-demo-script';
-import { colorStackRenderer } from './ui/components/ColorStackCell';
 import { HttpAuthService } from '@adapters/http/http-auth-service';
 import { HttpLeaderboardApi } from '@adapters/http/http-leaderboard-api';
 import { HttpLevelCatalogApi } from '@adapters/http/http-level-catalog-api';
@@ -168,7 +167,7 @@ import {
   mergeCellRenderer,
   mergeGameScreen,
 } from './ui/screens/MergeGameScreen';
-import { sortGameScreen } from './ui/screens/SortGameScreen';
+import { sortCellRenderer, sortGameScreen } from './ui/screens/SortGameScreen';
 
 /** Services exposed to UI screens through `ServicesProvider`. */
 export interface AppServices {
@@ -356,7 +355,7 @@ export function appVariants({
       demo: () =>
         new DemoReplay(
           (seed) => createLinesGame(seed),
-          LINES_DEMO,
+          LINES_DEMO_SCRIPT,
           linesCellRenderer,
           unit,
         ),
@@ -371,7 +370,7 @@ export function appVariants({
       demo: () =>
         new DemoReplay(
           (seed) => startMergeGame(seed),
-          MERGE_DEMO,
+          MERGE_DEMO_SCRIPT,
           mergeCellRenderer,
           unit,
         ),
@@ -411,7 +410,7 @@ export function appVariants({
         new DemoReplay(
           (seed) => SORT_DEMO_FACTORY.createEngine({ seed }),
           SORT_DEMO_SCRIPT,
-          colorStackRenderer,
+          sortCellRenderer,
           unit,
         ),
     },

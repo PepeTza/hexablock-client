@@ -5,7 +5,7 @@ import type {
   BoardPoint,
   BoardProjectionFactory,
 } from '@adapters/presentation/board/board-projection';
-import type { ICellRenderer } from '@adapters/presentation/demo/demo-replay';
+import type { ICellRenderer } from '@adapters/presentation/board/cell-renderer';
 import type { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines-game-presenter';
 import type { LinesPlacementPreview } from '@adapters/presentation/hexa-lines/lines-placement-preview';
 import type { ICoord } from '@domain/engine/geometry/coord';
@@ -31,6 +31,7 @@ import type {
   GameScreenProps,
 } from '../navigation/game-screen-registry';
 import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
+import { BOARD_COLORS } from '../theme/board-colors';
 
 const ORIGIN: BoardPoint = { x: 0, y: 0 };
 
@@ -171,13 +172,12 @@ interface LinesGameViewProps<TCoord extends ICoord> {
   readonly createProjection: BoardProjectionFactory<TCoord>;
 }
 
-const EMPTY_CELL_COLOR = '#cfd9e8';
 const PLACED_CELL_COLOR = '#2859aa';
 
 /** Cell renderer of Hexa Lines for the menu demo (#118): placed or empty. */
 export const linesCellRenderer: ICellRenderer<string> = {
   look: (cell) => ({
-    color: cell === undefined ? EMPTY_CELL_COLOR : PLACED_CELL_COLOR,
+    color: cell === undefined ? BOARD_COLORS.emptyCell : PLACED_CELL_COLOR,
     label: null,
   }),
 };
@@ -336,7 +336,7 @@ function LinesGameView<TCoord extends ICoord>({
             : '#d56b6b'
           : occupied
             ? PLACED_CELL_COLOR
-            : EMPTY_CELL_COLOR;
+            : BOARD_COLORS.emptyCell;
       canvasCells.push({ point: center, size: size * 0.91, color });
     }
 

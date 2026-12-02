@@ -3,6 +3,7 @@ import type { GameState } from '@domain/engine/game/game-state';
 import type { ICoord } from '@domain/engine/geometry/coord';
 
 import type { BoardPoint, IBoardProjection } from '../board/board-projection';
+import type { CellLook, ICellRenderer } from '../board/cell-renderer';
 
 /**
  * A demo of a variant for the main menu (#118): the seed and the moves its
@@ -12,28 +13,6 @@ import type { BoardPoint, IBoardProjection } from '../board/board-projection';
 export interface DemoScript<TMove> {
   readonly seed: number;
   readonly moves: readonly TMove[];
-}
-
-/** A short text drawn on a cell (a tile's value, a stack's height). */
-export interface CellLabel {
-  readonly text: string;
-  readonly color: string;
-}
-
-/** How one cell of a demo looks: its colour and an optional label. */
-export interface CellLook {
-  readonly color: string;
-  readonly label: CellLabel | null;
-}
-
-/**
- * Port (DIP) of the variant's cell renderer (`EXTENSIBILITY.md` §2): how a
- * cell's content looks, `undefined` for an empty cell. Each game screen
- * implements it with its own colours, so the menu draws every variant's
- * demo with the same generic board and no `if` per variant.
- */
-export interface ICellRenderer<TCell> {
-  look(cell: TCell | undefined): CellLook;
 }
 
 /** One cell of a demo frame, its centre measured at cell size 1. */
@@ -57,7 +36,7 @@ export interface IDemoPlayer {
 }
 
 /**
- * Replays a `DemoScript` on the variant's real engine (`GameEngine`) and
+ * Adapter: replays a `DemoScript` on the variant's real engine (`GameEngine`) and
  * shows its board through the variant's `ICellRenderer`. Generic over the
  * variant's cell, coordinate, move and state, so its types never leave the
  * variant's registration (no casts). A move the engine rejects (a demo
@@ -99,8 +78,14 @@ export class DemoReplay<
   step(): DemoStep {
     const move = this.script.moves[this.next];
     if (move === undefined) return this.restart();
-    const result = this.game.applyMove(move);
-    if (result.kind === 'rejected') return this.restart();
+    // A demo is an extra: rules that throw restart it, never break the menu.
+    let applied: boolean;
+    try {
+      applied = this.game.applyMove(move).kind === 'applied';
+    } catch {
+      applied = false;
+    }
+    if (!applied) return this.restart();
     this.game.resolutionDone();
     this.next += 1;
     return 'played';

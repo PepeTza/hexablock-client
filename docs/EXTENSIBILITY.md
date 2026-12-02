@@ -74,7 +74,9 @@ fixed list of moves, next to the presenter) and a cell renderer
 (`ICellRenderer<TCell>`: colour and label of a cell, implemented in the
 game screen file with its own colours). The composition root wraps them in
 a `DemoReplay` on the variant's real engine; the main menu plays it on the
-variant's card. Without one, the card keeps its placeholder.
+variant's card. Without one, the card keeps its placeholder. The port lives
+in `src/adapters/presentation/board/cell-renderer.ts`; colours every board
+shares are in `src/frameworks/ui/theme/board-colors.ts`.
 
 **Planned, not built:** an input mapper (`IInputMapper<TMove>`), which with
 the cell renderer would let a variant reuse a shared board screen. Today
@@ -131,7 +133,8 @@ Checked by the rehearsal of §4. Paths are from the repository root;
 | Domain | `src/domain/variants/<variant>/*.ts` | Cell, move, state, rules (`BaseGameRules` or `SourcedGameRules`), scoring policy, the start function that builds the board and calls `GameEngine.start`, the progress model and the factory (`IVariantFactory`). It may import anything in `src/domain/` except another variant, which lint forbids |
 | Domain (levels) | `src/domain/variants/<variant>/<variant>-level-validator.ts` | Only if level-based: an `ILevelValidator` for its levels (D-16, CU-15 A2) |
 | Adapters | `src/adapters/presentation/<variant>/<variant>-game-presenter.ts` | The game presenter and its view model |
-| Frameworks | `src/frameworks/ui/screens/<Variant>GameScreen.tsx` | The game screen factory (`<variant>GameScreen(...)`, §2) |
+| Frameworks | `src/frameworks/ui/screens/<Variant>GameScreen.tsx` | The game screen factory (`<variant>GameScreen(...)`, §2) and, with a menu demo, its `<variant>CellRenderer` (`ICellRenderer<TCell>`) |
+| Adapters (optional) | `src/adapters/presentation/<variant>/<variant>-demo-script.ts` | Only with a menu demo: its `DemoScript` (a seed and moves the engine accepts, D-31) |
 | Tests | `test/domain/variants/<variant>/*.test.ts`, `test/adapters/presentation/<variant>/*.test.ts` | Session tests through `GameEngine` and presenter tests (`aaa-test` skill); a builder in `test/builders/` if the scenarios repeat |
 | Data | Level JSON files | Only if level-based (`design-level` skill) |
 
@@ -139,7 +142,7 @@ Checked by the rehearsal of §4. Paths are from the repository root;
 
 | File | Change | Why it cannot be avoided today |
 |---|---|---|
-| `src/frameworks/composition-root.ts` | One entry in `appVariants`: the factory and the game screen built with its start function (§2) | The composition root is the only place that creates objects (DIP) |
+| `src/frameworks/composition-root.ts` | One entry in `appVariants`: the factory and the game screen built with its start function (§2), and optionally its `demo` (`DemoReplay` of its script and cell renderer, D-31) | The composition root is the only place that creates objects (DIP) |
 | `src/adapters/presentation/main-menu/menu-variants.ts` | One `MenuVariantEntry` | Configuration: the menu, the leaderboard and the progress pull read this list |
 
 **Level-based variants** put their bundled levels (`bundledLevels`) and

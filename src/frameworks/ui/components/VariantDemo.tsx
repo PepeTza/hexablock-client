@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
+import { useIsFocused } from '@react-navigation/native';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { extentOf } from '@adapters/presentation/board/board-layout';
@@ -8,12 +9,15 @@ import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
 import { HexCell } from './HexCell';
 
-/** Time between two moves of a demo: slow enough to follow each one. */
-const DEMO_STEP_MS = 700;
-/** Share of a cell its hexagon fills, leaving a thin gap between cells. */
-const CELL_FILL = 0.92;
-/** Size of a label's text, as a share of the cell size. */
-const LABEL_SCALE = 0.6;
+/** How the menu demos play and look (#118, D-31), in one place. */
+const MENU_DEMO = {
+  /** Time between two moves: slow enough to follow each one. */
+  stepMs: 700,
+  /** Share of a cell its hexagon fills, leaving a thin gap between cells. */
+  cellFill: 0.92,
+  /** Size of a label's text, as a share of the cell size. */
+  labelScale: 0.6,
+} as const;
 
 interface VariantDemoProps {
   /** Starts the demo; called once, when the card is centred. */
@@ -25,19 +29,23 @@ interface VariantDemoProps {
  * of the variant's real engine, drawn through the variant's own cell
  * renderer, one move every `DEMO_STEP_MS`, in a loop. The carousel mounts
  * it only on the centred card, keyed by the variant, so switching cards
- * unmounts it and its timer stops: a single board animates at a time.
+ * unmounts it and its timer stops: a single board animates at a time. It
+ * also waits while the menu is hidden under another screen.
  */
 export function VariantDemo({ create }: VariantDemoProps) {
-  const [player] = useState(create);
+  const [player] = useState(() => create());
   const [frame, setFrame] = useState(() => player.frame);
+  // The menu stays mounted under a game: the demo waits while it is hidden.
+  const focused = useIsFocused();
 
   useEffect(() => {
+    if (!focused) return;
     const timer = setInterval(() => {
       player.step();
       setFrame(player.frame);
-    }, DEMO_STEP_MS);
+    }, MENU_DEMO.stepMs);
     return () => clearInterval(timer);
-  }, [player]);
+  }, [player, focused]);
 
   const extent = extentOf(
     frame.map(({ center }) => center),
@@ -57,7 +65,7 @@ export function VariantDemo({ create }: VariantDemoProps) {
                 <Fragment key={key}>
                   <HexCell
                     point={point}
-                    size={cellSize * CELL_FILL}
+                    size={cellSize * MENU_DEMO.cellFill}
                     color={look.color}
                   />
                   {look.label !== null && (
@@ -69,7 +77,7 @@ export function VariantDemo({ create }: VariantDemoProps) {
                           top: point.y - cellSize / 2,
                           width: cellSize * 2,
                           lineHeight: cellSize,
-                          fontSize: cellSize * LABEL_SCALE,
+                          fontSize: cellSize * MENU_DEMO.labelScale,
                           color: look.label.color,
                         },
                       ]}
