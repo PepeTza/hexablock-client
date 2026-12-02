@@ -39,6 +39,10 @@ export const ENGLISH: Messages = {
   settings: {
     language: 'Language',
     languageSaveFailed: 'The language could not be saved. Try again.',
+    audio: 'Audio',
+    soundEffects: 'Sound effects',
+    music: 'Music',
+    audioSaveFailed: 'Audio settings could not be saved. Try again.',
   },
   account: {
     loading: 'Loading account',

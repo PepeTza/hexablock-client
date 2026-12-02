@@ -13,7 +13,10 @@ import { SqlitePendingProgressSyncStore } from '@adapters/persistence/sqlite-pen
 import { SqlitePendingScoreStore } from '@adapters/persistence/sqlite-pending-score-store';
 import { SqliteProgressRepository } from '@adapters/persistence/sqlite-progress-repository';
 import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
-import { SqliteSettingsStore } from '@adapters/persistence/sqlite-settings-store';
+import {
+  SqliteAudioSettingsStore,
+  SqliteSettingsStore,
+} from '@adapters/persistence/sqlite-settings-store';
 import { LanguageTexts } from '@adapters/presentation/i18n/text-source';
 import { SettingsPresenter } from '@adapters/presentation/settings/settings-presenter';
 import { ProgressSyncQueue } from '@adapters/queue/progress-sync-queue';
@@ -37,14 +40,22 @@ import { AsyncLoggingCommandServiceDecorator } from '@application/aspects/loggin
 import { AsyncRetryCommandServiceDecorator } from '@application/aspects/retry-decorator';
 import { ChangeLanguageUseCase } from '@application/use-cases/change-language';
 import { FinishGameUseCase } from '@application/use-cases/finish-game';
+import { LoadAudioSettingsUseCase } from '@application/use-cases/load-audio-settings';
+import { UpdateAudioSettingsUseCase } from '@application/use-cases/update-audio-settings';
 import type { ILevelValidator } from '@domain/content/level-validator';
 import {
+  type IGameSession,
   type IVariantFactory,
   VariantFactoryRegistry,
 } from '@domain/engine/game/variant-factory';
 import type { GameId } from '@domain/progress/player-progress';
 import { LoadLanguageUseCase } from '@application/use-cases/load-language';
+import type { IAudioPlayer } from '@application/ports/audio-player';
 import type { IDeviceLanguage } from '@application/ports/device-language';
+import {
+  type AudioSettings,
+  DEFAULT_AUDIO_SETTINGS,
+} from '@domain/settings/audio-settings';
 import { isSupportedLanguage } from '@domain/settings/language';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
 import { createLinesGame } from '@domain/variants/hexa-lines/lines-game';
@@ -107,6 +118,7 @@ import {
   SORT_DEMO_LEVEL,
   SORT_DEMO_SPEC,
 } from './sort-demo';
+import { ExpoAudioPlayer } from './audio/expo-audio-player';
 import { ExpoCryptoIdGenerator } from './ids/expo-crypto-id-generator';
 import { ExpoDeviceLanguage } from './localization/expo-device-language';
 import { ExpoSqliteDatabase } from './storage/expo-sqlite-database';
@@ -127,6 +139,11 @@ export interface AppServices {
    * phone's on the first launch (RN-41). Never fails: the fallback stays.
    */
   readonly loadLanguage: () => Promise<void>;
+  /**
+   * Called once before the first screen: loads saved audio toggles (or defaults
+   * to both enabled) and applies them to `IAudioPlayer` (HU05, CU-09 A1).
+   */
+  readonly loadAudioSettings: () => Promise<void>;
   readonly loadLevels?: AsyncCommandService<LoadLevelsInput, LevelSelection>;
   readonly createBoardProjection: BoardProjectionFactory<HexCoord>;
   readonly startFit: () => FitGamePresenter<HexCoord>;
@@ -170,6 +187,8 @@ export interface AppServiceDependencies {
   readonly delay?: IDelay;
   /** The phone's preferred languages (RN-41); `expo-localization` by default. */
   readonly deviceLanguage?: IDeviceLanguage;
+  /** Audio playback adapter (RF-18); `expo-audio` by default. */
+  readonly audioPlayer?: IAudioPlayer;
 }
 
 /** Used when no API URL is configured: every account action is `unavailable`. */
@@ -281,14 +300,17 @@ export function createAppServices(
   const events = new InMemoryEventBus(logger);
   const pendingScores = new SqlitePendingScoreStore(schema);
   const pendingProgressSyncs = new SqlitePendingProgressSyncStore(schema);
-  const { settings, loadLanguage } = createLanguageSettings(
-    new SqliteSettingsStore(schema),
-    deps.deviceLanguage ?? new ExpoDeviceLanguage(),
+  const audioPlayer = deps.audioPlayer ?? new ExpoAudioPlayer();
+  const { settings, loadLanguage, loadAudioSettings } = createSettings({
+    languageStore: new SqliteSettingsStore(schema),
+    audioStore: new SqliteAudioSettingsStore(schema),
+    device: deps.deviceLanguage ?? new ExpoDeviceLanguage(),
+    audio: audioPlayer,
     texts,
     events,
     logger,
     clock,
-  );
+  });
   const { scoreQueue, submitPendingScores } = createScoreQueue(
     pendingScores,
     deps.scoreApi ?? configuredScoreApi(),
@@ -384,19 +406,30 @@ export function createAppServices(
     size,
   ) => new HexBoardProjection(origin, size);
   const startLines = (seed = Date.now() >>> 0) =>
-    new LinesGamePresenter(createLinesGame(seed), finishGame, Date.now);
+    new LinesGamePresenter(
+      withMoveAudio(createLinesGame(seed), audioPlayer),
+      finishGame,
+      Date.now,
+    );
   const startMerge = (seed = Date.now() >>> 0) =>
-    new MergeGamePresenter(startMergeGame(seed), finishGame, Date.now);
+    new MergeGamePresenter(
+      withMoveAudio(startMergeGame(seed), audioPlayer),
+      finishGame,
+      Date.now,
+    );
   const startFit = () =>
     new FitGamePresenter(
-      FIT_DEMO_FACTORY.createEngine(),
+      withMoveAudio(FIT_DEMO_FACTORY.createEngine(), audioPlayer),
       FIT_DEMO_ID,
       finishGame,
       () => performance.now(),
     );
   const startSort = (levelId: string, seed?: number) =>
     new SortGamePresenter(
-      SORT_DEMO_FACTORY.createEngine({ seed: seed ?? null }),
+      withMoveAudio(
+        SORT_DEMO_FACTORY.createEngine({ seed: seed ?? null }),
+        audioPlayer,
+      ),
       levelId,
       SORT_DEMO_SPEC.goalTarget,
       finishGame,
@@ -416,6 +449,7 @@ export function createAppServices(
     settings,
     texts,
     loadLanguage,
+    loadAudioSettings,
     loadLevels,
     createBoardProjection,
     startLines,
@@ -682,27 +716,61 @@ function configuredSeedConfigApi(): ISeedConfigApi {
     : new HttpSeedConfigReader(url);
 }
 
+interface SettingsWiringDeps {
+  readonly languageStore: SqliteSettingsStore;
+  readonly audioStore: SqliteAudioSettingsStore;
+  readonly device: IDeviceLanguage;
+  readonly audio: IAudioPlayer;
+  readonly texts: LanguageTexts;
+  readonly events: InMemoryEventBus;
+  readonly logger: ILogger;
+  readonly clock: IClock;
+}
+
+function isAudioSettings(value: unknown): value is AudioSettings {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'soundEffectsEnabled' in value &&
+    typeof value.soundEffectsEnabled === 'boolean' &&
+    'musicEnabled' in value &&
+    typeof value.musicEnabled === 'boolean'
+  );
+}
+
+function withMoveAudio<TSession extends Pick<IGameSession, 'subscribe'>>(
+  session: TSession,
+  audio: IAudioPlayer,
+): TSession {
+  session.subscribe((event) => {
+    if (event.type === 'MoveApplied') audio.playEffect('move');
+  });
+  return session;
+}
+
 /**
- * Wires the language setting (CU-09, HU06): loading it when the app opens and
- * changing it from settings, with logging and exception handling.
- * `LanguageChanged` moves the texts to the new language (Observer), so every
- * presenter and screen follows without restarting.
+ * Wires language and audio settings (CU-09, HU05, HU06): loading them on
+ * startup and updating them from settings, with logging and exception handling.
+ * Observers update texts, presenter state, and sound effects immediately.
  */
-function createLanguageSettings(
-  store: SqliteSettingsStore,
-  device: IDeviceLanguage,
-  texts: LanguageTexts,
-  events: InMemoryEventBus,
-  logger: ILogger,
-  clock: IClock,
-): {
+function createSettings({
+  languageStore,
+  audioStore,
+  device,
+  audio,
+  texts,
+  events,
+  logger,
+  clock,
+}: SettingsWiringDeps): {
   readonly settings: SettingsPresenter;
   readonly loadLanguage: () => Promise<void>;
+  readonly loadAudioSettings: () => Promise<void>;
 } {
-  const load = new AsyncLoggingCommandServiceDecorator(
+  const loadLanguageUseCase = new AsyncLoggingCommandServiceDecorator(
     'LoadLanguage',
     new AsyncExceptionHandlingCommandServiceDecorator(
-      new LoadLanguageUseCase({ settings: store, device }),
+      new LoadLanguageUseCase({ settings: languageStore, device }),
     ),
     logger,
     clock,
@@ -711,7 +779,7 @@ function createLanguageSettings(
   const changeLanguage = new AsyncLoggingCommandServiceDecorator(
     'ChangeLanguage',
     new AsyncExceptionHandlingCommandServiceDecorator(
-      new ChangeLanguageUseCase({ settings: store, events }),
+      new ChangeLanguageUseCase({ settings: languageStore, events }),
     ),
     logger,
     clock,
@@ -720,15 +788,67 @@ function createLanguageSettings(
       output: (language) => ({ language }),
     },
   );
+  const loadAudioUseCase = new AsyncLoggingCommandServiceDecorator(
+    'LoadAudioSettings',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new LoadAudioSettingsUseCase({ settings: audioStore, audio }),
+    ),
+    logger,
+    clock,
+    { output: (audioSettings) => ({ ...audioSettings }) },
+  );
+  const updateAudioSettings = new AsyncLoggingCommandServiceDecorator(
+    'UpdateAudioSettings',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new UpdateAudioSettingsUseCase({ settings: audioStore, audio, events }),
+    ),
+    logger,
+    clock,
+    {
+      input: (audioSettings) => ({ ...audioSettings }),
+      output: (audioSettings) => ({ ...audioSettings }),
+    },
+  );
+  const settings = new SettingsPresenter({
+    changeLanguage,
+    updateAudioSettings,
+    texts,
+  });
   events.subscribe('LanguageChanged', (event) => {
     if ('language' in event && isSupportedLanguage(event.language))
       texts.use(event.language);
   });
+  events.subscribe('AudioSettingsChanged', (event) => {
+    if ('settings' in event && isAudioSettings(event.settings))
+      settings.setAudioSettings(event.settings);
+  });
+  events.subscribe('LevelCompleted', () => {
+    audio.playEffect('victory');
+  });
+  events.subscribe('GameFinished', (event) => {
+    if ('reason' in event && event.reason === 'victory')
+      audio.playEffect('victory');
+    else if ('reason' in event && event.reason === 'defeat')
+      audio.playEffect('defeat');
+  });
   return {
-    settings: new SettingsPresenter({ changeLanguage, texts }),
+    settings,
     loadLanguage: async () => {
-      const outcome = await load.execute(undefined).catch(() => null);
+      const outcome = await loadLanguageUseCase
+        .execute(undefined)
+        .catch(() => null);
       if (outcome !== null && outcome.isRight()) texts.use(outcome.value);
+    },
+    loadAudioSettings: async () => {
+      const outcome = await loadAudioUseCase
+        .execute(undefined)
+        .catch(() => null);
+      if (outcome !== null && outcome.isRight()) {
+        settings.setAudioSettings(outcome.value);
+        return;
+      }
+      audio.applySettings(DEFAULT_AUDIO_SETTINGS);
+      settings.setAudioSettings(DEFAULT_AUDIO_SETTINGS);
     },
   };
 }

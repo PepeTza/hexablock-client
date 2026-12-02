@@ -2144,6 +2144,39 @@ One entry per significant use. Copy the template.
   application, adapter and composition tests; native Skia drawing and APK
   packaging are verified through CI (`app`, `admin`, `release-apk`).
 
+### 2026-12-02 — Settings with sound effects and music toggles & audio (issue #65)
+
+- **Tool / model:** Antigravity, Gemini 4 Neon.
+- **Issue / PR:** #65 (HU05, RF-18, RN-41).
+- **Prompt (paraphrase):** implement sound effects and music toggles with
+  persistence in the local `settings` SQLite table and audio playback via
+  `expo-audio` behind Clean Architecture ports, with unit and integration
+  tests under `test/`, decision 16 recorded in `implementation-plan.md` §7
+  and `architecture.md` §2/§10.
+- **Result:** `AudioSettings` and `AudioSettingsChanged` in
+  `src/domain/settings/`; `IAudioSettingsStore`, `IAudioPlayer`,
+  `LoadAudioSettingsUseCase`, and `UpdateAudioSettingsUseCase` in
+  `src/application/`; `SqliteAudioSettingsStore` (keys `sound_effects` and
+  `music` in `settings`), localized strings (`en`/`es`), and audio toggles in
+  `SettingsPresenter`; `ExpoAudioPlayer` (`src/frameworks/audio/`) with
+  original synthesized PCM WAV assets (`assets/sounds/*.wav`), startup
+  loading in `App.tsx`, accessible `Switch` controls in `SettingsScreen`,
+  event-driven move/victory/defeat cues in `composition-root.ts`, and 15 new
+  tests under `test/` (768/768 app tests passing).
+- **Team modifications:** none yet; pending human review on branch
+  `feat/65-audio-settings`.
+- **Lessons / limitations:**
+  - `expo-audio`'s `ExpoAudio.js` patches `AudioModule.AudioPlayer.prototype`
+    at module import time, which throws in Node Jest (`setupFiles: []`).
+    Lazily loading `expo-audio` via dynamic `import('expo-audio')` inside
+    `ExpoAudioPlayer` keeps Node tests fast and green while allowing real
+    device playback.
+  - Because `ILanguageSettingStore` already defines `load()` / `save()`, a
+    dedicated `SqliteAudioSettingsStore` implements `IAudioSettingsStore` on
+    top of the shared `settings` table without overloading `load()`.
+  - Checked with Jest/lint/typecheck; not yet tested interactively on a
+    physical device.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.

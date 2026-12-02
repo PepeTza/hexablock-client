@@ -481,7 +481,12 @@ with the account (RN-41).
   (stored choice, otherwise the phone's language if supported, otherwise
   English); `ChangeLanguageUseCase` checks, saves and publishes
   `LanguageChanged`, and the composition root moves the texts every
-  presenter and screen reads. Music and effects follow with HU05.
+  presenter and screen reads.
+- Audio (#65, D-27): `LoadAudioSettingsUseCase` runs on startup before screens
+  mount (stored toggles or both enabled by default) and applies them to
+  `IAudioPlayer`; `UpdateAudioSettingsUseCase` persists changes to the device
+  `settings` table, applies them immediately, and publishes
+  `AudioSettingsChanged`.
 
 ---
 

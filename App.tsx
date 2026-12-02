@@ -11,19 +11,22 @@ import { ServicesProvider } from './src/frameworks/ui/services/ServicesContext';
 /** Application root. It wires dependencies and mounts navigation; it holds no game logic. */
 export default function App() {
   const [services] = useState(createAppServices);
-  const [languageReady, setLanguageReady] = useState(false);
+  const [settingsReady, setSettingsReady] = useState(false);
   // Once, when the app opens: sends progress an earlier launch left queued
-  // and picks the language before the first screen, so it never flashes in
-  // another language (RN-41).
+  // and loads language and audio settings before the first screen, so it never
+  // flashes in another language or plays muted audio (RN-41, HU05, HU06).
   useEffect(() => {
     services.onAppOpen();
-    void services.loadLanguage().finally(() => setLanguageReady(true));
+    void Promise.allSettled([
+      services.loadLanguage(),
+      services.loadAudioSettings(),
+    ]).finally(() => setSettingsReady(true));
   }, [services]);
 
   return (
     <GestureHandlerRootView style={styles.root}>
       <ServicesProvider services={services}>
-        {languageReady ? (
+        {settingsReady ? (
           <LanguageProvider>
             <RootNavigator />
           </LanguageProvider>
