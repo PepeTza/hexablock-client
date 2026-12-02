@@ -16,9 +16,9 @@ of the order (RN-37), so a level must be right before it ships.
   [`docs/api-contracts.md`](https://github.com/PepeTza/hexablock-backend/blob/main/docs/api-contracts.md)
   §6. **If it is still marked TBD, stop**: the schema is decided in its own
   task (T24 of [`docs/implementation-plan.md`](../../../docs/implementation-plan.md)).
-- How a bundled level gets its `levelId` is decision 9 of the plan (proposal:
-  a fixed UUID in the file, reused by the server's seed script). Until it is
-  decided, ask instead of choosing.
+- A bundled level gets its `levelId` from the server (decision 9 of the
+  plan, architecture D-27): publish first, then bundle (§4). No seed script
+  inserts levels.
 
 ## 2. Difficulty curve
 
