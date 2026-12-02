@@ -1,0 +1,324 @@
+import type { LevelDraft } from '@application/ports/level-publisher';
+import type { AsyncCommandService } from '@application/use-cases/use-case';
+import type {
+  LevelDefinition,
+  LevelSpec,
+} from '@domain/content/level-definition';
+import { isSeedValue, type SeedConfig } from '@domain/content/seed-config';
+import { BoardShape } from '@domain/engine/board/board-shape';
+import type { HexCoord } from '@domain/engine/hex/hex-coord';
+import { HexGeometry } from '@domain/engine/hex/hex-geometry';
+import { createHexSortLevelValidator } from '@domain/variants/hexa-sort/hex-sort-level-validator';
+import { useState } from 'react';
+
+/** Spec v1 boards are the hexagon of radius 2 (api-contracts §6). */
+const RADIUS = 2;
+const SCHEMA_VERSION = 1;
+const CELL_SIZE = 26;
+const GRID = BoardShape.ofRadius(new HexGeometry(), RADIUS).coords;
+const VALIDATOR = createHexSortLevelValidator();
+const CONFIRM_MESSAGE =
+  'Publish this Hexa Sort level? A published level can never be changed or removed.';
+
+/** A cell the admin marked: blocked, or holding a stack of chips. */
+type MarkedCell =
+  | { readonly kind: 'blocked' }
+  | { readonly kind: 'stack'; readonly chips: string };
+
+interface Fields {
+  readonly colors: string;
+  readonly goals: string;
+  readonly minHeight: string;
+  readonly maxHeight: string;
+  readonly maxColorsPerStack: string;
+}
+
+const DEFAULT_FIELDS: Fields = {
+  colors: '3',
+  goals: '5',
+  minHeight: '2',
+  maxHeight: '5',
+  maxColorsPerStack: '2',
+};
+
+const FIELD_LABELS: ReadonlyArray<readonly [keyof Fields, string]> = [
+  ['colors', 'Colors'],
+  ['goals', 'Goals'],
+  ['minHeight', 'Tray min height'],
+  ['maxHeight', 'Tray max height'],
+  ['maxColorsPerStack', 'Most colors per tray stack'],
+];
+
+type Message = { readonly kind: 'error' | 'ok'; readonly text: string };
+
+/** Free → blocked → stack → free: one click per step. */
+function nextMark(current: MarkedCell | undefined): MarkedCell | undefined {
+  if (current === undefined) return { kind: 'blocked' };
+  return current.kind === 'blocked' ? { kind: 'stack', chips: '0' } : undefined;
+}
+
+/** `"0, 0,1"` → `[0, 0, 1]`; anything else is left for the validator. */
+function readChips(text: string): number[] {
+  return text
+    .split(/[\s,]+/)
+    .filter((part) => part.length > 0)
+    .map(Number);
+}
+
+function polygon({ q, r }: HexCoord): string {
+  const x = 150 + CELL_SIZE * Math.sqrt(3) * (q + r / 2);
+  const y = 130 + CELL_SIZE * 1.5 * r;
+  return Array.from({ length: 6 }, (_, corner) => {
+    const angle = ((corner * 60 - 30) * Math.PI) / 180;
+    return [
+      x + (CELL_SIZE - 1) * Math.cos(angle),
+      y + (CELL_SIZE - 1) * Math.sin(angle),
+    ].join(',');
+  }).join(' ');
+}
+
+function fillOf(mark: MarkedCell | undefined): string {
+  if (mark === undefined) return '#edf2f6';
+  return mark.kind === 'blocked' ? '#415969' : '#b75d40';
+}
+
+/**
+ * Hexa Sort level editor (CU-17): the admin marks blocked cells and initial
+ * stacks on the radius-2 board, sets colours, goals, tray and seed mode, and
+ * publishes. The component only builds the level and shows results; the use
+ * case validates it with the game's validator before anything is sent.
+ */
+export function SortLevelEditor({
+  createLevel,
+  confirm = (message) => window.confirm(message),
+}: {
+  readonly createLevel: AsyncCommandService<LevelDraft, LevelDefinition>;
+  readonly confirm?: (message: string) => boolean;
+}) {
+  const [marks, setMarks] = useState<ReadonlyMap<string, MarkedCell>>(
+    new Map(),
+  );
+  const [selected, setSelected] = useState<string | null>(null);
+  const [fields, setFields] = useState<Fields>(DEFAULT_FIELDS);
+  const [seedMode, setSeedMode] = useState<SeedConfig['mode']>('random');
+  const [seedValue, setSeedValue] = useState('');
+  const [message, setMessage] = useState<Message | null>(null);
+  const [publishing, setPublishing] = useState(false);
+
+  const selectedMark = selected === null ? undefined : marks.get(selected);
+
+  function markCell(key: string) {
+    const next = nextMark(marks.get(key));
+    const updated = new Map(marks);
+    if (next === undefined) updated.delete(key);
+    else updated.set(key, next);
+    setMarks(updated);
+    setSelected(next?.kind === 'stack' ? key : null);
+    setMessage(null);
+  }
+
+  function setChips(chips: string) {
+    if (selected === null) return;
+    setMarks(new Map(marks).set(selected, { kind: 'stack', chips }));
+  }
+
+  function buildSpec(): LevelSpec {
+    const blocked: { q: number; r: number }[] = [];
+    const initialStacks: {
+      cell: { q: number; r: number };
+      chips: number[];
+    }[] = [];
+    for (const { q, r } of GRID) {
+      const mark = marks.get(`${q},${r}`);
+      if (mark?.kind === 'blocked') blocked.push({ q, r });
+      if (mark?.kind === 'stack') {
+        initialStacks.push({ cell: { q, r }, chips: readChips(mark.chips) });
+      }
+    }
+    return {
+      radius: RADIUS,
+      blocked,
+      initialStacks,
+      colors: Number(fields.colors),
+      tray: {
+        size: 1,
+        minHeight: Number(fields.minHeight),
+        maxHeight: Number(fields.maxHeight),
+        maxColorsPerStack: Number(fields.maxColorsPerStack),
+      },
+      goals: Number(fields.goals),
+    };
+  }
+
+  function validate() {
+    const reading = VALIDATOR.readSpec(buildSpec());
+    const [first] = reading.valid ? [] : reading.errors;
+    setMessage(
+      first === undefined
+        ? { kind: 'ok', text: 'The level is valid. It can be published.' }
+        : { kind: 'error', text: `${first.field}: ${first.message}` },
+    );
+  }
+
+  async function publish() {
+    if (publishing) return;
+    const seed = Number(seedValue);
+    if (
+      seedMode === 'fixed' &&
+      (seedValue.trim() === '' || !isSeedValue(seed))
+    ) {
+      setMessage({
+        kind: 'error',
+        text: 'Use an integer seed between 0 and 4294967295.',
+      });
+      return;
+    }
+    if (!confirm(CONFIRM_MESSAGE)) return;
+
+    setPublishing(true);
+    setMessage(null);
+    const outcome = await createLevel.execute({
+      gameId: 'hexa-sort',
+      schemaVersion: SCHEMA_VERSION,
+      spec: buildSpec(),
+      seedConfig:
+        seedMode === 'fixed'
+          ? { mode: 'fixed', value: seed }
+          : { mode: 'random' },
+    });
+    setPublishing(false);
+    setMessage(
+      outcome.isRight()
+        ? {
+            kind: 'ok',
+            text: `Published as level ${outcome.value.order} (${outcome.value.id}).`,
+          }
+        : { kind: 'error', text: outcome.value.message },
+    );
+  }
+
+  return (
+    <section className="editor-section" aria-labelledby="sort-editor-heading">
+      <div className="editor-header">
+        <h2 id="sort-editor-heading">Hexa Sort level editor</h2>
+      </div>
+      <div className="editor-grid">
+        <fieldset className="editor-panel">
+          <legend>Board: click a cell for blocked, again for a stack</legend>
+          <div className="canvas-frame">
+            <svg
+              width="300"
+              height="260"
+              viewBox="0 0 300 260"
+              style={{ maxWidth: '100%', height: 'auto' }}
+            >
+              {GRID.map((cell) => {
+                const key = cell.key();
+                const mark = marks.get(key);
+                return (
+                  <polygon
+                    key={key}
+                    className="hex-cell-interactive"
+                    points={polygon(cell)}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={'Cell ' + key}
+                    aria-pressed={mark !== undefined}
+                    fill={fillOf(mark)}
+                    stroke={key === selected ? '#d8a31a' : '#415969'}
+                    strokeWidth={key === selected ? 3 : 1}
+                    onClick={() => markCell(key)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        markCell(key);
+                      }
+                    }}
+                  />
+                );
+              })}
+            </svg>
+          </div>
+          {selectedMark?.kind === 'stack' && (
+            <label>
+              Chips, bottom to top
+              <input
+                value={selectedMark.chips}
+                onChange={(event) => setChips(event.target.value)}
+              />
+            </label>
+          )}
+        </fieldset>
+        <div className="editor-controls">
+          <fieldset className="editor-panel">
+            <legend>Colors, goals and tray</legend>
+            {FIELD_LABELS.map(([name, label]) => (
+              <label key={name}>
+                {label}
+                <input
+                  type="number"
+                  value={fields[name]}
+                  onChange={(event) =>
+                    setFields({ ...fields, [name]: event.target.value })
+                  }
+                />
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className="editor-panel">
+            <legend>Seed</legend>
+            <label>
+              Seed mode
+              <select
+                value={seedMode}
+                onChange={(event) =>
+                  setSeedMode(
+                    event.target.value === 'fixed' ? 'fixed' : 'random',
+                  )
+                }
+              >
+                <option value="random">random</option>
+                <option value="fixed">fixed</option>
+              </select>
+            </label>
+            {seedMode === 'fixed' && (
+              <label>
+                Seed
+                <input
+                  type="number"
+                  value={seedValue}
+                  onChange={(event) => setSeedValue(event.target.value)}
+                />
+              </label>
+            )}
+          </fieldset>
+          <div className="editor-actions">
+            <button type="button" className="btn-secondary" onClick={validate}>
+              Validate
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={publishing}
+              onClick={() => {
+                void publish();
+              }}
+            >
+              Publish
+            </button>
+          </div>
+        </div>
+      </div>
+      {message?.kind === 'error' && (
+        <p role="alert" className="alert-banner">
+          {message.text}
+        </p>
+      )}
+      {message?.kind === 'ok' && (
+        <p role="status" className="solution-status">
+          {message.text}
+        </p>
+      )}
+    </section>
+  );
+}

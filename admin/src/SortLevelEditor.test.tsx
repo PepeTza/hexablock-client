@@ -1,0 +1,171 @@
+import { Either } from '@application/common/either';
+import type {
+  LevelDraft,
+  LevelPublishError,
+} from '@application/ports/level-publisher';
+import { CreateLevelUseCase } from '@application/use-cases/create-level';
+import type { LevelDefinition } from '@domain/content/level-definition';
+import { createHexSortLevelValidator } from '@domain/variants/hexa-sort/hex-sort-level-validator';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+
+import { SortLevelEditor } from './SortLevelEditor';
+
+afterEach(cleanup);
+
+/** The editor with the real use case and Sort validator, and a fake server. */
+function renderEditor(confirmed = true) {
+  const publish = vi.fn(
+    (draft: LevelDraft): Promise<Either<LevelPublishError, LevelDefinition>> =>
+      Promise.resolve(
+        Either.right({
+          id: 'cf95158c-42cc-4be6-85b4-6bc7a20dea2a',
+          gameId: draft.gameId,
+          order: 5,
+          schemaVersion: draft.schemaVersion,
+          publishedAt: '2026-12-02T07:24:46.473Z',
+          spec: draft.spec,
+        }),
+      ),
+  );
+  const confirm = vi.fn(() => confirmed);
+  const createLevel = new CreateLevelUseCase(
+    new Map([['hexa-sort', createHexSortLevelValidator()]]),
+    { publish },
+  );
+  render(<SortLevelEditor createLevel={createLevel} confirm={confirm} />);
+  return { publish, confirm };
+}
+
+function clickCell(key: string, times: number) {
+  for (let click = 0; click < times; click++) {
+    fireEvent.click(screen.getByRole('button', { name: 'Cell ' + key }));
+  }
+}
+
+function setField(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+it('should_publish_the_drawn_board_and_fields_when_the_admin_publishes', async () => {
+  // Arrange
+  const { publish } = renderEditor();
+  clickCell('0,0', 1); // blocked
+  clickCell('1,-1', 2); // a stack
+  setField('Chips, bottom to top', '0, 0, 1');
+  clickCell('-1,0', 3); // back to free
+  setField('Goals', '7');
+
+  // Act
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+  // Assert
+  await waitFor(() => expect(publish).toHaveBeenCalledTimes(1));
+  expect(publish).toHaveBeenCalledWith({
+    gameId: 'hexa-sort',
+    schemaVersion: 1,
+    spec: {
+      radius: 2,
+      blocked: [{ q: 0, r: 0 }],
+      initialStacks: [{ cell: { q: 1, r: -1 }, chips: [0, 0, 1] }],
+      colors: 3,
+      tray: { size: 1, minHeight: 2, maxHeight: 5, maxColorsPerStack: 2 },
+      goals: 7,
+    },
+    seedConfig: { mode: 'random' },
+  });
+});
+
+it('should_show_the_assigned_order_when_the_server_accepts_the_level', async () => {
+  // Arrange
+  renderEditor();
+
+  // Act
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+  // Assert
+  expect((await screen.findByRole('status')).textContent).toBe(
+    'Published as level 5 (cf95158c-42cc-4be6-85b4-6bc7a20dea2a).',
+  );
+});
+
+it('should_show_the_validator_error_and_not_publish_when_the_level_is_invalid', async () => {
+  // Arrange
+  const { publish } = renderEditor();
+  setField('Colors', '9');
+
+  // Act
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+  // Assert
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    'spec.colors',
+  );
+  expect(publish).not.toHaveBeenCalled();
+});
+
+it('should_not_publish_when_the_admin_cancels_the_confirmation', () => {
+  // Arrange
+  const { publish, confirm } = renderEditor(false);
+
+  // Act
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+  // Assert
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(publish).not.toHaveBeenCalled();
+});
+
+it('should_send_a_fixed_seed_when_the_admin_chooses_fixed_mode', async () => {
+  // Arrange
+  const { publish } = renderEditor();
+  setField('Seed mode', 'fixed');
+  setField('Seed', '42');
+
+  // Act
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+  // Assert
+  await waitFor(() => expect(publish).toHaveBeenCalledTimes(1));
+  expect(publish.mock.calls[0]?.[0].seedConfig).toEqual({
+    mode: 'fixed',
+    value: 42,
+  });
+});
+
+it('should_not_publish_when_the_fixed_seed_is_out_of_range', () => {
+  // Arrange
+  const { publish, confirm } = renderEditor();
+  setField('Seed mode', 'fixed');
+  setField('Seed', '-1');
+
+  // Act
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+  // Assert
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Use an integer seed between 0 and 4294967295.',
+  );
+  expect(confirm).not.toHaveBeenCalled();
+  expect(publish).not.toHaveBeenCalled();
+});
+
+it('should_tell_the_admin_the_level_is_valid_when_it_is_validated', () => {
+  // Arrange
+  const { publish } = renderEditor();
+
+  // Act
+  fireEvent.click(screen.getByRole('button', { name: 'Validate' }));
+
+  // Assert
+  expect(screen.getByRole('status').textContent).toBe(
+    'The level is valid. It can be published.',
+  );
+  expect(publish).not.toHaveBeenCalled();
+});

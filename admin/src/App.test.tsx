@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { LoginUseCase } from '@application/use-cases/login';
+import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from './App';
@@ -22,9 +23,13 @@ function loginResponse(role: string, tokenRole = role) {
   );
 }
 
-function renderPanel(request = vi.fn<typeof fetch>()) {
+function renderPanel(
+  request = vi.fn<typeof fetch>(),
+  createLevelFor?: ComponentProps<typeof App>['createLevelFor'],
+) {
   render(
     <App
+      createLevelFor={createLevelFor}
       login={
         new LoginUseCase(
           new HttpAuthService(apiBaseUrl, request),
@@ -89,6 +94,29 @@ describe('App', () => {
           password: 'synthetic-password',
         }),
       }),
+    );
+  });
+
+  it('should_show_the_sort_editor_with_the_admins_session_when_an_admin_signs_in', async () => {
+    // Arrange
+    const createLevelFor = vi.fn(() => ({
+      execute: vi.fn(),
+    }));
+    renderPanel(
+      vi.fn<typeof fetch>().mockResolvedValue(loginResponse('admin')),
+      createLevelFor,
+    );
+
+    // Act
+    submit();
+    const editor = await screen.findByRole('heading', {
+      name: 'Hexa Sort level editor',
+    });
+
+    // Assert
+    expect(editor).toBeTruthy();
+    expect(createLevelFor).toHaveBeenCalledWith(
+      expect.objectContaining({ username: 'test_admin', role: 'admin' }),
     );
   });
 
