@@ -2338,6 +2338,28 @@ One entry per significant use. Copy the template.
     wide so a flat five-cell piece fits its slot), and the tower headroom of
     #249 is part of the Sort board and tray extent, so towers never clip.
 
+### 2026-12-02 — Variant demos in the main menu (issue #118)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (cloud session, unattended).
+- **Issue / PR:** #118 (branch `feat/118-menu-variant-demos`), last of the
+  five stacked issues; same prompt as #241.
+- **Result:** the `ICellRenderer` port, `DemoReplay` and `MenuDemoRegistry`;
+  a demo script per variant and a cell renderer per game screen; the
+  `demo` field of `appVariants`; `VariantDemo` on the centred carousel
+  card; `BOARD_COLORS`; a demo Object Mother on the paint test variant.
+- **Team modifications:** none yet; pending the owner's review.
+- **Lessons / limitations:**
+  - The move lists were generated once with a throwaway test against the
+    real engines and then written as data; the composition-root test
+    replays them, so a rules change that rejects one fails it.
+  - The `review` agent found that the demo kept running under a game
+    (the menu stays mounted in the stack) and that no test checked the
+    second lap of a demo; both fixed.
+  - The Fit and Sort scripts depend on the temporary demo levels; #89 must
+    record them again.
+  - The demo could not be watched here (no emulator or web build): only its
+    replay is tested; the look on the card needs a check on a phone.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
