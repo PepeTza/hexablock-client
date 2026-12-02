@@ -295,12 +295,11 @@ history and generic use cases are reused.
 
 ## 7. Extensibility diagram
 
-The diagram shows the **target** architecture. The dashed Hexa Quest box
-illustrates the domain and presentation extension points from §2. Its
-presentation factory, cell renderer and input mapper are planned, not built
-(§2); today a variant brings a presenter and a game screen factory, and the
-composition root registers the screen in `GameScreenRegistry` next to the
-domain factory (§2, §3).
+The dashed Hexa Quest box illustrates the domain and presentation extension
+points from §2: a variant brings a presenter and a game screen factory, and
+the composition root registers the screen in `GameScreenRegistry` next to
+the domain factory (§2, §3). The finer cell renderer and input mapper of §2
+are planned, not drawn.
 See the [diagram index](./diagrams/README.md) for the editable Mermaid source.
 
-![Four variants share the generic engine. Hexa Quest shows the extension points and the two factory registrations; the presentation registration is planned.](./diagrams/client-extensibility.svg)
+![Four variants share the generic engine. Hexa Quest shows the extension points and the two registrations, the domain factory and the game screen, made together in the composition root.](./diagrams/client-extensibility.svg)
