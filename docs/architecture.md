@@ -55,13 +55,14 @@ or in the domain model is listed here; a new port is added here first.
 | Port | Repo | Named in | Used by |
 |---|---|---|---|
 | `IProgressRepository` | client (local SQLite, D-06, #40; remote with #74), backend | §2, `domain-model.md` | CU-07, CU-08, CU-12 |
-| `ILevelRepository` | client, backend | §2, `domain-model.md` | CU-01, CU-08, CU-15, CU-17 |
+| `ILevelRepository` | client, backend | §2, `domain-model.md` | CU-01, CU-08, CU-15, CU-17 (backend: stores the published level) |
 | `ISeedConfigRepository` | client (the SQLite copy of the last download, #91), backend | `domain-model.md` | CU-01, CU-15, CU-18 |
 | `ILevelStore` | client (local SQLite, D-06, #91) | CU-15 | CU-15 (downloaded levels, only appended, RN-37, RN-38); level selection reads them through `CombinedLevelRepository` with the bundled ones |
 | `ILevelCatalogApi` | client | CU-15 | CU-15 (`GET /levels/{gameId}?after=`; returns raw JSON that the use case builds and validates, D-16, #91) |
 | `ISeedConfigApi` | client | CU-15 | CU-15 (`GET /seed-config/{gameId}`, the whole configuration of a variant; split from `ISeedConfigRepository` by ISP, #91) |
 | `ISeedConfigStore` | client (local SQLite, D-06, #91) | CU-15 | CU-15 (replaces the stored configuration of a variant) |
 | `IAdminSeedConfigRepository` | client (`admin/`) | §2 | CU-18 (admin panel seed configuration read/save) |
+| `ILevelPublisher` | client (`admin/`) | CU-17 | CU-17 (`POST /levels/{gameId}` with the admin's token; `CreateLevelUseCase` runs the game's validator first, so an invalid level never reaches the server, D-16, #93) |
 | `ILeaderboardRepository` | client (future offline cache, CU-14 A2), backend | `domain-model.md` | CU-13, CU-14 |
 | `ILeaderboardApi` | client | CU-14 | CU-14 (`GET /leaderboard/{gameId}?levelId=`; translates to the application shape, #85) |
 | `IAuthService` | client | §2 | CU-11 (app and admin panel log in) |
