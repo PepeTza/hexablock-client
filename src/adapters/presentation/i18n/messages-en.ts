@@ -126,6 +126,7 @@ export const ENGLISH: Messages = {
   },
   sort: {
     chooseLevel: 'Choose a level to play.',
+    starting: 'Starting the level…',
     instructions: 'Drag the stack onto an empty cell.',
     moveRejected: 'Choose an empty cell of the board.',
     sorting: 'Sorting…',

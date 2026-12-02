@@ -3,10 +3,16 @@ import { SqliteProgressRepository } from '@adapters/persistence/sqlite-progress-
 import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import { createAppServices } from '@frameworks/composition-root';
 import { MENU_VARIANTS } from '@adapters/presentation/main-menu/menu-variants';
+import { LevelBuilder } from '@domain/content/level-builder';
 import {
+  aLevelBasedVariant,
   aLinesGameIn,
   aWiredApp,
 } from '@test/builders/app-services-test-builder';
+import {
+  A_VARIANT_WITH_A_SEED_PER_LEVEL,
+  FakeSeedConfigRepository,
+} from '@test/builders/seed-settings-test-builder';
 import {
   aSession,
   FakeAuthService,
@@ -609,4 +615,104 @@ it('should_give_every_registered_variant_a_game_screen_and_a_menu_entry', () => 
   for (const gameId of menuGameIds) {
     expect(registeredGameIds).toContain(gameId);
   }
+});
+
+it('should_list_the_bundled_and_the_downloaded_levels_of_a_newly_registered_variant', async () => {
+  // Arrange: a fifth, level-based variant brings its bundled level and its
+  // validator in its registration; the server publishes one more level.
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const questLevel = (order: number) =>
+    aLevelData(order, { id: `quest-${order}`, gameId: 'hexa-quest' });
+  const levelApi = new FakeLevelCatalogApi([questLevel(2)]);
+  try {
+    const services = createAppServices({
+      database: new NodeSqliteDatabase(),
+      levelApi,
+      seedConfigApi: new FakeSeedConfigApi({ status: 'unavailable' }),
+      variants: () => [
+        aLevelBasedVariant('hexa-quest', {
+          bundledLevels: [LevelBuilder.fromData(questLevel(1))],
+          levelValidator: new FakeLevelValidator(),
+        }),
+      ],
+    });
+    const refreshed = new Promise<void>((resolve) => {
+      services.onContentRefreshed(resolve);
+    });
+
+    // Act
+    services.onAppOpen();
+    await refreshed;
+    const result = await services.loadLevels?.execute({ gameId: 'hexa-quest' });
+
+    // Assert
+    expect(
+      result?.fold(
+        () => [],
+        (selection) => selection.levels.map((level) => level.id),
+      ),
+    ).toEqual(['quest-1', 'quest-2']);
+  } finally {
+    info.mockRestore();
+  }
+});
+
+it('should_reject_the_downloaded_levels_of_a_variant_registered_without_a_validator', async () => {
+  // Arrange
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const warn = jest.spyOn(console, 'warn');
+  const stopped = new Promise<unknown>((resolve) => {
+    warn.mockImplementation((_message, details) => resolve(details));
+  });
+  const levelApi = new FakeLevelCatalogApi([
+    aLevelData(1, { id: 'quest-1', gameId: 'hexa-quest' }),
+  ]);
+  try {
+    const services = createAppServices({
+      database: new NodeSqliteDatabase(),
+      levelApi,
+      seedConfigApi: new FakeSeedConfigApi({ status: 'unavailable' }),
+      variants: () => [aLevelBasedVariant('hexa-quest')],
+    });
+
+    // Act
+    services.onAppOpen();
+    const details = await stopped;
+    const result = await services.loadLevels?.execute({ gameId: 'hexa-quest' });
+
+    // Assert: never stored unchecked (D-16, CU-15 A2).
+    expect(details).toEqual(
+      expect.objectContaining({ reason: 'no validator for hexa-quest' }),
+    );
+    expect(
+      result?.fold(
+        () => null,
+        (selection) => selection.levels,
+      ),
+    ).toEqual([]);
+  } finally {
+    info.mockRestore();
+    warn.mockRestore();
+  }
+});
+
+it('should_give_a_game_the_fixed_seed_of_its_level_when_the_variant_has_a_seed_per_level', async () => {
+  // Arrange
+  const { gameId } = A_VARIANT_WITH_A_SEED_PER_LEVEL;
+  const seedConfigs = new FakeSeedConfigRepository()
+    .with(gameId, { mode: 'fixed', value: 11 }, 'level-01')
+    .with(gameId, { mode: 'fixed', value: 22 }, 'level-02');
+  const { wiring } = aWiredApp({
+    database: new NodeSqliteDatabase(),
+    seedConfigs,
+  });
+
+  // Act
+  const seed = await wiring.loadFixedSeed(
+    A_VARIANT_WITH_A_SEED_PER_LEVEL,
+    'level-02',
+  );
+
+  // Assert
+  expect(seed).toBe(22);
 });
