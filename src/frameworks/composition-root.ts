@@ -42,6 +42,7 @@ import type { GameId } from '@domain/progress/player-progress';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
 import { createLinesGame } from '@domain/variants/hexa-lines/lines-game';
 import { LinesVariantFactory } from '@domain/variants/hexa-lines/lines-variant-factory';
+import { createHexFitLevelValidator } from '@domain/variants/hexa-fit/hex-fit-level-validator';
 import { startMergeGame } from '@domain/variants/hexa-merge/merge-game';
 import { MergeVariantFactory } from '@domain/variants/hexa-merge/merge-variant-factory';
 import { GameResultPresenter } from '@adapters/presentation/game-result/game-result-presenter';
@@ -181,12 +182,14 @@ const OFFLINE_SEED_CONFIG: ISeedConfigApi = {
 };
 
 /**
- * The validators of downloaded levels, by variant (D-16). Empty until the
- * variant validators exist (Hexa Fit #72, Hexa Sort #89): until then every
- * downloaded level is rejected and logged, never stored unchecked. Adding a
- * validator is one entry here.
+ * The validators of downloaded levels, by variant (D-16). A variant with
+ * levels and no validator gets none of them: they are rejected and logged,
+ * never stored unchecked. Hexa Sort's arrives with #89; adding it is one
+ * entry here.
  */
-const LEVEL_VALIDATORS: ReadonlyMap<GameId, ILevelValidator> = new Map();
+const LEVEL_VALIDATORS: ReadonlyMap<GameId, ILevelValidator> = new Map([
+  ['hexa-fit', createHexFitLevelValidator()],
+]);
 
 /** Used when no API URL is configured: every leaderboard read is offline. */
 const OFFLINE_LEADERBOARD: ILeaderboardApi = {

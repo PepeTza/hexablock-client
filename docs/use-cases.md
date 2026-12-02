@@ -783,9 +783,9 @@ and seed configuration are public (guests receive them too).
   hide a published level.
 - Each level is built with `LevelBuilder` and checked with the variant's
   `ILevelValidator`; a level of another game, out of order, malformed,
-  invalid, or of a variant with no validator stops the series (A2). Until the
-  variant validators exist (#72, #89) the composition root has none, so no
-  level is stored unchecked (D-16).
+  invalid, or of a variant with no validator stops the series (A2), so no
+  level is stored unchecked (D-16). The composition root wires the Hexa Fit
+  validator (#72); Hexa Sort's arrives with #89.
 - The seed configuration is stored whole per variant (`ISeedConfigStore`) and
   games read the stored copy (`ISeedConfigRepository`, CU-01 step 4), so a
   game never waits for the network; with nothing stored it plays random
