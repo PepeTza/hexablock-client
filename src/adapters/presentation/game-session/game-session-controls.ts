@@ -1,22 +1,17 @@
 import type { Either } from '@application/common/either';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
-import type { EventListener } from '@domain/engine/events/domain-event';
+import type { IPausableGame } from '@application/use-cases/pause-on-background';
+import {
+  type ObservableSession,
+  PAUSE_CHANGE_EVENTS,
+} from '@domain/engine/game/play-clock';
 import type { GameStatus } from '@domain/engine/game/session-states';
 
 /** What the pause menu needs from a running game session (D-22). */
-export interface PausableSession {
+export interface PausableSession extends ObservableSession, IPausableGame {
   readonly status: GameStatus;
-  pause(): void;
   resume(): void;
-  subscribe(listener: EventListener): () => void;
 }
-
-/** Events after which the pause menu may have to appear or go away. */
-const PAUSE_EVENTS: ReadonlySet<string> = new Set([
-  'GamePaused',
-  'GameResumed',
-  'GameOver',
-]);
 
 /**
  * The pause menu's actions, the same for every variant (CU-06). Each game
@@ -40,6 +35,11 @@ export class GameSessionControls {
     return this.session.status === 'paused';
   }
 
+  /** Once the game is over there is nothing to pause (CU-06 A1). */
+  get isFinished(): boolean {
+    return this.session.status === 'finished';
+  }
+
   pause(): void {
     this.session.pause();
   }
@@ -59,7 +59,7 @@ export class GameSessionControls {
    */
   onPauseChange(listener: () => void): () => void {
     return this.session.subscribe((event) => {
-      if (PAUSE_EVENTS.has(event.type)) listener();
+      if (PAUSE_CHANGE_EVENTS.has(event.type)) listener();
     });
   }
 }

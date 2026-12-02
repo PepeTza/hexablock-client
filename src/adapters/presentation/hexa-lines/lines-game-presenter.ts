@@ -5,9 +5,10 @@ import type { GameEngine } from '@domain/engine/game/game-engine';
 import { PlayClock } from '@domain/engine/game/play-clock';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
-import type {
-  FinishedGameSummary,
-  FinishReason,
+import {
+  quitReason,
+  type FinishedGameSummary,
+  type FinishReason,
 } from '@domain/progress/progress-model';
 import type {
   LinesGameState,
@@ -46,7 +47,7 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
   ) {
     this.clock = new PlayClock(game, now);
     this.controls = new GameSessionControls(game, () =>
-      this.finish(this.summary('quit')),
+      this.finish(this.summary(quitReason(game))),
     );
   }
 

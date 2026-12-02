@@ -55,6 +55,15 @@ export abstract class SessionState<TMove> {
     return null;
   }
 
+  /**
+   * How the last move already ended the game while the end waits for the
+   * resolution to be shown or for the game to resume: `null` unless a state
+   * says otherwise.
+   */
+  get pendingOutcome(): GameOutcome | null {
+    return null;
+  }
+
   /** Plays or rejects `move`, and says which (CU-02). */
   abstract applyMove(context: SessionContext<TMove>, move: TMove): MoveResult;
 
@@ -124,6 +133,10 @@ export class ResolvingState<TMove> extends SessionState<TMove> {
     super();
   }
 
+  get pendingOutcome(): GameOutcome | null {
+    return this.pending;
+  }
+
   applyMove(context: SessionContext<TMove>, move: TMove): MoveResult {
     return context.reject(move, 'a move is still being resolved');
   }
@@ -145,6 +158,10 @@ export class PausedState<TMove> extends SessionState<TMove> {
 
   constructor(private readonly pending: GameOutcome | null) {
     super();
+  }
+
+  get pendingOutcome(): GameOutcome | null {
+    return this.pending;
   }
 
   applyMove(context: SessionContext<TMove>, move: TMove): MoveResult {

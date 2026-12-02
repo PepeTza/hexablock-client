@@ -354,8 +354,10 @@ back in progress.
   (`GamePauseLayer`) driven by each presenter's `GameSessionControls`; the
   app's activity arrives through the `IAppActivity` port and
   `PauseOnBackgroundUseCase`; `PlayClock` stops the game time while paused.
-  Quitting runs CU-07 with the reason `quit` in every variant; in Fit and
-  Sort the progress model saves nothing (CU-07 A1).
+  Quitting runs CU-07 with the reason `quit` in every variant (in Fit and
+  Sort the progress model saves nothing, CU-07 A1), unless the last move
+  already ended the game and the pause came during its resolution: then the
+  game keeps that end (`GameEngine.pendingOutcome`, `quitReason`).
 - Saving is not part of this use case: the save component listens to the
   "game paused" event (**Observer**).
 

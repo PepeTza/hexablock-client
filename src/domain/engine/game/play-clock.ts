@@ -1,16 +1,31 @@
-import type { DomainEvent, EventListener } from '../events/domain-event';
+import type {
+  DomainEvent,
+  EngineEvent,
+  EventListener,
+} from '../events/domain-event';
 
 /** What the clock needs from a running game: its events. */
 export interface ObservableSession {
   subscribe(listener: EventListener): () => void;
 }
 
-/** Whether an event starts or stops the clock; other events change nothing. */
-const CLOCK_CHANGES: Readonly<Record<string, 'run' | 'stop'>> = {
-  GamePaused: 'stop',
-  GameResumed: 'run',
-  GameOver: 'stop',
-};
+/**
+ * Whether an event starts or stops the clock; other events change nothing.
+ * Keyed by the engine's own event types, so a renamed event does not compile.
+ */
+const CLOCK_CHANGES: ReadonlyMap<string, 'run' | 'stop'> = new Map<
+  EngineEvent<unknown>['type'],
+  'run' | 'stop'
+>([
+  ['GamePaused', 'stop'],
+  ['GameResumed', 'run'],
+  ['GameOver', 'stop'],
+]);
+
+/** The session events after which a game is paused, running again or over. */
+export const PAUSE_CHANGE_EVENTS: ReadonlySet<string> = new Set(
+  CLOCK_CHANGES.keys(),
+);
 
 /**
  * Observer (RN-07, CU-06): the time a game has been played, without the
@@ -41,7 +56,7 @@ export class PlayClock {
   }
 
   private follow(event: DomainEvent): void {
-    const change = CLOCK_CHANGES[event.type];
+    const change = CLOCK_CHANGES.get(event.type);
     if (change === 'stop' && this.runningSince !== null) {
       this.counted += this.now() - this.runningSince;
       this.runningSince = null;

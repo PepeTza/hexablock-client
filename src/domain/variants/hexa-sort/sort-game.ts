@@ -10,7 +10,10 @@ import type { IBoardGeometry } from '../../engine/geometry/board-geometry';
 import type { ICoord } from '../../engine/geometry/coord';
 import { SeededRandom } from '../../engine/random/seeded-random';
 import { Snapshot } from '../../engine/state/snapshot';
-import type { FinishedGameSummary } from '../../progress/progress-model';
+import {
+  quitReason,
+  type FinishedGameSummary,
+} from '../../progress/progress-model';
 import { ColorStack } from './color-stack';
 import { resolveCascade, type SortResolution } from './resolve-cascade';
 import { DEFAULT_CLEAR_AT } from './sort-rules';
@@ -192,6 +195,33 @@ export function summarizeSortGame(
     gameId: 'hexa-sort',
     levelId,
     reason: game.outcome,
+    score,
+    moveCount,
+    durationMs,
+    seed: game.seed,
+  };
+}
+
+/**
+ * Domain policy (CU-06 A5): the summary of a Sort level quit from pause. A
+ * level whose last cascade already ended it keeps that end (`quitReason`),
+ * so a won level still earns its stars and unlocks the next one.
+ */
+export function summarizeSortQuit(
+  game: {
+    readonly state: SortGameState;
+    readonly outcome: GameOutcome | null;
+    readonly pendingOutcome: GameOutcome | null;
+    readonly seed: number | null;
+  },
+  levelId: string,
+  durationMs: number,
+): FinishedGameSummary {
+  const { score, moveCount } = game.state;
+  return {
+    gameId: 'hexa-sort',
+    levelId,
+    reason: quitReason(game),
     score,
     moveCount,
     durationMs,

@@ -34,9 +34,15 @@ import { MergeGamePresenter } from '@adapters/presentation/hexa-merge/merge-game
 import { SortGamePresenter } from '@adapters/presentation/hexa-sort/sort-game-presenter';
 import { AsyncAuthorizationCommandServiceDecorator } from '@application/aspects/authorization-decorator';
 import { AsyncCachingCommandServiceDecorator } from '@application/aspects/caching-decorator';
-import { AsyncExceptionHandlingCommandServiceDecorator } from '@application/aspects/exception-handling-decorator';
+import {
+  AsyncExceptionHandlingCommandServiceDecorator,
+  ExceptionHandlingCommandServiceDecorator,
+} from '@application/aspects/exception-handling-decorator';
 import { AsyncCoalescingCommandServiceDecorator } from '@application/aspects/coalescing-decorator';
-import { AsyncLoggingCommandServiceDecorator } from '@application/aspects/logging-use-case-decorator';
+import {
+  AsyncLoggingCommandServiceDecorator,
+  LoggingCommandServiceDecorator,
+} from '@application/aspects/logging-use-case-decorator';
 import { AsyncRetryCommandServiceDecorator } from '@application/aspects/retry-decorator';
 import { ChangeLanguageUseCase } from '@application/use-cases/change-language';
 import {
@@ -326,12 +332,7 @@ export function appVariants({
     {
       factory: mergeFactory,
       screen: mergeGameScreen({
-        start: (seed = Date.now() >>> 0) =>
-          new MergeGamePresenter(
-            withMoveAudio(startMergeGame(seed), audioPlayer),
-            finishGame,
-            Date.now,
-          ),
+        start: startMergeWith(finishGame, audioPlayer),
         loadSeed: () => loadFixedSeed(mergeFactory),
         createProjection: createBoardProjection,
       }),
@@ -375,6 +376,22 @@ export function startLinesWith(
   return (seed = Date.now() >>> 0) =>
     new LinesGamePresenter(
       withMoveAudio(createLinesGame(seed), audioPlayer),
+      finishGame,
+      Date.now,
+    );
+}
+
+/**
+ * How the app starts a Hexa Merge game: with the seed, or a random one, and
+ * its end wired to `finishGame` (CU-01, CU-07).
+ */
+export function startMergeWith(
+  finishGame: VariantWiring['finishGame'],
+  audioPlayer: IAudioPlayer,
+): (seed?: number) => MergeGamePresenter<HexCoord> {
+  return (seed = Date.now() >>> 0) =>
+    new MergeGamePresenter(
+      withMoveAudio(startMergeGame(seed), audioPlayer),
       finishGame,
       Date.now,
     );
@@ -558,8 +575,16 @@ export function createAppServices(
     if (levelValidator !== undefined)
       levelValidators.set(factory.gameId, levelValidator);
   }
-  const pauseOnBackground = new PauseOnBackgroundUseCase(
-    deps.appActivity ?? new ReactNativeAppActivity(),
+  // Watching never blocks a game: if it fails, the game just is not paused.
+  const pauseOnBackground = new LoggingCommandServiceDecorator(
+    'PauseOnBackground',
+    new ExceptionHandlingCommandServiceDecorator(
+      new PauseOnBackgroundUseCase(
+        deps.appActivity ?? new ReactNativeAppActivity(),
+      ),
+    ),
+    logger,
+    clock,
   );
   // One list for the registries and the content refresh, so they never drift.
   const variants = registrations.map(({ factory }) => factory);

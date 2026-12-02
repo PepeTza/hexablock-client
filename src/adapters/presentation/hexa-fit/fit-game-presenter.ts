@@ -6,7 +6,10 @@ import { PlayClock } from '@domain/engine/game/play-clock';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
 import type { FinishedGameSummary } from '@domain/progress/progress-model';
-import { summarizeFitVictory } from '@domain/variants/hexa-fit/fit-game';
+import {
+  summarizeFitQuit,
+  summarizeFitVictory,
+} from '@domain/variants/hexa-fit/fit-game';
 import type { FitMove } from '@domain/variants/hexa-fit/fit-rules';
 import type { FitState, PieceId } from '@domain/variants/hexa-fit/fit-state';
 
@@ -40,15 +43,7 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
     this.pieceCount = game.state.pendingPieces.length;
     this.clock = new PlayClock(game, now);
     this.controls = new GameSessionControls(game, () =>
-      this.finish({
-        gameId: 'hexa-fit',
-        levelId: this.levelId,
-        reason: 'quit',
-        score: this.game.state.score,
-        moveCount: this.game.state.moveCount,
-        durationMs: this.durationMs,
-        seed: null,
-      }),
+      this.finish(summarizeFitQuit(game, levelId, this.durationMs)),
     );
   }
 

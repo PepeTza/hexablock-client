@@ -6,9 +6,10 @@ import { PlayClock } from '@domain/engine/game/play-clock';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { Direction } from '@domain/engine/geometry/direction';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
-import type {
-  FinishedGameSummary,
-  FinishReason,
+import {
+  quitReason,
+  type FinishedGameSummary,
+  type FinishReason,
 } from '@domain/progress/progress-model';
 import type {
   MergeEvent,
@@ -61,7 +62,7 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
   ) {
     this.clock = new PlayClock(game, now);
     this.controls = new GameSessionControls(game, () =>
-      this.finish(this.summary('quit')),
+      this.finish(this.summary(quitReason(game))),
     );
   }
 

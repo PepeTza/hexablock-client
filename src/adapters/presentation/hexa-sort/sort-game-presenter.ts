@@ -15,6 +15,7 @@ import type { ColorStack } from '@domain/variants/hexa-sort/color-stack';
 import type { SortEvent } from '@domain/variants/hexa-sort/resolve-cascade';
 import {
   summarizeSortGame,
+  summarizeSortQuit,
   type PlaceStackMove,
   type SortGameState,
 } from '@domain/variants/hexa-sort/sort-game';
@@ -105,15 +106,7 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
   ) {
     this.clock = new PlayClock(game, now);
     this.controls = new GameSessionControls(game, () =>
-      this.finish({
-        gameId: 'hexa-sort',
-        levelId: this.levelId,
-        reason: 'quit',
-        score: this.game.state.score,
-        moveCount: this.game.state.moveCount,
-        durationMs: this.clock.elapsedMs,
-        seed: this.game.seed,
-      }),
+      this.finish(summarizeSortQuit(game, levelId, this.clock.elapsedMs)),
     );
   }
 
