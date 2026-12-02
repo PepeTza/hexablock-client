@@ -43,6 +43,14 @@ export class ChipTowerTestBuilder {
     expect(bottom - top).toBeLessThanOrEqual(height + 1e-9);
   }
 
+  /** The exact offset of each layer, bottom chip first. */
+  thenTheLayersAre(offsets: readonly number[]): void {
+    expect(this.layers).toHaveLength(offsets.length);
+    offsets.forEach((offset, index) => {
+      expect(this.layers[index]).toBeCloseTo(offset);
+    });
+  }
+
   thenThereAreNoLayers(): void {
     expect(this.layers).toEqual([]);
   }

@@ -25,8 +25,20 @@ describe('chipTowerLayers', () => {
     tower.whenTheTowerIsLaidOut();
 
     // Assert
-    tower.thenEachLayerRisesBy(0);
-    tower.thenTheBottomChipSitsOnTheCell();
+    tower.thenTheLayersAre([0]);
+  });
+
+  it('should_keep_the_chip_on_the_cell_when_the_cell_size_is_not_measured_yet', () => {
+    // Arrange: a view reports size 0 before its first layout.
+    const tower = new ChipTowerTestBuilder()
+      .givenACellOfSize(0)
+      .givenAStackOf(1);
+
+    // Act
+    tower.whenTheTowerIsLaidOut();
+
+    // Assert
+    tower.thenTheLayersAre([0]);
   });
 
   it('should_keep_the_tower_within_its_maximum_height_when_the_stack_is_tall', () => {
