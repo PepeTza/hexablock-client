@@ -2360,6 +2360,21 @@ One entry per significant use. Copy the template.
   - The demo could not be watched here (no emulator or web build): only its
     replay is tested; the look on the card needs a check on a phone.
 
+### 2026-12-03 — Update client README sections, links and aspects (issue #99)
+
+- **Tool / model:** Antigravity (Gemini 4 Neon).
+- **Issue / PR:** #99 (T40, draft branch `docs/99-client-readme`).
+- **Prompt (paraphrase):** audit `README.md` against section 6.1 of the course
+  statement, add CI/APK badges, update status, add Hexa Sort and bounded
+  generics notes, fix broken test links, list all six AOP decorators, document
+  the admin panel hosting workflow and WAV audio assets, and verify every link.
+- **Result:** updated `README.md` on `37e4c69`, verified all 49 relative links
+  against files on disk, and preserved Ronald's root `npm install` warning.
+- **Team modifications:** Kept as draft PR pending `v0.9.0` (#98) screenshots
+  and final team pass on both repositories.
+- **Lessons / limitations:** Documentation audit only; device screenshots/GIFs
+  for the Demo section depend on `v0.9.0` packaging (#98).
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
