@@ -2360,6 +2360,38 @@ One entry per significant use. Copy the template.
   - The demo could not be watched here (no emulator or web build): only its
     replay is tested; the look on the card needs a check on a phone.
 
+### 2026-12-03 — Hexa Sort levels 5 to 10 and their wiring (issue #89)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (interactive session with
+  the owner, approval per commit).
+- **Issue / PR:** #89 (branch `feat/89-sort-levels`).
+- **Result:** the design of levels 5 to 10 (colours, goals, tray, blocked
+  cells and stacks); step-by-step instructions to publish them from the
+  panel; the bundled files and their tests; `SortVariantFactory`,
+  `LoadLevelUseCase`, the generic `ILevelRepository<TLevel>` /
+  `CombinedLevelRepository<TLevel>`, the Sort screen and composition-root
+  wiring; docs (D-32) and the phase-log row.
+- **Team modifications:** the owner decided to design all 10 Sort levels
+  instead of the 4/3/3 split, published them himself from the panel and set
+  `CORS_ORIGINS` on Render, which was empty and blocked the panel's login.
+- **Lessons / limitations:**
+  - The difficulty curve was measured with a throwaway greedy bot playing
+    each level with 1000 seeds (not committed). The first designs were far
+    too hard: the most colours per tray stack weighs more than the number of
+    colours, which the bot showed and intuition did not.
+  - The bot plays worse than a person: its win rate (55 % at level 5, 8 % at
+    level 10) only orders the levels; a person must still play them.
+  - Levels 6 and 7 were published with a different blocked cell (1,1 instead
+    of 2,-1) because the panel editor loses a stack when its cell is clicked
+    again (#263). Published levels are immutable (RN-37); the bot confirmed
+    the curve still drops at every level.
+  - The AI told the owner to click a stack to select it, which with this
+    editor clears it; it corrected the instructions once the owner reported
+    the problem.
+  - The `review` agent found that a level that cannot start left the screen
+    on "Starting" forever, that the generic port was not written back as a
+    decision, and that the "lookup fails" aspect had no test; all fixed.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
