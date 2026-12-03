@@ -70,7 +70,12 @@ export class SortVariantFactory implements IVariantFactory<
 
   createEngine({ seed, level }: VariantStartContext) {
     if (seed === null) throw new RangeError('Hexa Sort requires a seed');
-    return createHexSortGame(seed, this.readLevel(level));
+    return this.createEngineFor(seed, this.readLevel(level));
+  }
+
+  /** Starts a setup already read with `readLevel`, so it is read only once. */
+  createEngineFor(seed: number, spec: SortLevelSpec<HexCoord>) {
+    return createHexSortGame(seed, spec);
   }
 
   createProgressModel() {
