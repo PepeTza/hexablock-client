@@ -105,9 +105,10 @@ infrastructure.
   instead of drag.
 - **Track C takes Hexa Sort:** Sort is built in I3, once the backend is done in
   I1–I2. The cascade rules (HU20) merged on 11-24 (client #169).
-- **Levels:** the variant owner leads. Fit: Jesus 5, Ronald 5, Kenneth 5.
-  Sort: Kenneth 4, Ronald 3, Jesus 3. So the three of us understand both
-  level-based variants.
+- **Levels:** the variant owner leads. Fit: Jesus 5, Ronald 5, Kenneth 5,
+  so the three of us understand a level-based variant. Sort: Kenneth 10
+  (first planned as Kenneth 4, Ronald 3, Jesus 3; changed on 2026-12-03 in
+  #89, where Kenneth designed the whole curve).
 - **Level `spec` schema:** Jesus writes the Fit part, Kenneth the Sort part.
 - **Risk — duplicated code across variants:** blocked by the lint rule that
   forbids variants importing each other, and by Ronald reviewing every

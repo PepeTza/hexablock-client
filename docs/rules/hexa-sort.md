@@ -175,8 +175,12 @@ events (#61). The screen replays them so the player sees each step (#88):
    empties. Then it calls `resolutionDone()`, refreshes the view and checks
    the end of the game. Dragging is off while `isResolving` is true.
 
-Until the 10 bundled levels arrive (#89), Level Selection lists one demo level
-(`frameworks/sort-demo.ts`), with a new random seed per game.
+Level Selection lists the 10 levels bundled from `levels/hexa-sort` (#89),
+then the ones downloaded later. A game starts from its level's spec:
+`SortVariantFactory` reads it with the Sort validator and builds the board,
+the tray and the goals, with the seed the admin fixed for the level or a new
+random one. The main menu demo keeps its own board (`frameworks/sort-demo.ts`,
+D-31).
 
 ## 6. Not yet implemented
 
