@@ -70,6 +70,35 @@ export class BundledLevelsTestBuilder {
     return this;
   }
 
+  thenThereAre(count: number): void {
+    expect(this.levels).toHaveLength(count);
+  }
+
+  /**
+   * Difficulty never drops (RN-25): each Sort level has at least the colours
+   * and the goals of the level before it.
+   */
+  thenNoSortLevelLowersTheColoursOrGoalsOfThePreviousOne(): void {
+    const validator = createHexSortLevelValidator();
+    const steps = this.levels.map(({ file, level }) => {
+      const reading = validator.readSpec(level.spec);
+      if (!reading.valid) throw new Error(`${file} is not a valid Sort level`);
+      return {
+        file,
+        colors: reading.spec.tray.colors,
+        goals: reading.spec.goalTarget,
+      };
+    });
+    const drops = steps.slice(1).filter((step, index) => {
+      const previous = steps[index];
+      return (
+        previous !== undefined &&
+        (step.colors < previous.colors || step.goals < previous.goals)
+      );
+    });
+    expect(drops).toEqual([]);
+  }
+
   thenEveryLevelIsValid(): void {
     expect(this.results).toEqual(
       this.levels.map(({ file }) => ({ file, result: { valid: true } })),
