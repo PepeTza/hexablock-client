@@ -72,6 +72,7 @@ import type { GameId } from '@domain/progress/player-progress';
 import { LoadLanguageUseCase } from '@application/use-cases/load-language';
 import type { IAudioPlayer } from '@application/ports/audio-player';
 import { LoadFixedSeedUseCase } from '@application/use-cases/load-fixed-seed';
+import { LoadLevelUseCase } from '@application/use-cases/load-level';
 import type { IAppActivity } from '@application/ports/app-activity';
 import {
   type IPausableGame,
@@ -90,6 +91,8 @@ import type { HexCoord } from '@domain/engine/hex/hex-coord';
 import { createLinesGame } from '@domain/variants/hexa-lines/lines-game';
 import { LinesVariantFactory } from '@domain/variants/hexa-lines/lines-variant-factory';
 import { createHexFitLevelValidator } from '@domain/variants/hexa-fit/hex-fit-level-validator';
+import { createHexSortGame } from '@domain/variants/hexa-sort/hex-sort-game';
+import { createHexSortLevelValidator } from '@domain/variants/hexa-sort/hex-sort-level-validator';
 import { startMergeGame } from '@domain/variants/hexa-merge/merge-game';
 import { MergeVariantFactory } from '@domain/variants/hexa-merge/merge-variant-factory';
 import { GameResultPresenter } from '@adapters/presentation/game-result/game-result-presenter';
@@ -142,11 +145,8 @@ import {
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 
 import { FIT_DEMO_FACTORY, FIT_DEMO_ID, FIT_DEMO_LEVEL } from './fit-demo';
-import {
-  SORT_DEMO_FACTORY,
-  SORT_DEMO_LEVEL,
-  SORT_DEMO_SPEC,
-} from './sort-demo';
+import { SORT_DEMO_SPEC } from './sort-demo';
+import { SORT_FACTORY, SORT_LEVELS } from './sort-levels';
 import { ExpoAudioPlayer } from './audio/expo-audio-player';
 import { ExpoCryptoIdGenerator } from './ids/expo-crypto-id-generator';
 import { ReactNativeAppActivity } from './lifecycle/react-native-app-activity';
@@ -214,7 +214,7 @@ export interface AppServiceDependencies {
   /** The saved progress; logging out erases it too (RN-42). */
   readonly progress?: IProgressRepository & IAccountLocalData;
   /** The levels bundled with the app; the downloaded ones are added (RN-38). */
-  readonly levels?: Pick<ILevelRepository, 'findByGame'>;
+  readonly levels?: Pick<ILevelRepository<LevelDefinition>, 'findByGame'>;
   readonly seedConfigs?: ISeedConfigRepository;
   readonly levelApi?: ILevelCatalogApi;
   readonly seedConfigApi?: ISeedConfigApi;
@@ -256,6 +256,14 @@ export interface VariantWiring {
     variant: VariantSeedUsage,
     levelId?: string,
   ) => Promise<number | undefined>;
+  /**
+   * The whole level about to start, spec included, bundled or downloaded
+   * (CU-01, RN-38); `undefined` when the variant has no level with that id.
+   */
+  readonly loadLevel: (
+    gameId: GameId,
+    levelId: string,
+  ) => Promise<LevelDefinition | undefined>;
   /** Audio playback adapter for move effects (RF-18). */
   readonly audioPlayer: IAudioPlayer;
 }
@@ -338,6 +346,7 @@ export function appVariants({
   finishGame,
   createBoardProjection,
   loadFixedSeed,
+  loadLevel,
   audioPlayer,
 }: VariantWiring): readonly VariantRegistration[] {
   const linesFactory = new LinesVariantFactory();
@@ -398,17 +407,18 @@ export function appVariants({
         ),
     },
     {
-      factory: SORT_DEMO_FACTORY,
-      // The demo level until #89 bundles the 10 and adds the validator.
-      bundledLevels: [SORT_DEMO_LEVEL],
+      factory: SORT_FACTORY,
+      bundledLevels: SORT_LEVELS,
+      levelValidator: createHexSortLevelValidator(),
       screen: sortGameScreen({
         start: startSortWith(finishGame, audioPlayer),
-        loadSeed: (levelId) => loadFixedSeed(SORT_DEMO_FACTORY, levelId),
+        loadLevel: (levelId) => loadLevel(SORT_FACTORY.gameId, levelId),
+        loadSeed: (levelId) => loadFixedSeed(SORT_FACTORY, levelId),
         createProjection: createBoardProjection,
       }),
       demo: () =>
         new DemoReplay(
-          (seed) => SORT_DEMO_FACTORY.createEngine({ seed }),
+          (seed) => createHexSortGame(seed, SORT_DEMO_SPEC),
           SORT_DEMO_SCRIPT,
           sortCellRenderer,
           unit,
@@ -457,22 +467,19 @@ export function startMergeWith(
 }
 
 /**
- * How the app starts a Hexa Sort level: with the seed the admin fixed for it,
- * or a random one, and its end wired to `finishGame` (CU-01, CU-07). The
- * demo level until #89 bundles the 10.
+ * How the app starts a Hexa Sort level: the board and goals of its spec, with
+ * the seed the admin fixed for it or a random one, and its end wired to
+ * `finishGame` (CU-01, CU-07).
  */
 export function startSortWith(
   finishGame: VariantWiring['finishGame'],
   audioPlayer: IAudioPlayer,
-): (levelId: string, seed?: number) => SortGamePresenter<HexCoord> {
-  return (levelId, seed) =>
+): (level: LevelDefinition, seed?: number) => SortGamePresenter<HexCoord> {
+  return (level, seed = Date.now() >>> 0) =>
     new SortGamePresenter(
-      withMoveAudio(
-        SORT_DEMO_FACTORY.createEngine({ seed: seed ?? null }),
-        audioPlayer,
-      ),
-      levelId,
-      SORT_DEMO_SPEC.goalTarget,
+      withMoveAudio(SORT_FACTORY.createEngine({ seed, level }), audioPlayer),
+      level.id,
+      SORT_FACTORY.readLevel(level).goalTarget,
       finishGame,
       GAME_CLOCK,
     );
@@ -492,7 +499,7 @@ export function createAppServices(
   // The bundled ones come from the variant registrations, below.
   const bundledLevels = new Map<GameId, readonly LevelDefinition[]>();
   const levelStore = new SqliteLevelStore(schema);
-  const levels = new CombinedLevelRepository(
+  const levels = new CombinedLevelRepository<LevelDefinition>(
     deps.levels ?? {
       findByGame: (gameId) => Promise.resolve(bundledLevels.get(gameId) ?? []),
     },
@@ -609,6 +616,19 @@ export function createAppServices(
       output: (seed) => ({ fixed: seed !== undefined }),
     },
   );
+  // A failing level lookup is reported as no level: the screen says so.
+  const loadLevel = new AsyncLoggingCommandServiceDecorator(
+    'LoadLevel',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new LoadLevelUseCase(levels),
+    ),
+    logger,
+    clock,
+    {
+      input: ({ gameId, levelId }) => ({ gameId, levelId }),
+      output: (level) => ({ found: level !== undefined }),
+    },
+  );
   // Each variant registers its factory and its screen together (#241).
   const registrations = (deps.variants ?? appVariants)({
     finishGame,
@@ -619,6 +639,13 @@ export function createAppServices(
       return outcome.fold(
         () => undefined,
         (seed) => seed,
+      );
+    },
+    loadLevel: async (gameId, levelId) => {
+      const outcome = await loadLevel.execute({ gameId, levelId });
+      return outcome.fold(
+        () => undefined,
+        (level) => level,
       );
     },
     audioPlayer,

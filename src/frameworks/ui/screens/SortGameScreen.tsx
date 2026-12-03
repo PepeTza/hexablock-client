@@ -11,6 +11,7 @@ import type {
   SortTransferView,
 } from '@adapters/presentation/hexa-sort/sort-game-presenter';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
+import type { LevelDefinition } from '@domain/content/level-definition';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -101,38 +102,52 @@ export const sortCellRenderer: ICellRenderer<ColorStack> = {
 
 /** What the composition root gives the Hexa Sort screen (#241). */
 export interface SortGameScreenWiring<TCoord extends ICoord> {
-  /** Starts the chosen level with the seed, or a random one when there is none. */
-  readonly start: (levelId: string, seed?: number) => SortGamePresenter<TCoord>;
+  /** Starts the level's spec with the seed, or a random one when there is none. */
+  readonly start: (
+    level: LevelDefinition,
+    seed?: number,
+  ) => SortGamePresenter<TCoord>;
+  /** The chosen level, bundled or downloaded (RN-38), read before it starts. */
+  readonly loadLevel: (levelId: string) => Promise<LevelDefinition | undefined>;
   /** The seed the admin fixed for the level (RN-05, D-15), read before it starts. */
-  readonly loadSeed?: (levelId: string) => Promise<number | undefined>;
+  readonly loadSeed: (levelId: string) => Promise<number | undefined>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
 }
 
+/** What the screen shows while it has no game. */
+type Waiting = 'starting' | 'unavailable';
+
 /**
- * Factory of the passive Hexa Sort screen: it loads the level's seed, starts
- * the chosen level and renders it. The typed presenter stays inside this
- * closure, so the `Variant` route only sees a `GameScreen` (#241, no casts).
+ * Factory of the passive Hexa Sort screen: it loads the chosen level and its
+ * seed, starts the level and renders it. The typed presenter stays inside
+ * this closure, so the `Variant` route only sees a `GameScreen` (#241, no
+ * casts).
  */
 export function sortGameScreen<TCoord extends ICoord>({
   start,
+  loadLevel,
   loadSeed,
   createProjection,
 }: SortGameScreenWiring<TCoord>): GameScreen {
   return function SortGameScreen({ navigation, route }: GameScreenProps) {
     const t = useMessages();
     const levelId = route.params.levelId ?? null;
-    const [game, setGame] = useState(() =>
-      levelId === null || loadSeed ? null : start(levelId),
-    );
+    const [game, setGame] = useState<SortGamePresenter<TCoord> | null>(null);
+    const [waiting, setWaiting] = useState<Waiting>('starting');
 
     useEffect(() => {
-      if (levelId === null || !loadSeed) return;
+      if (levelId === null) return;
       let active = true;
-      void loadSeed(levelId)
-        .catch(() => undefined)
-        .then((seed) => {
-          if (active) setGame(start(levelId, seed));
-        });
+      setGame(null);
+      setWaiting('starting');
+      void Promise.all([
+        loadLevel(levelId).catch(() => undefined),
+        loadSeed(levelId).catch(() => undefined),
+      ]).then(([level, seed]) => {
+        if (!active) return;
+        if (level === undefined) setWaiting('unavailable');
+        else setGame(start(level, seed));
+      });
       return () => {
         active = false;
       };
@@ -140,7 +155,11 @@ export function sortGameScreen<TCoord extends ICoord>({
 
     return game === null || levelId === null ? (
       <Text accessibilityLiveRegion="polite">
-        {levelId === null ? t.sort.chooseLevel : t.sort.starting}
+        {levelId === null
+          ? t.sort.chooseLevel
+          : waiting === 'unavailable'
+            ? t.sort.levelUnavailable
+            : t.sort.starting}
       </Text>
     ) : (
       <View style={styles.frame}>

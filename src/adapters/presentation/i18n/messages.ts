@@ -138,6 +138,8 @@ export interface Messages {
   readonly sort: {
     readonly chooseLevel: string;
     readonly starting: string;
+    /** Shown when the chosen level cannot be found on the phone. */
+    readonly levelUnavailable: string;
     readonly instructions: string;
     readonly moveRejected: string;
     readonly sorting: string;

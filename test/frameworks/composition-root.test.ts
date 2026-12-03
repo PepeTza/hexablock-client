@@ -4,7 +4,8 @@ import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import { createAppServices } from '@frameworks/composition-root';
 import { MENU_VARIANTS } from '@adapters/presentation/main-menu/menu-variants';
 import { LevelBuilder } from '@domain/content/level-builder';
-import { SORT_DEMO_FACTORY, SORT_DEMO_ID } from '@frameworks/sort-demo';
+import { SORT_FACTORY, SORT_LEVELS } from '@frameworks/sort-levels';
+import { A_SORT_SPEC } from '@test/builders/sort-variant-factory-test-builder';
 import { HexDirection } from '@domain/engine/hex/hex-geometry';
 import { FakeAppActivity } from '@test/builders/game-session-test-builder';
 import { playThrough } from '@test/builders/demo-test-builder';
@@ -250,22 +251,24 @@ it('should_send_progress_queued_in_an_earlier_launch_when_the_app_opens', async 
   }
 });
 
-it('should_list_the_sort_demo_level_when_sort_levels_are_loaded', async () => {
+it('should_list_the_ten_bundled_sort_levels_when_sort_levels_are_loaded', async () => {
   // Arrange
   const services = createAppServices({ database: new NodeSqliteDatabase() });
 
   // Act
   const result = await services.loadLevels?.execute({ gameId: 'hexa-sort' });
 
-  // Assert: the Hexa Sort level list is no longer empty, and its first
-  // level can be played.
+  // Assert: the published levels with the server's ids, in order; only the
+  // first one is unlocked on a new phone (RN-25).
   const levels = result?.fold(
     () => [],
     (selection) => selection.levels,
   );
-  expect(levels).toEqual([
-    expect.objectContaining({ id: 'sort-demo', order: 1, locked: false }),
-  ]);
+  expect(
+    levels?.map(({ id, order, locked }) => ({ id, order, locked })),
+  ).toEqual(
+    SORT_LEVELS.map(({ id, order }) => ({ id, order, locked: order > 1 })),
+  );
 });
 
 it('should_fetch_again_when_another_account_logs_in_within_the_cache_interval', async () => {
@@ -425,6 +428,65 @@ it('should_ask_to_confirm_without_retrying_when_the_player_logs_out_offline', as
   }
 });
 
+/** The app after a content refresh that downloaded `published` Sort levels. */
+async function anAppAfterDownloading(published: readonly unknown[]) {
+  const app = aWiredApp({
+    database: new NodeSqliteDatabase(),
+    levelApi: new FakeLevelCatalogApi(published),
+    seedConfigApi: new FakeSeedConfigApi({ status: 'unavailable' }),
+  });
+  const refreshed = new Promise<void>((resolve) => {
+    app.services.onContentRefreshed(resolve);
+  });
+  app.services.onAppOpen();
+  await refreshed;
+  return app;
+}
+
+it('should_start_a_downloaded_sort_level_when_it_is_not_bundled', async () => {
+  // Arrange: level 11 was published from the panel after the app shipped.
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  try {
+    const app = await anAppAfterDownloading([
+      aLevelData(11, { id: 'sort-11', spec: A_SORT_SPEC }),
+    ]);
+
+    // Act: what the Sort screen does to start it.
+    const level = await app.wiring.loadLevel('hexa-sort', 'sort-11');
+    if (level === undefined) throw new Error('Level 11 was not found');
+    const game = aSortGameIn(app, level, 7);
+
+    // Assert: its own goals (4), from the downloaded spec.
+    expect(game.view.goalTarget).toBe(A_SORT_SPEC.goals);
+  } finally {
+    info.mockRestore();
+  }
+});
+
+it('should_reject_a_downloaded_sort_level_when_its_spec_is_invalid', async () => {
+  // Arrange: a valid level 11, then a level 12 with no goals, which the Sort
+  // validator refuses.
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  try {
+    const app = await anAppAfterDownloading([
+      aLevelData(11, { id: 'sort-11', spec: A_SORT_SPEC }),
+      aLevelData(12, { id: 'sort-12', spec: { ...A_SORT_SPEC, goals: 0 } }),
+    ]);
+
+    // Act
+    const valid = await app.wiring.loadLevel('hexa-sort', 'sort-11');
+    const invalid = await app.wiring.loadLevel('hexa-sort', 'sort-12');
+
+    // Assert: level 12 is neither stored nor offered to the screen.
+    expect(valid?.id).toBe('sort-11');
+    expect(invalid).toBeUndefined();
+  } finally {
+    info.mockRestore();
+    warn.mockRestore();
+  }
+});
+
 it('should_list_a_level_downloaded_when_the_app_opens', async () => {
   // Arrange
   const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
@@ -452,7 +514,9 @@ it('should_list_a_level_downloaded_when_the_app_opens', async () => {
         () => [],
         (selection) => selection.levels.map((level) => level.id),
       ),
-    ).toEqual(['sort-demo', 'sort-2']);
+    ).toEqual(
+      SORT_LEVELS.map((level) => (level.order === 2 ? 'sort-2' : level.id)),
+    );
   } finally {
     info.mockRestore();
   }
@@ -724,27 +788,30 @@ it('should_give_a_game_the_fixed_seed_of_its_level_when_the_variant_has_a_seed_p
 });
 
 it('should_start_a_hexa_sort_level_with_the_seed_the_admin_fixed_for_it', async () => {
-  // Arrange: the downloaded configuration fixes a seed for the demo level.
+  // Arrange: the downloaded configuration fixes a seed for the first level.
   const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const [first] = SORT_LEVELS;
   try {
+    if (first === undefined) throw new Error('No bundled Sort level');
     const app = aWiredApp({
       database: new NodeSqliteDatabase(),
       seedConfigs: new FakeSeedConfigRepository().with(
-        SORT_DEMO_FACTORY.gameId,
+        SORT_FACTORY.gameId,
         { mode: 'fixed', value: 4242 },
-        SORT_DEMO_ID,
+        first.id,
       ),
     });
 
     // Act: what the Sort screen does before starting the level.
-    const seed = await app.wiring.loadFixedSeed(
-      SORT_DEMO_FACTORY,
-      SORT_DEMO_ID,
-    );
-    const game = aSortGameIn(app, SORT_DEMO_ID, seed);
+    const level = await app.wiring.loadLevel(SORT_FACTORY.gameId, first.id);
+    const seed = await app.wiring.loadFixedSeed(SORT_FACTORY, first.id);
+    if (level === undefined) throw new Error('The first level was not found');
+    const game = aSortGameIn(app, level, seed);
 
-    // Assert: the session plays that seed (RN-05, D-15).
+    // Assert: the session plays that seed (RN-05, D-15) and the level's
+    // goals (3 in level 1), not the menu demo's.
     expect(game.view.seed).toBe(4242);
+    expect(game.view.goalTarget).toBe(3);
   } finally {
     info.mockRestore();
   }
@@ -821,7 +888,9 @@ it('should_keep_the_progress_when_a_sort_level_is_quit_from_pause', async () => 
     const app = aWiredApp({ database, progressApi: new FakeProgressApi() });
     const progress = new SqliteProgressRepository(new SqliteSchema(database));
     const before = await progress.findByGame('hexa-sort');
-    const game = aSortGameIn(app, SORT_DEMO_ID, 7);
+    const [first] = SORT_LEVELS;
+    if (first === undefined) throw new Error('No bundled Sort level');
+    const game = aSortGameIn(app, first, 7);
     game.controls.pause();
 
     // Act
