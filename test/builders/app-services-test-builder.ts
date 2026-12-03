@@ -63,11 +63,11 @@ export function aMergeGameIn(
 /** A Hexa Sort level with `seed`, started as the app starts it (`startSortWith`). */
 export function aSortGameIn(
   app: WiredApp,
-  levelId: string,
+  level: LevelDefinition,
   seed: number | undefined,
 ): SortGamePresenter<HexCoord> {
   return startSortWith(app.wiring.finishGame, app.wiring.audioPlayer)(
-    levelId,
+    level,
     seed,
   );
 }

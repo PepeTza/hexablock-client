@@ -142,6 +142,7 @@ export const SPANISH: Messages = {
   sort: {
     chooseLevel: 'Elige un nivel para jugar.',
     starting: 'Iniciando el nivel…',
+    levelUnavailable: 'Este nivel no está disponible. Elige otro.',
     instructions: 'Arrastra la pila a una celda vacía.',
     moveRejected: 'Elige una celda vacía del tablero.',
     sorting: 'Ordenando…',

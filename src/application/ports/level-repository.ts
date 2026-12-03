@@ -13,9 +13,13 @@ export interface ILevelSummary {
 
 /**
  * Port (DIP): loads bundled or downloaded level definitions for a variant
- * (CU-01, CU-08, CU-15, RN-38).
+ * (CU-01, CU-08, CU-15, RN-38). `TLevel` is what each level carries: the
+ * summary by default, or the whole `LevelDefinition` (spec included) for
+ * the screens that start a level from its spec (#89).
  */
-export interface ILevelRepository {
-  findByGame(gameId: GameId): Promise<readonly ILevelSummary[]>;
-  findById(gameId: GameId, levelId: string): Promise<ILevelSummary | null>;
+export interface ILevelRepository<
+  TLevel extends ILevelSummary = ILevelSummary,
+> {
+  findByGame(gameId: GameId): Promise<readonly TLevel[]>;
+  findById(gameId: GameId, levelId: string): Promise<TLevel | null>;
 }
