@@ -1,0 +1,73 @@
+{
+  "id": "f30508cb-b2f4-4ceb-a2cd-d67566eaf68c",
+  "gameId": "hexa-sort",
+  "order": 9,
+  "schemaVersion": 1,
+  "spec": {
+    "tray": {
+      "size": 1,
+      "maxHeight": 8,
+      "minHeight": 3,
+      "maxColorsPerStack": 2
+    },
+    "goals": 16,
+    "colors": 7,
+    "radius": 2,
+    "blocked": [
+      {
+        "q": -1,
+        "r": 1
+      },
+      {
+        "q": 1,
+        "r": -1
+      },
+      {
+        "q": -2,
+        "r": 1
+      },
+      {
+        "q": 2,
+        "r": -1
+      }
+    ],
+    "initialStacks": [
+      {
+        "cell": {
+          "q": 2,
+          "r": 0
+        },
+        "chips": [6, 6, 1]
+      },
+      {
+        "cell": {
+          "q": 0,
+          "r": 2
+        },
+        "chips": [4, 0, 0]
+      },
+      {
+        "cell": {
+          "q": -2,
+          "r": 2
+        },
+        "chips": [3, 5, 5]
+      },
+      {
+        "cell": {
+          "q": 0,
+          "r": -2
+        },
+        "chips": [0, 1, 1]
+      },
+      {
+        "cell": {
+          "q": 2,
+          "r": -2
+        },
+        "chips": [2, 2, 3]
+      }
+    ]
+  },
+  "publishedAt": "2026-12-03T07:46:44.811Z"
+}
