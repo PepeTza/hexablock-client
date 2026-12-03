@@ -2360,10 +2360,69 @@ One entry per significant use. Copy the template.
   - The demo could not be watched here (no emulator or web build): only its
     replay is tested; the look on the card needs a check on a phone.
 
+### 2026-12-03 — Refresh interim AI evaluation (issue #68, PR #183)
+
+- **Tool / model:** Antigravity (Gemini 4 Neon), updating Jesus's draft
+  originally prepared with Codex.
+- **Issue / PR:** #68 (T41, draft PR #183, layers and extensibility).
+- **Prompt (paraphrase):** Rebase draft PR #183 cleanly onto current `main`
+  (`37e4c69`), refresh the commit-level traceability snapshot and negative
+  control, keep all existing logs intact, and add verified recent cases.
+- **Result:** Recomputed traceability counts across all 179 scoped commits on
+  `37e4c69` (26,244 production lines added), verified the negative control,
+  preserved the earlier Fit scoring and non-hex geometry review findings, and
+  added verified December cases (`expo-audio` lazy import and `D-18`/`D-26`
+  coordination).
+- **Team modifications:** Draft remains open for Ronald's client-class and
+  Kenneth's backend final evaluations at Buffer (I4/freeze).
+- **Lessons / limitations:** Commit-level `AI-Assisted` footers measure
+  historical additions per commit, not surviving lines or autonomous vs.
+  human-edited shares.
+
 ## 3. Critical evaluation
 
-To be completed at the end of the project.
+Interim evaluation covering **client layers and extensibility** (Jesus). The
+final evaluation also incorporates Ronald's client-class assessment and
+Kenneth's backend assessment before closing #68.
 
-- **Approximate percentage of AI-assisted code:**
+- **Approximate percentage of AI-assisted code (traceability snapshot at client `37e4c69`):**
+  All **179 of 179** non-merge commits adding production lines in `src/`,
+  `admin/src/`, `App.tsx`, or `index.ts` (excluding `test/`, `*.test.ts`, and
+  `*.test.tsx`) carry an `AI-Assisted` footer, covering **26,244 of 26,244**
+  added production lines (100 % by commit-level attribution). Removing one
+  footer from an in-memory log copy (`127494e`, 115 added lines) serves as a
+  negative control and drops the result to **178** marked commits and
+  **26,129** marked added lines. Because Git counts historical additions at
+  commit granularity (including code later refactored or superseded), this is
+  an upper-bound traceability metric rather than a line-by-line authorship
+  share.
 - **Cases where the AI was wrong or suboptimal, and how they were detected:**
+  - *Layer boundary leak in Fit scoring (#155 → #181):* an early Fit screen
+    draft computed score thresholds from the presenter rather than the domain.
+    Peer review (#155) caught the ownership violation; moving the formula into
+    domain `FitProgressModel` and covering end-to-end relocation + star
+    persistence in integration tests (#181) resolved it.
+  - *Hidden coupling to `HexCoord` (#165, #175, #176):* initial Lines and Fit
+    rules accepted only `HexCoord` despite needing only `ICoord.key()` and
+    `IBoardGeometry`. Requiring alternate-coordinate tests (`SquareCoord` test
+    doubles) caught type-check failures first and verified generic execution at
+    runtime without importing `engine/hex/`.
+  - *Native module prototype patch in Node tests (#65, PR #257):* importing
+    `expo-audio` eagerly in `ExpoAudioPlayer` ran top-level prototype
+    patching under Node Jest (`setupFiles: []`) and crashed test discovery.
+    Running Jest against the adapter caught the failure immediately and drove
+    a lazy `import('expo-audio')` boundary tested behind `IAudioPlayer`.
+  - *Parallel branch coordination and stale worktree dependencies (#77, #253, #258):*
+    adding architecture decisions simultaneously across worktrees risked
+    colliding on `D-27` (taken by #262), so `#77` recorded hosting under `D-18`
+    and `#65` extended `D-26`; rebasing `#258` onto `#257` also surfaced 4
+    `@typescript-eslint/no-unsafe-*` errors in local checks until `npm ci`
+    synced `expo-audio` into the isolated worktree.
 - **Impact on productivity and quality:**
+  AI assistance accelerated repetitive scaffolding across domain variants,
+  alternate-coordinate fixtures, Clean Architecture ports/adapters, Skia
+  canvas batching (`#254`, `#258`), and Vitest/Jest suites while human
+  review, ESLint layer boundaries, strict TypeScript (`noUncheckedIndexedAccess`),
+  `commitlint`, and device/APK builds enforced structural discipline. Time was
+  not measured against a manual baseline, and device-level audio and live
+  Fit drag frame rates remain to be confirmed interactively on hardware.
