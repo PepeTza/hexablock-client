@@ -475,14 +475,16 @@ export function startSortWith(
   finishGame: VariantWiring['finishGame'],
   audioPlayer: IAudioPlayer,
 ): (level: LevelDefinition, seed?: number) => SortGamePresenter<HexCoord> {
-  return (level, seed = Date.now() >>> 0) =>
-    new SortGamePresenter(
-      withMoveAudio(SORT_FACTORY.createEngine({ seed, level }), audioPlayer),
+  return (level, seed = Date.now() >>> 0) => {
+    const spec = SORT_FACTORY.readLevel(level);
+    return new SortGamePresenter(
+      withMoveAudio(SORT_FACTORY.createEngineFor(seed, spec), audioPlayer),
       level.id,
-      SORT_FACTORY.readLevel(level).goalTarget,
+      spec.goalTarget,
       finishGame,
       GAME_CLOCK,
     );
+  };
 }
 
 /**

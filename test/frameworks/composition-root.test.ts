@@ -487,6 +487,30 @@ it('should_reject_a_downloaded_sort_level_when_its_spec_is_invalid', async () =>
   }
 });
 
+it('should_report_no_level_when_the_level_lookup_fails', async () => {
+  // Arrange: the bundled level source fails (a broken file, a bug).
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const error = jest
+    .spyOn(console, 'error')
+    .mockImplementation(() => undefined);
+  try {
+    const app = aWiredApp({
+      database: new NodeSqliteDatabase(),
+      levels: { findByGame: () => Promise.reject(new Error('unreadable')) },
+    });
+
+    // Act
+    const level = await app.wiring.loadLevel('hexa-sort', 'sort-01');
+
+    // Assert: the exception aspect turns the failure into "no level", so the
+    // screen says the level is unavailable instead of crashing.
+    expect(level).toBeUndefined();
+  } finally {
+    info.mockRestore();
+    error.mockRestore();
+  }
+});
+
 it('should_list_a_level_downloaded_when_the_app_opens', async () => {
   // Arrange
   const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);

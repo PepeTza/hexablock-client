@@ -145,8 +145,18 @@ export function sortGameScreen<TCoord extends ICoord>({
         loadSeed(levelId).catch(() => undefined),
       ]).then(([level, seed]) => {
         if (!active) return;
-        if (level === undefined) setWaiting('unavailable');
-        else setGame(start(level, seed));
+        if (level === undefined) {
+          setWaiting('unavailable');
+          return;
+        }
+        try {
+          setGame(start(level, seed));
+        } catch (error) {
+          // A level that cannot start (an invalid spec, a bug) must not leave
+          // the screen on "Starting" forever: say it and log why.
+          console.error('The Hexa Sort level could not start', error);
+          setWaiting('unavailable');
+        }
       });
       return () => {
         active = false;
