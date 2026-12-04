@@ -2460,6 +2460,21 @@ One entry per significant use. Copy the template.
     payload edits, confirming strict alignment between `FitLevelValidator`, the
     admin panel and backend `FitSpecV1Validator`.
 
+### 2026-12-04 — Replace PanResponder with gesture-handler on Merge screen (issue #229)
+
+- **Tool / model:** Antigravity, Gemini 4 Neon.
+- **Issue / PR:** Refs #229 (branch `feat/229-merge-gesture-handler`).
+- **Result:** Replaced `PanResponder` in `MergeGameScreen.tsx` with `usePanGesture`
+  and `GestureDetector` from `react-native-gesture-handler`, preserving the 6 px
+  swipe threshold, disabling the gesture once the game is over, and keeping
+  `resolveHexSwipeDirection(dx, dy)` on deactivation to unblock iPhone Safari
+  touch capture for the web build (`#230`).
+- **Team modifications:** None; omitted horizontal/vertical axis locks so all
+  six hex swipe directions stay handled by the board gesture rather than browser
+  scroll.
+- **Lessons / limitations:** Visual touch feel on iPhone Safari still requires
+  verification once #230 enables the web build.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
