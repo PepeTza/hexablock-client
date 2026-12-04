@@ -6,6 +6,8 @@ coverage/
 android/
 ios/
 package-lock.json
+# The Pact contract, written by `npm run test:pact` (decision 13).
+pacts/
 
 # Markdown is written by hand (tables, wrapped prose); not reformatted.
 *.md
