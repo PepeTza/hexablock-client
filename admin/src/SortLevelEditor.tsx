@@ -48,10 +48,20 @@ const FIELD_LABELS: ReadonlyArray<readonly [keyof Fields, string]> = [
 
 type Message = { readonly kind: 'error' | 'ok'; readonly text: string };
 
-/** Free → blocked → stack → free: one click per step. */
-function nextMark(current: MarkedCell | undefined): MarkedCell | undefined {
-  if (current === undefined) return { kind: 'blocked' };
-  return current.kind === 'blocked' ? { kind: 'stack', chips: '0' } : undefined;
+type CellKind = 'free' | MarkedCell['kind'];
+
+const CELL_KINDS: readonly CellKind[] = ['free', 'blocked', 'stack'];
+
+function isCellKind(value: string): value is CellKind {
+  return CELL_KINDS.some((kind) => kind === value);
+}
+
+/** The mark of a cell of this kind; a new stack starts with one chip `0`. */
+function markOf(kind: CellKind): MarkedCell | undefined {
+  if (kind === 'free') return undefined;
+  return kind === 'blocked'
+    ? { kind: 'blocked' }
+    : { kind: 'stack', chips: '0' };
 }
 
 /** `"0, 0,1"` → `[0, 0, 1]`; anything else is left for the validator. */
@@ -120,13 +130,18 @@ export function SortLevelEditor({
 
   const selectedMark = selected === null ? undefined : marks.get(selected);
 
-  function markCell(key: string) {
-    const next = nextMark(marks.get(key));
+  /** Selecting a cell never changes it: its kind is set apart (#263). */
+  function selectCell(key: string) {
+    setSelected(key);
+  }
+
+  function setKind(kind: CellKind) {
+    if (selected === null || kind === (selectedMark?.kind ?? 'free')) return;
+    const next = markOf(kind);
     const updated = new Map(marks);
-    if (next === undefined) updated.delete(key);
-    else updated.set(key, next);
+    if (next === undefined) updated.delete(selected);
+    else updated.set(selected, next);
     setMarks(updated);
-    setSelected(next?.kind === 'stack' ? key : null);
     setMessage(null);
   }
 
@@ -229,7 +244,7 @@ export function SortLevelEditor({
       </div>
       <div className="editor-grid">
         <fieldset className="editor-panel">
-          <legend>Board: click a cell for blocked, again for a stack</legend>
+          <legend>Board: click a cell to select it</legend>
           <div className="canvas-frame">
             <svg
               width="300"
@@ -248,15 +263,15 @@ export function SortLevelEditor({
                     tabIndex={0}
                     role="button"
                     aria-label={'Cell ' + key}
-                    aria-pressed={mark !== undefined}
+                    aria-pressed={key === selected}
                     fill={fillOf(mark)}
                     stroke={key === selected ? '#d8a31a' : '#415969'}
                     strokeWidth={key === selected ? 3 : 1}
-                    onClick={() => markCell(key)}
+                    onClick={() => selectCell(key)}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault();
-                        markCell(key);
+                        selectCell(key);
                       }
                     }}
                   />
@@ -264,6 +279,24 @@ export function SortLevelEditor({
               })}
             </svg>
           </div>
+          {selected !== null && (
+            <label>
+              Cell kind
+              <select
+                value={selectedMark?.kind ?? 'free'}
+                onChange={(event) => {
+                  const kind = event.target.value;
+                  if (isCellKind(kind)) setKind(kind);
+                }}
+              >
+                {CELL_KINDS.map((kind) => (
+                  <option key={kind} value={kind}>
+                    {kind}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {selectedMark?.kind === 'stack' && (
             <label>
               Chips, bottom to top
@@ -273,6 +306,15 @@ export function SortLevelEditor({
               />
             </label>
           )}
+          <p>Stacks</p>
+          <ul aria-label="Stacks">
+            {GRID.map((cell) => {
+              const mark = marks.get(cell.key());
+              return mark?.kind === 'stack' ? (
+                <li key={cell.key()}>{`${cell.key()}: ${mark.chips}`}</li>
+              ) : null;
+            })}
+          </ul>
         </fieldset>
         <div className="editor-controls">
           <fieldset className="editor-panel">
