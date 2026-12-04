@@ -47,7 +47,14 @@ jobs:
       # The Pact contract (decision 13) must be the one the adapters write:
       # a changed adapter needs the regenerated file, copied to the backend.
       - name: Check the Pact contract is up to date
-        run: npm run test:pact -- --ci && git diff --exit-code -- pacts/
+        run: |
+          npm run test:pact -- --ci
+          # Changed, deleted or new (untracked) contract files all fail.
+          test -z "$(git status --porcelain -- pacts/)" || {
+            git status --porcelain -- pacts/
+            git diff -- pacts/
+            exit 1
+          }
 
   admin:
     runs-on: ubuntu-latest
