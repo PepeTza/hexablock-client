@@ -50,10 +50,14 @@ function renderEditor(confirmed = true) {
   return { publish, confirm };
 }
 
-function clickCell(key: string, times: number) {
-  for (let click = 0; click < times; click++) {
-    fireEvent.click(screen.getByRole('button', { name: 'Cell ' + key }));
-  }
+function selectCell(key: string) {
+  fireEvent.click(screen.getByRole('button', { name: 'Cell ' + key }));
+}
+
+/** Selects a cell and sets its kind, as the admin does. */
+function markCell(key: string, kind: 'free' | 'blocked' | 'stack') {
+  selectCell(key);
+  setField('Cell kind', kind);
 }
 
 function setField(label: string, value: string) {
@@ -63,10 +67,11 @@ function setField(label: string, value: string) {
 it('should_publish_the_drawn_board_and_fields_when_the_admin_publishes', async () => {
   // Arrange
   const { publish } = renderEditor();
-  clickCell('0,0', 1); // blocked
-  clickCell('1,-1', 2); // a stack
+  markCell('0,0', 'blocked');
+  markCell('1,-1', 'stack');
   setField('Chips, bottom to top', '0, 0, 1');
-  clickCell('-1,0', 3); // back to free
+  markCell('-1,0', 'blocked');
+  markCell('-1,0', 'free');
   setField('Goals', '7');
 
   // Act
@@ -176,4 +181,78 @@ it('should_tell_the_admin_the_level_is_valid_when_it_is_validated', () => {
     'The level is valid. It can be published.',
   );
   expect(publish).not.toHaveBeenCalled();
+});
+
+/** The spec of the first publish. */
+async function publishedSpec(
+  publish: ReturnType<typeof renderEditor>['publish'],
+) {
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+  await waitFor(() => expect(publish).toHaveBeenCalledTimes(1));
+  return publish.mock.calls[0]?.[0].spec;
+}
+
+it('should_keep_a_stacks_chips_when_the_admin_selects_it_again', async () => {
+  // Arrange
+  const { publish } = renderEditor();
+  markCell('1,-1', 'stack');
+  setField('Chips, bottom to top', '0, 0, 1');
+  selectCell('0,0');
+
+  // Act
+  selectCell('1,-1');
+
+  // Assert
+  expect(
+    screen.getByLabelText<HTMLInputElement>('Chips, bottom to top').value,
+  ).toBe('0, 0, 1');
+  expect(await publishedSpec(publish)).toMatchObject({
+    initialStacks: [{ cell: { q: 1, r: -1 }, chips: [0, 0, 1] }],
+  });
+});
+
+it('should_not_change_a_cell_when_the_admin_only_selects_it', async () => {
+  // Arrange
+  const { publish } = renderEditor();
+
+  // Act
+  selectCell('0,0');
+  selectCell('0,0');
+
+  // Assert
+  expect(await publishedSpec(publish)).toMatchObject({
+    blocked: [],
+    initialStacks: [],
+  });
+});
+
+it('should_list_each_stack_with_its_chips_when_stacks_are_drawn', () => {
+  // Arrange
+  renderEditor();
+  markCell('1,-1', 'stack');
+  setField('Chips, bottom to top', '0, 0, 1');
+
+  // Act
+  markCell('-1,1', 'stack');
+
+  // Assert
+  const items = screen.getAllByRole('listitem').map((item) => item.textContent);
+  // In board order, the order the stacks are published in.
+  expect(items).toEqual(['-1,1: 0', '1,-1: 0, 0, 1']);
+});
+
+it('should_change_a_cell_kind_from_the_keyboard_when_it_is_selected_with_enter', async () => {
+  // Arrange
+  const { publish } = renderEditor();
+
+  // Act
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Cell 0,0' }), {
+    key: 'Enter',
+  });
+  setField('Cell kind', 'blocked');
+
+  // Assert
+  expect(await publishedSpec(publish)).toMatchObject({
+    blocked: [{ q: 0, r: 0 }],
+  });
 });
