@@ -42,6 +42,9 @@ explainability over cleverness.
   - `npm run typecheck`: TypeScript in strict mode, no emit.
   - `npm test` / `npm run test:coverage`: Jest; coverage must stay at 80 % or
     more in `src/domain` and `src/application` once those folders exist.
+  - `npm run test:pact`: Pact consumer tests; rewrites `pacts/`, the
+    contract the backend verifies (decision 13). Commit it and copy it to the
+    backend's `test/pact/` when it changes.
 - Admin panel commands (run from `admin/`, which has its own `package.json`):
   - `npm install`: installs the panel's dependencies.
   - `npm run dev` / `npm run build` / `npm run preview`: serve, build or serve
