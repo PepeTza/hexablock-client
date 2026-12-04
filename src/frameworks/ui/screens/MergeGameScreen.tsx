@@ -7,16 +7,9 @@ import type { MergeGamePresenter } from '@adapters/presentation/hexa-merge/merge
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import { useFocusEffect } from '@react-navigation/native';
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 
 import { GamePauseLayer } from '../components/GamePauseLayer';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
@@ -28,6 +21,9 @@ import type {
 } from '../navigation/game-screen-registry';
 import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
 import { BOARD_COLORS } from '../theme/board-colors';
+
+/** Shortest swipe distance (px) on the Merge board before it slides tiles. */
+const SWIPE_MIN_DISTANCE = 6;
 
 interface TilePaletteEntry {
   readonly background: string;
@@ -183,22 +179,14 @@ function MergeGameView<TCoord extends ICoord>({
     setMessage((m) => m.merge.undone);
   }, [game, setMessage]);
 
-  const callbacks = useRef({ onSwipe: handleSwipe });
-  useLayoutEffect(() => {
-    callbacks.current = { onSwipe: handleSwipe };
-  }, [handleSwipe]);
-
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: (_, gesture) =>
-          Math.hypot(gesture.dx, gesture.dy) > 6,
-        onPanResponderRelease: (_, gesture) =>
-          callbacks.current.onSwipe(gesture.dx, gesture.dy),
-      }),
-    [],
-  );
+  const pan = usePanGesture({
+    runOnJS: true,
+    enabled: !view.isOver,
+    minDistance: SWIPE_MIN_DISTANCE,
+    onDeactivate: ({ translationX, translationY, canceled }) => {
+      if (!canceled) handleSwipe(translationX, translationY);
+    },
+  });
 
   const unitProjection = createProjection({ x: 0, y: 0 }, 1);
   const extent = extentOf(
@@ -229,52 +217,50 @@ function MergeGameView<TCoord extends ICoord>({
         {({ cellSize: size, width, height, origin }) => {
           const projection = createProjection(origin, size);
           return (
-            <View
-              testID="merge-board"
-              {...pan.panHandlers}
-              style={{ width, height }}
-            >
-              {view.board.map(({ coord, value }) => {
-                const center = projection.centerOf(coord);
-                const tileStyle = value === null ? null : styleForTile(value);
-                const cellSize = size * 0.92;
-                return (
-                  <Fragment key={coord.key()}>
-                    <HexCell
-                      point={center}
-                      size={cellSize}
-                      color={tileStyle?.background ?? BOARD_COLORS.emptyCell}
-                    />
-                    {value !== null && tileStyle !== null && (
-                      <View
-                        pointerEvents="none"
-                        style={[
-                          styles.tileLabelContainer,
-                          {
-                            left: center.x - cellSize * 0.85,
-                            top: center.y - cellSize * 0.55,
-                            width: cellSize * 1.7,
-                            height: cellSize * 1.1,
-                          },
-                        ]}
-                      >
-                        <Text
+            <GestureDetector gesture={pan}>
+              <View testID="merge-board" style={{ width, height }}>
+                {view.board.map(({ coord, value }) => {
+                  const center = projection.centerOf(coord);
+                  const tileStyle = value === null ? null : styleForTile(value);
+                  const cellSize = size * 0.92;
+                  return (
+                    <Fragment key={coord.key()}>
+                      <HexCell
+                        point={center}
+                        size={cellSize}
+                        color={tileStyle?.background ?? BOARD_COLORS.emptyCell}
+                      />
+                      {value !== null && tileStyle !== null && (
+                        <View
+                          pointerEvents="none"
                           style={[
-                            styles.tileLabel,
+                            styles.tileLabelContainer,
                             {
-                              color: tileStyle.text,
-                              fontSize: Math.max(12, Math.round(size * 0.48)),
+                              left: center.x - cellSize * 0.85,
+                              top: center.y - cellSize * 0.55,
+                              width: cellSize * 1.7,
+                              height: cellSize * 1.1,
                             },
                           ]}
                         >
-                          {value}
-                        </Text>
-                      </View>
-                    )}
-                  </Fragment>
-                );
-              })}
-            </View>
+                          <Text
+                            style={[
+                              styles.tileLabel,
+                              {
+                                color: tileStyle.text,
+                                fontSize: Math.max(12, Math.round(size * 0.48)),
+                              },
+                            ]}
+                          >
+                            {value}
+                          </Text>
+                        </View>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </View>
+            </GestureDetector>
           );
         }}
       </BoardArea>
