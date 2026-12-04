@@ -2412,6 +2412,34 @@ One entry per significant use. Copy the template.
   - `react-native-web` is pending (`#230`), so Playwright exercised the real
     Admin Panel web app while mobile Fit journeys ran via Jest, SQLite and
     Android bundle export.
+### 2026-12-04 — Pact consumer contract tests (issue #94)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (interactive session with
+  the owner, Kenneth).
+- **Issue / PR:** #94 (branch `test/94-pact-consumer`); twin backend #35.
+- **Prompt (literal or faithful paraphrase):** "vamos con el pact pues",
+  after choosing option A of decision 13 (a versioned file copied by hand)
+  and asking how it affects the team.
+- **Result:** the consumer tests (`test/pact/hexablock-api.pact.ts`, five
+  interactions run through the real HTTP adapters), the contract file in
+  `pacts/`, the `test:pact` script and config, the CI check that fails on a
+  stale contract, and decision 13, D-05 and the docs.
+- **Team modifications:** the owner chose option A over a CI copy (it needs
+  a cross-repository token only the repository owner can add) and over
+  Pactflow; the AI explained what it costs the team (a new dev dependency,
+  lockfile conflicts, failing checks when the contract changes).
+- **Lessons / limitations:**
+  - The first run reached no server: the `jest-expo` preset replaces `fetch`
+    with React Native's polyfill. The Pact config keeps the preset's
+    TypeScript transform without its setup files, so Node's `fetch` is used.
+  - The AI wrote one wrong assertion (`push` returns `merged`, not `ok`); the
+    failing test showed it.
+  - The `review` agent found that the score interaction could pass only
+    once (the API answers `201` only for a new `sessionId`), that the
+    contract required a score body the adapter never reads, and that the CI
+    check missed new untracked contract files; all fixed. Gentle AI's risk
+    lens found that Pact pulls `@scarf/scarf`, which sends install analytics;
+    it is turned off with `scarfSettings` in `package.json`.
 
 ## 3. Critical evaluation
 
