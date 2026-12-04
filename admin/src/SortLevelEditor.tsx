@@ -129,6 +129,11 @@ export function SortLevelEditor({
   const [publishing, setPublishing] = useState(false);
 
   const selectedMark = selected === null ? undefined : marks.get(selected);
+  /** Each stack's cell and chips, in board order (the order they are published in). */
+  const stacks = GRID.flatMap((cell) => {
+    const mark = marks.get(cell.key());
+    return mark?.kind === 'stack' ? [[cell.key(), mark.chips] as const] : [];
+  });
 
   /** Selecting a cell never changes it: its kind is set apart (#263). */
   function selectCell(key: string) {
@@ -262,8 +267,7 @@ export function SortLevelEditor({
                     points={polygon(cell)}
                     tabIndex={0}
                     role="button"
-                    aria-label={'Cell ' + key}
-                    aria-pressed={key === selected}
+                    aria-label={`Cell ${key}, ${mark?.kind ?? 'free'}`}
                     fill={fillOf(mark)}
                     stroke={key === selected ? '#d8a31a' : '#415969'}
                     strokeWidth={key === selected ? 3 : 1}
@@ -279,6 +283,9 @@ export function SortLevelEditor({
               })}
             </svg>
           </div>
+          {selected !== null && (
+            <p aria-live="polite">Selected cell {selected}</p>
+          )}
           {selected !== null && (
             <label>
               Cell kind
@@ -306,15 +313,16 @@ export function SortLevelEditor({
               />
             </label>
           )}
-          <p>Stacks</p>
-          <ul aria-label="Stacks">
-            {GRID.map((cell) => {
-              const mark = marks.get(cell.key());
-              return mark?.kind === 'stack' ? (
-                <li key={cell.key()}>{`${cell.key()}: ${mark.chips}`}</li>
-              ) : null;
-            })}
-          </ul>
+          <h3 id="sort-stacks">Stacks</h3>
+          {stacks.length === 0 ? (
+            <p>No stacks yet</p>
+          ) : (
+            <ul aria-labelledby="sort-stacks">
+              {stacks.map(([key, chips]) => (
+                <li key={key}>{`${key}: ${chips}`}</li>
+              ))}
+            </ul>
+          )}
         </fieldset>
         <div className="editor-controls">
           <fieldset className="editor-panel">
