@@ -9,52 +9,57 @@ import { anApiContract } from '@test/builders/api-contract-test-builder';
  */
 describe('hexablock-api contract', () => {
   it('should_get_a_session_when_a_registered_player_logs_in', async () => {
-    // Arrange and Act
-    const api = await anApiContract()
-      .givenARegisteredPlayer()
-      .whenTheAppLogsIn();
+    // Arrange
+    const contract = anApiContract().givenARegisteredPlayer();
+
+    // Act
+    await contract.whenTheAppLogsIn();
 
     // Assert
-    api.thenItGetsASession();
+    contract.thenItGetsASession();
   });
 
   it('should_get_the_merged_progress_when_a_player_pushes_progress', async () => {
-    // Arrange and Act
-    const api = await anApiContract()
-      .givenARegisteredPlayer()
-      .whenTheAppPushesLinesProgress();
+    // Arrange
+    const contract = anApiContract().givenARegisteredPlayer();
+
+    // Act
+    await contract.whenTheAppPushesLinesProgress();
 
     // Assert
-    api.thenTheServerMergesIt();
+    contract.thenTheServerMergesIt();
   });
 
   it('should_get_every_game_played_when_a_player_pulls_progress', async () => {
-    // Arrange and Act
-    const api = await anApiContract()
-      .givenAPlayerWithLinesProgress()
-      .whenTheAppPullsProgress();
+    // Arrange
+    const contract = anApiContract().givenAPlayerWithLinesProgress();
+
+    // Act
+    await contract.whenTheAppPullsProgress();
 
     // Assert
-    api.thenItGetsTheLinesProgress();
+    contract.thenItGetsTheLinesProgress();
   });
 
   it('should_accept_a_score_when_a_player_submits_a_plausible_game', async () => {
-    // Arrange and Act
-    const api = await anApiContract()
-      .givenAPlayerWhoHasNotSubmittedTheGame()
-      .whenTheAppSubmitsAPlausibleScore();
+    // Arrange
+    const contract = anApiContract().givenAPlayerWhoHasNotSubmittedTheGame();
+
+    // Act
+    await contract.whenTheAppSubmitsAPlausibleScore();
 
     // Assert
-    api.thenTheScoreIsAccepted();
+    contract.thenTheScoreIsAccepted();
   });
 
   it('should_download_the_published_levels_when_the_app_refreshes_content', async () => {
-    // Arrange and Act
-    const api = await anApiContract()
-      .givenAPublishedSortLevel()
-      .whenTheAppRefreshesSortLevels();
+    // Arrange
+    const contract = anApiContract().givenAPublishedSortLevel();
+
+    // Act
+    await contract.whenTheAppRefreshesSortLevels();
 
     // Assert
-    api.thenItGetsTheSortLevels();
+    contract.thenItGetsTheSortLevels();
   });
 });

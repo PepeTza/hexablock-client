@@ -57,6 +57,6 @@ export class ApiContractMother {
       colors: 4,
       tray: { size: 1, minHeight: 2, maxHeight: 6, maxColorsPerStack: 2 },
       goals: 5,
-    };
+    } as const;
   }
 }

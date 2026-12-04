@@ -17,7 +17,7 @@ const BEARER = regex(/^Bearer .+$/, `Bearer ${ApiContractMother.token()}`);
 const AN_INSTANT = datetime(ISO_INSTANT, '2026-12-04T10:00:00.000Z');
 
 /**
- * One mock server for the whole suite, as before: every interaction lands in
+ * One mock server for the whole suite: every interaction lands in
  * the same contract file, `pacts/hexablock-client-hexablock-api.json`, which
  * the backend verifies (decision 13).
  */
@@ -36,7 +36,12 @@ const provider = new PactV3({
  * pin the shape of each answer, not its data.
  */
 export class ApiContractScenario {
-  private state = '';
+  /** The provider state the next interaction needs; set by a `given…`. */
+  private state: string | null = null;
+  /**
+   * What the adapter returned. `unknown` on purpose: the five interactions
+   * return five different types, and only the matching `then…` reads it.
+   */
   private outcome: unknown;
 
   givenARegisteredPlayer(): this {
@@ -61,8 +66,7 @@ export class ApiContractScenario {
 
   async whenTheAppLogsIn(): Promise<this> {
     const player = ApiContractMother.player();
-    provider
-      .given(this.state)
+    this.interaction()
       .uponReceiving('a login with valid credentials')
       .withRequest({
         method: 'POST',
@@ -87,36 +91,37 @@ export class ApiContractScenario {
   }
 
   async whenTheAppPushesLinesProgress(): Promise<this> {
-    provider
-      .given(this.state)
+    const progress = ApiContractMother.linesProgress();
+    this.interaction()
       .uponReceiving('a push of Hexa Lines progress')
       .withRequest({
         method: 'PUT',
-        path: `${API}/progress/hexa-lines`,
+        path: `${API}/progress/${progress.gameId}`,
         headers: { ...JSON_BODY, Authorization: BEARER },
-        body: { gameId: 'hexa-lines', bestScore: 900, levels: [] },
+        body: {
+          gameId: progress.gameId,
+          bestScore: progress.highScore,
+          levels: [],
+        },
       })
       .willRespondWith({
         status: 200,
         headers: JSON_BODY,
         body: {
-          gameId: 'hexa-lines',
-          bestScore: integer(900),
+          gameId: progress.gameId,
+          bestScore: integer(progress.highScore),
           levels: [],
           updatedAt: AN_INSTANT,
         },
       });
     return this.run((url) =>
-      new HttpProgressApi(url).push(
-        ApiContractMother.linesProgress(),
-        ApiContractMother.token(),
-      ),
+      new HttpProgressApi(url).push(progress, ApiContractMother.token()),
     );
   }
 
   async whenTheAppPullsProgress(): Promise<this> {
-    provider
-      .given(this.state)
+    const progress = ApiContractMother.linesProgress();
+    this.interaction()
       .uponReceiving('a pull of all progress')
       .withRequest({
         method: 'GET',
@@ -128,8 +133,8 @@ export class ApiContractScenario {
         headers: JSON_BODY,
         body: {
           progress: eachLike({
-            gameId: 'hexa-lines',
-            bestScore: integer(900),
+            gameId: progress.gameId,
+            bestScore: integer(progress.highScore),
             levels: [],
             updatedAt: AN_INSTANT,
           }),
@@ -142,8 +147,7 @@ export class ApiContractScenario {
 
   async whenTheAppSubmitsAPlausibleScore(): Promise<this> {
     const score = ApiContractMother.linesScore();
-    provider
-      .given(this.state)
+    this.interaction()
       .uponReceiving('a plausible Hexa Lines score')
       .withRequest({
         method: 'POST',
@@ -169,8 +173,7 @@ export class ApiContractScenario {
   }
 
   async whenTheAppRefreshesSortLevels(): Promise<this> {
-    provider
-      .given(this.state)
+    this.interaction()
       .uponReceiving('a request for the Hexa Sort levels after order 0')
       .withRequest({
         method: 'GET',
@@ -229,6 +232,14 @@ export class ApiContractScenario {
       status: 'ok',
       levels: [{ gameId: 'hexa-sort', schemaVersion: 1 }],
     });
+  }
+
+  /** Starts the interaction in the provider state a `given…` chose. */
+  private interaction() {
+    if (this.state === null) {
+      throw new Error('anApiContract(): call a given… before a when…');
+    }
+    return provider.given(this.state);
   }
 
   /**
