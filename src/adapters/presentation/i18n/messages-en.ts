@@ -123,6 +123,9 @@ export const ENGLISH: Messages = {
     doesNotFit: 'That piece does not fit there.',
   },
   fit: {
+    chooseLevel: 'Choose a level to play.',
+    starting: 'Starting the level…',
+    levelUnavailable: 'This level is not available. Choose another one.',
     title: 'Fit demo',
     instructions: 'Drag a piece or tap it, then choose a cell.',
     resultNotLoaded: 'Figure complete. The result could not be loaded.',

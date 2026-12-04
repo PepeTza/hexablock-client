@@ -7,6 +7,7 @@ import type {
   IBoardProjection,
 } from '@adapters/presentation/board/board-projection';
 import type { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-presenter';
+import type { LevelDefinition } from '@domain/content/level-definition';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { ICellRenderer } from '@adapters/presentation/board/cell-renderer';
 import type { PieceId } from '@domain/variants/hexa-fit/fit-state';
@@ -87,26 +88,74 @@ interface FitLayout<TCoord extends ICoord> {
 
 /** What the composition root gives the Hexa Fit screen (#241). */
 export interface FitGameScreenWiring<TCoord extends ICoord> {
-  readonly start: () => FitGamePresenter<TCoord>;
+  /** Starts the level's spec; throws if the spec is invalid. */
+  readonly start: (level: LevelDefinition) => FitGamePresenter<TCoord>;
+  /** The chosen level, bundled or downloaded (RN-38), read before it starts. */
+  readonly loadLevel: (levelId: string) => Promise<LevelDefinition | undefined>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
   /** Colours of the pieces, by piece id; a default palette otherwise. */
   readonly piecePalette?: PiecePalette;
 }
 
+/** What the screen shows while it has no game. */
+type Waiting = 'starting' | 'unavailable';
+
 /**
- * Factory of the Hexa Fit game screen: the typed presenter stays inside this
- * closure, so the `Variant` route only sees a `GameScreen` (#241, no casts).
+ * Factory of the Hexa Fit game screen: it loads the chosen level, starts it
+ * and renders it. The typed presenter stays inside this closure, so the
+ * `Variant` route only sees a `GameScreen` (#241, no casts).
  */
 export function fitGameScreen<TCoord extends ICoord>({
   start,
+  loadLevel,
   createProjection,
   piecePalette = DEFAULT_PIECE_PALETTE,
 }: FitGameScreenWiring<TCoord>): GameScreen {
   return function FitGameScreen({ navigation, route }: GameScreenProps) {
-    const [game] = useState(start);
-    return (
+    const t = useMessages();
+    const levelId = route.params.levelId ?? null;
+    const [game, setGame] = useState<FitGamePresenter<TCoord> | null>(null);
+    const [waiting, setWaiting] = useState<Waiting>('starting');
+
+    useEffect(() => {
+      if (levelId === null) return;
+      let active = true;
+      setGame(null);
+      setWaiting('starting');
+      void loadLevel(levelId)
+        .catch(() => undefined)
+        .then((level) => {
+          if (!active) return;
+          if (level === undefined) {
+            setWaiting('unavailable');
+            return;
+          }
+          try {
+            setGame(start(level));
+          } catch (error) {
+            // A level that cannot start (an invalid spec, a bug) must not leave
+            // the screen on "Starting" forever: say it and log why.
+            console.error('The Hexa Fit level could not start', error);
+            setWaiting('unavailable');
+          }
+        });
+      return () => {
+        active = false;
+      };
+    }, [levelId]);
+
+    return game === null || levelId === null ? (
+      <Text accessibilityLiveRegion="polite">
+        {levelId === null
+          ? t.fit.chooseLevel
+          : waiting === 'unavailable'
+            ? t.fit.levelUnavailable
+            : t.fit.starting}
+      </Text>
+    ) : (
       <View style={styles.frame}>
         <FitGameView
+          key={game.levelId}
           navigation={navigation}
           piecePalette={piecePalette}
           game={game}

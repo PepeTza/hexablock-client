@@ -129,6 +129,9 @@ export const SPANISH: Messages = {
     doesNotFit: 'Esa pieza no cabe ahí.',
   },
   fit: {
+    chooseLevel: 'Elige un nivel para jugar.',
+    starting: 'Iniciando el nivel…',
+    levelUnavailable: 'Este nivel no está disponible. Elige otro.',
     title: 'Demo de Fit',
     instructions: 'Arrastra una pieza o tócala y luego elige una celda.',
     resultNotLoaded: 'Figura completa. No se pudo cargar el resultado.',

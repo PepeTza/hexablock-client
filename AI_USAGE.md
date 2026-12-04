@@ -2392,6 +2392,27 @@ One entry per significant use. Copy the template.
     on "Starting" forever, that the generic port was not written back as a
     decision, and that the "lookup fails" aspect had no test; all fixed.
 
+### 2026-12-04 — Hexa Fit spec loading and sequential unlocking (issue #84)
+
+- **Tool / model:** Antigravity, Gemini 4 Neon.
+- **Issue / PR:** Refs #84 (branch `feat/84-fit-level-wiring`).
+- **Result:** `FitLevelValidator.readSpec`, `FitVariantFactory` (supporting
+  both bundled levels and dynamically loaded downloads with star thresholds),
+  `FIT_LEVELS` / `FIT_FACTORY` (`fit-levels.ts`), valid spec on `FIT_DEMO_LEVEL`,
+  asynchronous level loading and unavailable-spec handling in `FitGameScreen`,
+  `startFitWith` wiring in `composition-root.ts`, EN/ES Fit i18n messages,
+  end-to-end SQLite progression/download tests, 15-draft compatibility verification,
+  and Playwright desktop/mobile Admin Panel walkthrough (mocked API).
+- **Team modifications:** Kept `FIT_LEVELS` pointing to `[FIT_DEMO_LEVEL]` with
+  valid spec (D-27) while awaiting backend `FitSpecV1Validator` so `main` never
+  ships unserver-issued IDs; isolated `FitVariantFactory` per app instance.
+- **Lessons / limitations:**
+  - Jest on Windows skips tests inside dot-prefixed `.worktrees\` directories
+    unless moved to a non-dot path or passed `--testMatch`.
+  - `react-native-web` is pending (`#230`), so Playwright exercised the real
+    Admin Panel web app while mobile Fit journeys ran via Jest, SQLite and
+    Android bundle export.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
