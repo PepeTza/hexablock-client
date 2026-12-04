@@ -50,14 +50,28 @@ function renderEditor(confirmed = true) {
   return { publish, confirm };
 }
 
+/** A cell's button; its name also says the cell's kind (`Cell 0,0, free`). */
+function cellButton(key: string) {
+  return screen.getByRole('button', { name: new RegExp(`^Cell ${key},`) });
+}
+
 function selectCell(key: string) {
-  fireEvent.click(screen.getByRole('button', { name: 'Cell ' + key }));
+  fireEvent.click(cellButton(key));
 }
 
 /** Selects a cell and sets its kind, as the admin does. */
 function markCell(key: string, kind: 'free' | 'blocked' | 'stack') {
   selectCell(key);
   setField('Cell kind', kind);
+}
+
+/** The spec of the first publish. */
+async function publishedSpec(
+  publish: ReturnType<typeof renderEditor>['publish'],
+) {
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+  await waitFor(() => expect(publish).toHaveBeenCalledTimes(1));
+  return publish.mock.calls[0]?.[0].spec;
 }
 
 function setField(label: string, value: string) {
@@ -183,15 +197,6 @@ it('should_tell_the_admin_the_level_is_valid_when_it_is_validated', () => {
   expect(publish).not.toHaveBeenCalled();
 });
 
-/** The spec of the first publish. */
-async function publishedSpec(
-  publish: ReturnType<typeof renderEditor>['publish'],
-) {
-  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
-  await waitFor(() => expect(publish).toHaveBeenCalledTimes(1));
-  return publish.mock.calls[0]?.[0].spec;
-}
-
 it('should_keep_a_stacks_chips_when_the_admin_selects_it_again', async () => {
   // Arrange
   const { publish } = renderEditor();
@@ -220,6 +225,7 @@ it('should_not_change_a_cell_when_the_admin_only_selects_it', async () => {
   selectCell('0,0');
 
   // Assert
+  expect(screen.getByText('No stacks yet')).toBeTruthy();
   expect(await publishedSpec(publish)).toMatchObject({
     blocked: [],
     initialStacks: [],
@@ -246,13 +252,41 @@ it('should_change_a_cell_kind_from_the_keyboard_when_it_is_selected_with_enter',
   const { publish } = renderEditor();
 
   // Act
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Cell 0,0' }), {
-    key: 'Enter',
-  });
+  fireEvent.keyDown(cellButton('0,0'), { key: 'Enter' });
   setField('Cell kind', 'blocked');
 
   // Assert
   expect(await publishedSpec(publish)).toMatchObject({
     blocked: [{ q: 0, r: 0 }],
   });
+});
+
+it('should_select_a_cell_when_the_admin_presses_space_on_it', () => {
+  // Arrange
+  renderEditor();
+
+  // Act
+  fireEvent.keyDown(cellButton('0,0'), { key: ' ' });
+
+  // Assert
+  expect(screen.getByText('Selected cell 0,0')).toBeTruthy();
+  expect(screen.getByLabelText<HTMLSelectElement>('Cell kind').value).toBe(
+    'free',
+  );
+});
+
+it('should_name_each_cell_with_its_kind_when_the_admin_marks_it', () => {
+  // Arrange
+  renderEditor();
+
+  // Act
+  markCell('0,0', 'blocked');
+  markCell('1,-1', 'stack');
+
+  // Assert: a screen reader tells the kinds apart, not only the colour.
+  expect(
+    screen.getByRole('button', { name: 'Cell 0,0, blocked' }),
+  ).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Cell 1,-1, stack' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Cell -1,0, free' })).toBeTruthy();
 });
