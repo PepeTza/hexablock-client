@@ -19,6 +19,9 @@
     "test:pact": "node -e \"require('node:fs').rmSync('pacts', { recursive: true, force: true })\" && jest --config jest.pact.config.js",
     "prepare": "husky"
   },
+  "scarfSettings": {
+    "enabled": false
+  },
   "dependencies": {
     "@react-navigation/native": "^7.5.2",
     "@react-navigation/native-stack": "^7.21.1",

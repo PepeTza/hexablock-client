@@ -19,7 +19,11 @@ export function aLinesProgress(): PlayerProgress {
   return { gameId: 'hexa-lines', highScore: 900, levels: {} };
 }
 
-/** A plausible finished Hexa Lines game, after the launch date. */
+/**
+ * A plausible finished Hexa Lines game, after the launch date. The API
+ * answers `201` only the first time a `sessionId` arrives, so the provider
+ * state must delete this session before the interaction runs.
+ */
 export function aLinesScore(): PendingScore {
   return {
     sessionId: '6f1c2a4e-8b3d-4f5a-9c7e-1d2b3a4c5e6f',

@@ -88,7 +88,7 @@
       "description": "a plausible Hexa Lines score",
       "providerStates": [
         {
-          "name": "a player exists"
+          "name": "a player exists who has not submitted this session"
         }
       ],
       "request": {
@@ -123,34 +123,6 @@
         "path": "/api/v1/scores"
       },
       "response": {
-        "body": {
-          "accepted": true,
-          "personalBest": true,
-          "rank": 1
-        },
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "matchingRules": {
-          "body": {
-            "$.personalBest": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "type"
-                }
-              ]
-            },
-            "$.rank": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "integer"
-                }
-              ]
-            }
-          }
-        },
         "status": 201
       }
     },

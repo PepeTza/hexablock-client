@@ -145,7 +145,7 @@ describe('hexablock-api contract', () => {
     // Arrange
     const score = aLinesScore();
     provider
-      .given('a player exists')
+      .given('a player exists who has not submitted this session')
       .uponReceiving('a plausible Hexa Lines score')
       .withRequest({
         method: 'POST',
@@ -162,11 +162,9 @@ describe('hexablock-api contract', () => {
           finishedAt: new Date(score.finishedAt).toISOString(),
         },
       })
-      .willRespondWith({
-        status: 201,
-        headers: JSON_BODY,
-        body: { accepted: true, personalBest: like(true), rank: integer(1) },
-      });
+      // Only the status: the adapter never reads the body, so the contract
+      // does not tie the API to it (consumer-driven: pin what is used).
+      .willRespondWith({ status: 201 });
 
     await provider.executeTest(async (server) => {
       // Act
