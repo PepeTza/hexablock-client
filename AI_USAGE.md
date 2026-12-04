@@ -2441,6 +2441,25 @@ One entry per significant use. Copy the template.
     lens found that Pact pulls `@scarf/scarf`, which sends install analytics;
     it is turned off with `scarfSettings` in `package.json`.
 
+### 2026-12-04 — Bundle the 15 published Hexa Fit levels (issue #84)
+
+- **Tool / model:** Antigravity, Gemini 4 Neon.
+- **Issue / PR:** Closes #84 (branch `feat/84-bundle-fit-levels`).
+- **Result:** Verified `FitSpecV1Validator` live on production, published the 15
+  progressive Hexa Fit drafts sequentially (`order` 1 to 15), saved the
+  verbatim `GET /api/v1/levels/hexa-fit` payloads into
+  `levels/hexa-fit/level-01.json` through `level-15.json`, wired `FIT_LEVELS`
+  in `src/frameworks/fit-levels.ts`, and extended `BundledLevelsTestBuilder`,
+  `bundled-levels.test.ts` and `composition-root.test.ts` to validate all 15
+  files, their sequential order and non-decreasing figure areas.
+- **Team modifications:** Human provided production admin credentials at runtime
+  after backend #96 deployed; all 15 server UUIDs match the server catalog verbatim
+  per D-27.
+- **Lessons / limitations:**
+  - Server publication returned HTTP 201 for all 15 drafts without needing any
+    payload edits, confirming strict alignment between `FitLevelValidator`, the
+    admin panel and backend `FitSpecV1Validator`.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
