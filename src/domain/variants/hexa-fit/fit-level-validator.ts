@@ -3,18 +3,43 @@ import type {
   ILevelValidator,
   LevelValidationResult,
 } from '../../content/level-validator';
+import { BoardShape } from '../../engine/board/board-shape';
 import type { IBoardGeometry } from '../../engine/geometry/board-geometry';
 import type { ICoord } from '../../engine/geometry/coord';
 import type { PieceCatalog } from '../../engine/pieces/piece-catalog';
 import { Piece } from '../../engine/pieces/piece';
 import { solveFitFigure, type FitSolutionPlacement } from './fit-solver';
 
+/** Score thresholds (points) for earning 2 and 3 stars on a Fit level. */
+export interface FitStarThresholds {
+  readonly twoStars: number;
+  readonly threeStars: number;
+}
+
+/** A Hexa Fit level read from its spec: the figure, pieces and star thresholds. */
+export interface FitLevelSpec<TCoord extends ICoord> {
+  readonly figure: BoardShape<TCoord>;
+  readonly pieces: readonly Piece<TCoord>[];
+  readonly starThresholds: FitStarThresholds;
+}
+
+type Invalid = Extract<LevelValidationResult, { readonly valid: false }>;
+
+/** Result of reading and solving a proposed Fit v1 spec. */
+export type FitSpecReading<TCoord extends ICoord> =
+  | {
+      readonly valid: true;
+      readonly spec: FitLevelSpec<TCoord>;
+      readonly solution: readonly FitSolutionPlacement<TCoord>[];
+    }
+  | Invalid;
+
 type Result<TCoord extends ICoord> =
   | {
       readonly valid: true;
       readonly solution: readonly FitSolutionPlacement<TCoord>[];
     }
-  | Extract<LevelValidationResult, { readonly valid: false }>;
+  | Invalid;
 
 function invalid(field: string, message: string) {
   return { valid: false as const, errors: [{ field, message }] };
@@ -46,6 +71,14 @@ export class FitLevelValidator<
 
   /** Validate a Fit v1 spec payload before or after publication (RN-13). */
   validateSpec(spec: unknown): Result<TCoord> {
+    const reading = this.readSpec(spec);
+    return reading.valid
+      ? { valid: true, solution: reading.solution }
+      : reading;
+  }
+
+  /** Reads a Fit v1 spec into its typed figure, pieces and star thresholds. */
+  readSpec(spec: unknown): FitSpecReading<TCoord> {
     if (!isObject(spec)) {
       return invalid('spec', 'Expected a JSON object');
     }
@@ -119,7 +152,15 @@ export class FitLevelValidator<
     const solution = solveFitFigure(cells, resolved);
     return solution === null
       ? invalid('spec.figure', 'No exact cover exists for the supplied pieces')
-      : { valid: true, solution };
+      : {
+          valid: true,
+          spec: {
+            figure: BoardShape.of(cells),
+            pieces: resolved,
+            starThresholds: { twoStars, threeStars },
+          },
+          solution,
+        };
   }
 
   private isConnected(cells: readonly TCoord[]): boolean {

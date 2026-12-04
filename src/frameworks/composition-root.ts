@@ -90,6 +90,7 @@ import { isSupportedLanguage } from '@domain/settings/language';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
 import { createLinesGame } from '@domain/variants/hexa-lines/lines-game';
 import { LinesVariantFactory } from '@domain/variants/hexa-lines/lines-variant-factory';
+import { FitVariantFactory } from '@domain/variants/hexa-fit/fit-variant-factory';
 import { createHexFitLevelValidator } from '@domain/variants/hexa-fit/hex-fit-level-validator';
 import { createHexSortGame } from '@domain/variants/hexa-sort/hex-sort-game';
 import { createHexSortLevelValidator } from '@domain/variants/hexa-sort/hex-sort-level-validator';
@@ -144,7 +145,8 @@ import {
 } from '@application/use-cases/sync-progress';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 
-import { FIT_DEMO_FACTORY, FIT_DEMO_ID, FIT_DEMO_LEVEL } from './fit-demo';
+import { createFitDemo } from './fit-demo';
+import { FIT_FACTORY, FIT_LEVELS } from './fit-levels';
 import { SORT_DEMO_SPEC } from './sort-demo';
 import { SORT_FACTORY, SORT_LEVELS } from './sort-levels';
 import { ExpoAudioPlayer } from './audio/expo-audio-player';
@@ -351,6 +353,7 @@ export function appVariants({
 }: VariantWiring): readonly VariantRegistration[] {
   const linesFactory = new LinesVariantFactory();
   const mergeFactory = new MergeVariantFactory();
+  const fitFactory = new FitVariantFactory(FIT_LEVELS);
   // Demos measure their board at cell size 1; the menu scales it.
   const unit = createBoardProjection({ x: 0, y: 0 }, 1);
   return [
@@ -385,22 +388,17 @@ export function appVariants({
         ),
     },
     {
-      factory: FIT_DEMO_FACTORY,
-      bundledLevels: [FIT_DEMO_LEVEL],
+      factory: fitFactory,
+      bundledLevels: FIT_LEVELS,
       levelValidator: createHexFitLevelValidator(),
       screen: fitGameScreen({
-        start: () =>
-          new FitGamePresenter(
-            withMoveAudio(FIT_DEMO_FACTORY.createEngine(), audioPlayer),
-            FIT_DEMO_ID,
-            finishGame,
-            GAME_CLOCK,
-          ),
+        start: startFitWith(finishGame, audioPlayer, fitFactory),
+        loadLevel: (levelId) => loadLevel(fitFactory.gameId, levelId),
         createProjection: createBoardProjection,
       }),
       demo: () =>
         new DemoReplay(
-          () => FIT_DEMO_FACTORY.createEngine(),
+          () => createFitDemo(),
           FIT_DEMO_SCRIPT,
           fitCellRenderer,
           unit,
@@ -464,6 +462,26 @@ export function startMergeWith(
       finishGame,
       GAME_CLOCK,
     );
+}
+
+/**
+ * How the app starts a Hexa Fit level: the figure and pieces of its spec, with
+ * its end wired to `finishGame` (CU-01, CU-07).
+ */
+export function startFitWith(
+  finishGame: VariantWiring['finishGame'],
+  audioPlayer: IAudioPlayer,
+  factory: FitVariantFactory = FIT_FACTORY,
+): (level: LevelDefinition) => FitGamePresenter<HexCoord> {
+  return (level) => {
+    const spec = factory.readLevel(level);
+    return new FitGamePresenter(
+      withMoveAudio(factory.createEngineFor(spec), audioPlayer),
+      level.id,
+      finishGame,
+      GAME_CLOCK,
+    );
+  };
 }
 
 /**

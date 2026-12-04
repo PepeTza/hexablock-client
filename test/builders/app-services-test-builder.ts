@@ -1,3 +1,4 @@
+import type { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-presenter';
 import type { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines-game-presenter';
 import type { MergeGamePresenter } from '@adapters/presentation/hexa-merge/merge-game-presenter';
 import type { SortGamePresenter } from '@adapters/presentation/hexa-sort/sort-game-presenter';
@@ -5,17 +6,21 @@ import type { LevelDefinition } from '@domain/content/level-definition';
 import type { ILevelValidator } from '@domain/content/level-validator';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
 import type { GameId } from '@domain/progress/player-progress';
+import { FitVariantFactory } from '@domain/variants/hexa-fit/fit-variant-factory';
+import { FIT_FACTORY } from '@frameworks/fit-levels';
 import {
   type AppServiceDependencies,
   type AppServices,
   appVariants,
   createAppServices,
+  startFitWith,
   startLinesWith,
   startMergeWith,
   startSortWith,
   type VariantRegistration,
   type VariantWiring,
 } from '@frameworks/composition-root';
+import { fitGameScreen } from '@frameworks/ui/screens/FitGameScreen';
 
 /** The app built from `deps`, with the variants it registered and the wiring they got. */
 export interface WiredApp {
@@ -35,7 +40,7 @@ export function aWiredApp(deps: AppServiceDependencies): WiredApp {
   const services = createAppServices({
     ...deps,
     variants: (wiring) => {
-      const registrations = appVariants(wiring);
+      const registrations = (deps.variants ?? appVariants)(wiring);
       wired = { registrations, wiring };
       return registrations;
     },
@@ -58,6 +63,51 @@ export function aMergeGameIn(
   seed: number,
 ): MergeGamePresenter<HexCoord> {
   return startMergeWith(app.wiring.finishGame, app.wiring.audioPlayer)(seed);
+}
+
+/** Builds `aWiredApp` with custom bundled Hexa Fit levels using an isolated factory. */
+export function aWiredAppWithFitLevels(
+  deps: AppServiceDependencies,
+  fitLevels: readonly LevelDefinition[],
+): { readonly app: WiredApp; readonly fitFactory: FitVariantFactory } {
+  const fitFactory = new FitVariantFactory(fitLevels);
+  const app = aWiredApp({
+    ...deps,
+    variants: (wiring) =>
+      appVariants(wiring).map((registration) =>
+        registration.factory.gameId === 'hexa-fit'
+          ? {
+              ...registration,
+              factory: fitFactory,
+              bundledLevels: fitLevels,
+              screen: fitGameScreen({
+                start: startFitWith(
+                  wiring.finishGame,
+                  wiring.audioPlayer,
+                  fitFactory,
+                ),
+                loadLevel: (levelId) =>
+                  wiring.loadLevel(fitFactory.gameId, levelId),
+                createProjection: wiring.createBoardProjection,
+              }),
+            }
+          : registration,
+      ),
+  });
+  return { app, fitFactory };
+}
+
+/** A Hexa Fit level, started as the app starts it (`startFitWith`). */
+export function aFitGameIn(
+  app: WiredApp,
+  level: LevelDefinition,
+  factory: FitVariantFactory = FIT_FACTORY,
+): FitGamePresenter<HexCoord> {
+  return startFitWith(
+    app.wiring.finishGame,
+    app.wiring.audioPlayer,
+    factory,
+  )(level);
 }
 
 /** A Hexa Sort level with `seed`, started as the app starts it (`startSortWith`). */

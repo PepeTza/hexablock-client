@@ -67,6 +67,33 @@ describe('FitLevelValidator', () => {
     });
   });
 
+  it('should_read_typed_figure_pieces_and_thresholds_when_spec_is_valid', () => {
+    // Arrange
+    const candidate = level(
+      [
+        { q: 0, r: 0 },
+        { q: 1, r: -1 },
+        { q: -1, r: 0 },
+      ],
+      ['p3-01'],
+    );
+
+    // Act
+    const reading = validator.readSpec(candidate.spec);
+
+    // Assert
+    expect(reading.valid).toBe(true);
+    if (!reading.valid) return;
+    expect(reading.spec.figure.size).toBe(3);
+    expect(reading.spec.pieces.map((piece) => piece.shape.id)).toEqual([
+      'p3-01',
+    ]);
+    expect(reading.spec.starThresholds).toEqual({
+      twoStars: 600,
+      threeStars: 850,
+    });
+  });
+
   it('should_report_the_piece_field_when_the_areas_differ', () => {
     const result = validator.validate(level([{ q: 0, r: 0 }], ['p3-01']));
     expect(result).toMatchObject({

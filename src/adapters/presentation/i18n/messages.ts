@@ -125,6 +125,10 @@ export interface Messages {
     readonly doesNotFit: string;
   };
   readonly fit: {
+    readonly chooseLevel: string;
+    readonly starting: string;
+    /** Shown when the chosen level cannot be found on the phone. */
+    readonly levelUnavailable: string;
     readonly title: string;
     readonly instructions: string;
     readonly resultNotLoaded: string;

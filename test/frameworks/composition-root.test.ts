@@ -4,17 +4,27 @@ import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import { createAppServices } from '@frameworks/composition-root';
 import { MENU_VARIANTS } from '@adapters/presentation/main-menu/menu-variants';
 import { LevelBuilder } from '@domain/content/level-builder';
+import { HexCoord } from '@domain/engine/hex/hex-coord';
+import { FIT_LEVELS } from '@frameworks/fit-levels';
 import { SORT_FACTORY, SORT_LEVELS } from '@frameworks/sort-levels';
+import {
+  A_FIT_SPEC,
+  A_SECOND_FIT_SPEC,
+  A_THIRD_FIT_SPEC,
+  aFitLevel,
+} from '@test/builders/fit-variant-factory-test-builder';
 import { A_SORT_SPEC } from '@test/builders/sort-variant-factory-test-builder';
 import { HexDirection } from '@domain/engine/hex/hex-geometry';
 import { FakeAppActivity } from '@test/builders/game-session-test-builder';
 import { playThrough } from '@test/builders/demo-test-builder';
 import {
+  aFitGameIn,
   aLevelBasedVariant,
   aLinesGameIn,
   aMergeGameIn,
   aSortGameIn,
   aWiredApp,
+  aWiredAppWithFitLevels,
 } from '@test/builders/app-services-test-builder';
 import {
   A_VARIANT_WITH_A_SEED_PER_LEVEL,
@@ -1001,4 +1011,199 @@ it('should_keep_the_placeholder_when_a_variant_is_registered_without_a_demo', ()
 
   // Assert
   expect(demo).toBeUndefined();
+});
+
+it('should_unlock_fit_levels_sequentially_and_persist_stars_across_user_journey', async () => {
+  // Arrange: three ordered Hexa Fit levels backed by a fresh SQLite DB.
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const database = new NodeSqliteDatabase();
+  const level1 = aFitLevel(1, A_FIT_SPEC);
+  const level2 = aFitLevel(2, A_SECOND_FIT_SPEC);
+  const level3 = aFitLevel(3, A_THIRD_FIT_SPEC);
+  try {
+    const { app, fitFactory } = aWiredAppWithFitLevels(
+      { database, progressApi: new FakeProgressApi() },
+      [level1, level2, level3],
+    );
+
+    // Act 1: initial level selection keeps only level 1 unlocked (RN-19).
+    const initialSelection = await app.services.loadLevels?.execute({
+      gameId: 'hexa-fit',
+    });
+    const loaded1 = await app.wiring.loadLevel('hexa-fit', level1.id);
+    if (loaded1 === undefined) throw new Error('Level 1 was not loaded');
+    const game1 = aFitGameIn(app, loaded1, fitFactory);
+
+    // Play level 1 like a user: preview, rotate, place, remove, undo, redo, finish.
+    expect(game1.preview(0, HexCoord.ORIGIN).valid).toBe(true);
+    expect(game1.rotate(0)).toBeNull();
+    expect(game1.preview(0, HexCoord.ORIGIN).valid).toBe(false);
+    for (let step = 0; step < 5; step += 1) {
+      expect(game1.rotate(0)).toBeNull();
+    }
+    expect(game1.preview(0, HexCoord.ORIGIN).valid).toBe(true);
+    expect(game1.place(0, HexCoord.ORIGIN)).toBeNull();
+    expect(game1.remove(0)).toBeNull();
+    expect(game1.view.placed).toHaveLength(0);
+    game1.undo();
+    expect(game1.view.placed).toHaveLength(1);
+    game1.undo();
+    expect(game1.view.placed).toHaveLength(0);
+    game1.redo();
+    expect(game1.view.placed).toHaveLength(1);
+    expect(game1.place(1, new HexCoord(1, 0))).toBeNull();
+    const finish1 = await game1.finishIfOver();
+
+    // Act 2: level selection now unlocks level 2 while level 3 stays locked.
+    const midSelection = await app.services.loadLevels?.execute({
+      gameId: 'hexa-fit',
+    });
+    const loaded2 = await app.wiring.loadLevel('hexa-fit', level2.id);
+    if (loaded2 === undefined) throw new Error('Level 2 was not loaded');
+    const game2 = aFitGameIn(app, loaded2, fitFactory);
+    expect(game2.place(0, HexCoord.ORIGIN)).toBeNull();
+    expect(game2.place(1, new HexCoord(1, 0))).toBeNull();
+    const finish2 = await game2.finishIfOver();
+    const finalSelection = await app.services.loadLevels?.execute({
+      gameId: 'hexa-fit',
+    });
+
+    // Assert
+    const summarize = (
+      result:
+        | Awaited<
+            ReturnType<NonNullable<typeof app.services.loadLevels>['execute']>
+          >
+        | undefined,
+    ) =>
+      result?.fold(
+        () => [],
+        (selection) =>
+          selection.levels.map(({ id, locked, completed }) => ({
+            id,
+            locked,
+            completed,
+          })),
+      );
+    expect(summarize(initialSelection)).toEqual([
+      { id: 'fit-01', locked: false, completed: false },
+      { id: 'fit-02', locked: true, completed: false },
+      { id: 'fit-03', locked: true, completed: false },
+    ]);
+    expect(finish1?.isRight()).toBe(true);
+    expect(
+      finish1?.fold(
+        () => null,
+        (output) => output.unlockedLevelId,
+      ),
+    ).toBe('fit-02');
+    expect(summarize(midSelection)).toEqual([
+      { id: 'fit-01', locked: false, completed: true },
+      { id: 'fit-02', locked: false, completed: false },
+      { id: 'fit-03', locked: true, completed: false },
+    ]);
+    expect(
+      finish2?.fold(
+        () => null,
+        (output) => output.unlockedLevelId,
+      ),
+    ).toBe('fit-03');
+    expect(summarize(finalSelection)).toEqual([
+      { id: 'fit-01', locked: false, completed: true },
+      { id: 'fit-02', locked: false, completed: true },
+      { id: 'fit-03', locked: false, completed: false },
+    ]);
+  } finally {
+    info.mockRestore();
+  }
+});
+
+it('should_load_and_reward_downloaded_fit_level_while_rejecting_invalid_downloads', async () => {
+  // Arrange: server returns one valid level 2 and one disconnected invalid level 3.
+  const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const database = new NodeSqliteDatabase();
+  const downloadedValid = {
+    id: 'fit-server-02',
+    gameId: 'hexa-fit' as const,
+    order: 2,
+    schemaVersion: 1,
+    publishedAt: '2026-12-04T00:00:00Z',
+    spec: {
+      ...A_SECOND_FIT_SPEC,
+      starThresholds: { twoStars: 300, threeStars: 990 },
+    },
+  };
+  const downloadedInvalid = {
+    id: 'fit-server-bad',
+    gameId: 'hexa-fit' as const,
+    order: 3,
+    schemaVersion: 1,
+    publishedAt: '2026-12-04T00:00:00Z',
+    spec: {
+      figure: [
+        { q: 0, r: 0 },
+        { q: 3, r: 0 },
+      ],
+      pieces: ['p1-01', 'p1-01'],
+      starThresholds: { twoStars: 500, threeStars: 800 },
+    },
+  };
+  const levelApi = new FakeLevelCatalogApi([
+    downloadedValid,
+    downloadedInvalid,
+  ]);
+  try {
+    const { app, fitFactory } = aWiredAppWithFitLevels(
+      {
+        database,
+        levelApi,
+        seedConfigApi: new FakeSeedConfigApi({ status: 'unavailable' }),
+        progressApi: new FakeProgressApi(),
+      },
+      FIT_LEVELS,
+    );
+    const refreshed = new Promise<void>((resolve) => {
+      app.services.onContentRefreshed(resolve);
+    });
+
+    // Act: refresh downloads, reject broken level, load and beat downloaded level 2.
+    app.services.onAppOpen();
+    await refreshed;
+    const missing = await app.wiring.loadLevel('hexa-fit', 'non-existent-fit');
+    const loadedDownloaded = await app.wiring.loadLevel(
+      'hexa-fit',
+      downloadedValid.id,
+    );
+    if (loadedDownloaded === undefined) {
+      throw new Error('Downloaded Fit level was not loaded');
+    }
+    const game = aFitGameIn(app, loadedDownloaded, fitFactory);
+    expect(game.view.board).toHaveLength(4);
+    expect(game.place(0, HexCoord.ORIGIN)).toBeNull();
+    expect(game.place(1, new HexCoord(1, 0))).toBeNull();
+    const finish = await game.finishIfOver();
+    const selection = await app.services.loadLevels?.execute({
+      gameId: 'hexa-fit',
+    });
+
+    // Assert
+    expect(missing).toBeUndefined();
+    expect(
+      selection?.fold(
+        () => [],
+        (data) => data.levels.map(({ id }) => id),
+      ),
+    ).toEqual([FIT_LEVELS[0]?.id, downloadedValid.id]);
+    expect(finish?.isRight()).toBe(true);
+    expect(
+      finish?.fold(
+        () => 0,
+        (output) => output.stars ?? 0,
+      ),
+    ).toBeGreaterThanOrEqual(2);
+  } finally {
+    warn.mockRestore();
+    info.mockRestore();
+  }
 });
