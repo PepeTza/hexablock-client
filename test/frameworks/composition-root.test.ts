@@ -281,6 +281,27 @@ it('should_list_the_ten_bundled_sort_levels_when_sort_levels_are_loaded', async 
   );
 });
 
+it('should_list_the_fifteen_bundled_fit_levels_when_fit_levels_are_loaded', async () => {
+  // Arrange
+  const services = createAppServices({ database: new NodeSqliteDatabase() });
+
+  // Act
+  const result = await services.loadLevels?.execute({ gameId: 'hexa-fit' });
+
+  // Assert: the 15 published Fit levels with the server's ids; only order 1
+  // starts unlocked on a new phone (RN-19, #84).
+  const levels = result?.fold(
+    () => [],
+    (selection) => selection.levels,
+  );
+  expect(levels).toHaveLength(15);
+  expect(
+    levels?.map(({ id, order, locked }) => ({ id, order, locked })),
+  ).toEqual(
+    FIT_LEVELS.map(({ id, order }) => ({ id, order, locked: order > 1 })),
+  );
+});
+
 it('should_fetch_again_when_another_account_logs_in_within_the_cache_interval', async () => {
   // Arrange
   const now = jest.spyOn(Date, 'now').mockReturnValue(NOW);
@@ -556,8 +577,8 @@ it('should_list_a_level_downloaded_when_the_app_opens', async () => {
   }
 });
 
-it('should_store_a_valid_fit_level_and_list_it_in_place_of_the_demo_when_the_app_opens', async () => {
-  // Arrange: the server's first Hexa Fit level, a one-cell figure.
+it('should_store_a_valid_fit_level_and_replace_its_order_when_the_app_opens', async () => {
+  // Arrange: a server Hexa Fit level at order 1 replaces the bundled one cleanly.
   const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
   const levelApi = new FakeLevelCatalogApi([
     aLevelData(1, {
@@ -591,7 +612,11 @@ it('should_store_a_valid_fit_level_and_list_it_in_place_of_the_demo_when_the_app
         () => [],
         (selection) => selection.levels.map((level) => level.id),
       ),
-    ).toEqual(['0b7c2a4e-6f1d-4c3a-9e2b-1a2b3c4d5e6f']);
+    ).toEqual(
+      FIT_LEVELS.map((level) =>
+        level.order === 1 ? '0b7c2a4e-6f1d-4c3a-9e2b-1a2b3c4d5e6f' : level.id,
+      ),
+    );
   } finally {
     info.mockRestore();
   }
@@ -1194,7 +1219,11 @@ it('should_load_and_reward_downloaded_fit_level_while_rejecting_invalid_download
         () => [],
         (data) => data.levels.map(({ id }) => id),
       ),
-    ).toEqual([FIT_LEVELS[0]?.id, downloadedValid.id]);
+    ).toEqual(
+      FIT_LEVELS.map((level) =>
+        level.order === 2 ? downloadedValid.id : level.id,
+      ),
+    );
     expect(finish?.isRight()).toBe(true);
     expect(
       finish?.fold(

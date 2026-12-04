@@ -7,6 +7,7 @@ import type {
   ILevelValidator,
   LevelValidationResult,
 } from '@domain/content/level-validator';
+import { createHexFitLevelValidator } from '@domain/variants/hexa-fit/hex-fit-level-validator';
 import { createHexSortLevelValidator } from '@domain/variants/hexa-sort/hex-sort-level-validator';
 
 /** Where the levels bundled with the app live, one folder per variant. */
@@ -14,6 +15,7 @@ const LEVELS_ROOT = path.join(__dirname, '..', '..', 'levels');
 
 /** The validator of each variant with bundled levels (D-16). */
 const VALIDATORS: Readonly<Record<string, () => ILevelValidator>> = {
+  'hexa-fit': createHexFitLevelValidator,
   'hexa-sort': createHexSortLevelValidator,
 };
 
@@ -99,10 +101,28 @@ export class BundledLevelsTestBuilder {
     expect(drops).toEqual([]);
   }
 
+  /**
+   * Difficulty grows steadily (RN-19, #84): no Fit level has a smaller
+   * figure than the level before it.
+   */
+  thenNoFitLevelLowersTheFigureSizeOfThePreviousOne(): void {
+    const validator = createHexFitLevelValidator();
+    const steps = this.levels.map(({ file, level }) => {
+      const reading = validator.readSpec(level.spec);
+      if (!reading.valid) throw new Error(`${file} is not a valid Fit level`);
+      return { file, size: reading.spec.figure.size };
+    });
+    const drops = steps.slice(1).filter((step, index) => {
+      const previous = steps[index];
+      return previous !== undefined && step.size < previous.size;
+    });
+    expect(drops).toEqual([]);
+  }
+
   thenEveryLevelIsValid(): void {
-    expect(this.results).toEqual(
-      this.levels.map(({ file }) => ({ file, result: { valid: true } })),
-    );
+    expect(
+      this.results.map(({ file, result }) => ({ file, valid: result.valid })),
+    ).toEqual(this.levels.map(({ file }) => ({ file, valid: true })));
   }
 
   /** File `level-NN.json` holds the level of order NN, for the right game. */

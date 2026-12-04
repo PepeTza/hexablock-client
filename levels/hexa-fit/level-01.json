@@ -1,0 +1,32 @@
+{
+  "id": "6398cd6e-49ea-4fd5-beb3-64205af4f060",
+  "gameId": "hexa-fit",
+  "order": 1,
+  "schemaVersion": 1,
+  "spec": {
+    "figure": [
+      {
+        "q": -1,
+        "r": -1
+      },
+      {
+        "q": 0,
+        "r": -1
+      },
+      {
+        "q": 0,
+        "r": 0
+      },
+      {
+        "q": 1,
+        "r": 0
+      }
+    ],
+    "pieces": ["p3-01", "p1-01"],
+    "starThresholds": {
+      "twoStars": 820,
+      "threeStars": 920
+    }
+  },
+  "publishedAt": "2026-12-04T23:18:37.482Z"
+}

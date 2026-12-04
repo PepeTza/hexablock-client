@@ -1,0 +1,44 @@
+{
+  "id": "4ad57fc6-b56b-41d8-af47-7619d7aa71c0",
+  "gameId": "hexa-fit",
+  "order": 3,
+  "schemaVersion": 1,
+  "spec": {
+    "figure": [
+      {
+        "q": -2,
+        "r": 0
+      },
+      {
+        "q": -1,
+        "r": 0
+      },
+      {
+        "q": 0,
+        "r": 0
+      },
+      {
+        "q": 1,
+        "r": -1
+      },
+      {
+        "q": 1,
+        "r": 0
+      },
+      {
+        "q": 1,
+        "r": 1
+      },
+      {
+        "q": 2,
+        "r": -1
+      }
+    ],
+    "pieces": ["p4-03", "p3-02"],
+    "starThresholds": {
+      "twoStars": 760,
+      "threeStars": 880
+    }
+  },
+  "publishedAt": "2026-12-04T23:18:38.086Z"
+}
