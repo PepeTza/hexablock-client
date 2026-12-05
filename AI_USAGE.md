@@ -2512,6 +2512,20 @@ One entry per significant use. Copy the template.
   - Parameterizing `TReason extends string = string` lets the engine transport
     narrower variant unions with zero type casts and zero variant branches.
 
+### Migrating Hexa Merge and menu demos to Skia (closes #229)
+
+- **Tool / model:** Antigravity (Gemini 4 Neon) + OpenAI Codex (`gpt-6.2-sol`, cross-review).
+- **Issue / PR:** Closes #229 (branch `feat/229-skia-merge-demo`).
+- **Result:** Migrated `MergeGameScreen.tsx` and `VariantDemo.tsx` from `HexCell`
+  to `SkiaHexCanvas`, preserving tile overlays and menu demo labels, and removed
+  the obsolete `src/frameworks/ui/components/HexCell.tsx` component with zero
+  remaining `HexCell` or `PanResponder` references.
+- **Team modifications:** None; Codex cross-review (`codex exec review --uncommitted`)
+  confirmed zero defects and clean removal.
+- **Lessons / limitations:**
+  - All four game screens and main menu previews now share a single Skia canvas
+    path, unblocking geometry-driven cell polygons in `#250`.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.

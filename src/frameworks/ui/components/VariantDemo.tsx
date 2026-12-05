@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useIsFocused } from '@react-navigation/native';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -7,7 +7,7 @@ import type { DemoFactory } from '@adapters/presentation/demo/menu-demo-registry
 
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import { HexCell } from './HexCell';
+import { SkiaHexCanvas, type SkiaHexCell } from './SkiaHexCanvas';
 
 /** How the menu demos play and look (#118, D-31), in one place. */
 const MENU_DEMO = {
@@ -54,42 +54,50 @@ export function VariantDemo({ create }: VariantDemoProps) {
   return (
     <View pointerEvents="none" style={styles.demo}>
       <BoardArea extent={extent}>
-        {({ cellSize, width, height, origin }) => (
-          <View style={{ width, height }}>
-            {frame.map(({ key, center, look }) => {
-              const point = {
-                x: origin.x + center.x * cellSize,
-                y: origin.y + center.y * cellSize,
-              };
-              return (
-                <Fragment key={key}>
-                  <HexCell
-                    point={point}
-                    size={cellSize * MENU_DEMO.cellFill}
-                    color={look.color}
-                  />
-                  {look.label !== null && (
-                    <Text
-                      style={[
-                        styles.label,
-                        {
-                          left: point.x - cellSize,
-                          top: point.y - cellSize / 2,
-                          width: cellSize * 2,
-                          lineHeight: cellSize,
-                          fontSize: cellSize * MENU_DEMO.labelScale,
-                          color: look.label.color,
-                        },
-                      ]}
-                    >
-                      {look.label.text}
-                    </Text>
-                  )}
-                </Fragment>
-              );
-            })}
-          </View>
-        )}
+        {({ cellSize, width, height, origin }) => {
+          const cells = frame.map(({ key, center, look }) => ({
+            key,
+            look,
+            point: {
+              x: origin.x + center.x * cellSize,
+              y: origin.y + center.y * cellSize,
+            },
+          }));
+          const canvasCells: SkiaHexCell[] = cells.map(({ point, look }) => ({
+            point,
+            size: cellSize * MENU_DEMO.cellFill,
+            color: look.color,
+          }));
+          return (
+            <View style={{ width, height }}>
+              <SkiaHexCanvas
+                width={width}
+                height={height}
+                cells={canvasCells}
+              />
+              {cells.map(({ key, point, look }) =>
+                look.label !== null ? (
+                  <Text
+                    key={key}
+                    style={[
+                      styles.label,
+                      {
+                        left: point.x - cellSize,
+                        top: point.y - cellSize / 2,
+                        width: cellSize * 2,
+                        lineHeight: cellSize,
+                        fontSize: cellSize * MENU_DEMO.labelScale,
+                        color: look.label.color,
+                      },
+                    ]}
+                  >
+                    {look.label.text}
+                  </Text>
+                ) : null,
+              )}
+            </View>
+          );
+        }}
       </BoardArea>
     </View>
   );
