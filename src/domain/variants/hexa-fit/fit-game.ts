@@ -1,6 +1,7 @@
 import { Board } from '../../engine/board/board';
 import type { BoardShape } from '../../engine/board/board-shape';
 import { CommandHistory } from '../../engine/commands/command-history';
+import type { DomainEvent } from '../../engine/events/domain-event';
 import { GameEngine } from '../../engine/game/game-engine';
 import type { HexCoord } from '../../engine/hex/hex-coord';
 import { HexGeometry } from '../../engine/hex/hex-geometry';
@@ -11,14 +12,21 @@ import {
   type FinishedGameSummary,
 } from '../../progress/progress-model';
 import { completedFitScore, type FitScoreConfig } from './fit-progress-model';
-import { FitRules, type FitMove } from './fit-rules';
+import { FitRules, type FitMove, type FitRejectionReason } from './fit-rules';
 import type { FitState, PieceId } from './fit-state';
 
 /** Starts a Fit session from a typed figure and pieces resolved from the catalog. */
 export function startFitGame(
   figure: BoardShape<HexCoord>,
   pieces: readonly Piece<HexCoord>[],
-): GameEngine<PieceId, HexCoord, FitMove<HexCoord>, FitState<HexCoord>> {
+): GameEngine<
+  PieceId,
+  HexCoord,
+  FitMove<HexCoord>,
+  FitState<HexCoord>,
+  DomainEvent,
+  FitRejectionReason
+> {
   return GameEngine.start({
     board: new Board<PieceId, HexCoord>(figure, new HexGeometry()),
     state: {

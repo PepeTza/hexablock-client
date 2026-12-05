@@ -83,12 +83,12 @@ describe('createLinesGame', () => {
     const outside = game.applyMove({ slot: 1, anchor: new HexCoord(5, 0) });
 
     // Assert
-    expect([
-      usedSlot.kind,
-      missingSlot.kind,
-      overlap.kind,
-      outside.kind,
-    ]).toEqual(['rejected', 'rejected', 'rejected', 'rejected']);
+    expect([usedSlot, missingSlot, overlap, outside]).toEqual([
+      { kind: 'rejected', reason: 'empty-slot' },
+      { kind: 'rejected', reason: 'empty-slot' },
+      { kind: 'rejected', reason: 'piece-does-not-fit' },
+      { kind: 'rejected', reason: 'piece-does-not-fit' },
+    ]);
     expect(game.state).toBe(before);
     expect(game.board).toBe(boardBefore);
   });
@@ -104,7 +104,10 @@ describe('createLinesGame', () => {
     const placement = game.applyMove({ slot: 0, anchor: HexCoord.ORIGIN });
 
     // Assert
-    expect(overhang.kind).toBe('rejected');
+    expect(overhang).toEqual({
+      kind: 'rejected',
+      reason: 'piece-does-not-fit',
+    });
     expect(edgeStayedEmpty).toBe(true);
     expect(placement.kind).toBe('applied');
     const occupied = game.board.shape.coords.filter(

@@ -42,7 +42,7 @@ class NumberRules extends BaseGameRules<
     _: NumberState,
     move: PlaceNumber,
   ): string | null {
-    return board.isEmpty(move.cell) ? null : 'cell is taken';
+    return board.isEmpty(move.cell) ? null : 'cell-taken';
   }
 
   protected apply(
@@ -101,7 +101,7 @@ class ColourRules extends BaseGameRules<
     state: ColourState,
     move: PlaceColour,
   ): string | null {
-    if (!board.isEmpty(move.cell)) return 'cell is taken';
+    if (!board.isEmpty(move.cell)) return 'cell-taken';
     return state.last === move.colour ? 'same colour twice' : null;
   }
 
@@ -280,21 +280,6 @@ describe('GameEngine', () => {
       // Assert
       expect(received).toEqual(['GamePaused']);
     });
-
-    it('should_reject_preview_when_not_playing', () => {
-      // Arrange
-      const { engine } = numberGame();
-      engine.pause();
-
-      // Act
-      const preview = engine.preview({ cell: HexCoord.ORIGIN, value: 4 });
-
-      // Assert
-      expect(preview).toEqual({
-        kind: 'rejected',
-        reason: 'the game is paused',
-      });
-    });
   });
 
   describe('move results', () => {
@@ -338,40 +323,55 @@ describe('GameEngine', () => {
       const result = engine.applyMove({ cell: HexCoord.ORIGIN, value: 3 });
 
       // Assert
-      expect(result).toEqual({ kind: 'rejected', reason: 'cell is taken' });
+      expect(result).toEqual({ kind: 'rejected', reason: 'cell-taken' });
     });
 
     type Engine = ReturnType<typeof numberGame>['engine'];
-    it.each([
+    describe.each([
       {
-        status: 'resolving',
-        reason: 'a move is still being resolved',
+        reason: 'resolving',
         reach: (engine: Engine) =>
           engine.applyMove({ cell: HexCoord.ORIGIN, value: 4 }),
       },
       {
-        status: 'paused',
-        reason: 'the game is paused',
+        reason: 'paused',
         reach: (engine: Engine) => engine.pause(),
       },
       {
-        status: 'finished',
-        reason: 'the game is over',
+        reason: 'finished',
         reach: (engine: Engine) => {
           engine.applyMove({ cell: HexCoord.ORIGIN, value: 4 });
           engine.resolutionDone();
         },
       },
-    ])('should_return_rejected_when_$status', ({ reason, reach }) => {
-      // Arrange
-      const { engine } = numberGame({ radius: 0 });
-      reach(engine);
+    ])('session $reason', ({ reason, reach }) => {
+      it('should_return_the_session_reason_when_previewing_outside_playing', () => {
+        // Arrange
+        const { engine, events } = numberGame({ radius: 0 });
+        reach(engine);
+        const eventCount = events.length;
 
-      // Act
-      const result = engine.applyMove({ cell: HexCoord.ORIGIN, value: 2 });
+        // Act
+        const preview = engine.preview({ cell: HexCoord.ORIGIN, value: 4 });
 
-      // Assert
-      expect(result).toEqual({ kind: 'rejected', reason });
+        // Assert
+        expect(preview).toEqual({ kind: 'rejected', reason });
+        expect(events).toHaveLength(eventCount);
+      });
+
+      it('should_return_and_emit_the_session_reason_when_applying_outside_playing', () => {
+        // Arrange
+        const { engine, events } = numberGame({ radius: 0 });
+        reach(engine);
+        const move = { cell: HexCoord.ORIGIN, value: 2 };
+
+        // Act
+        const result = engine.applyMove(move);
+
+        // Assert
+        expect(result).toEqual({ kind: 'rejected', reason });
+        expect(events.at(-1)).toEqual({ type: 'MoveRejected', move, reason });
+      });
     });
   });
 
@@ -705,7 +705,7 @@ describe('GameEngine', () => {
         _: RandomDealState,
         move: HexCoord,
       ): string | null {
-        return board.isEmpty(move) ? null : 'cell is taken';
+        return board.isEmpty(move) ? null : 'cell-taken';
       }
 
       protected apply(
@@ -829,7 +829,7 @@ describe('GameEngine', () => {
       const throwing = () => engine.applyMove({ cell: hex(1, 0), value: -1 });
 
       // Assert
-      expect(rejected).toEqual({ kind: 'rejected', reason: 'cell is taken' });
+      expect(rejected).toEqual({ kind: 'rejected', reason: 'cell-taken' });
       expect(throwing).toThrow('broken rule');
       expect(engine.canRedo).toBe(true);
       expect(engine.board.isEmpty(hex(1, 0))).toBe(true);

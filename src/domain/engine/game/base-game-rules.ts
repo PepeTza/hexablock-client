@@ -44,14 +44,15 @@ export abstract class BaseGameRules<
   TState extends GameState,
   TResolution,
   TEvent extends DomainEvent = DomainEvent,
-> implements IGameRules<TCell, TCoord, TMove, TState, TEvent> {
+  TReason extends string = string,
+> implements IGameRules<TCell, TCoord, TMove, TState, TEvent, TReason> {
   constructor(private readonly scoring: IScoringPolicy<TResolution>) {}
 
   play(
     board: Board<TCell, TCoord>,
     state: TState,
     move: TMove,
-  ): MoveOutcome<TState, TEvent> {
+  ): MoveOutcome<TState, TEvent, TReason> {
     const reason = this.validate(board, state, move);
     if (reason !== null) {
       return { kind: 'rejected', reason };
@@ -78,7 +79,7 @@ export abstract class BaseGameRules<
     board: Board<TCell, TCoord>,
     state: TState,
     move: TMove,
-  ): string | null;
+  ): TReason | null;
 
   /** Puts the validated move on the board. */
   protected abstract apply(

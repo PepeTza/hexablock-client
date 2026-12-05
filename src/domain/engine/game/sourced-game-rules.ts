@@ -43,7 +43,16 @@ export abstract class SourcedGameRules<
   TResolution,
   TSource extends IPrototype<TSource>,
   TEvent extends DomainEvent = DomainEvent,
-> extends BaseGameRules<TCell, TCoord, TMove, TState, TResolution, TEvent> {
+  TReason extends string = string,
+> extends BaseGameRules<
+  TCell,
+  TCoord,
+  TMove,
+  TState,
+  TResolution,
+  TEvent,
+  TReason
+> {
   protected resolve(
     board: Board<TCell, TCoord>,
     state: TState,

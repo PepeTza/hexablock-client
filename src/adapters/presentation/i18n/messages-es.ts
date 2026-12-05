@@ -3,6 +3,11 @@ import type { Messages } from './messages';
 /** Spanish texts (RF-19). */
 export const SPANISH: Messages = {
   common: {
+    moveRejected: {
+      resolving: 'Todavía se está resolviendo una jugada.',
+      paused: 'El juego está en pausa.',
+      finished: 'La partida ha terminado.',
+    },
     cancel: 'Cancelar',
     undo: 'Deshacer',
     redo: 'Rehacer',
@@ -135,7 +140,14 @@ export const SPANISH: Messages = {
     title: 'Demo de Fit',
     instructions: 'Arrastra una pieza o tócala y luego elige una celda.',
     resultNotLoaded: 'Figura completa. No se pudo cargar el resultado.',
-    moveRejected: 'Ese movimiento no es posible.',
+    moveRejected: {
+      'piece-not-pending': 'Elige una pieza de la bandeja.',
+      'piece-unavailable': 'Esa pieza no está disponible para esta jugada.',
+      'invalid-rotation': 'Gira la pieza en pasos completos.',
+      'same-position': 'La pieza ya está ahí.',
+      'outside-figure': 'Coloca la pieza dentro de la figura.',
+      'overlaps-piece': 'Esa pieza se superpone con otra.',
+    },
     empty: 'Vacía',
     tray: 'Bandeja',
     rotate: 'Rotar',
@@ -147,7 +159,10 @@ export const SPANISH: Messages = {
     starting: 'Iniciando el nivel…',
     levelUnavailable: 'Este nivel no está disponible. Elige otro.',
     instructions: 'Arrastra la pila a una celda vacía.',
-    moveRejected: 'Elige una celda vacía del tablero.',
+    moveRejected: {
+      'off-board': 'Elige una celda del tablero.',
+      'cell-taken': 'Esa celda ya tiene una pila.',
+    },
     sorting: 'Ordenando…',
     dropOnBoard: 'Suelta la pila sobre una celda del tablero.',
     goals: (goals, target) => `Metas: ${goals} / ${target}`,

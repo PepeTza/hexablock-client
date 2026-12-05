@@ -121,7 +121,7 @@ describe('Hexa Merge game session', () => {
       const controlMove = control.whenSliding(HexDirection.WEST);
 
       // Assert
-      expect(rejected.kind).toBe('rejected');
+      expect(rejected).toEqual({ kind: 'rejected', reason: 'no-tiles-moved' });
       expect(afterRejected.kind).toBe('applied');
       expect(controlMove.kind).toBe('applied');
       expect(game.occupiedCells()).toEqual(control.occupiedCells());
@@ -135,7 +135,7 @@ describe('Hexa Merge game session', () => {
       const result = game.whenSliding(new Direction('UP'));
 
       // Assert
-      expect(result.kind).toBe('rejected');
+      expect(result).toEqual({ kind: 'rejected', reason: 'invalid-direction' });
     });
   });
 

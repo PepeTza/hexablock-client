@@ -1,6 +1,9 @@
 import { Board } from '../../engine/board/board';
 import { BoardShape } from '../../engine/board/board-shape';
-import type { GameOutcome } from '../../engine/events/domain-event';
+import type {
+  DomainEvent,
+  GameOutcome,
+} from '../../engine/events/domain-event';
 import { GameEngine } from '../../engine/game/game-engine';
 import {
   SourcedGameRules,
@@ -49,6 +52,8 @@ export interface SortSetup<TCoord extends ICoord> {
   readonly goalTarget: number;
 }
 
+export type SortRejectionReason = 'off-board' | 'cell-taken';
+
 /**
  * Template Method: place the tray stack on an empty cell (RN-20), then
  * transfer top runs in cascade (RN-21, RN-22) and offer the next stack.
@@ -60,7 +65,9 @@ class SortGameRules<TCoord extends ICoord> extends SourcedGameRules<
   PlaceStackMove<TCoord>,
   SortGameState,
   SortResolution,
-  SortStackSource
+  SortStackSource,
+  DomainEvent,
+  SortRejectionReason
 > {
   constructor(
     scoring: SortScoringPolicy,
@@ -76,11 +83,11 @@ class SortGameRules<TCoord extends ICoord> extends SourcedGameRules<
     board: Board<ColorStack, TCoord>,
     _state: SortGameState,
     move: PlaceStackMove<TCoord>,
-  ): string | null {
+  ): SortRejectionReason | null {
     if (!board.contains(move.cell)) {
-      return 'Cell is not on the board';
+      return 'off-board';
     }
-    return board.isEmpty(move.cell) ? null : 'Cell already holds a stack';
+    return board.isEmpty(move.cell) ? null : 'cell-taken';
   }
 
   protected apply(

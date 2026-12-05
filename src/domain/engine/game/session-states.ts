@@ -2,6 +2,9 @@ import type { GameOutcome } from '../events/domain-event';
 
 /** The status of a game as the UI sees it (D-22). */
 export type GameStatus = 'playing' | 'resolving' | 'paused' | 'finished';
+export type SessionRejectionReason = Exclude<GameStatus, 'playing'>;
+export type MoveRejectionReason<TReason extends string = string> =
+  SessionRejectionReason | TReason;
 
 /**
  * What happened with a move, as the UI needs it (CU-02): rejected with its
@@ -9,8 +12,8 @@ export type GameStatus = 'playing' | 'resolving' | 'paused' | 'finished';
  * when the move ended the game, the pending outcome. The game reaches
  * `finished` with that outcome once the UI calls `resolutionDone`.
  */
-export type MoveResult =
-  | { readonly kind: 'rejected'; readonly reason: string }
+export type MoveResult<TReason extends string = string> =
+  | { readonly kind: 'rejected'; readonly reason: MoveRejectionReason<TReason> }
   | {
       readonly kind: 'applied';
       readonly points: number;
@@ -21,17 +24,20 @@ export type MoveResult =
  * What a session state may ask the engine to do. The engine gives the states
  * this small view of itself instead of its whole public interface.
  */
-export interface SessionContext<TMove> {
+export interface SessionContext<TMove, TReason extends string = string> {
   /** Plays the move on a copy and keeps it if applied. */
-  play(move: TMove): MoveResult;
+  play(move: TMove): MoveResult<TReason>;
   /** Emits `MoveRejected` without touching the game and returns the rejection. */
-  reject(move: TMove, reason: string): MoveResult;
+  reject(
+    move: TMove,
+    reason: MoveRejectionReason<TReason>,
+  ): MoveResult<TReason>;
   /** Undoes the last applied move if permitted and available (CU-04). */
   undo(): boolean;
   /** Redoes the last undone move if permitted and available (CU-05). */
   redo(): boolean;
   /** Replaces the current session state. */
-  moveTo(state: SessionState<TMove>): void;
+  moveTo(state: SessionState<TMove, TReason>): void;
   emitPaused(): void;
   emitResumed(): void;
   /** Moves to `FinishedState` and emits `GameOver`. */
@@ -47,7 +53,7 @@ export interface SessionContext<TMove> {
  * "rejected" means `MoveRejected` is emitted and the game stays as it was.
  * The transition table is in docs/use-cases.md, CU-06.
  */
-export abstract class SessionState<TMove> {
+export abstract class SessionState<TMove, TReason extends string = string> {
   abstract readonly status: GameStatus;
 
   /** How the game ended: `null` unless a state says otherwise. */
@@ -65,41 +71,50 @@ export abstract class SessionState<TMove> {
   }
 
   /** Plays or rejects `move`, and says which (CU-02). */
-  abstract applyMove(context: SessionContext<TMove>, move: TMove): MoveResult;
+  abstract applyMove(
+    context: SessionContext<TMove, TReason>,
+    move: TMove,
+  ): MoveResult<TReason>;
 
   /** Ignored unless a state says otherwise. */
-  undo(context: SessionContext<TMove>): boolean {
+  undo(context: SessionContext<TMove, TReason>): boolean {
     void context;
     return false;
   }
 
   /** Ignored unless a state says otherwise. */
-  redo(context: SessionContext<TMove>): boolean {
+  redo(context: SessionContext<TMove, TReason>): boolean {
     void context;
     return false;
   }
 
   /** Ignored unless a state says otherwise. */
-  pause(context: SessionContext<TMove>): void {
+  pause(context: SessionContext<TMove, TReason>): void {
     void context;
   }
 
   /** Ignored unless a state says otherwise. */
-  resume(context: SessionContext<TMove>): void {
+  resume(context: SessionContext<TMove, TReason>): void {
     void context;
   }
 
   /** Ignored unless a state says otherwise. */
-  resolutionDone(context: SessionContext<TMove>): void {
+  resolutionDone(context: SessionContext<TMove, TReason>): void {
     void context;
   }
 }
 
 /** In progress: accepts moves, undo/redo (staying playing) and pause. */
-export class PlayingState<TMove> extends SessionState<TMove> {
+export class PlayingState<
+  TMove,
+  TReason extends string = string,
+> extends SessionState<TMove, TReason> {
   readonly status = 'playing';
 
-  applyMove(context: SessionContext<TMove>, move: TMove): MoveResult {
+  applyMove(
+    context: SessionContext<TMove, TReason>,
+    move: TMove,
+  ): MoveResult<TReason> {
     const result = context.play(move);
     if (result.kind === 'applied') {
       context.moveTo(new ResolvingState(result.pendingOutcome));
@@ -107,15 +122,15 @@ export class PlayingState<TMove> extends SessionState<TMove> {
     return result;
   }
 
-  undo(context: SessionContext<TMove>): boolean {
+  undo(context: SessionContext<TMove, TReason>): boolean {
     return context.undo();
   }
 
-  redo(context: SessionContext<TMove>): boolean {
+  redo(context: SessionContext<TMove, TReason>): boolean {
     return context.redo();
   }
 
-  pause(context: SessionContext<TMove>): void {
+  pause(context: SessionContext<TMove, TReason>): void {
     context.moveTo(new PausedState(null));
     context.emitPaused();
   }
@@ -126,7 +141,10 @@ export class PlayingState<TMove> extends SessionState<TMove> {
  * rejected until it calls `resolutionDone`. The end of the game was already
  * evaluated when the move was applied, so it is kept here as `pending`.
  */
-export class ResolvingState<TMove> extends SessionState<TMove> {
+export class ResolvingState<
+  TMove,
+  TReason extends string = string,
+> extends SessionState<TMove, TReason> {
   readonly status = 'resolving';
 
   constructor(private readonly pending: GameOutcome | null) {
@@ -137,23 +155,29 @@ export class ResolvingState<TMove> extends SessionState<TMove> {
     return this.pending;
   }
 
-  applyMove(context: SessionContext<TMove>, move: TMove): MoveResult {
-    return context.reject(move, 'a move is still being resolved');
+  applyMove(
+    context: SessionContext<TMove, TReason>,
+    move: TMove,
+  ): MoveResult<TReason> {
+    return context.reject(move, 'resolving');
   }
 
   /** Pausing mid-animation drops the lock: on resume the animation is gone. */
-  pause(context: SessionContext<TMove>): void {
+  pause(context: SessionContext<TMove, TReason>): void {
     context.moveTo(new PausedState(this.pending));
     context.emitPaused();
   }
 
-  resolutionDone(context: SessionContext<TMove>): void {
+  resolutionDone(context: SessionContext<TMove, TReason>): void {
     continueAfter(context, this.pending);
   }
 }
 
 /** Paused by the player or by going to the background (RN-07). */
-export class PausedState<TMove> extends SessionState<TMove> {
+export class PausedState<
+  TMove,
+  TReason extends string = string,
+> extends SessionState<TMove, TReason> {
   readonly status = 'paused';
 
   constructor(private readonly pending: GameOutcome | null) {
@@ -164,18 +188,24 @@ export class PausedState<TMove> extends SessionState<TMove> {
     return this.pending;
   }
 
-  applyMove(context: SessionContext<TMove>, move: TMove): MoveResult {
-    return context.reject(move, 'the game is paused');
+  applyMove(
+    context: SessionContext<TMove, TReason>,
+    move: TMove,
+  ): MoveResult<TReason> {
+    return context.reject(move, 'paused');
   }
 
-  resume(context: SessionContext<TMove>): void {
+  resume(context: SessionContext<TMove, TReason>): void {
     context.emitResumed();
     continueAfter(context, this.pending);
   }
 }
 
 /** Victory or defeat: nothing but retry or quit, which start a new game. */
-export class FinishedState<TMove> extends SessionState<TMove> {
+export class FinishedState<
+  TMove,
+  TReason extends string = string,
+> extends SessionState<TMove, TReason> {
   readonly status = 'finished';
 
   constructor(private readonly finalOutcome: GameOutcome) {
@@ -186,14 +216,17 @@ export class FinishedState<TMove> extends SessionState<TMove> {
     return this.finalOutcome;
   }
 
-  applyMove(context: SessionContext<TMove>, move: TMove): MoveResult {
-    return context.reject(move, 'the game is over');
+  applyMove(
+    context: SessionContext<TMove, TReason>,
+    move: TMove,
+  ): MoveResult<TReason> {
+    return context.reject(move, 'finished');
   }
 }
 
 /** Back to playing, or to the end if the last move ended the game. */
-function continueAfter<TMove>(
-  context: SessionContext<TMove>,
+function continueAfter<TMove, TReason extends string>(
+  context: SessionContext<TMove, TReason>,
   pending: GameOutcome | null,
 ): void {
   if (pending === null) {

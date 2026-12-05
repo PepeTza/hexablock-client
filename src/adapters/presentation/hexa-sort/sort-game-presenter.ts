@@ -1,6 +1,8 @@
 import type { Either } from '@application/common/either';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
+import type { DomainEvent } from '@domain/engine/events/domain-event';
+import type { MoveRejectionReason } from '@domain/engine/game/session-states';
 import type { GameEngine } from '@domain/engine/game/game-engine';
 import { PlayClock } from '@domain/engine/game/play-clock';
 import type { IClock } from '@domain/engine/time/clock';
@@ -19,15 +21,23 @@ import {
   summarizeSortQuit,
   type PlaceStackMove,
   type SortGameState,
+  type SortRejectionReason,
 } from '@domain/variants/hexa-sort/sort-game';
 
+import type { Messages } from '../i18n/messages';
+import { LanguageTexts, type ITextSource } from '../i18n/text-source';
+
 import { GameSessionControls } from '../game-session/game-session-controls';
+
+export type SortMoveRejectionReason = MoveRejectionReason<SortRejectionReason>;
 
 export type SortGameSession<TCoord extends ICoord> = GameEngine<
   ColorStack,
   TCoord,
   PlaceStackMove<TCoord>,
-  SortGameState
+  SortGameState,
+  DomainEvent,
+  SortRejectionReason
 >;
 
 /** One cell as the screen draws it: its chips bottom to top, or `null`. */
@@ -64,7 +74,11 @@ export interface SortStepView<TCoord extends ICoord> {
  */
 export type SortPlacementView<TCoord extends ICoord> =
   | { readonly kind: 'placed'; readonly steps: readonly SortStepView<TCoord>[] }
-  | { readonly kind: 'rejected'; readonly reason: string };
+  | {
+      readonly kind: 'rejected';
+      readonly reason: SortMoveRejectionReason;
+      readonly message: string;
+    };
 
 /** Read-only view model rendered by `SortGameScreen`. */
 export interface SortGameViewModel<TCoord extends ICoord> {
@@ -104,6 +118,7 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
       FinishGameOutput
     >,
     clock: IClock,
+    private readonly texts: ITextSource = new LanguageTexts(),
   ) {
     this.playClock = new PlayClock(game, clock);
     this.controls = new GameSessionControls(game, () =>
@@ -126,6 +141,20 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
     };
   }
 
+  rejectionMessage(
+    reason: SortMoveRejectionReason,
+    messages: Messages = this.texts.messages(),
+  ): string {
+    if (
+      reason === 'resolving' ||
+      reason === 'paused' ||
+      reason === 'finished'
+    ) {
+      return messages.common.moveRejected[reason];
+    }
+    return messages.sort.moveRejected[reason];
+  }
+
   /**
    * Places the tray stack on `cell` (RN-20). Returns the steps of the
    * cascade, first the board with the placed stack, or the session's reason
@@ -143,7 +172,11 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
     const result = this.game.applyMove({ cell });
     stopListening();
     if (result.kind === 'rejected') {
-      return { kind: 'rejected', reason: result.reason };
+      return {
+        kind: 'rejected',
+        reason: result.reason,
+        message: this.rejectionMessage(result.reason),
+      };
     }
     // Frame 0 is the placement; frame i + 1 is the board after event i.
     const steps = cascadeFrames(before, { cell, stack }, events).map(

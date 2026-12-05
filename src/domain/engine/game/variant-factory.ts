@@ -26,6 +26,7 @@ import type { IProgressModel } from '../../progress/progress-model';
 export interface IGameSession<
   TMove = never,
   TState extends GameState = GameState,
+  TReason extends string = string,
 > {
   readonly seed: number | null;
   readonly state: TState;
@@ -33,7 +34,7 @@ export interface IGameSession<
   readonly outcome: GameOutcome | null;
   subscribe(listener: EventListener): () => void;
   /** Plays a move and says what happened (CU-02). */
-  readonly applyMove: (move: TMove) => MoveResult;
+  readonly applyMove: (move: TMove) => MoveResult<TReason>;
   pause(): void;
   resume(): void;
   resolutionDone(): void;
@@ -54,13 +55,16 @@ export interface VariantStartContext {
 export interface IVariantFactory<
   TMove = never,
   TState extends GameState = GameState,
+  TReason extends string = string,
 > {
   readonly gameId: GameId;
   /** Whether games of this variant use a seed (false for Hexa Fit). */
   readonly usesSeed: boolean;
   /** Whether games of this variant load a level definition (Fit, Sort). */
   readonly usesLevels: boolean;
-  createEngine(context: VariantStartContext): IGameSession<TMove, TState>;
+  createEngine(
+    context: VariantStartContext,
+  ): IGameSession<TMove, TState, TReason>;
   createProgressModel(): IProgressModel;
 }
 

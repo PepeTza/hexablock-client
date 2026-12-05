@@ -16,6 +16,7 @@ import {
   PlayingState,
   type GameStatus,
   type MoveResult,
+  type MoveRejectionReason,
   type SessionContext,
   type SessionState,
 } from './session-states';
@@ -27,10 +28,11 @@ export interface GameEngineConfig<
   TMove,
   TState extends GameState,
   TEvent extends DomainEvent = DomainEvent,
+  TReason extends string = string,
 > {
   readonly board: Board<TCell, TCoord>;
   readonly state: TState;
-  readonly rules: IGameRules<TCell, TCoord, TMove, TState, TEvent>;
+  readonly rules: IGameRules<TCell, TCoord, TMove, TState, TEvent, TReason>;
   /** The seed of the game, shown at the end (RN-05); `null` when the variant uses none (Hexa Fit). */
   readonly seed: number | null;
   /** Command history policy for undo and redo (defaults to `CommandHistory.disabled()`). */
@@ -73,21 +75,29 @@ export class GameEngine<
   TMove,
   TState extends GameState,
   TEvent extends DomainEvent = DomainEvent,
+  TReason extends string = string,
 > {
   readonly seed: number | null;
   private currentBoard: Board<TCell, TCoord>;
   private currentState: TState;
-  private session: SessionState<TMove> = new PlayingState();
-  private readonly rules: IGameRules<TCell, TCoord, TMove, TState, TEvent>;
+  private session: SessionState<TMove, TReason> = new PlayingState();
+  private readonly rules: IGameRules<
+    TCell,
+    TCoord,
+    TMove,
+    TState,
+    TEvent,
+    TReason
+  >;
   private readonly history: CommandHistory<TMove>;
   private readonly listeners = new Set<EventListener>();
   private readonly onListenerError: ListenerErrorHandler | undefined;
   /** Events of the current action, delivered when it is complete. */
   private readonly outbox: DomainEvent[] = [];
-  private readonly context: SessionContext<TMove>;
+  private readonly context: SessionContext<TMove, TReason>;
 
   private constructor(
-    config: GameEngineConfig<TCell, TCoord, TMove, TState, TEvent>,
+    config: GameEngineConfig<TCell, TCoord, TMove, TState, TEvent, TReason>,
   ) {
     this.currentBoard = config.board;
     this.currentState = config.state;
@@ -124,9 +134,10 @@ export class GameEngine<
     TMove,
     TState extends GameState,
     TEvent extends DomainEvent = DomainEvent,
+    TReason extends string = string,
   >(
-    config: GameEngineConfig<TCell, TCoord, TMove, TState, TEvent>,
-  ): GameEngine<TCell, TCoord, TMove, TState, TEvent> {
+    config: GameEngineConfig<TCell, TCoord, TMove, TState, TEvent, TReason>,
+  ): GameEngine<TCell, TCoord, TMove, TState, TEvent, TReason> {
     const engine = new GameEngine(config);
     engine.act(() => {
       engine.emit({ type: 'GameStarted' });
@@ -181,7 +192,7 @@ export class GameEngine<
    * applied with its points and the pending outcome if it ended the game.
    * What happens depends on the session state (D-22).
    */
-  applyMove(move: TMove): MoveResult {
+  applyMove(move: TMove): MoveResult<TReason> {
     return this.act(() => this.session.applyMove(this.context, move));
   }
 
@@ -213,9 +224,10 @@ export class GameEngine<
    * What `move` would do, without changing the game or emitting events
    * (CU-03). Only while playing: in any other status it is rejected.
    */
-  preview(move: TMove): MoveOutcome<TState, TEvent> {
-    if (this.status !== 'playing') {
-      return { kind: 'rejected', reason: `the game is ${this.status}` };
+  preview(move: TMove): MoveOutcome<TState, TEvent, TReason> {
+    const status = this.status;
+    if (status !== 'playing') {
+      return { kind: 'rejected', reason: status };
     }
     return this.rules.play(this.currentBoard.clone(), this.currentState, move);
   }
@@ -243,7 +255,7 @@ export class GameEngine<
    * Plays on a copy and keeps it only if the move is applied. If the rules
    * throw, nothing was kept and the error goes on to the caller (CU-02 A5).
    */
-  private play(move: TMove): MoveResult {
+  private play(move: TMove): MoveResult<TReason> {
     const beforeBoard = this.currentBoard;
     const beforeState = this.currentState;
     const draft = beforeBoard.clone();
@@ -292,7 +304,10 @@ export class GameEngine<
   }
 
   /** Emits `MoveRejected`; the game stays exactly as it was. */
-  private reject(move: TMove, reason: string): MoveResult {
+  private reject(
+    move: TMove,
+    reason: MoveRejectionReason<TReason>,
+  ): MoveResult<TReason> {
     this.emitEngine({ type: 'MoveRejected', move, reason });
     return { kind: 'rejected', reason };
   }
@@ -305,7 +320,7 @@ export class GameEngine<
   }
 
   /** An engine event, checked against its exact shape. */
-  private emitEngine(event: EngineEvent<TMove>): void {
+  private emitEngine(event: EngineEvent<TMove, TReason>): void {
     this.emit(event);
   }
 

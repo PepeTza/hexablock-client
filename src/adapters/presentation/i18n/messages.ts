@@ -1,3 +1,7 @@
+import type { SessionRejectionReason } from '@domain/engine/game/session-states';
+import type { FitRejectionReason } from '@domain/variants/hexa-fit/fit-rules';
+import type { SortRejectionReason } from '@domain/variants/hexa-sort/sort-game';
+
 /**
  * Every text the app shows, by screen (RF-19, HU06). Texts with values are
  * functions, so each language can place the value where its grammar needs
@@ -7,6 +11,7 @@
  */
 export interface Messages {
   readonly common: {
+    readonly moveRejected: Record<SessionRejectionReason, string>;
     readonly cancel: string;
     readonly undo: string;
     readonly redo: string;
@@ -132,7 +137,7 @@ export interface Messages {
     readonly title: string;
     readonly instructions: string;
     readonly resultNotLoaded: string;
-    readonly moveRejected: string;
+    readonly moveRejected: Record<FitRejectionReason, string>;
     readonly empty: string;
     readonly tray: string;
     readonly rotate: string;
@@ -145,7 +150,7 @@ export interface Messages {
     /** Shown when the chosen level cannot be found on the phone. */
     readonly levelUnavailable: string;
     readonly instructions: string;
-    readonly moveRejected: string;
+    readonly moveRejected: Record<SortRejectionReason, string>;
     readonly sorting: string;
     readonly dropOnBoard: string;
     readonly goals: (goals: number, target: number) => string;

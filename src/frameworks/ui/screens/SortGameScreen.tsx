@@ -276,8 +276,7 @@ function SortGameView<TCoord extends ICoord>({
       if (game.view.isResolving || game.view.isOver) return;
       const placement = game.place(coord);
       if (placement.kind === 'rejected') {
-        // The engine's reason is not translated (domain text): a fixed message.
-        setMessage((m) => m.sort.moveRejected);
+        setMessage((m) => game.rejectionMessage(placement.reason, m));
         return;
       }
       const { steps } = placement;

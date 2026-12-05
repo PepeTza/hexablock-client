@@ -72,7 +72,7 @@ describe('createHexSortGame', () => {
     // Assert: nothing changes (RN-20).
     expect(result).toMatchObject({
       kind: 'rejected',
-      reason: 'Cell already holds a stack',
+      reason: 'cell-taken',
     });
     expect(sort.stackOn(CENTER)).toEqual([3]);
     expect(sort.state.tray).toBe(tray);
@@ -95,7 +95,7 @@ describe('createHexSortGame', () => {
     // Assert
     expect(result).toMatchObject({
       kind: 'rejected',
-      reason: 'Cell is not on the board',
+      reason: 'off-board',
     });
   });
 
@@ -243,7 +243,7 @@ describe('createHexSortGame', () => {
       // Assert
       expect(result).toMatchObject({ pendingOutcome: 'defeat' });
       expect(sort.outcome).toBe('defeat');
-      expect(next).toEqual({ kind: 'rejected', reason: 'the game is over' });
+      expect(next).toEqual({ kind: 'rejected', reason: 'finished' });
     });
 
     it('should_keep_playing_when_the_cascade_frees_the_last_filled_cell', () => {

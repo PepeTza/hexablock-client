@@ -26,7 +26,10 @@ import {
   SqliteAudioSettingsStore,
   SqliteSettingsStore,
 } from '@adapters/persistence/sqlite-settings-store';
-import { LanguageTexts } from '@adapters/presentation/i18n/text-source';
+import {
+  LanguageTexts,
+  type ITextSource,
+} from '@adapters/presentation/i18n/text-source';
 import { SettingsPresenter } from '@adapters/presentation/settings/settings-presenter';
 import { ProgressSyncQueue } from '@adapters/queue/progress-sync-queue';
 import { ScoreSubmissionQueue } from '@adapters/queue/score-submission-queue';
@@ -268,6 +271,7 @@ export interface VariantWiring {
   ) => Promise<LevelDefinition | undefined>;
   /** Audio playback adapter for move effects (RF-18). */
   readonly audioPlayer: IAudioPlayer;
+  readonly texts: ITextSource;
 }
 
 /**
@@ -350,6 +354,7 @@ export function appVariants({
   loadFixedSeed,
   loadLevel,
   audioPlayer,
+  texts,
 }: VariantWiring): readonly VariantRegistration[] {
   const linesFactory = new LinesVariantFactory();
   const mergeFactory = new MergeVariantFactory();
@@ -392,7 +397,7 @@ export function appVariants({
       bundledLevels: FIT_LEVELS,
       levelValidator: createHexFitLevelValidator(),
       screen: fitGameScreen({
-        start: startFitWith(finishGame, audioPlayer, fitFactory),
+        start: startFitWith(finishGame, audioPlayer, fitFactory, texts),
         loadLevel: (levelId) => loadLevel(fitFactory.gameId, levelId),
         createProjection: createBoardProjection,
       }),
@@ -409,7 +414,7 @@ export function appVariants({
       bundledLevels: SORT_LEVELS,
       levelValidator: createHexSortLevelValidator(),
       screen: sortGameScreen({
-        start: startSortWith(finishGame, audioPlayer),
+        start: startSortWith(finishGame, audioPlayer, texts),
         loadLevel: (levelId) => loadLevel(SORT_FACTORY.gameId, levelId),
         loadSeed: (levelId) => loadFixedSeed(SORT_FACTORY, levelId),
         createProjection: createBoardProjection,
@@ -472,6 +477,7 @@ export function startFitWith(
   finishGame: VariantWiring['finishGame'],
   audioPlayer: IAudioPlayer,
   factory: FitVariantFactory = FIT_FACTORY,
+  texts?: ITextSource,
 ): (level: LevelDefinition) => FitGamePresenter<HexCoord> {
   return (level) => {
     const spec = factory.readLevel(level);
@@ -480,6 +486,7 @@ export function startFitWith(
       level.id,
       finishGame,
       GAME_CLOCK,
+      texts,
     );
   };
 }
@@ -492,6 +499,7 @@ export function startFitWith(
 export function startSortWith(
   finishGame: VariantWiring['finishGame'],
   audioPlayer: IAudioPlayer,
+  texts?: ITextSource,
 ): (level: LevelDefinition, seed?: number) => SortGamePresenter<HexCoord> {
   return (level, seed = Date.now() >>> 0) => {
     const spec = SORT_FACTORY.readLevel(level);
@@ -501,6 +509,7 @@ export function startSortWith(
       spec.goalTarget,
       finishGame,
       GAME_CLOCK,
+      texts,
     );
   };
 }
@@ -652,6 +661,7 @@ export function createAppServices(
   // Each variant registers its factory and its screen together (#241).
   const registrations = (deps.variants ?? appVariants)({
     finishGame,
+    texts,
     createBoardProjection: (origin, size) =>
       new HexBoardProjection(origin, size),
     loadFixedSeed: async (variant, levelId) => {

@@ -89,6 +89,8 @@ export function hasValidMove<
   return false;
 }
 
+export type MergeRejectionReason = 'invalid-direction' | 'no-tiles-moved';
+
 /**
  * Template Method + Memento (`SourcedGameRules`): slide tiles in one of the
  * board geometry's directions (RN-26, RN-28), merge compatible tiles that
@@ -111,7 +113,8 @@ export class MergeRules<
   MergeState,
   MergeResolution<TCoord, TCell>,
   IRandomSource,
-  MergeEvent<TCoord, TCell, TTarget>
+  MergeEvent<TCoord, TCell, TTarget>,
+  MergeRejectionReason
 > {
   private readonly spawnWeights: readonly WeightedEntry<TCell>[];
   private readonly targetSpec: IMergeTargetSpec<TCell, TTarget>;
@@ -130,15 +133,15 @@ export class MergeRules<
     board: Board<TCell, TCoord>,
     _state: MergeState,
     move: SlideMove,
-  ): string | null {
+  ): MergeRejectionReason | null {
     if (!board.geometry.directions.includes(move.direction)) {
-      return 'Slide direction does not belong to the board geometry';
+      return 'invalid-direction';
     }
     const preview = board.clone();
     const moved = slideTiles(preview, move.direction);
     const merges = mergeTiles(preview, move.direction);
     if (!moved && merges.length === 0) {
-      return 'Slide does not move any tile';
+      return 'no-tiles-moved';
     }
     return null;
   }
