@@ -60,7 +60,7 @@ What exists today, per variant:
 | Extension point | Required | Can reuse |
 |---|---|---|
 | Game presenter (`<Variant>GamePresenter<TCoord>`): receives the typed engine from its own start function, turns gestures into moves and builds a read-only view model; finishing calls the shared `FinishGame` service | Yes | The shape of `MergeGamePresenter` or `LinesGamePresenter` |
-| Board projection (`IBoardProjection<TCoord>`, `BoardProjectionFactory`): coordinate ↔ screen point | No | `HexBoardProjection` for hexagons |
+| Board projection (`IBoardProjection<TCoord>`, `BoardProjectionFactory`): maps coordinates to viewport centres and polygon vertices, and screen points back to coordinates | No | `HexBoardProjection` for hexagons |
 | Gesture helpers | No | `resolveHexSwipeDirection` (Merge), `previewLinesPlacement` (Lines) |
 | Menu entry (`MenuVariantEntry`: `gameId`, `name`, `progressKind`, `showStars`) | Yes | — |
 
@@ -86,7 +86,7 @@ each variant brings its whole game screen instead.
 
 | Extension point | Required | Can reuse |
 |---|---|---|
-| Game screen (`<Variant>GameScreen.tsx`), a Humble View of its presenter. The file exports a **screen factory** (`linesGameScreen(...)`) that receives the variant's own start function (and its seed loader and board projection, if it uses them) and returns a `GameScreen` | Yes | `HexCell`, `ColorStackCell`; the board layout (`BoardArea`, `fitBoard`, `PORTRAIT_LAYOUT`, D-30) and the pause menu (`GamePauseLayer`, D-29) |
+| Game screen (`<Variant>GameScreen.tsx`), a Humble View of its presenter. The file exports a **screen factory** (`linesGameScreen(...)`) that receives the variant's own start function (and its seed loader and board projection, if it uses them) and returns a `GameScreen` | Yes | `SkiaPolygonCanvas`, `ColorStackCell`; the board layout (`BoardArea`, `fitBoard`, `PORTRAIT_LAYOUT`, D-30) and the pause menu (`GamePauseLayer`, D-29) |
 | Game screen registration (`GameScreenRegistry`, `src/frameworks/ui/navigation/`): the `Variant` route renders the screen registered for its `gameId`, or "coming soon" | Filled by the composition root | — |
 
 ### Registration (layer 4, composition root)
@@ -252,7 +252,7 @@ variants are finished and polished.
 | Undo | `new CommandHistory({ allowancePerMove: 0, allowRedo: false })` | Reuses the engine's history |
 | Presenter | `QuestGamePresenter<TCoord>`: swipes to `SlideMove`, view model of the map | **New** |
 | Input | `resolveHexSwipeDirection` | Reused from Merge |
-| Screen | `QuestGameScreen.tsx`, cells drawn with `HexCell` | **New**, reusing the cell component |
+| Screen | `QuestGameScreen.tsx`, projection vertices drawn with `SkiaPolygonCanvas` | **New**, reusing the polygon canvas |
 | Factory | `HexaQuestFactory implements IVariantFactory<SlideMove, QuestState>` | **New** |
 
 ### How the Template Method steps fit

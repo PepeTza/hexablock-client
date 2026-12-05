@@ -15,10 +15,11 @@ export interface DemoScript<TMove> {
   readonly moves: readonly TMove[];
 }
 
-/** One cell of a demo frame, its centre measured at cell size 1. */
+/** One cell of a demo frame, its centre and corners measured at cell size 1. */
 export interface DemoCellView {
   readonly key: string;
   readonly center: BoardPoint;
+  readonly corners: readonly BoardPoint[];
   readonly look: CellLook;
 }
 
@@ -71,6 +72,7 @@ export class DemoReplay<
     return board.shape.coords.map((coord) => ({
       key: coord.key(),
       center: this.unit.centerOf(coord),
+      corners: this.unit.cornersOf(coord),
       look: this.renderer.look(board.cellAt(coord)),
     }));
   }

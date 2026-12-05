@@ -2,8 +2,14 @@ import type { BoardPoint } from '@adapters/presentation/board/board-projection';
 import { chipTowerLayers } from '@adapters/presentation/board/chip-tower';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { SkiaHexCanvas, type SkiaHexCell } from './SkiaHexCanvas';
+import { SkiaPolygonCanvas, type SkiaPolygonCell } from './SkiaPolygonCanvas';
 import { BOARD_COLORS } from '../theme/board-colors';
+
+/** Scale 1 draws the visible base size; chip scales are relative to it. */
+export type StackCornersAt = (
+  center: BoardPoint,
+  scale?: number,
+) => readonly BoardPoint[];
 
 export const STACK_CELL_COLOR = '#e8eef7';
 /**
@@ -46,26 +52,29 @@ function darker(hex: string): string {
 }
 
 /**
- * Computes the Skia hex primitives for a stack of chips around `point` in
+ * Computes the polygons for a stack of chips around `point` in
  * bottom-to-top painter's order (edge shadow then chip face per tile, `#249`).
  */
-export function chipStackHexCells(
+export function chipStackPolygons(
   point: BoardPoint,
   size: number,
   chips: readonly number[],
-): readonly SkiaHexCell[] {
-  const tile = size * TILE_SCALE;
+  cornersAt: StackCornersAt,
+): readonly SkiaPolygonCell[] {
   const edge = Math.max(1, size * EDGE_DEPTH);
   const layers = chipTowerLayers(chips.length, size);
-  const cells: SkiaHexCell[] = [];
+  const cells: SkiaPolygonCell[] = [];
   for (let index = 0; index < chips.length; index += 1) {
     const color = chips[index];
     if (color === undefined) continue;
     const y = point.y + (layers[index] ?? 0);
     const face = chipColor(color);
     cells.push(
-      { point: { x: point.x, y: y + edge }, size: tile, color: darker(face) },
-      { point: { x: point.x, y }, size: tile, color: face },
+      {
+        corners: cornersAt({ x: point.x, y: y + edge }, TILE_SCALE),
+        color: darker(face),
+      },
+      { corners: cornersAt({ x: point.x, y }, TILE_SCALE), color: face },
     );
   }
   return cells;
@@ -82,22 +91,22 @@ export function chipTowerTopY(
 }
 
 /**
- * Computes the Skia hex primitives for one board cell plus its chip stack
+ * Computes the polygons for one board cell plus its chip stack
  * (`#229`, `#249`).
  */
-export function colorStackHexCells(
+export function colorStackPolygons(
   point: BoardPoint,
   size: number,
   chips: readonly number[] | null,
-): readonly SkiaHexCell[] {
-  const base: SkiaHexCell = {
-    point,
-    size,
+  cornersAt: StackCornersAt,
+): readonly SkiaPolygonCell[] {
+  const base: SkiaPolygonCell = {
+    corners: cornersAt(point),
     color: chips === null ? BOARD_COLORS.emptyCell : STACK_CELL_COLOR,
   };
   return chips === null
     ? [base]
-    : [base, ...chipStackHexCells(point, size, chips)];
+    : [base, ...chipStackPolygons(point, size, chips, cornersAt)];
 }
 
 export interface SortPlayAreaCell {
@@ -105,24 +114,25 @@ export interface SortPlayAreaCell {
   readonly chips: readonly number[] | null;
 }
 
-export interface SortPlayAreaCells {
-  readonly cells: readonly SkiaHexCell[];
-  readonly floatingCells: readonly SkiaHexCell[];
+export interface SortPlayAreaPolygons {
+  readonly cells: readonly SkiaPolygonCell[];
+  readonly floatingCells: readonly SkiaPolygonCell[];
 }
 
 /**
- * Composes every Skia hex cell for Hexa Sort's board and tray in painter's
+ * Composes every polygon for Hexa Sort's board and tray in painter's
  * order: all board cell bases first, then board stacks (in caller order),
  * then the tray base, then the tray stack either inline or in
  * `floatingCells` while dragging. Translating by `offset` lets the backing
  * Skia canvas include bleed around the play area without clipping dragged stacks.
  */
-export function buildSortPlayAreaCells({
+export function buildSortPlayAreaPolygons({
   boardCells,
   trayCenter,
   trayChips,
   cellSize,
   draggingTray,
+  cornersAt,
   offset = { x: 0, y: 0 },
 }: {
   readonly boardCells: readonly SortPlayAreaCell[];
@@ -130,35 +140,37 @@ export function buildSortPlayAreaCells({
   readonly trayChips: readonly number[];
   readonly cellSize: number;
   readonly draggingTray: boolean;
+  readonly cornersAt: StackCornersAt;
   readonly offset?: BoardPoint;
-}): SortPlayAreaCells {
+}): SortPlayAreaPolygons {
   const shift = (point: BoardPoint): BoardPoint => ({
     x: point.x + offset.x,
     y: point.y + offset.y,
   });
-  const cells: SkiaHexCell[] = [];
+  const cells: SkiaPolygonCell[] = [];
   for (const { chips, point } of boardCells) {
     cells.push({
-      point: shift(point),
-      size: cellSize,
+      corners: cornersAt(shift(point)),
       color: chips === null ? BOARD_COLORS.emptyCell : STACK_CELL_COLOR,
     });
   }
   for (const { chips, point } of boardCells) {
     if (chips !== null) {
-      cells.push(...chipStackHexCells(shift(point), cellSize, chips));
+      cells.push(
+        ...chipStackPolygons(shift(point), cellSize, chips, cornersAt),
+      );
     }
   }
   const shiftedTrayCenter = shift(trayCenter);
   cells.push({
-    point: shiftedTrayCenter,
-    size: cellSize,
+    corners: cornersAt(shiftedTrayCenter),
     color: STACK_CELL_COLOR,
   });
-  const trayStackCells = chipStackHexCells(
+  const trayStackCells = chipStackPolygons(
     shiftedTrayCenter,
     cellSize,
     trayChips,
+    cornersAt,
   );
   if (!draggingTray) {
     cells.push(...trayStackCells);
@@ -170,7 +182,7 @@ export function buildSortPlayAreaCells({
 }
 
 /**
- * Standalone chip-count label centred on top of a tower's topmost hex tile.
+ * Standalone chip-count label centred on top of a tower's topmost tile.
  */
 export function StackCountLabel({
   left,
@@ -209,13 +221,14 @@ export function StackCountLabel({
 }
 
 /**
- * Chips drawn as a Skia tower of hex tiles around `point` (used when chips
+ * Chips drawn as a Skia tower of tiles around `point` (used when chips
  * fly between stacks during a cascade, `#229`, `#249`).
  */
 export function ChipStack({
   point,
   size,
   chips,
+  cornersAt,
   showCount = true,
   width = point.x * 2,
   height = point.y + size,
@@ -223,6 +236,7 @@ export function ChipStack({
   readonly point: BoardPoint;
   readonly size: number;
   readonly chips: readonly number[];
+  readonly cornersAt: StackCornersAt;
   readonly showCount?: boolean;
   readonly width?: number;
   readonly height?: number;
@@ -230,10 +244,10 @@ export function ChipStack({
   const top = chipTowerTopY(point.y, chips.length, size);
   return (
     <View style={{ width, height }} pointerEvents="none">
-      <SkiaHexCanvas
+      <SkiaPolygonCanvas
         width={width}
         height={height}
-        cells={chipStackHexCells(point, size, chips)}
+        cells={chipStackPolygons(point, size, chips, cornersAt)}
         preserveOrder
       />
       {showCount && chips.length > 0 && (

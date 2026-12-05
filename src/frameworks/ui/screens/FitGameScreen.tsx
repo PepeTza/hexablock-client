@@ -23,7 +23,10 @@ import Animated, {
 
 import { FitPieceTarget } from '../components/FitPieceTarget';
 import { GamePauseLayer } from '../components/GamePauseLayer';
-import { SkiaHexCanvas, type SkiaHexCell } from '../components/SkiaHexCanvas';
+import {
+  SkiaPolygonCanvas,
+  type SkiaPolygonCell,
+} from '../components/SkiaPolygonCanvas';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
 import { BoardArea } from '../layout/BoardArea';
 import type {
@@ -351,31 +354,33 @@ function FitGameView<TCoord extends ICoord>({
             return {
               id,
               center,
-              points: cells.map((cell) => trayProjection.centerOf(cell)),
+              cells,
+              trayProjection,
             };
           });
-          const canvasCells: SkiaHexCell[] = [];
-          const floatingCells: SkiaHexCell[] = [];
+          const canvasCells: SkiaPolygonCell[] = [];
+          const floatingCells: SkiaPolygonCell[] = [];
           const addFloatingCell = (
             id: PieceId,
             point: BoardPoint,
             origin: BoardPoint,
-            cellSize: number,
+            cellProjection: IBoardProjection<TCoord>,
           ) => {
             floatingCells.push({
-              point: { x: point.x - origin.x, y: point.y - origin.y },
-              size: cellSize,
+              corners: cellProjection.cornersAt(
+                { x: point.x - origin.x, y: point.y - origin.y },
+                0.94,
+              ),
               color: pieceColor(id),
             });
           };
           for (const { coord, pieceId, center, origin } of board) {
             const dragging = pieceId !== undefined && pieceId === draggedPiece;
             if (dragging) {
-              addFloatingCell(pieceId, center, origin, size * 0.94);
+              addFloatingCell(pieceId, center, origin, projection);
             }
             canvasCells.push({
-              point: center,
-              size: size * 0.94,
+              corners: projection.cornersOf(coord, 0.94),
               color: highlighted.has(coord.key())
                 ? previewColor
                 : pieceId === undefined || dragging
@@ -383,14 +388,18 @@ function FitGameView<TCoord extends ICoord>({
                   : pieceColor(pieceId),
             });
           }
-          for (const { id, center, points } of tray) {
-            for (const point of points) {
+          for (const { id, center, cells, trayProjection } of tray) {
+            for (const cell of cells) {
               if (id === draggedPiece) {
-                addFloatingCell(id, point, center, pieceSize * 0.94);
+                addFloatingCell(
+                  id,
+                  trayProjection.centerOf(cell),
+                  center,
+                  trayProjection,
+                );
               } else {
                 canvasCells.push({
-                  point,
-                  size: pieceSize * 0.94,
+                  corners: trayProjection.cornersOf(cell, 0.94),
                   color: pieceColor(id),
                 });
               }
@@ -404,7 +413,7 @@ function FitGameView<TCoord extends ICoord>({
               >
                 <Text style={styles.trayLabel}>{t.fit.tray}</Text>
               </View>
-              <SkiaHexCanvas
+              <SkiaPolygonCanvas
                 width={edge}
                 height={height}
                 cells={canvasCells}

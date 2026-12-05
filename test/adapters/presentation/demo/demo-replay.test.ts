@@ -6,6 +6,21 @@ import {
 } from '@test/builders/demo-test-builder';
 
 describe('DemoReplay', () => {
+  it('should_expose_unit_corners_when_reading_a_demo_frame', () => {
+    // Arrange
+    const demo = aPaintDemo();
+
+    // Act
+    const frame = demo.frame;
+
+    // Assert
+    for (const { center, corners } of frame) {
+      expect(corners).toHaveLength(6);
+      expect(corners[2]?.x).toBeCloseTo(center.x);
+      expect(corners[2]?.y).toBeCloseTo(center.y + 1);
+    }
+  });
+
   it('should_replay_the_same_frames_when_the_demo_runs_twice', () => {
     // Arrange
     const first = playThrough(aPaintDemo());

@@ -8,6 +8,10 @@ export interface BoardPoint {
 /** Presentation adapter boundary for mapping between board and screen. */
 export interface IBoardProjection<TCoord extends ICoord> {
   centerOf(coord: TCoord): BoardPoint;
+  /** Cell vertices in viewport coordinates, at full size by default. */
+  cornersOf(coord: TCoord, scale?: number): readonly BoardPoint[];
+  /** Vertices around a viewport point, at full size by default. */
+  cornersAt(center: BoardPoint, scale?: number): readonly BoardPoint[];
   coordAt(point: BoardPoint): TCoord;
 }
 

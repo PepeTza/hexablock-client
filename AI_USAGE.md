@@ -2526,6 +2526,25 @@ One entry per significant use. Copy the template.
   - All four game screens and main menu previews now share a single Skia canvas
     path, unblocking geometry-driven cell polygons in `#250`.
 
+### Geometry-defined cell polygons on Skia canvas (closes #250)
+
+- **Tool / model:** OpenAI Codex (`gpt-6.2-sol`) + Antigravity (Gemini 4 Neon, audit).
+- **Issue / PR:** Closes #250 (branch `refactor/250-geometry-polygon-cells`).
+- **Result:** Extended `IBoardProjection<TCoord>` with `cornersOf(coord, scale)`
+  and `cornersAt(center, scale)` implemented by `HexBoardProjection`, added
+  unit `corners` to `DemoCellView` in `DemoReplay`, replaced `SkiaHexCanvas.tsx`
+  with generic `SkiaPolygonCanvas.tsx` (`appendPolygon`, `buildPolygonLayers`,
+  `buildOrderedPolygonLayers`), and updated all four game screens,
+  `ColorStackCell.tsx`, `VariantDemo.tsx`, and `docs/EXTENSIBILITY.md` so no UI
+  component assumes hexagon geometry; added `SquareProjection` (4 vertices) and
+  projection/polygon unit tests.
+- **Team modifications:** Audited by Antigravity for visual scale parity across
+  Fit, Lines, Merge, Sort, and menu demos and verified zero remaining hex math
+  inside `src/frameworks/ui/`.
+- **Lessons / limitations:**
+  - Computing cell and tower vertices through `IBoardProjection` keeps Skia
+    rendering completely geometry-agnostic without losing painter draw order.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.

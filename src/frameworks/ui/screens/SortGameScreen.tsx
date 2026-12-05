@@ -29,14 +29,15 @@ import Reanimated, {
 } from 'react-native-reanimated';
 
 import {
-  buildSortPlayAreaCells,
+  buildSortPlayAreaPolygons,
   ChipStack,
+  type StackCornersAt,
   chipColor,
   chipTowerTopY,
   StackCountLabel,
 } from '../components/ColorStackCell';
 import { GamePauseLayer } from '../components/GamePauseLayer';
-import { SkiaHexCanvas } from '../components/SkiaHexCanvas';
+import { SkiaPolygonCanvas } from '../components/SkiaPolygonCanvas';
 import type {
   GameScreen,
   GameScreenProps,
@@ -397,6 +398,8 @@ function SortGameView<TCoord extends ICoord>({
             size,
           );
           const cellSize = size * CELL_SCALE;
+          const cornersAt: StackCornersAt = (center, scale = 1) =>
+            projection.cornersAt(center, CELL_SCALE * scale);
           // Top to bottom: a tall tower covers part of the cell above it (#249).
           const cellsTopToBottom = [...board]
             .map(({ coord, chips }) => ({
@@ -408,17 +411,19 @@ function SortGameView<TCoord extends ICoord>({
           // Bleed around the play area prevents clipping the dragged tower
           // when crossing the top row or edges of the board.
           const canvasBleed = cellSize * 2 + headroom;
-          const { cells: canvasCells, floatingCells } = buildSortPlayAreaCells({
-            boardCells: cellsTopToBottom.map(({ chips, center }) => ({
-              point: { x: boardLeft + center.x, y: center.y },
-              chips,
-            })),
-            trayCenter,
-            trayChips: view.tray,
-            cellSize,
-            draggingTray,
-            offset: { x: canvasBleed, y: canvasBleed },
-          });
+          const { cells: canvasCells, floatingCells } =
+            buildSortPlayAreaPolygons({
+              boardCells: cellsTopToBottom.map(({ chips, center }) => ({
+                point: { x: boardLeft + center.x, y: center.y },
+                chips,
+              })),
+              trayCenter,
+              trayChips: view.tray,
+              cellSize,
+              draggingTray,
+              cornersAt,
+              offset: { x: canvasBleed, y: canvasBleed },
+            });
 
           drop.current = (finger) => {
             const origin = boardOrigin.current;
@@ -442,7 +447,7 @@ function SortGameView<TCoord extends ICoord>({
                 pointerEvents="none"
                 style={[styles.cell, { left: -canvasBleed, top: -canvasBleed }]}
               >
-                <SkiaHexCanvas
+                <SkiaPolygonCanvas
                   width={playWidth + canvasBleed * 2}
                   height={playHeight + canvasBleed * 2}
                   cells={canvasCells}
@@ -503,6 +508,7 @@ function SortGameView<TCoord extends ICoord>({
                     from={projection.centerOf(flight.from)}
                     to={projection.centerOf(flight.to)}
                     size={cellSize}
+                    cornersAt={cornersAt}
                     chips={flight.chips}
                     progress={flightProgress}
                   />
@@ -584,12 +590,14 @@ function FlyingChips({
   size,
   chips,
   progress,
+  cornersAt,
 }: {
   from: BoardPoint;
   to: BoardPoint;
   size: number;
   chips: readonly number[];
   progress: Animated.Value;
+  cornersAt: StackCornersAt;
 }) {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
@@ -627,6 +635,7 @@ function FlyingChips({
         point={{ x: size, y: size + headroom }}
         size={size}
         chips={chips}
+        cornersAt={cornersAt}
         showCount={false}
         width={width}
         height={height}
