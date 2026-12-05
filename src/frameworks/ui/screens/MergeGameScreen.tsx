@@ -14,7 +14,10 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { GamePauseLayer } from '../components/GamePauseLayer';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
 import { BoardArea } from '../layout/BoardArea';
-import { SkiaHexCanvas, type SkiaHexCell } from '../components/SkiaHexCanvas';
+import {
+  SkiaPolygonCanvas,
+  type SkiaPolygonCell,
+} from '../components/SkiaPolygonCanvas';
 import type {
   GameScreen,
   GameScreenProps,
@@ -223,17 +226,16 @@ function MergeGameView<TCoord extends ICoord>({
             center: projection.centerOf(coord),
             tileStyle: value === null ? null : styleForTile(value),
           }));
-          const canvasCells: SkiaHexCell[] = cells.map(
-            ({ center, tileStyle }) => ({
-              point: center,
-              size: cellSize,
+          const canvasCells: SkiaPolygonCell[] = cells.map(
+            ({ coord, tileStyle }) => ({
+              corners: projection.cornersOf(coord, 0.92),
               color: tileStyle?.background ?? BOARD_COLORS.emptyCell,
             }),
           );
           return (
             <GestureDetector gesture={pan}>
               <View testID="merge-board" style={{ width, height }}>
-                <SkiaHexCanvas
+                <SkiaPolygonCanvas
                   width={width}
                   height={height}
                   cells={canvasCells}

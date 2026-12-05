@@ -27,6 +27,21 @@ export class HexBoardProjection implements IBoardProjection<HexCoord> {
     };
   }
 
+  cornersOf(coord: HexCoord, scale = 1): readonly BoardPoint[] {
+    return this.cornersAt(this.centerOf(coord), scale);
+  }
+
+  cornersAt(center: BoardPoint, scale = 1): readonly BoardPoint[] {
+    const radius = this.size * scale;
+    return Array.from({ length: 6 }, (_, side) => {
+      const angle = (Math.PI / 180) * (60 * side - 30);
+      return {
+        x: center.x + radius * Math.cos(angle),
+        y: center.y + radius * Math.sin(angle),
+      };
+    });
+  }
+
   coordAt({ x, y }: BoardPoint): HexCoord {
     const dx = (x - this.origin.x) / this.size;
     const dy = (y - this.origin.y) / this.size;

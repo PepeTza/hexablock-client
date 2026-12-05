@@ -25,7 +25,10 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { GamePauseLayer } from '../components/GamePauseLayer';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
 import { BoardArea } from '../layout/BoardArea';
-import { SkiaHexCanvas, type SkiaHexCell } from '../components/SkiaHexCanvas';
+import {
+  SkiaPolygonCanvas,
+  type SkiaPolygonCell,
+} from '../components/SkiaPolygonCanvas';
 import type {
   GameScreen,
   GameScreenProps,
@@ -319,9 +322,8 @@ function LinesGameView<TCoord extends ICoord>({
       y: trayTop + size * LINES_TRAY.pieceCenterY,
     });
 
-    const canvasCells: SkiaHexCell[] = [];
+    const canvasCells: SkiaPolygonCell[] = [];
     for (const { coord, occupied } of view.board) {
-      const center = projection.centerOf(coord);
       const clearing = dragPreview?.preview.clearing.some(
         (cell) => cell.key() === coord.key(),
       );
@@ -337,7 +339,7 @@ function LinesGameView<TCoord extends ICoord>({
           : occupied
             ? PLACED_CELL_COLOR
             : BOARD_COLORS.emptyCell;
-      canvasCells.push({ point: center, size: size * 0.91, color });
+      canvasCells.push({ corners: projection.cornersOf(coord, 0.91), color });
     }
 
     view.tray.forEach((cells, slot) => {
@@ -351,8 +353,7 @@ function LinesGameView<TCoord extends ICoord>({
             : '#2859aa';
       for (const coord of cells) {
         canvasCells.push({
-          point: trayProjection.centerOf(coord),
-          size: size * 0.55,
+          corners: trayProjection.cornersOf(coord, 0.55 / 0.63),
           color,
         });
       }
@@ -363,10 +364,9 @@ function LinesGameView<TCoord extends ICoord>({
     const floatingColor = dragPreview?.preview.valid
       ? '#4eaa84b0'
       : '#db6b6ba8';
-    const floatingCells: SkiaHexCell[] = activeGhostCells
+    const floatingCells: SkiaPolygonCell[] = activeGhostCells
       ? activeGhostCells.map((coord) => ({
-          point: ghostProjection.centerOf(coord),
-          size: size * 0.87,
+          corners: ghostProjection.cornersOf(coord, 0.87),
           color: floatingColor,
         }))
       : [];
@@ -395,7 +395,7 @@ function LinesGameView<TCoord extends ICoord>({
           } = drawAt(size, edge);
           return (
             <View style={{ width: edge, height: playHeight }}>
-              <SkiaHexCanvas
+              <SkiaPolygonCanvas
                 width={edge}
                 height={playHeight}
                 cells={canvasCells}

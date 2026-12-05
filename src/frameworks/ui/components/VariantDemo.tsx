@@ -7,13 +7,13 @@ import type { DemoFactory } from '@adapters/presentation/demo/menu-demo-registry
 
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import { SkiaHexCanvas, type SkiaHexCell } from './SkiaHexCanvas';
+import { SkiaPolygonCanvas, type SkiaPolygonCell } from './SkiaPolygonCanvas';
 
 /** How the menu demos play and look (#118, D-31), in one place. */
 const MENU_DEMO = {
   /** Time between two moves: slow enough to follow each one. */
   stepMs: 700,
-  /** Share of a cell its hexagon fills, leaving a thin gap between cells. */
+  /** Share of a cell its polygon fills, leaving a thin gap between cells. */
   cellFill: 0.92,
   /** Size of a label's text, as a share of the cell size. */
   labelScale: 0.6,
@@ -55,22 +55,33 @@ export function VariantDemo({ create }: VariantDemoProps) {
     <View pointerEvents="none" style={styles.demo}>
       <BoardArea extent={extent}>
         {({ cellSize, width, height, origin }) => {
-          const cells = frame.map(({ key, center, look }) => ({
+          const cells = frame.map(({ key, center, corners, look }) => ({
             key,
             look,
+            corners: corners.map((corner) => ({
+              x:
+                origin.x +
+                (center.x + (corner.x - center.x) * MENU_DEMO.cellFill) *
+                  cellSize,
+              y:
+                origin.y +
+                (center.y + (corner.y - center.y) * MENU_DEMO.cellFill) *
+                  cellSize,
+            })),
             point: {
               x: origin.x + center.x * cellSize,
               y: origin.y + center.y * cellSize,
             },
           }));
-          const canvasCells: SkiaHexCell[] = cells.map(({ point, look }) => ({
-            point,
-            size: cellSize * MENU_DEMO.cellFill,
-            color: look.color,
-          }));
+          const canvasCells: SkiaPolygonCell[] = cells.map(
+            ({ corners, look }) => ({
+              corners,
+              color: look.color,
+            }),
+          );
           return (
             <View style={{ width, height }}>
-              <SkiaHexCanvas
+              <SkiaPolygonCanvas
                 width={width}
                 height={height}
                 cells={canvasCells}
