@@ -2493,6 +2493,25 @@ One entry per significant use. Copy the template.
   - Running Skia with `preserveOrder` coalesces consecutive same-color runs without
     reordering layers that depend on top-to-bottom and bottom-to-top painter order.
 
+### Translatable reason codes for rejected moves (#240)
+
+- **Tool / model:** OpenAI Codex (`gpt-6.2-sol`) + Antigravity (Gemini 4 Neon, audit and test expansion).
+- **Issue / PR:** Closes #240 (branch `feat/240-move-reason-codes`).
+- **Result:** Replaced all English rejection strings in `src/domain` with typed
+  session (`resolving | paused | finished`) and variant reason codes propagated
+  generically (`TReason extends string`) through `IGameRules`, `BaseGameRules`,
+  `SourcedGameRules`, `GameEngine`, `IVariantFactory`, and `ApplyMoveUseCase`;
+  added complete English and Spanish `Messages` catalogs, updated
+  `FitGamePresenter` / `SortGamePresenter` and `FitGameScreen` /
+  `SortGameScreen` to translate codes reactively across language changes, and
+  updated `docs/architecture.md` (D-26) and `docs/implementation-plan.md` (§7).
+- **Team modifications:** Antigravity audited Codex's diff and expanded
+  `fit-game-presenter.test.ts` and `sort-game-presenter.test.ts` so every Fit,
+  Sort, and session rejection code is asserted in both English and Spanish.
+- **Lessons / limitations:**
+  - Parameterizing `TReason extends string = string` lets the engine transport
+    narrower variant unions with zero type casts and zero variant branches.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.

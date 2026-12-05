@@ -191,7 +191,7 @@ describe('Hexa Fit core', () => {
     // Assert
     expect(result).toEqual({
       kind: 'rejected',
-      reason: 'A piece cell is outside the figure',
+      reason: 'outside-figure',
     });
     expect(game.board.isEmpty(origin)).toBe(true);
     expect(game.state).toBe(before);
@@ -213,7 +213,7 @@ describe('Hexa Fit core', () => {
     // Assert
     expect(result).toEqual({
       kind: 'rejected',
-      reason: 'A piece cell overlaps a placed piece',
+      reason: 'overlaps-piece',
     });
     expect(game.board.isEmpty(origin)).toBe(true);
     expect(game.board.cellAt(new HexCoord(-1, 1))).toBe(0);
@@ -232,7 +232,7 @@ describe('Hexa Fit core', () => {
     // Assert
     expect(result).toEqual({
       kind: 'rejected',
-      reason: 'The piece is not pending',
+      reason: 'piece-not-pending',
     });
     expect(game.board.isEmpty(east)).toBe(true);
     expect(game.state.pendingPieces.map((entry) => entry.id)).toEqual([1]);

@@ -1,3 +1,5 @@
+import type { MoveRejectionReason } from '../game/session-states';
+
 /**
  * Something that happened in a game, told to whoever listens: the UI to
  * animate, audio to play a sound, autosave to store the game (Observer,
@@ -35,11 +37,14 @@ export interface MoveApplied<TMove> extends DomainEvent {
   readonly points: number;
 }
 
-export interface MoveRejected<TMove> extends DomainEvent {
+export interface MoveRejected<
+  TMove = unknown,
+  TReason extends string = string,
+> extends DomainEvent {
   readonly type: 'MoveRejected';
   readonly move: TMove;
   /** Why: a rule of the variant, or that the game is not in progress. */
-  readonly reason: string;
+  readonly reason: MoveRejectionReason<TReason>;
 }
 
 export interface MoveUndone<TMove> extends DomainEvent {
@@ -67,10 +72,10 @@ export interface GameOver extends DomainEvent {
 }
 
 /** Every event the engine itself emits. */
-export type EngineEvent<TMove> =
+export type EngineEvent<TMove = unknown, TReason extends string = string> =
   | GameStarted
   | MoveApplied<TMove>
-  | MoveRejected<TMove>
+  | MoveRejected<TMove, TReason>
   | MoveUndone<TMove>
   | MoveRedone<TMove>
   | GamePaused

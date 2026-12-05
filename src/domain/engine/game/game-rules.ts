@@ -2,13 +2,15 @@ import type { Board } from '../board/board';
 import type { DomainEvent, GameOutcome } from '../events/domain-event';
 import type { ICoord } from '../geometry/coord';
 import type { GameState } from './game-state';
+import type { MoveRejectionReason } from './session-states';
 
 /** The result of playing a move: rejected, or applied with its new state. */
 export type MoveOutcome<
   TState extends GameState,
   TEvent extends DomainEvent = DomainEvent,
+  TReason extends string = string,
 > =
-  | { readonly kind: 'rejected'; readonly reason: string }
+  | { readonly kind: 'rejected'; readonly reason: MoveRejectionReason<TReason> }
   | {
       readonly kind: 'applied';
       readonly state: TState;
@@ -38,10 +40,11 @@ export interface IGameRules<
   TMove,
   TState extends GameState,
   TEvent extends DomainEvent = DomainEvent,
+  TReason extends string = string,
 > {
   play(
     board: Board<TCell, TCoord>,
     state: TState,
     move: TMove,
-  ): MoveOutcome<TState, TEvent>;
+  ): MoveOutcome<TState, TEvent, TReason>;
 }

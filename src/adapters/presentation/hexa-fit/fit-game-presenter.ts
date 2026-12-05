@@ -1,6 +1,8 @@
 import type { Either } from '@application/common/either';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
+import type { DomainEvent } from '@domain/engine/events/domain-event';
+import type { MoveRejectionReason } from '@domain/engine/game/session-states';
 import type { GameEngine } from '@domain/engine/game/game-engine';
 import { PlayClock } from '@domain/engine/game/play-clock';
 import type { IClock } from '@domain/engine/time/clock';
@@ -11,16 +13,26 @@ import {
   summarizeFitQuit,
   summarizeFitVictory,
 } from '@domain/variants/hexa-fit/fit-game';
-import type { FitMove } from '@domain/variants/hexa-fit/fit-rules';
+import type {
+  FitMove,
+  FitRejectionReason,
+} from '@domain/variants/hexa-fit/fit-rules';
 import type { FitState, PieceId } from '@domain/variants/hexa-fit/fit-state';
 
+import type { Messages } from '../i18n/messages';
+import { LanguageTexts, type ITextSource } from '../i18n/text-source';
+
 import { GameSessionControls } from '../game-session/game-session-controls';
+
+export type FitMoveRejectionReason = MoveRejectionReason<FitRejectionReason>;
 
 export type FitGameSession<TCoord extends ICoord> = GameEngine<
   PieceId,
   TCoord,
   FitMove<TCoord>,
-  FitState<TCoord>
+  FitState<TCoord>,
+  DomainEvent,
+  FitRejectionReason
 >;
 
 /** Presenter: exposes Fit board, tray and session actions independently of board geometry. */
@@ -40,6 +52,7 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
       FinishGameOutput
     >,
     clock: IClock,
+    private readonly texts: ITextSource = new LanguageTexts(),
   ) {
     this.pieceCount = game.state.pendingPieces.length;
     this.playClock = new PlayClock(game, clock);
@@ -83,15 +96,29 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
     };
   }
 
-  place(pieceId: PieceId, anchor: TCoord): string | null {
+  rejectionMessage(
+    reason: FitMoveRejectionReason,
+    messages: Messages = this.texts.messages(),
+  ): string {
+    if (
+      reason === 'resolving' ||
+      reason === 'paused' ||
+      reason === 'finished'
+    ) {
+      return messages.common.moveRejected[reason];
+    }
+    return messages.fit.moveRejected[reason];
+  }
+
+  place(pieceId: PieceId, anchor: TCoord): FitMoveRejectionReason | null {
     return this.apply(this.placement(pieceId, anchor));
   }
 
-  rotate(pieceId: PieceId): string | null {
+  rotate(pieceId: PieceId): FitMoveRejectionReason | null {
     return this.apply({ kind: 'rotate', pieceId, rotationSteps: 1 });
   }
 
-  remove(pieceId: PieceId): string | null {
+  remove(pieceId: PieceId): FitMoveRejectionReason | null {
     return this.apply({ kind: 'remove', pieceId });
   }
 
@@ -128,7 +155,7 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
     return { kind: placed ? 'relocate' : 'place', pieceId, anchor };
   }
 
-  private apply(move: FitMove<TCoord>): string | null {
+  private apply(move: FitMove<TCoord>): FitMoveRejectionReason | null {
     const result = this.game.applyMove(move);
     if (result.kind === 'rejected') return result.reason;
     this.game.resolutionDone();

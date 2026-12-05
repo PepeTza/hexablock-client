@@ -1,5 +1,8 @@
 import type { Board } from '../../engine/board/board';
-import type { GameOutcome } from '../../engine/events/domain-event';
+import type {
+  DomainEvent,
+  GameOutcome,
+} from '../../engine/events/domain-event';
 import {
   BaseGameRules,
   type Resolved,
@@ -23,47 +26,56 @@ type FitPlacement<TCoord extends ICoord> = {
   readonly anchor: TCoord | null;
 };
 
+export type FitRejectionReason =
+  | 'piece-not-pending'
+  | 'piece-unavailable'
+  | 'invalid-rotation'
+  | 'same-position'
+  | 'outside-figure'
+  | 'overlaps-piece';
+
 /** Template Method: edit a Fit piece and check exact coverage (RN-14 to RN-17). */
 export class FitRules<TCoord extends ICoord> extends BaseGameRules<
   PieceId,
   TCoord,
   FitMove<TCoord>,
   FitState<TCoord>,
-  void
+  void,
+  DomainEvent,
+  FitRejectionReason
 > {
   protected validate(
     board: Board<PieceId, TCoord>,
     state: FitState<TCoord>,
     move: FitMove<TCoord>,
-  ): string | null {
+  ): FitRejectionReason | null {
     const current = findPiece(state, move.pieceId);
     if (move.kind === undefined || move.kind === 'place') {
-      if (!current || current.anchor !== null)
-        return 'The piece is not pending';
+      if (!current || current.anchor !== null) return 'piece-not-pending';
     } else if (
       !current ||
       (move.kind !== 'rotate' && current.anchor === null)
     ) {
-      return 'The piece is not available for this action';
+      return 'piece-unavailable';
     }
     if (
       'rotationSteps' in move &&
       move.rotationSteps !== undefined &&
       !Number.isInteger(move.rotationSteps)
     ) {
-      return 'Rotation must be a whole number of steps';
+      return 'invalid-rotation';
     }
     const next = this.nextPlacement(state, move);
     if (
       move.kind === 'relocate' &&
       current.anchor?.key() === move.anchor.key()
     ) {
-      return 'The piece is already at that position';
+      return 'same-position';
     }
     const cells =
       next.anchor === null ? [] : next.entry.piece.cellsAt(next.anchor);
     if (cells.some((cell) => !board.contains(cell))) {
-      return 'A piece cell is outside the figure';
+      return 'outside-figure';
     }
     if (
       cells.some((cell) => {
@@ -71,7 +83,7 @@ export class FitRules<TCoord extends ICoord> extends BaseGameRules<
         return occupant !== undefined && occupant !== move.pieceId;
       })
     ) {
-      return 'A piece cell overlaps a placed piece';
+      return 'overlaps-piece';
     }
     return null;
   }

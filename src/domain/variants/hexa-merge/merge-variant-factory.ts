@@ -8,7 +8,7 @@ import type {
   IProgressModel,
 } from '../../progress/progress-model';
 import { startMergeGame } from './merge-game';
-import type { MergeState } from './merge-rules';
+import type { MergeRejectionReason, MergeState } from './merge-rules';
 import type { SlideMove } from './slide-tiles';
 
 /** Strategy: only replace a saved high score when the new score is greater. */
@@ -28,7 +28,8 @@ class MergeProgressModel implements IProgressModel {
 /** Abstract Factory: creates the Hexa Merge session and its high-score model. */
 export class MergeVariantFactory implements IVariantFactory<
   SlideMove,
-  MergeState
+  MergeState,
+  MergeRejectionReason
 > {
   readonly gameId = 'hexa-merge';
   readonly usesSeed = true;

@@ -7,7 +7,7 @@ import type { HexCoord } from '../../engine/hex/hex-coord';
 import { startFitGame } from './fit-game';
 import type { FitLevelSpec } from './fit-level-validator';
 import { type FitLevelRewards, FitProgressModel } from './fit-progress-model';
-import type { FitMove } from './fit-rules';
+import type { FitMove, FitRejectionReason } from './fit-rules';
 import type { FitState } from './fit-state';
 import { createHexFitLevelValidator } from './hex-fit-level-validator';
 
@@ -52,7 +52,8 @@ function orderOf(level: unknown): number | null {
  */
 export class FitVariantFactory implements IVariantFactory<
   FitMove<HexCoord>,
-  FitState<HexCoord>
+  FitState<HexCoord>,
+  FitRejectionReason
 > {
   readonly gameId = 'hexa-fit';
   readonly usesSeed = false;

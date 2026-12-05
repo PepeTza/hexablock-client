@@ -1,3 +1,15 @@
+import {
+  SortGamePresenter,
+  type SortMoveRejectionReason,
+} from '@adapters/presentation/hexa-sort/sort-game-presenter';
+import { ENGLISH } from '@adapters/presentation/i18n/messages-en';
+import { SPANISH } from '@adapters/presentation/i18n/messages-es';
+import { LanguageTexts } from '@adapters/presentation/i18n/text-source';
+import { createHexSortGame } from '@domain/variants/hexa-sort/hex-sort-game';
+import {
+  FakeClock,
+  RecordingFinishGame,
+} from '@test/builders/game-session-test-builder';
 import { HexCoord } from '@domain/engine/hex/hex-coord';
 import {
   ColorStackMother,
@@ -11,6 +23,119 @@ const EAST = new HexCoord(1, 0);
 const FAR_WEST = new HexCoord(-2, 0);
 
 describe('SortGamePresenter', () => {
+  it.each([
+    {
+      paused: false,
+      target: EAST,
+      reason: 'cell-taken',
+      en: ENGLISH.sort.moveRejected['cell-taken'],
+      es: SPANISH.sort.moveRejected['cell-taken'],
+    },
+    {
+      paused: false,
+      target: new HexCoord(9, 9),
+      reason: 'off-board',
+      en: ENGLISH.sort.moveRejected['off-board'],
+      es: SPANISH.sort.moveRejected['off-board'],
+    },
+    {
+      paused: true,
+      target: EAST,
+      reason: 'paused',
+      en: ENGLISH.common.moveRejected.paused,
+      es: SPANISH.common.moveRejected.paused,
+    },
+  ])(
+    'should_translate_the_rejection_when_the_reason_is_$reason',
+    ({ paused, target, reason, en, es }) => {
+      // Arrange
+      const texts = new LanguageTexts('en');
+      const game = createHexSortGame(11, {
+        goalTarget: 2,
+        tray: { colors: 4, minHeight: 1, maxHeight: 1, maxColorsPerStack: 1 },
+        initialStacks: [{ cell: EAST, chips: [3] }],
+      });
+      const presenter = new SortGamePresenter(
+        game,
+        'sort-demo',
+        2,
+        new RecordingFinishGame(),
+        new FakeClock(),
+        texts,
+      );
+      if (paused) presenter.controls.pause();
+
+      // Act
+      const placement = presenter.place(target);
+      texts.use('es');
+      const spanish =
+        placement.kind === 'rejected'
+          ? presenter.rejectionMessage(placement.reason)
+          : null;
+
+      // Assert
+      expect(placement).toEqual({ kind: 'rejected', reason, message: en });
+      expect(spanish).toBe(es);
+    },
+  );
+
+  it.each<readonly [SortMoveRejectionReason, string, string]>([
+    [
+      'resolving',
+      ENGLISH.common.moveRejected.resolving,
+      SPANISH.common.moveRejected.resolving,
+    ],
+    [
+      'paused',
+      ENGLISH.common.moveRejected.paused,
+      SPANISH.common.moveRejected.paused,
+    ],
+    [
+      'finished',
+      ENGLISH.common.moveRejected.finished,
+      SPANISH.common.moveRejected.finished,
+    ],
+    [
+      'off-board',
+      ENGLISH.sort.moveRejected['off-board'],
+      SPANISH.sort.moveRejected['off-board'],
+    ],
+    [
+      'cell-taken',
+      ENGLISH.sort.moveRejected['cell-taken'],
+      SPANISH.sort.moveRejected['cell-taken'],
+    ],
+  ])(
+    'should_resolve_english_and_spanish_text_for_every_sort_code_%s',
+    (reason, expectedEn, expectedEs) => {
+      // Arrange
+      const texts = new LanguageTexts('en');
+      const game = createHexSortGame(11, {
+        goalTarget: 2,
+        tray: { colors: 4, minHeight: 1, maxHeight: 1, maxColorsPerStack: 1 },
+        initialStacks: [],
+      });
+      const presenter = new SortGamePresenter(
+        game,
+        'sort-demo',
+        2,
+        new RecordingFinishGame(),
+        new FakeClock(),
+        texts,
+      );
+
+      // Act
+      const english = presenter.rejectionMessage(reason);
+      texts.use('es');
+      const spanish = presenter.rejectionMessage(reason);
+
+      // Assert
+      expect(english).toBe(expectedEn);
+      expect(spanish).toBe(expectedEs);
+      expect(spanish).not.toBe(english);
+    },
+  );
+
   it('should_lock_input_when_a_placement_is_resolving', () => {
     // Arrange: a stack of the tray's colour next to the centre.
     const sort = new HexaSortTestBuilder()
@@ -97,7 +222,8 @@ describe('SortGamePresenter', () => {
     // input is still accepted (RN-20).
     expect(placement).toEqual({
       kind: 'rejected',
-      reason: 'Cell already holds a stack',
+      reason: 'cell-taken',
+      message: 'That cell already holds a stack.',
     });
     expect(sort.view.isResolving).toBe(false);
     expect(sort.view.moveCount).toBe(0);

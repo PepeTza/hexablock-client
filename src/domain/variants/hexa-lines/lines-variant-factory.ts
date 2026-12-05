@@ -10,6 +10,7 @@ import type {
 import {
   createLinesGame,
   type LinesGameState,
+  type LinesRejectionReason,
   type PlacePieceMove,
 } from './lines-game';
 
@@ -30,7 +31,8 @@ class LinesProgressModel implements IProgressModel {
 /** Abstract Factory: creates the Lines session and its high-score model. */
 export class LinesVariantFactory implements IVariantFactory<
   PlacePieceMove,
-  LinesGameState
+  LinesGameState,
+  LinesRejectionReason
 > {
   readonly gameId = 'hexa-lines';
   readonly usesSeed = true;

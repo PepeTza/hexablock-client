@@ -3,6 +3,11 @@ import type { Messages } from './messages';
 /** English texts (RF-19), the fallback language (RN-41). */
 export const ENGLISH: Messages = {
   common: {
+    moveRejected: {
+      resolving: 'A move is still being resolved.',
+      paused: 'The game is paused.',
+      finished: 'The game is over.',
+    },
     cancel: 'Cancel',
     undo: 'Undo',
     redo: 'Redo',
@@ -129,7 +134,14 @@ export const ENGLISH: Messages = {
     title: 'Fit demo',
     instructions: 'Drag a piece or tap it, then choose a cell.',
     resultNotLoaded: 'Figure complete. The result could not be loaded.',
-    moveRejected: 'That move is not possible.',
+    moveRejected: {
+      'piece-not-pending': 'Choose a piece from the tray.',
+      'piece-unavailable': 'That piece is unavailable for this move.',
+      'invalid-rotation': 'Rotate the piece in whole steps.',
+      'same-position': 'The piece is already there.',
+      'outside-figure': 'Keep the piece inside the figure.',
+      'overlaps-piece': 'That piece overlaps another piece.',
+    },
     empty: 'Empty',
     tray: 'Tray',
     rotate: 'Rotate',
@@ -141,7 +153,10 @@ export const ENGLISH: Messages = {
     starting: 'Starting the level…',
     levelUnavailable: 'This level is not available. Choose another one.',
     instructions: 'Drag the stack onto an empty cell.',
-    moveRejected: 'Choose an empty cell of the board.',
+    moveRejected: {
+      'off-board': 'Choose a cell of the board.',
+      'cell-taken': 'That cell already holds a stack.',
+    },
     sorting: 'Sorting…',
     dropOnBoard: 'Drop the stack on a cell of the board.',
     goals: (goals, target) => `Goals: ${goals} / ${target}`,

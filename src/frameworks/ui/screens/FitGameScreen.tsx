@@ -6,7 +6,10 @@ import type {
   BoardProjectionFactory,
   IBoardProjection,
 } from '@adapters/presentation/board/board-projection';
-import type { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-presenter';
+import type {
+  FitGamePresenter,
+  FitMoveRejectionReason,
+} from '@adapters/presentation/hexa-fit/fit-game-presenter';
 import type { LevelDefinition } from '@domain/content/level-definition';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { ICellRenderer } from '@adapters/presentation/board/cell-renderer';
@@ -217,12 +220,14 @@ function FitGameView<TCoord extends ICoord>({
     setDraggedPiece(null);
   }
 
-  function run(action: () => string | null | void, keepSelection = false) {
-    const error = action();
+  function run(
+    action: () => FitMoveRejectionReason | null | void,
+    keepSelection = false,
+  ) {
+    const reason = action();
     clearDrag();
-    if (error) {
-      // The engine's reason is not translated (domain text): a fixed message.
-      setMessage((m) => m.fit.moveRejected);
+    if (reason) {
+      setMessage((m) => game.rejectionMessage(reason, m));
       return;
     }
     setView(game.view);

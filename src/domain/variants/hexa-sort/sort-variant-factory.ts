@@ -6,7 +6,11 @@ import type {
 import type { HexCoord } from '../../engine/hex/hex-coord';
 import { createHexSortGame } from './hex-sort-game';
 import { createHexSortLevelValidator } from './hex-sort-level-validator';
-import type { PlaceStackMove, SortGameState } from './sort-game';
+import type {
+  PlaceStackMove,
+  SortRejectionReason,
+  SortGameState,
+} from './sort-game';
 import type { SortLevelSpec } from './sort-level-validator';
 import { SortProgressModel } from './sort-progress-model';
 
@@ -38,7 +42,8 @@ function idOf(level: unknown): string {
  */
 export class SortVariantFactory implements IVariantFactory<
   PlaceStackMove<HexCoord>,
-  SortGameState
+  SortGameState,
+  SortRejectionReason
 > {
   readonly gameId = 'hexa-sort';
   readonly usesSeed = true;

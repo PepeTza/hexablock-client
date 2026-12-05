@@ -131,7 +131,7 @@ describe('createSortGame on a square board (OCP)', () => {
     expect(game.board.shape.size).toBe(8);
     expect(result).toMatchObject({
       kind: 'rejected',
-      reason: 'Cell is not on the board',
+      reason: 'off-board',
     });
   });
 });

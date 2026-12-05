@@ -15,6 +15,7 @@ import {
   type IMergeTargetSpec,
   type MergeEvent,
   type MergeState,
+  type MergeRejectionReason,
 } from './merge-rules';
 import { MergeScoringPolicy } from './merge-scoring-policy';
 import type { SlideMove } from './slide-tiles';
@@ -93,7 +94,8 @@ export function startMergeGame(
   HexCoord,
   SlideMove,
   MergeState,
-  MergeEvent<HexCoord, Tile>
+  MergeEvent<HexCoord, Tile>,
+  MergeRejectionReason
 > {
   const spawnWeights = validateSpawnWeights(
     options.spawnWeights ?? DEFAULT_MERGE_SPAWN_WEIGHTS,

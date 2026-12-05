@@ -10,9 +10,13 @@ import { Either } from '../common/either';
 import type { CommandService } from './use-case';
 
 /** Command handed by the UI when the player performs a move (CU-02). */
-export interface ApplyMoveInput<TMove, TState extends GameState = GameState> {
+export interface ApplyMoveInput<
+  TMove,
+  TState extends GameState = GameState,
+  TReason extends string = string,
+> {
   readonly gameId: GameId;
-  readonly engine: IGameSession<TMove, TState>;
+  readonly engine: IGameSession<TMove, TState, TReason>;
   readonly move: TMove;
 }
 
@@ -21,8 +25,11 @@ export interface ApplyMoveInput<TMove, TState extends GameState = GameState> {
  * (rejected, or applied with its points and pending outcome), and the state
  * and status of the game after it.
  */
-export interface ApplyMoveOutput<TState extends GameState = GameState> {
-  readonly result: MoveResult;
+export interface ApplyMoveOutput<
+  TState extends GameState = GameState,
+  TReason extends string = string,
+> {
+  readonly result: MoveResult<TReason>;
   readonly state: TState;
   readonly status: GameStatus;
 }
@@ -37,13 +44,14 @@ export interface ApplyMoveOutput<TState extends GameState = GameState> {
 export class ApplyMoveUseCase<
   TMove,
   TState extends GameState = GameState,
+  TReason extends string = string,
 > implements CommandService<
-  ApplyMoveInput<TMove, TState>,
-  ApplyMoveOutput<TState>
+  ApplyMoveInput<TMove, TState, TReason>,
+  ApplyMoveOutput<TState, TReason>
 > {
   execute(
-    input: ApplyMoveInput<TMove, TState>,
-  ): Either<Error, ApplyMoveOutput<TState>> {
+    input: ApplyMoveInput<TMove, TState, TReason>,
+  ): Either<Error, ApplyMoveOutput<TState, TReason>> {
     const result = input.engine.applyMove(input.move);
     return Either.right({
       result,

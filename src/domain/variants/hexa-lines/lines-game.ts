@@ -46,6 +46,8 @@ export interface PlacePieceMove<TCoord extends ICoord = HexCoord> {
   readonly anchor: TCoord;
 }
 
+export type LinesRejectionReason = 'empty-slot' | 'piece-does-not-fit';
+
 /** Template Method: place the offered piece, resolve lines and consume its slot. */
 export class LinesGameRules<
   TCoord extends ICoord = HexCoord,
@@ -56,7 +58,8 @@ export class LinesGameRules<
   LinesGameState<TCoord>,
   LinesResolution,
   IPieceSource<Piece<TCoord>>,
-  LineCleared<TCoord>
+  LineCleared<TCoord>,
+  LinesRejectionReason
 > {
   constructor(
     scoring: LinesScoringPolicy,
@@ -70,14 +73,12 @@ export class LinesGameRules<
     board: Board<string, TCoord>,
     state: LinesGameState<TCoord>,
     move: PlacePieceMove<TCoord>,
-  ): string | null {
+  ): LinesRejectionReason | null {
     const piece = state.tray[move.slot];
     if (piece == null) {
-      return 'Tray slot has no piece';
+      return 'empty-slot';
     }
-    return fitsAt(board, piece, move.anchor)
-      ? null
-      : 'Piece does not fit at this anchor';
+    return fitsAt(board, piece, move.anchor) ? null : 'piece-does-not-fit';
   }
 
   protected apply(
