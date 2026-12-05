@@ -2475,6 +2475,24 @@ One entry per significant use. Copy the template.
 - **Lessons / limitations:** Visual touch feel on iPhone Safari still requires
   verification once #230 enables the web build.
 
+### Rendering Hexa Sort boards and chip towers with Skia (#229)
+
+- **Tool / model:** Antigravity (Gemini 4 Neon) + OpenAI Codex (`gpt-6.2-sol`, cross-review).
+- **Issue / PR:** Refs #229 (branch `feat/229-skia-sort`).
+- **Result:** Replaced `HexCell` SVG rendering in `ColorStackCell.tsx` and
+  `SortGameScreen.tsx` with a single Skia canvas (`SkiaHexCanvas` with
+  `preserveOrder` run-length batching via `buildOrderedHexLayers`), Reanimated
+  `useSharedValue` / `useAnimatedStyle` tray dragging, `buildSortPlayAreaCells`
+  with bled canvas bounds so tall towers do not clip during drags, headroom-sized
+  `FlyingChips`, and unit tests in `test/frameworks/ui/components/color-stack-cell.test.ts`.
+- **Team modifications:** Cross-reviewed by Codex (`codex exec review --uncommitted`);
+  applied both Codex findings (added canvas bleed around the play area and extracted
+  `buildSortPlayAreaCells` so unit tests cover the exact composition consumed by
+  `SortGameScreen`).
+- **Lessons / limitations:**
+  - Running Skia with `preserveOrder` coalesces consecutive same-color runs without
+    reordering layers that depend on top-to-bottom and bottom-to-top painter order.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.

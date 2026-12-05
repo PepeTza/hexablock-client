@@ -60,6 +60,32 @@ function buildHexLayers(
   }));
 }
 
+/**
+ * Batches only consecutive same-color cells so overlapping hex stacks (#249)
+ * keep their exact painter draw order while still collapsing runs.
+ */
+export function buildOrderedHexLayers(
+  cells: readonly SkiaHexCell[],
+): readonly SkiaHexLayer[] {
+  const layers: SkiaHexLayer[] = [];
+  let currentColor: string | null = null;
+  let builder: HexPathBuilder | null = null;
+  for (const cell of cells) {
+    if (builder === null || cell.color !== currentColor) {
+      if (builder !== null && currentColor !== null) {
+        layers.push({ color: currentColor, path: builder.build() });
+      }
+      currentColor = cell.color;
+      builder = Skia.PathBuilder.Make();
+    }
+    appendPointyHex(builder, cell.point, cell.size);
+  }
+  if (builder !== null && currentColor !== null) {
+    layers.push({ color: currentColor, path: builder.build() });
+  }
+  return layers;
+}
+
 export interface SkiaHexCanvasProps {
   readonly width: number;
   readonly height: number;
@@ -67,6 +93,8 @@ export interface SkiaHexCanvasProps {
   readonly floatingCells?: readonly SkiaHexCell[];
   readonly dragX?: SharedValue<number>;
   readonly dragY?: SharedValue<number>;
+  /** Preserve cell order using run-length batching for overlapping stacks. */
+  readonly preserveOrder?: boolean;
 }
 
 function FloatingHexGroup({
@@ -84,8 +112,12 @@ function FloatingHexGroup({
   ]);
   return (
     <Group transform={transform}>
-      {layers.map((layer) => (
-        <Path key={layer.color} path={layer.path} color={layer.color} />
+      {layers.map((layer, index) => (
+        <Path
+          key={`${index}-${layer.color}`}
+          path={layer.path}
+          color={layer.color}
+        />
       ))}
     </Group>
   );
@@ -103,17 +135,29 @@ export function SkiaHexCanvas({
   floatingCells = [],
   dragX,
   dragY,
+  preserveOrder = false,
 }: SkiaHexCanvasProps) {
-  const layers = useMemo(() => buildHexLayers(cells), [cells]);
+  const layers = useMemo(
+    () =>
+      preserveOrder ? buildOrderedHexLayers(cells) : buildHexLayers(cells),
+    [cells, preserveOrder],
+  );
   const floatingLayers = useMemo(
-    () => buildHexLayers(floatingCells),
-    [floatingCells],
+    () =>
+      preserveOrder
+        ? buildOrderedHexLayers(floatingCells)
+        : buildHexLayers(floatingCells),
+    [floatingCells, preserveOrder],
   );
 
   return (
     <Canvas pointerEvents="none" style={[styles.canvas, { width, height }]}>
-      {layers.map((layer) => (
-        <Path key={layer.color} path={layer.path} color={layer.color} />
+      {layers.map((layer, index) => (
+        <Path
+          key={`${index}-${layer.color}`}
+          path={layer.path}
+          color={layer.color}
+        />
       ))}
       {dragX !== undefined && dragY !== undefined ? (
         <FloatingHexGroup layers={floatingLayers} dragX={dragX} dragY={dragY} />
