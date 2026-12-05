@@ -5,6 +5,7 @@ import type {
   DomainEvent,
   GameOutcome,
   ListenerErrorHandler,
+  SessionEvent,
 } from '@domain/engine/events/domain-event';
 import { HexCoord } from '@domain/engine/hex/hex-coord';
 import { HexGeometry } from '@domain/engine/hex/hex-geometry';
@@ -29,13 +30,15 @@ import {
 type PlaceNumber = { cell: HexCoord; value: number };
 type NumberState = GameState & { readonly placed: number };
 type Placed = { value: number };
+type NumberPlaced = { readonly type: 'NumberPlaced'; readonly value: number };
 
 class NumberRules extends BaseGameRules<
   number,
   HexCoord,
   PlaceNumber,
   NumberState,
-  Placed
+  Placed,
+  NumberPlaced
 > {
   protected validate(
     board: Board<number, HexCoord>,
@@ -57,14 +60,14 @@ class NumberRules extends BaseGameRules<
     _: Board<number, HexCoord>,
     state: NumberState,
     move: PlaceNumber,
-  ): Resolved<NumberState, Placed> {
+  ): Resolved<NumberState, Placed, NumberPlaced> {
     if (move.value < 0) {
       throw new Error('broken rule');
     }
     return {
       state: { ...state, placed: state.placed + 1 },
       resolution: { value: move.value },
-      events: [{ type: 'NumberPlaced' }],
+      events: [{ type: 'NumberPlaced', value: move.value }],
     };
   }
 
@@ -133,7 +136,9 @@ function numberGame(
   options: {
     radius?: number;
     scoring?: IScoringPolicy<Placed>;
-    onListenerError?: ListenerErrorHandler;
+    onListenerError?: ListenerErrorHandler<
+      SessionEvent<PlaceNumber, NumberPlaced>
+    >;
     history?: CommandHistory<PlaceNumber>;
   } = {},
 ) {
@@ -155,6 +160,46 @@ function numberGame(
 }
 
 describe('GameEngine', () => {
+  it('should_deliver_typed_payloads_when_a_listener_throws', () => {
+    // Arrange
+    const failure = new Error('listener failed');
+    const reported: { error: unknown; type: string; value: number }[] = [];
+    const received: { type: string; value: number }[] = [];
+    const { engine } = numberGame({
+      scoring: evenDouble,
+      onListenerError: (error, event) => {
+        if (event.type === 'MoveApplied') {
+          reported.push({ error, type: event.type, value: event.move.value });
+        } else if (event.type === 'NumberPlaced') {
+          reported.push({ error, type: event.type, value: event.value });
+        }
+      },
+    });
+    engine.subscribe(() => {
+      throw failure;
+    });
+    engine.subscribe((event) => {
+      if (event.type === 'MoveApplied') {
+        received.push({ type: event.type, value: event.points });
+      } else if (event.type === 'NumberPlaced') {
+        received.push({ type: event.type, value: event.value });
+      }
+    });
+
+    // Act
+    engine.applyMove({ cell: HexCoord.ORIGIN, value: 4 });
+
+    // Assert
+    expect(received).toEqual([
+      { type: 'MoveApplied', value: 8 },
+      { type: 'NumberPlaced', value: 4 },
+    ]);
+    expect(reported).toEqual([
+      { error: failure, type: 'MoveApplied', value: 4 },
+      { error: failure, type: 'NumberPlaced', value: 4 },
+    ]);
+  });
+
   describe('moves', () => {
     it('should_apply_move_and_add_points_when_move_is_valid', () => {
       // Arrange
@@ -420,10 +465,10 @@ describe('GameEngine', () => {
 
     it('should_deliver_events_to_every_listener_when_one_throws', () => {
       // Arrange
-      const reported: string[] = [];
+      const reported: { error: unknown; type: string }[] = [];
       const { engine } = numberGame({
         onListenerError: (error, event) =>
-          reported.push(`${(error as Error).message} / ${event.type}`),
+          reported.push({ error, type: event.type }),
       });
       const received: string[] = [];
       engine.subscribe(throwing);
@@ -435,8 +480,8 @@ describe('GameEngine', () => {
       // Assert
       expect(received).toEqual(['MoveApplied', 'NumberPlaced']);
       expect(reported).toEqual([
-        'bug on MoveApplied / MoveApplied',
-        'bug on NumberPlaced / NumberPlaced',
+        { error: new Error('bug on MoveApplied'), type: 'MoveApplied' },
+        { error: new Error('bug on NumberPlaced'), type: 'NumberPlaced' },
       ]);
     });
 

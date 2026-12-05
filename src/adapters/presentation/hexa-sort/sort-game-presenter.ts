@@ -1,7 +1,6 @@
 import type { Either } from '@application/common/either';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
-import type { DomainEvent } from '@domain/engine/events/domain-event';
 import type { MoveRejectionReason } from '@domain/engine/game/session-states';
 import type { GameEngine } from '@domain/engine/game/game-engine';
 import { PlayClock } from '@domain/engine/game/play-clock';
@@ -11,7 +10,6 @@ import type { HexCoord } from '@domain/engine/hex/hex-coord';
 import type { FinishedGameSummary } from '@domain/progress/progress-model';
 import {
   cascadeFrames,
-  isSortEvent,
   type SortCell,
 } from '@domain/variants/hexa-sort/cascade-frames';
 import type { ColorStack } from '@domain/variants/hexa-sort/color-stack';
@@ -36,7 +34,7 @@ export type SortGameSession<TCoord extends ICoord> = GameEngine<
   TCoord,
   PlaceStackMove<TCoord>,
   SortGameState,
-  DomainEvent,
+  SortEvent<TCoord>,
   SortRejectionReason
 >;
 
@@ -165,7 +163,7 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
     const stack = this.game.state.tray;
     const events: SortEvent<TCoord>[] = [];
     const stopListening = this.game.subscribe((event) => {
-      if (isSortEvent<TCoord>(event)) {
+      if (event.type === 'StackMerged' || event.type === 'GoalCompleted') {
         events.push(event);
       }
     });

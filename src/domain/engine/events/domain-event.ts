@@ -14,14 +14,19 @@ export interface DomainEvent {
 }
 
 /** Receives every event of a game. */
-export type EventListener = (event: DomainEvent) => void;
+export type EventListener<TEvent extends DomainEvent = DomainEvent> = (
+  event: TEvent,
+) => void;
 
 /**
  * Told when a listener throws while receiving `event`. A listener bug (in
  * audio, autosave...) is not a failed move, so the engine reports it here
  * and keeps notifying the other listeners.
  */
-export type ListenerErrorHandler = (error: unknown, event: DomainEvent) => void;
+export type ListenerErrorHandler<TEvent extends DomainEvent = DomainEvent> = (
+  error: unknown,
+  event: TEvent,
+) => void;
 
 /** How a finished game ended. */
 export type GameOutcome = 'victory' | 'defeat';
@@ -81,3 +86,10 @@ export type EngineEvent<TMove = unknown, TReason extends string = string> =
   | GamePaused
   | GameResumed
   | GameOver;
+
+/** Every event a session emits, including those supplied by its variant rules. */
+export type SessionEvent<
+  TMove = unknown,
+  TEvent extends DomainEvent = DomainEvent,
+  TReason extends string = string,
+> = EngineEvent<TMove, TReason> | TEvent;

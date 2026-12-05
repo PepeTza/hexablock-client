@@ -1,4 +1,3 @@
-import type { DomainEvent } from '../../engine/events/domain-event';
 import type { ICoord } from '../../engine/geometry/coord';
 import type { ColorStack } from './color-stack';
 import type { SortEvent } from './resolve-cascade';
@@ -13,17 +12,6 @@ export interface SortCell<TCoord extends ICoord> {
 export interface SortPlacement<TCoord extends ICoord> {
   readonly cell: TCoord;
   readonly stack: ColorStack;
-}
-
-/**
- * `true` for the events `resolveCascade` emits. The engine hands listeners
- * plain `DomainEvent`s; in a Hexa Sort session these two types only come
- * from `resolveCascade`, so their cells are the session's `TCoord`.
- */
-export function isSortEvent<TCoord extends ICoord>(
-  event: DomainEvent,
-): event is SortEvent<TCoord> {
-  return event.type === 'StackMerged' || event.type === 'GoalCompleted';
 }
 
 /**

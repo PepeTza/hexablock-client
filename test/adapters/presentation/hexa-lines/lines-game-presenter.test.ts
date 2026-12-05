@@ -17,6 +17,7 @@ import type { FinishedGameSummary } from '@domain/progress/progress-model';
 import {
   LinesGameRules,
   type LinesGameState,
+  type LinesRejectionReason,
   type PlacePieceMove,
 } from '@domain/variants/hexa-lines/lines-game';
 import { LinesScoringPolicy } from '@domain/variants/hexa-lines/lines-scoring-policy';
@@ -67,7 +68,8 @@ describe('LinesGamePresenter', () => {
       typeof left,
       PlacePieceMove<typeof left>,
       LinesGameState<typeof left>,
-      LineCleared<typeof left>
+      LineCleared<typeof left>,
+      LinesRejectionReason
     >({
       board,
       state,

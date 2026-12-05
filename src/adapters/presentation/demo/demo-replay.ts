@@ -1,3 +1,4 @@
+import type { DomainEvent } from '@domain/engine/events/domain-event';
 import type { GameEngine } from '@domain/engine/game/game-engine';
 import type { GameState } from '@domain/engine/game/game-state';
 import type { ICoord } from '@domain/engine/geometry/coord';
@@ -39,23 +40,24 @@ export interface IDemoPlayer {
 /**
  * Adapter: replays a `DemoScript` on the variant's real engine (`GameEngine`) and
  * shows its board through the variant's `ICellRenderer`. Generic over the
- * variant's cell, coordinate, move and state, so its types never leave the
- * variant's registration (no casts). A move the engine rejects (a demo
- * written for older rules) starts the demo again instead of freezing it.
+ * variant's cell, coordinate, move, state, event and rejection reason. If
+ * the engine rejects a scripted move, the demo starts again.
  */
 export class DemoReplay<
   TCell extends NonNullable<unknown>,
   TCoord extends ICoord,
   TMove,
   TState extends GameState,
+  TEvent extends DomainEvent = DomainEvent,
+  TReason extends string = string,
 > implements IDemoPlayer {
-  private game: GameEngine<TCell, TCoord, TMove, TState>;
+  private game: GameEngine<TCell, TCoord, TMove, TState, TEvent, TReason>;
   private next = 0;
 
   constructor(
     private readonly start: (
       seed: number,
-    ) => GameEngine<TCell, TCoord, TMove, TState>,
+    ) => GameEngine<TCell, TCoord, TMove, TState, TEvent, TReason>,
     private readonly script: DemoScript<TMove>,
     private readonly renderer: ICellRenderer<TCell>,
     private readonly unit: IBoardProjection<TCoord>,

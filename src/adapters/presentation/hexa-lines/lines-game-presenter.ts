@@ -13,6 +13,7 @@ import {
 } from '@domain/progress/progress-model';
 import type {
   LinesGameState,
+  LinesRejectionReason,
   PlacePieceMove,
 } from '@domain/variants/hexa-lines/lines-game';
 import type { LineCleared } from '@domain/variants/hexa-lines/resolve-lines';
@@ -28,7 +29,8 @@ export type LinesGameSession<TCoord extends ICoord> = GameEngine<
   TCoord,
   PlacePieceMove<TCoord>,
   LinesGameState<TCoord>,
-  LineCleared<TCoord>
+  LineCleared<TCoord>,
+  LinesRejectionReason
 >;
 
 /** Presenter: exposes Lines board, tray and session actions independently of board geometry. */

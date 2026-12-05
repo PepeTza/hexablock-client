@@ -131,7 +131,7 @@ or in the domain model is listed here; a new port is added here first.
   preserves a variant's event types through `MoveOutcome` and `preview(move)` so
   presentation code reads variant event data without runtime subtype checks or
   casts.
-- **`GameEngine<TCell, TCoord, TMove, TState, TEvent extends DomainEvent = DomainEvent>`**
+- **`GameEngine<TCell, TCoord, TMove, TState, TEvent extends DomainEvent = DomainEvent, TReason extends string = string>`**
   (`engine/game/`): the game session. It plays
   each move on a copy of the board (`Board.clone`, Prototype) and keeps the
   copy only when the move is applied, so a rejected move or an error changes
@@ -139,7 +139,9 @@ or in the domain model is listed here; a new port is added here first.
   `FinishedState`, D-22) decides what each action does. `applyMove` returns a
   `MoveResult` (rejected with its reason, or applied with its points and the
   pending outcome), so the UI never guesses what happened (CU-02). Listeners
-  receive the events (Observer) only once an action is complete: events are
+  receive a `SessionEvent<TMove, TEvent, TReason>` (Observer), the union of
+  engine events and the variant events from `IGameRules`. Both `subscribe`
+  and `onListenerError` preserve this union (#233). Events are
   queued while the session state works and delivered after it, so after a
   move the session is already `resolving` (RN-06), and a listener that throws
   does not stop the others (`onListenerError`, #113). `preview(move)` answers

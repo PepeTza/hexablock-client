@@ -14,6 +14,7 @@ import {
 } from '@domain/progress/progress-model';
 import type {
   MergeEvent,
+  MergeRejectionReason,
   MergeState,
 } from '@domain/variants/hexa-merge/merge-rules';
 import type { SlideMove } from '@domain/variants/hexa-merge/slide-tiles';
@@ -26,7 +27,8 @@ export type MergeGameSession<TCoord extends ICoord> = GameEngine<
   TCoord,
   SlideMove,
   MergeState,
-  MergeEvent<TCoord, Tile>
+  MergeEvent<TCoord, Tile>,
+  MergeRejectionReason
 >;
 
 /** Read-only cell snapshot rendered by the Hexa Merge view. */
