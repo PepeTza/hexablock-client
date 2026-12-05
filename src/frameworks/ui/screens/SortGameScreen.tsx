@@ -23,13 +23,20 @@ import {
   View,
 } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import Reanimated, {
+  useAnimatedStyle,
+  useSharedValue,
+} from 'react-native-reanimated';
 
 import {
+  buildSortPlayAreaCells,
   ChipStack,
   chipColor,
-  ColorStackCell,
+  chipTowerTopY,
+  StackCountLabel,
 } from '../components/ColorStackCell';
 import { GamePauseLayer } from '../components/GamePauseLayer';
+import { SkiaHexCanvas } from '../components/SkiaHexCanvas';
 import type {
   GameScreen,
   GameScreenProps,
@@ -214,9 +221,14 @@ function SortGameView<TCoord extends ICoord>({
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const boardRef = useRef<HostInstance>(null);
   const boardOrigin = useRef<BoardPoint | null>(null);
-  const dragOffset = useRef(new Animated.ValueXY()).current;
+  const dragX = useSharedValue(0);
+  const dragY = useSharedValue(0);
+  const [draggingTray, setDraggingTray] = useState(false);
   // Updated every render, so the gesture always drops on the current board.
   const drop = useRef<(finger: BoardPoint) => void>(() => undefined);
+  const trayCountStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: dragX.value }, { translateY: dragY.value }],
+  }));
 
   const clearTimers = useCallback(() => {
     timers.current.forEach(clearTimeout);
@@ -312,16 +324,23 @@ function SortGameView<TCoord extends ICoord>({
     runOnJS: true,
     enabled: !view.isResolving && !view.isOver,
     onActivate: () => {
+      setDraggingTray(true);
       boardRef.current?.measureInWindow((x, y) => {
         boardOrigin.current = { x, y };
       });
     },
-    onUpdate: ({ translationX, translationY }) =>
-      dragOffset.setValue({ x: translationX, y: translationY }),
+    onUpdate: ({ translationX, translationY }) => {
+      dragX.value = translationX;
+      dragY.value = translationY;
+    },
     onDeactivate: ({ absoluteX, absoluteY, canceled }) => {
       if (!canceled) drop.current({ x: absoluteX, y: absoluteY });
     },
-    onFinalize: () => dragOffset.setValue({ x: 0, y: 0 }),
+    onFinalize: () => {
+      dragX.value = 0;
+      dragY.value = 0;
+      setDraggingTray(false);
+    },
   });
 
   const board = shown?.board ?? view.board;
@@ -364,16 +383,44 @@ function SortGameView<TCoord extends ICoord>({
           const boardWidth = boardExtent.width * size;
           const headroom = headroomSpan * size;
           const boardHeight = boardExtent.height * size;
+          const playWidth = Math.max(boardWidth, size * 2);
+          const boardLeft = (playWidth - boardWidth) / 2;
+          const trayLabelTop = boardHeight;
+          const trayBoxTop = trayLabelTop + PORTRAIT_LAYOUT.labelHeight;
+          const trayBoxHeight = size * 2 + headroom;
+          const playHeight = trayBoxTop + trayBoxHeight;
+          const trayCenter = {
+            x: playWidth / 2,
+            y: trayBoxTop + size + headroom,
+          };
           const projection = createProjection(
             originFor(boardExtent, size),
             size,
           );
           const cellSize = size * CELL_SCALE;
           // Top to bottom: a tall tower covers part of the cell above it (#249).
-          const cellsTopToBottom = [...board].sort(
-            (a, b) =>
-              projection.centerOf(a.coord).y - projection.centerOf(b.coord).y,
-          );
+          const cellsTopToBottom = [...board]
+            .map(({ coord, chips }) => ({
+              coord,
+              chips,
+              center: projection.centerOf(coord),
+            }))
+            .sort((a, b) => a.center.y - b.center.y);
+          // Bleed around the play area prevents clipping the dragged tower
+          // when crossing the top row or edges of the board.
+          const canvasBleed = cellSize * 2 + headroom;
+          const { cells: canvasCells, floatingCells } = buildSortPlayAreaCells({
+            boardCells: cellsTopToBottom.map(({ chips, center }) => ({
+              point: { x: boardLeft + center.x, y: center.y },
+              chips,
+            })),
+            trayCenter,
+            trayChips: view.tray,
+            cellSize,
+            draggingTray,
+            offset: { x: canvasBleed, y: canvasBleed },
+          });
+
           drop.current = (finger) => {
             const origin = boardOrigin.current;
             if (origin === null) return;
@@ -391,40 +438,67 @@ function SortGameView<TCoord extends ICoord>({
             place(coord);
           };
           return (
-            <>
+            <View style={{ width: playWidth, height: playHeight }}>
+              <View
+                pointerEvents="none"
+                style={[styles.cell, { left: -canvasBleed, top: -canvasBleed }]}
+              >
+                <SkiaHexCanvas
+                  width={playWidth + canvasBleed * 2}
+                  height={playHeight + canvasBleed * 2}
+                  cells={canvasCells}
+                  floatingCells={floatingCells}
+                  dragX={dragX}
+                  dragY={dragY}
+                  preserveOrder
+                />
+              </View>
               <View
                 ref={boardRef}
                 testID="sort-board"
-                style={{ width: boardWidth, height: boardHeight }}
+                style={[
+                  styles.cell,
+                  {
+                    left: boardLeft,
+                    top: 0,
+                    width: boardWidth,
+                    height: boardHeight,
+                  },
+                ]}
               >
-                {cellsTopToBottom.map(({ coord, chips }) => {
-                  const center = projection.centerOf(coord);
-                  return (
-                    <View
-                      key={coord.key()}
-                      accessibilityLabel={
-                        chips === null
-                          ? t.sort.emptyCell
-                          : t.sort.stack(chips.length)
+                {cellsTopToBottom.map(({ coord, chips, center }) => (
+                  <View
+                    key={coord.key()}
+                    accessibilityLabel={
+                      chips === null
+                        ? t.sort.emptyCell
+                        : t.sort.stack(chips.length)
+                    }
+                    style={[
+                      styles.cell,
+                      {
+                        left: center.x - cellSize,
+                        top: center.y - cellSize,
+                        width: cellSize * 2,
+                        height: cellSize * 2,
+                      },
+                    ]}
+                  />
+                ))}
+                {cellsTopToBottom.map(({ coord, chips, center }) =>
+                  chips !== null && chips.length > 0 ? (
+                    <StackCountLabel
+                      key={`count-${coord.key()}`}
+                      left={center.x - cellSize}
+                      top={
+                        chipTowerTopY(center.y, chips.length, cellSize) -
+                        cellSize
                       }
-                      style={[
-                        styles.cell,
-                        {
-                          left: center.x - cellSize,
-                          top: center.y - cellSize,
-                          width: cellSize * 2,
-                          height: cellSize * 2,
-                        },
-                      ]}
-                    >
-                      <ColorStackCell
-                        point={{ x: cellSize, y: cellSize }}
-                        size={cellSize}
-                        chips={chips}
-                      />
-                    </View>
-                  );
-                })}
+                      size={cellSize}
+                      count={chips.length}
+                    />
+                  ) : null,
+                )}
                 {flight !== null && (
                   <FlyingChips
                     from={projection.centerOf(flight.from)}
@@ -435,26 +509,58 @@ function SortGameView<TCoord extends ICoord>({
                   />
                 )}
               </View>
-              <View style={styles.tray}>
-                <Text style={styles.trayLabel}>{t.sort.nextStack}</Text>
-                <GestureDetector gesture={pan}>
-                  <Animated.View
-                    accessibilityLabel={t.sort.nextStackHint}
-                    style={{
+              <Text
+                pointerEvents="none"
+                style={[
+                  styles.trayLabel,
+                  styles.cell,
+                  { top: trayLabelTop, width: playWidth, textAlign: 'center' },
+                ]}
+              >
+                {t.sort.nextStack}
+              </Text>
+              <GestureDetector gesture={pan}>
+                <View
+                  accessibilityLabel={t.sort.nextStackHint}
+                  style={[
+                    styles.cell,
+                    {
+                      left: playWidth / 2 - size,
+                      top: trayBoxTop,
                       width: size * 2,
-                      height: size * 2 + headroom,
-                      transform: dragOffset.getTranslateTransform(),
-                    }}
-                  >
-                    <ColorStackCell
-                      point={{ x: size, y: size + headroom }}
-                      size={cellSize}
-                      chips={view.tray}
-                    />
-                  </Animated.View>
-                </GestureDetector>
-              </View>
-            </>
+                      height: trayBoxHeight,
+                    },
+                  ]}
+                />
+              </GestureDetector>
+              {view.tray.length > 0 && (
+                <Reanimated.View
+                  pointerEvents="none"
+                  style={[
+                    styles.cell,
+                    {
+                      left: trayCenter.x - cellSize,
+                      top:
+                        chipTowerTopY(
+                          trayCenter.y,
+                          view.tray.length,
+                          cellSize,
+                        ) - cellSize,
+                      width: cellSize * 2,
+                      height: cellSize * 2,
+                    },
+                    trayCountStyle,
+                  ]}
+                >
+                  <StackCountLabel
+                    left={0}
+                    top={0}
+                    size={cellSize}
+                    count={view.tray.length}
+                  />
+                </Reanimated.View>
+              )}
+            </View>
           );
         }}
       </BoardArea>
@@ -488,6 +594,9 @@ function FlyingChips({
 }) {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
+  const headroom = chipTowerHeadroom(size);
+  const width = size * 2;
+  const height = size * 2 + headroom;
   return (
     <Animated.View
       pointerEvents="none"
@@ -495,9 +604,9 @@ function FlyingChips({
         styles.cell,
         {
           left: from.x - size,
-          top: from.y - size,
-          width: size * 2,
-          height: size * 2,
+          top: from.y - size - headroom,
+          width,
+          height,
           transform: [
             {
               translateX: progress.interpolate({
@@ -516,10 +625,12 @@ function FlyingChips({
       ]}
     >
       <ChipStack
-        point={{ x: size, y: size }}
+        point={{ x: size, y: size + headroom }}
         size={size}
         chips={chips}
         showCount={false}
+        width={width}
+        height={height}
       />
     </Animated.View>
   );
@@ -547,7 +658,6 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   cell: { position: 'absolute' },
-  tray: { alignItems: 'center' },
   trayLabel: {
     height: PORTRAIT_LAYOUT.labelHeight,
     fontSize: 14,
