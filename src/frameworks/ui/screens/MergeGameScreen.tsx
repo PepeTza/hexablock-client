@@ -7,14 +7,14 @@ import type { MergeGamePresenter } from '@adapters/presentation/hexa-merge/merge
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import { useFocusEffect } from '@react-navigation/native';
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 
 import { GamePauseLayer } from '../components/GamePauseLayer';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
 import { BoardArea } from '../layout/BoardArea';
-import { HexCell } from '../components/HexCell';
+import { SkiaHexCanvas, type SkiaHexCell } from '../components/SkiaHexCanvas';
 import type {
   GameScreen,
   GameScreenProps,
@@ -216,49 +216,57 @@ function MergeGameView<TCoord extends ICoord>({
       <BoardArea extent={extent}>
         {({ cellSize: size, width, height, origin }) => {
           const projection = createProjection(origin, size);
+          const cellSize = size * 0.92;
+          const cells = view.board.map(({ coord, value }) => ({
+            coord,
+            value,
+            center: projection.centerOf(coord),
+            tileStyle: value === null ? null : styleForTile(value),
+          }));
+          const canvasCells: SkiaHexCell[] = cells.map(
+            ({ center, tileStyle }) => ({
+              point: center,
+              size: cellSize,
+              color: tileStyle?.background ?? BOARD_COLORS.emptyCell,
+            }),
+          );
           return (
             <GestureDetector gesture={pan}>
               <View testID="merge-board" style={{ width, height }}>
-                {view.board.map(({ coord, value }) => {
-                  const center = projection.centerOf(coord);
-                  const tileStyle = value === null ? null : styleForTile(value);
-                  const cellSize = size * 0.92;
-                  return (
-                    <Fragment key={coord.key()}>
-                      <HexCell
-                        point={center}
-                        size={cellSize}
-                        color={tileStyle?.background ?? BOARD_COLORS.emptyCell}
-                      />
-                      {value !== null && tileStyle !== null && (
-                        <View
-                          pointerEvents="none"
-                          style={[
-                            styles.tileLabelContainer,
-                            {
-                              left: center.x - cellSize * 0.85,
-                              top: center.y - cellSize * 0.55,
-                              width: cellSize * 1.7,
-                              height: cellSize * 1.1,
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.tileLabel,
-                              {
-                                color: tileStyle.text,
-                                fontSize: Math.max(12, Math.round(size * 0.48)),
-                              },
-                            ]}
-                          >
-                            {value}
-                          </Text>
-                        </View>
-                      )}
-                    </Fragment>
-                  );
-                })}
+                <SkiaHexCanvas
+                  width={width}
+                  height={height}
+                  cells={canvasCells}
+                />
+                {cells.map(({ coord, value, center, tileStyle }) =>
+                  value !== null && tileStyle !== null ? (
+                    <View
+                      key={coord.key()}
+                      pointerEvents="none"
+                      style={[
+                        styles.tileLabelContainer,
+                        {
+                          left: center.x - cellSize * 0.85,
+                          top: center.y - cellSize * 0.55,
+                          width: cellSize * 1.7,
+                          height: cellSize * 1.1,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.tileLabel,
+                          {
+                            color: tileStyle.text,
+                            fontSize: Math.max(12, Math.round(size * 0.48)),
+                          },
+                        ]}
+                      >
+                        {value}
+                      </Text>
+                    </View>
+                  ) : null,
+                )}
               </View>
             </GestureDetector>
           );
