@@ -1,9 +1,6 @@
 import { Board } from '../../engine/board/board';
 import { BoardShape } from '../../engine/board/board-shape';
-import type {
-  DomainEvent,
-  GameOutcome,
-} from '../../engine/events/domain-event';
+import type { GameOutcome } from '../../engine/events/domain-event';
 import { GameEngine } from '../../engine/game/game-engine';
 import {
   SourcedGameRules,
@@ -18,7 +15,11 @@ import {
   type FinishedGameSummary,
 } from '../../progress/progress-model';
 import { ColorStack } from './color-stack';
-import { resolveCascade, type SortResolution } from './resolve-cascade';
+import {
+  resolveCascade,
+  type SortEvent,
+  type SortResolution,
+} from './resolve-cascade';
 import { DEFAULT_CLEAR_AT } from './sort-rules';
 import { SortScoringPolicy } from './sort-scoring-policy';
 import { SortStackSource, type SortTrayConfig } from './sort-stack-source';
@@ -66,7 +67,7 @@ class SortGameRules<TCoord extends ICoord> extends SourcedGameRules<
   SortGameState,
   SortResolution,
   SortStackSource,
-  DomainEvent,
+  SortEvent<TCoord>,
   SortRejectionReason
 > {
   constructor(

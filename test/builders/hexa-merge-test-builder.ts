@@ -1,5 +1,4 @@
 import type { DomainEvent } from '@domain/engine/events/domain-event';
-import type { GameEngine } from '@domain/engine/game/game-engine';
 import type { Direction } from '@domain/engine/geometry/direction';
 import type { MoveResult } from '@domain/engine/game/session-states';
 import { HexCoord } from '@domain/engine/hex/hex-coord';
@@ -9,20 +8,9 @@ import {
   type InitialMergeTile,
   type MergeGameOptions,
 } from '@domain/variants/hexa-merge/merge-game';
-import type {
-  MergeEvent,
-  MergeState,
-} from '@domain/variants/hexa-merge/merge-rules';
-import type { SlideMove } from '@domain/variants/hexa-merge/slide-tiles';
 import { Tile } from '@domain/variants/hexa-merge/tile';
 
-export type HexaMergeEngine = GameEngine<
-  Tile,
-  HexCoord,
-  SlideMove,
-  MergeState,
-  MergeEvent<HexCoord, Tile>
->;
+export type HexaMergeEngine = ReturnType<typeof startMergeGame>;
 
 /**
  * Testing API handle for a running Hexa Merge session (Clean Architecture

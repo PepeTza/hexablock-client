@@ -2545,6 +2545,25 @@ One entry per significant use. Copy the template.
   - Computing cell and tower vertices through `IBoardProjection` keeps Skia
     rendering completely geometry-agnostic without losing painter draw order.
 
+### Typing session event listeners by variant event union (closes #233)
+
+- **Tool / model:** OpenAI Codex (`gpt-6.2-sol`) + Antigravity (Gemini 4 Neon, audit).
+- **Issue / PR:** Closes #233 (branch `refactor/233-typed-event-listeners`).
+- **Result:** Parameterized `EventListener`, `ListenerErrorHandler`, and
+  `SessionEvent<TMove, TEvent, TReason>` in `domain-event.ts`, typed
+  `GameEngine.subscribe` / `onListenerError` and `SortGameRules` by
+  `SortEvent<TCoord>`, deleted `isSortEvent` across `src/` and `test/`,
+  extended `DemoReplay`, `LinesGamePresenter`, and `MergeGamePresenter` type
+  parameters, updated `docs/architecture.md`, and added typed listener/error
+  unit tests in `game-engine.test.ts` removing an obsolete `as Error` test cast.
+- **Team modifications:** Audited by Antigravity for zero `isSortEvent` remnants,
+  zero `as` casts, and preserved compatibility with `ObservableSession`,
+  `PausableSession`, and `IGameSession`.
+- **Lessons / limitations:**
+  - Returning `SessionEvent<TMove, TEvent, TReason>` from `GameEngine.subscribe`
+    narrows variant events directly via `event.type` without custom type
+    predicates.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.

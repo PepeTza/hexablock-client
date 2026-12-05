@@ -7,6 +7,7 @@ import type {
   EventListener,
   GameOutcome,
   ListenerErrorHandler,
+  SessionEvent,
 } from '../events/domain-event';
 import type { ICoord } from '../geometry/coord';
 import type { GameState } from './game-state';
@@ -38,12 +39,16 @@ export interface GameEngineConfig<
   /** Command history policy for undo and redo (defaults to `CommandHistory.disabled()`). */
   readonly history?: CommandHistory<TMove>;
   /** Listeners that must also receive `GameStarted`. */
-  readonly listeners?: readonly EventListener[];
+  readonly listeners?: readonly EventListener<
+    SessionEvent<TMove, TEvent, TReason>
+  >[];
   /**
    * Where listener errors go (the app wires it to its logger). Without it,
    * the first listener error is rethrown once every listener got every event.
    */
-  readonly onListenerError?: ListenerErrorHandler;
+  readonly onListenerError?: ListenerErrorHandler<
+    SessionEvent<TMove, TEvent, TReason>
+  >;
 }
 
 /**
@@ -90,10 +95,13 @@ export class GameEngine<
     TReason
   >;
   private readonly history: CommandHistory<TMove>;
-  private readonly listeners = new Set<EventListener>();
-  private readonly onListenerError: ListenerErrorHandler | undefined;
+  private readonly listeners = new Set<
+    EventListener<SessionEvent<TMove, TEvent, TReason>>
+  >();
+  private readonly onListenerError:
+    ListenerErrorHandler<SessionEvent<TMove, TEvent, TReason>> | undefined;
   /** Events of the current action, delivered when it is complete. */
-  private readonly outbox: DomainEvent[] = [];
+  private readonly outbox: SessionEvent<TMove, TEvent, TReason>[] = [];
   private readonly context: SessionContext<TMove, TReason>;
 
   private constructor(
@@ -140,7 +148,7 @@ export class GameEngine<
   ): GameEngine<TCell, TCoord, TMove, TState, TEvent, TReason> {
     const engine = new GameEngine(config);
     engine.act(() => {
-      engine.emit({ type: 'GameStarted' });
+      engine.emitEngine({ type: 'GameStarted' });
     });
     return engine;
   }
@@ -182,7 +190,9 @@ export class GameEngine<
   }
 
   /** Adds a listener; returns the function that removes it. */
-  subscribe(listener: EventListener): () => void {
+  subscribe(
+    listener: EventListener<SessionEvent<TMove, TEvent, TReason>>,
+  ): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
@@ -325,7 +335,7 @@ export class GameEngine<
   }
 
   /** Queues `event`; it reaches the listeners when the action is complete. */
-  private emit(event: DomainEvent): void {
+  private emit(event: SessionEvent<TMove, TEvent, TReason>): void {
     this.outbox.push(event);
   }
 

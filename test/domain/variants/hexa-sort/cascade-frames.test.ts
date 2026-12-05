@@ -1,7 +1,6 @@
 import { HexCoord } from '@domain/engine/hex/hex-coord';
 import {
   cascadeFrames,
-  isSortEvent,
   type SortCell,
 } from '@domain/variants/hexa-sort/cascade-frames';
 import { ColorStack } from '@domain/variants/hexa-sort/color-stack';
@@ -30,8 +29,8 @@ function chipsOf(
 
 describe('cascadeFrames', () => {
   it('should_end_on_the_final_board_when_the_events_are_replayed', () => {
-    // Arrange: stacks of the tray's top colour on both sides of the centre,
-    // so placing there starts a cascade.
+    // Arrange
+    // Stacks of the tray's top colour sit on both sides of the centre.
     const tray = createHexSortGame(SEED, SPEC).state.tray;
     const game = createHexSortGame(SEED, {
       ...SPEC,
@@ -46,7 +45,7 @@ describe('cascadeFrames', () => {
     }));
     const events: SortEvent<HexCoord>[] = [];
     game.subscribe((event) => {
-      if (isSortEvent<HexCoord>(event)) {
+      if (event.type === 'StackMerged' || event.type === 'GoalCompleted') {
         events.push(event);
       }
     });
@@ -55,8 +54,7 @@ describe('cascadeFrames', () => {
     game.applyMove({ cell: CENTER });
     const frames = cascadeFrames(before, { cell: CENTER, stack: tray }, events);
 
-    // Assert: one frame for the placement, then one per event, ending on
-    // the board the engine kept.
+    // Assert
     expect(events.length).toBeGreaterThan(0);
     expect(frames).toHaveLength(events.length + 1);
     const final = game.board.shape.coords.map((coord) => ({
