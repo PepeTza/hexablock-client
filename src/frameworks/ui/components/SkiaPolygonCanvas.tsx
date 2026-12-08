@@ -175,7 +175,20 @@ export function appendSymbolPath(
       return;
     }
     case 'ring': {
-      builder.addCircle(c.x, c.y, r * 0.78);
+      const outer = r * 0.84;
+      const inner = r * 0.42;
+      builder.moveTo(c.x, c.y - outer);
+      builder.quadTo(c.x + outer, c.y - outer, c.x + outer, c.y);
+      builder.quadTo(c.x + outer, c.y + outer, c.x, c.y + outer);
+      builder.quadTo(c.x - outer, c.y + outer, c.x - outer, c.y);
+      builder.quadTo(c.x - outer, c.y - outer, c.x, c.y - outer);
+      builder.close();
+      builder.moveTo(c.x, c.y - inner);
+      builder.quadTo(c.x - inner, c.y - inner, c.x - inner, c.y);
+      builder.quadTo(c.x - inner, c.y + inner, c.x, c.y + inner);
+      builder.quadTo(c.x + inner, c.y + inner, c.x + inner, c.y);
+      builder.quadTo(c.x + inner, c.y - inner, c.x, c.y - inner);
+      builder.close();
       return;
     }
     case 'chevron': {
@@ -281,16 +294,27 @@ export function expandPolygonPrimitives(
       cutback,
     });
   }
+  const topCorners =
+    cell.edgeColor !== undefined
+      ? scalePolygon(cell.corners, 0.91, center)
+      : cell.corners;
+  if (cell.edgeColor !== undefined) {
+    primitives.push({
+      color: cell.edgeColor,
+      corners: cell.corners,
+      cutback,
+    });
+  }
   if (cell.highlightColor !== undefined) {
     primitives.push({
       color: cell.highlightColor,
-      corners: cell.corners,
+      corners: topCorners,
       cutback,
     });
     primitives.push({
       color: cell.color,
       corners: offsetPolygon(
-        scalePolygon(cell.corners, 0.945, center),
+        scalePolygon(topCorners, 0.945, center),
         0,
         radius * 0.025,
       ),
@@ -299,7 +323,7 @@ export function expandPolygonPrimitives(
   } else {
     primitives.push({
       color: cell.color,
-      corners: cell.corners,
+      corners: topCorners,
       cutback,
     });
   }

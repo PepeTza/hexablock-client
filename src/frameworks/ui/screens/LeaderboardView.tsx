@@ -228,7 +228,12 @@ export function LeaderboardView({
                         <Text numberOfLines={1} style={styles.podiumName}>
                           {row.username}
                         </Text>
-                        <Text numberOfLines={1} style={styles.podiumScore}>
+                        <Text
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.75}
+                          style={styles.podiumScore}
+                        >
                           {row.scoreLabel}
                         </Text>
                       </View>
@@ -295,8 +300,8 @@ const styles = StyleSheet.create({
     backgroundColor: ARCILLA_COLORS.surfaceCream,
   },
   subChip: {
-    minHeight: 38,
-    paddingHorizontal: 12,
+    minHeight: ARCILLA_GEOMETRY.minimumTouchTarget,
+    paddingHorizontal: 14,
     justifyContent: 'center',
     borderRadius: 999,
     borderWidth: 1.5,
@@ -401,7 +406,7 @@ const styles = StyleSheet.create({
   },
   podiumFirst: {
     minHeight: 118,
-    backgroundColor: ARCILLA_COLORS.primaryPillStart,
+    backgroundColor: ARCILLA_COLORS.badgeDark,
     borderColor: ARCILLA_COLORS.goldStar,
   },
   podiumSecond: {

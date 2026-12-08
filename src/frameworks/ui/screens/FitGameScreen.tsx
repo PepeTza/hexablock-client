@@ -20,6 +20,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
 import {
@@ -245,6 +246,7 @@ function FitGameView<TCoord extends ICoord>({
   const t = useMessages();
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(GAME_ID);
+  const insets = useSafeAreaInsets();
   const { boardMotionStyle, triggerPlace, triggerReject } =
     useBoardFeedbackMotion();
   const pieceColor = (id: PieceId) => paletteColor(piecePalette, id);
@@ -389,7 +391,12 @@ function FitGameView<TCoord extends ICoord>({
   }
 
   return (
-    <View style={styles.screen}>
+    <View
+      style={[
+        styles.screen,
+        { paddingBottom: Math.max(insets.bottom + 8, 10) },
+      ]}
+    >
       <ArcillaBackdrop gameId={GAME_ID} />
       <ArcillaHeader
         sideWidth={96}

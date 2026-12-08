@@ -141,4 +141,30 @@ describe('SkiaPolygonCanvas Arcilla bevel and polygon helpers', () => {
       expect(draw).not.toThrow();
     },
   );
+
+  it('should_emit_edge_border_before_highlight_and_face_when_tile_has_edgeColor', () => {
+    // Arrange
+    const square = new SquareProjection({ x: 20, y: 20 }, 16).cornersOf(
+      new SquareCoord(0, 0),
+    );
+    const swatch = arcillaTileAt(0);
+
+    // Act
+    const primitives = expandPolygonPrimitives({
+      kind: 'tile',
+      corners: square,
+      color: swatch.face,
+      highlightColor: swatch.highlight,
+      sideColor: swatch.side,
+      edgeColor: ARCILLA_COLORS.goldStar,
+    });
+
+    // Assert
+    expect(primitives.map((p) => p.color)).toEqual([
+      swatch.side,
+      ARCILLA_COLORS.goldStar,
+      swatch.highlight,
+      swatch.face,
+    ]);
+  });
 });

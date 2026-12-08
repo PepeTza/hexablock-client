@@ -29,6 +29,7 @@ import Reanimated, {
   useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
 import {
@@ -278,6 +279,7 @@ function SortGameView<TCoord extends ICoord>({
   const t = useMessages();
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(GAME_ID);
+  const insets = useSafeAreaInsets();
   const { boardMotionStyle, triggerPlace, triggerReject } =
     useBoardFeedbackMotion();
   const [view, setView] = useState(() => game.view);
@@ -431,7 +433,12 @@ function SortGameView<TCoord extends ICoord>({
   const goalRatio = view.goalTarget > 0 ? view.goals / view.goalTarget : 0;
 
   return (
-    <View style={styles.screen}>
+    <View
+      style={[
+        styles.screen,
+        { paddingBottom: Math.max(insets.bottom + 8, 10) },
+      ]}
+    >
       <ArcillaBackdrop gameId={GAME_ID} />
       <ArcillaHeader
         sideWidth={96}

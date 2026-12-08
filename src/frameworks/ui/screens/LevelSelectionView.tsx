@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
 import {
@@ -78,6 +79,7 @@ export function LevelSelectionView({
   const t = useMessages();
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(gameId);
+  const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const mapWidth = Math.max(280, Math.min(windowWidth - 24, 440));
 
@@ -275,13 +277,16 @@ export function LevelSelectionView({
               if (coord === undefined) return null;
               const isCurrent = currentLevel?.id === item.id;
               const label = t.levels.level(item.order);
+              const statusPart = showStars
+                ? t.levels.stars(item.stars, maxStars)
+                : item.completed
+                  ? t.levels.completed
+                  : null;
               const nodeAccessibilityLabel = item.locked
                 ? t.levels.lockedLevel(label)
-                : showStars
-                  ? `${label}, ${t.levels.stars(item.stars, maxStars)}`
-                  : item.completed
-                    ? `${label}, ${t.levels.completed}`
-                    : label;
+                : [label, isCurrent ? copy.current : null, statusPart]
+                    .filter((part): part is string => part !== null)
+                    .join(', ');
 
               return (
                 <View
@@ -357,7 +362,12 @@ export function LevelSelectionView({
       </ScrollView>
 
       {currentLevel !== null && (
-        <View style={styles.stickyFooter}>
+        <View
+          style={[
+            styles.stickyFooter,
+            { paddingBottom: Math.max(insets.bottom + 8, 16) },
+          ]}
+        >
           <ArcillaButton
             label={`${copy.play} · ${t.levels.level(currentLevel.order)}`}
             accentColor={theme.primaryPillStart}
