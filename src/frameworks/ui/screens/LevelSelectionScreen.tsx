@@ -1,20 +1,22 @@
-import { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-
 import type { LevelSelection } from '@application/use-cases/load-levels';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
+import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
+import {
+  ArcillaButton,
+  ArcillaHeader,
+  ArcillaIconButton,
+  ArcillaWordmark,
+} from '../components/ArcillaChrome';
+import { useLanguage, useMessages } from '../i18n/LanguageContext';
 import type { RootStackParamList } from '../navigation/routes';
 import { useServices } from '../services/ServicesContext';
+import { arcillaCopy } from '../theme/arcilla-copy';
+import { ARCILLA_COLORS } from '../theme/arcilla-theme';
 import { LevelSelectionView } from './LevelSelectionView';
-import { useMessages } from '../i18n/LanguageContext';
 
 type LevelSelectionScreenProps = NativeStackScreenProps<
   RootStackParamList,
@@ -41,6 +43,7 @@ export function LevelSelectionScreen({
   route,
 }: LevelSelectionScreenProps) {
   const t = useMessages();
+  const copy = arcillaCopy(useLanguage());
   const { loadLevels, onContentRefreshed } = useServices();
   const { gameId, name, showStars } = route.params;
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
@@ -83,38 +86,66 @@ export function LevelSelectionScreen({
     };
   }, [fetchLevels, onContentRefreshed]);
 
+  const header = (
+    <ArcillaHeader
+      left={
+        navigation.canGoBack() ? (
+          <ArcillaIconButton
+            icon="‹"
+            label={copy.back}
+            onPress={() => navigation.goBack()}
+          />
+        ) : undefined
+      }
+      center={
+        <ArcillaWordmark gameId={gameId} title={name.toUpperCase()} compact />
+      }
+      right={
+        <ArcillaIconButton
+          icon="⚙"
+          label={t.navigation.settings}
+          onPress={() => navigation.navigate('Settings')}
+        />
+      }
+    />
+  );
+
   if (state.kind === 'loading') {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator
-          accessibilityLabel={t.levels.loading}
-          color="#1e293b"
-        />
+      <View style={styles.root}>
+        <ArcillaBackdrop gameId={gameId} />
+        {header}
+        <View style={styles.centered}>
+          <View style={styles.card}>
+            <ActivityIndicator
+              accessibilityLabel={t.levels.loading}
+              color={ARCILLA_COLORS.primaryPillStart}
+            />
+            <Text style={styles.loadingText}>{t.levels.loading}</Text>
+          </View>
+        </View>
       </View>
     );
   }
 
   if (state.kind === 'error') {
     return (
-      <View style={styles.centered}>
-        <View style={styles.errorCard}>
-          <Text accessibilityRole="alert" style={styles.errorText}>
-            {state.message}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.common.tryAgain}
-            onPress={() => {
-              setState({ kind: 'loading' });
-              fetchLevels();
-            }}
-            style={({ pressed }) => [
-              styles.retryButton,
-              pressed && styles.retryButtonPressed,
-            ]}
-          >
-            <Text style={styles.retryLabel}>{t.common.tryAgain}</Text>
-          </Pressable>
+      <View style={styles.root}>
+        <ArcillaBackdrop gameId={gameId} />
+        {header}
+        <View style={styles.centered}>
+          <View style={styles.card}>
+            <Text accessibilityRole="alert" style={styles.errorText}>
+              {state.message}
+            </Text>
+            <ArcillaButton
+              label={t.common.tryAgain}
+              onPress={() => {
+                setState({ kind: 'loading' });
+                fetchLevels();
+              }}
+            />
+          </View>
         </View>
       </View>
     );
@@ -122,56 +153,52 @@ export function LevelSelectionScreen({
 
   return (
     <LevelSelectionView
+      gameId={gameId}
       title={name}
       showStars={showStars}
       selection={state.selection}
       onSelectLevel={(levelId) =>
         navigation.navigate('Variant', { gameId, name, levelId })
       }
+      onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+      onOpenSettings={() => navigation.navigate('Settings')}
     />
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: ARCILLA_COLORS.surfaceCream,
+  },
   centered: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
-    backgroundColor: '#f8fafc',
   },
-  errorCard: {
+  card: {
     width: '100%',
     maxWidth: 360,
-    padding: 20,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#fecaca',
-    backgroundColor: '#ffffff',
+    padding: 22,
+    borderRadius: 24,
+    borderWidth: 2,
+    borderBottomWidth: 5,
+    borderColor: ARCILLA_COLORS.surfaceCreamBorder,
+    backgroundColor: ARCILLA_COLORS.surfaceCream,
     gap: 14,
     alignItems: 'center',
   },
-  errorText: {
-    color: '#991b1b',
-    fontSize: 15,
-    textAlign: 'center',
-    lineHeight: 22,
-  },
-  retryButton: {
-    minHeight: 48,
-    minWidth: 140,
-    paddingHorizontal: 20,
-    borderRadius: 10,
-    backgroundColor: '#1e293b',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  retryButtonPressed: {
-    backgroundColor: '#334155',
-  },
-  retryLabel: {
-    color: '#ffffff',
+  loadingText: {
+    color: ARCILLA_COLORS.contentSecondary,
     fontSize: 15,
     fontWeight: '600',
+  },
+  errorText: {
+    color: ARCILLA_COLORS.previewInvalid,
+    fontSize: 15,
+    fontWeight: '600',
+    textAlign: 'center',
+    lineHeight: 22,
   },
 });
