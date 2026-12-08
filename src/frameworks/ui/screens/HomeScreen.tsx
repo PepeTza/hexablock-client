@@ -1,14 +1,16 @@
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
-
 import type { MainMenuViewModel } from '@adapters/presentation/main-menu/main-menu-view-model';
 import { MENU_VARIANTS } from '@adapters/presentation/main-menu/menu-variants';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import type { RootStackParamList } from '../navigation/routes';
+import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
+import { ArcillaWordmark } from '../components/ArcillaChrome';
 import { useLanguage, useMessages } from '../i18n/LanguageContext';
+import type { RootStackParamList } from '../navigation/routes';
 import { useServices } from '../services/ServicesContext';
+import { ARCILLA_COLORS } from '../theme/arcilla-theme';
 import { MainMenuView } from './MainMenuView';
 
 type HomeScreenProps = NativeStackScreenProps<RootStackParamList, 'Home'>;
@@ -47,7 +49,15 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
   if (viewModel === null) {
     return (
       <View style={styles.loading}>
-        <ActivityIndicator accessibilityLabel={t.mainMenu.loading} />
+        <ArcillaBackdrop gameId="hexa-lines" />
+        <View style={styles.loadingCard}>
+          <ArcillaWordmark gameId="hexa-lines" prefix="HEXA" title="HUB" />
+          <ActivityIndicator
+            accessibilityLabel={t.mainMenu.loading}
+            color={ARCILLA_COLORS.primaryPillStart}
+          />
+          <Text style={styles.loadingLabel}>{t.mainMenu.loading}</Text>
+        </View>
       </View>
     );
   }
@@ -82,6 +92,23 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#f8fafc',
+    padding: 24,
+    backgroundColor: ARCILLA_COLORS.surfaceCream,
+  },
+  loadingCard: {
+    backgroundColor: ARCILLA_COLORS.surfaceCream,
+    borderColor: ARCILLA_COLORS.surfaceCreamBorder,
+    borderWidth: 2,
+    borderBottomWidth: 5,
+    borderRadius: 26,
+    paddingHorizontal: 28,
+    paddingVertical: 24,
+    alignItems: 'center',
+    gap: 14,
+  },
+  loadingLabel: {
+    color: ARCILLA_COLORS.contentSecondary,
+    fontSize: 15,
+    fontWeight: '600',
   },
 });
