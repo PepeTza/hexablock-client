@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { createAppServices } from './src/frameworks/composition-root';
 import { LanguageProvider } from './src/frameworks/ui/i18n/LanguageContext';
@@ -24,16 +25,18 @@ export default function App() {
   }, [services]);
 
   return (
-    <GestureHandlerRootView style={styles.root}>
-      <ServicesProvider services={services}>
-        {settingsReady ? (
-          <LanguageProvider>
-            <RootNavigator />
-          </LanguageProvider>
-        ) : null}
-        <StatusBar style="auto" />
-      </ServicesProvider>
-    </GestureHandlerRootView>
+    <SafeAreaProvider>
+      <GestureHandlerRootView style={styles.root}>
+        <ServicesProvider services={services}>
+          {settingsReady ? (
+            <LanguageProvider>
+              <RootNavigator />
+            </LanguageProvider>
+          ) : null}
+          <StatusBar style="dark" />
+        </ServicesProvider>
+      </GestureHandlerRootView>
+    </SafeAreaProvider>
   );
 }
 

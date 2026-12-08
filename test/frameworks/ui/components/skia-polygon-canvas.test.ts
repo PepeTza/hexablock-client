@@ -1,0 +1,144 @@
+import { HexBoardProjection } from '@adapters/presentation/board/hex-board-projection';
+import { HexCoord } from '@domain/engine/hex/hex-coord';
+import {
+  ARCILLA_COLORS,
+  arcillaTileAt,
+  type TileSymbol,
+} from '@frameworks/ui/theme/arcilla-theme';
+import {
+  appendRoundedPolygon,
+  appendSymbolPath,
+  buildOrderedPolygonLayers,
+  buildPolygonLayers,
+  expandPolygonPrimitives,
+  offsetPolygon,
+  polygonCentroid,
+  scalePolygon,
+} from '@frameworks/ui/components/SkiaPolygonCanvas';
+import { Skia } from '@shopify/react-native-skia';
+import { SquareCoord, SquareProjection } from '@test/builders/square-geometry';
+
+describe('SkiaPolygonCanvas Arcilla bevel and polygon helpers', () => {
+  it('should_scale_and_offset_polygons_around_centroid_when_geometry_is_square', () => {
+    // Arrange
+    const projection = new SquareProjection({ x: 50, y: 60 }, 20);
+    const square = projection.cornersOf(new SquareCoord(0, 0));
+
+    // Act
+    const centroid = polygonCentroid(square);
+    const inset = scalePolygon(square, 0.5, centroid);
+    const shifted = offsetPolygon(inset, 0, 3);
+
+    // Assert
+    expect(centroid).toEqual({ x: 50, y: 60 });
+    expect(inset[0]).toEqual({ x: 45, y: 55 });
+    expect(shifted[0]).toEqual({ x: 45, y: 58 });
+  });
+
+  it('should_emit_quad_curves_when_rounding_any_polygon_corners', () => {
+    // Arrange
+    const hex = new HexBoardProjection({ x: 0, y: 0 }, 20).cornersOf(
+      HexCoord.ORIGIN,
+    );
+    const builder = Skia.PathBuilder.Make();
+    const quadTo = jest.spyOn(builder, 'quadTo');
+    const lineTo = jest.spyOn(builder, 'lineTo');
+    const close = jest.spyOn(builder, 'close');
+
+    // Act
+    appendRoundedPolygon(builder, hex, 0.1);
+
+    // Assert
+    expect(quadTo).toHaveBeenCalledTimes(6);
+    expect(lineTo).toHaveBeenCalledTimes(6);
+    expect(close).toHaveBeenCalledTimes(1);
+    quadTo.mockRestore();
+    lineTo.mockRestore();
+    close.mockRestore();
+  });
+
+  it('should_expand_recess_and_beveled_tile_primitives_preserving_ordered_batching', () => {
+    // Arrange
+    const corners = new HexBoardProjection({ x: 40, y: 40 }, 20).cornersOf(
+      HexCoord.ORIGIN,
+    );
+    const swatch = arcillaTileAt(0);
+
+    // Act
+    const recessPrimitives = expandPolygonPrimitives({
+      kind: 'recess',
+      corners,
+      color: ARCILLA_COLORS.cellInsetMiddle,
+    });
+    const tilePrimitives = expandPolygonPrimitives({
+      kind: 'tile',
+      corners,
+      color: swatch.face,
+      highlightColor: swatch.highlight,
+      sideColor: swatch.side,
+      markColor: swatch.mark,
+      symbol: swatch.symbol,
+    });
+    const flatLayers = buildPolygonLayers([
+      { kind: 'recess', corners, color: ARCILLA_COLORS.cellInsetMiddle },
+    ]);
+    const orderedLayers = buildOrderedPolygonLayers([
+      {
+        kind: 'tile',
+        corners,
+        color: swatch.face,
+        highlightColor: swatch.highlight,
+        sideColor: swatch.side,
+        markColor: swatch.mark,
+        symbol: swatch.symbol,
+      },
+    ]);
+
+    // Assert
+    expect(recessPrimitives.map((p) => p.color)).toEqual([
+      ARCILLA_COLORS.cellEdge,
+      ARCILLA_COLORS.cellRim,
+      ARCILLA_COLORS.cellInsetUpper,
+      ARCILLA_COLORS.cellInsetMiddle,
+    ]);
+    expect(tilePrimitives.map((p) => p.color)).toEqual([
+      swatch.side,
+      swatch.highlight,
+      swatch.face,
+      swatch.mark,
+    ]);
+    expect(flatLayers).toHaveLength(4);
+    expect(orderedLayers.map((l) => l.color)).toEqual([
+      swatch.side,
+      swatch.highlight,
+      swatch.face,
+      swatch.mark,
+    ]);
+  });
+
+  it.each<TileSymbol>([
+    'spark',
+    'leaf',
+    'crescent',
+    'diamond',
+    'ring',
+    'chevron',
+    'cross',
+    'dot',
+  ])(
+    'should_draw_embossed_symbol_%s_inside_any_polygon_without_throwing',
+    (symbol) => {
+      // Arrange
+      const square = new SquareProjection({ x: 20, y: 20 }, 16).cornersOf(
+        new SquareCoord(0, 0),
+      );
+      const builder = Skia.PathBuilder.Make();
+
+      // Act
+      const draw = () => appendSymbolPath(builder, square, symbol);
+
+      // Assert
+      expect(draw).not.toThrow();
+    },
+  );
+});

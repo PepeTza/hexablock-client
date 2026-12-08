@@ -1,11 +1,12 @@
 import type { GameSessionControls } from '@adapters/presentation/game-session/game-session-controls';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useMessages } from '../i18n/LanguageContext';
-import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
 import type { GameScreenProps } from '../navigation/game-screen-registry';
 import { useServices } from '../services/ServicesContext';
+import { ARCILLA_COLORS, ARCILLA_GEOMETRY } from '../theme/arcilla-theme';
 
 interface GamePauseLayerProps extends GameScreenProps {
   readonly controls: GameSessionControls;
@@ -13,11 +14,8 @@ interface GamePauseLayerProps extends GameScreenProps {
 
 /**
  * Humble View of the pause menu, the same for every game screen (CU-06): a
- * pause button while the game is in progress, and the menu (resume,
- * restart, settings, quit) while it is paused. While mounted, going to the
- * background pauses the game (`watchBackground`, RN-07); coming back shows
- * the menu, never resumes on its own (A3). Every decision is in
- * `GameSessionControls` and the session states (D-22).
+ * compact Arcilla pause button while the game is in progress (or controlled via
+ * the screen's header), and the warm clay modal menu while paused.
  */
 export function GamePauseLayer({
   controls,
@@ -25,6 +23,7 @@ export function GamePauseLayer({
   route,
 }: GamePauseLayerProps) {
   const t = useMessages();
+  const insets = useSafeAreaInsets();
   const { watchBackground } = useServices();
   const [paused, setPaused] = useState(controls.isPaused);
   const [finished, setFinished] = useState(controls.isFinished);
@@ -40,7 +39,6 @@ export function GamePauseLayer({
   );
   useEffect(() => watchBackground(controls), [controls, watchBackground]);
 
-  // The game is over: the screen shows its end, there is nothing to pause.
   if (finished) return null;
   if (!paused) {
     return (
@@ -48,50 +46,65 @@ export function GamePauseLayer({
         accessibilityRole="button"
         accessibilityLabel={t.pause.pause}
         onPress={() => controls.pause()}
-        style={styles.pauseButton}
+        style={({ pressed }) => [
+          styles.pauseButton,
+          { top: Math.max(insets.top + 6, 14) },
+          pressed && styles.buttonPressed,
+        ]}
       >
-        <Text style={styles.pauseText}>{t.pause.pause}</Text>
+        <Text accessible={false} style={styles.pauseGlyph}>
+          ⏸
+        </Text>
       </Pressable>
     );
   }
 
   function quit() {
     setQuitting(true);
-    // CU-06 A5: back to the menu with no result screen, saved or not (the
-    // aspects log a failure; the game never blocks on it).
     void (controls.quit() ?? Promise.resolve())
       .catch(() => undefined)
       .then(() => navigation.navigate('Home'));
   }
 
   const actions = [
-    { label: t.pause.resume, onPress: () => controls.resume() },
+    { label: t.pause.resume, onPress: () => controls.resume(), primary: true },
     {
       label: t.pause.restart,
       onPress: () => navigation.replace('Variant', route.params),
+      primary: false,
     },
     {
       label: t.pause.settings,
       onPress: () => navigation.navigate('Settings'),
+      primary: false,
     },
-    { label: t.pause.quit, onPress: quit },
+    { label: t.pause.quit, onPress: quit, primary: false },
   ];
+
   return (
     <View style={styles.overlay} accessibilityViewIsModal>
       <View style={styles.menu}>
         <Text accessibilityRole="header" style={styles.title}>
           {t.pause.paused}
         </Text>
-        {actions.map(({ label, onPress }) => (
+        {actions.map(({ label, onPress, primary }) => (
           <Pressable
             key={label}
             accessibilityRole="button"
             accessibilityState={{ disabled: quitting }}
             disabled={quitting}
             onPress={onPress}
-            style={styles.action}
+            style={({ pressed }) => [
+              styles.action,
+              primary && styles.primaryAction,
+              pressed && styles.buttonPressed,
+            ]}
           >
-            <Text style={styles.actionText}>{label}</Text>
+            <Text
+              style={[styles.actionText, primary && styles.primaryActionText]}
+            >
+              {label}
+            </Text>
           </Pressable>
         ))}
       </View>
@@ -102,37 +115,73 @@ export function GamePauseLayer({
 const styles = StyleSheet.create({
   pauseButton: {
     position: 'absolute',
-    ...PORTRAIT_LAYOUT.pauseButton,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 8,
-    backgroundColor: '#dfe6f1',
+    right: 66,
+    width: ARCILLA_GEOMETRY.minimumTouchTarget,
+    height: ARCILLA_GEOMETRY.minimumTouchTarget,
+    borderRadius: 15,
+    backgroundColor: ARCILLA_COLORS.controlFaceTop,
+    borderWidth: 1.5,
+    borderBottomWidth: 3.5,
+    borderColor: ARCILLA_COLORS.controlEdge,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 5,
   },
-  pauseText: { fontSize: 15, color: '#17243c', fontWeight: '600' },
+  pauseGlyph: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: ARCILLA_COLORS.contentPrimary,
+  },
   overlay: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    backgroundColor: 'rgba(43, 22, 16, 0.58)',
+    zIndex: 20,
   },
   menu: {
-    minWidth: 240,
+    minWidth: 260,
     padding: 20,
+    borderRadius: 24,
+    backgroundColor: ARCILLA_COLORS.surfaceCream,
+    borderWidth: 2,
+    borderBottomWidth: 5,
+    borderColor: ARCILLA_COLORS.controlEdge,
     gap: 10,
-    borderRadius: 12,
-    backgroundColor: '#ffffff',
   },
   title: {
     fontSize: 22,
-    fontWeight: '700',
-    color: '#17243c',
+    fontWeight: '900',
+    color: ARCILLA_COLORS.contentPrimary,
     textAlign: 'center',
+    marginBottom: 4,
   },
   action: {
-    paddingVertical: 12,
-    borderRadius: 8,
+    minHeight: ARCILLA_GEOMETRY.minimumTouchTarget,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    backgroundColor: ARCILLA_COLORS.surfaceCreamWarm,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: ARCILLA_COLORS.surfaceCreamBorder,
     alignItems: 'center',
-    backgroundColor: '#2859aa',
+    justifyContent: 'center',
   },
-  actionText: { fontSize: 16, color: '#ffffff', fontWeight: '600' },
+  primaryAction: {
+    backgroundColor: ARCILLA_COLORS.primaryPillStart,
+    borderColor: ARCILLA_COLORS.cardDarkClayBorder,
+  },
+  actionText: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: ARCILLA_COLORS.contentPrimary,
+  },
+  primaryActionText: {
+    color: ARCILLA_COLORS.contentInverse,
+  },
+  buttonPressed: {
+    transform: [{ translateY: 1 }],
+    opacity: 0.9,
+  },
 });

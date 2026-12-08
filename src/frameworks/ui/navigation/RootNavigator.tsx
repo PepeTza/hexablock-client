@@ -7,7 +7,6 @@ import {
   type NativeStackScreenProps,
 } from '@react-navigation/native-stack';
 
-import { useMessages } from '../i18n/LanguageContext';
 import { AccountScreen } from '../screens/AccountScreen';
 import { GameResultScreen } from '../screens/GameResultScreen';
 import { HomeScreen } from '../screens/HomeScreen';
@@ -28,50 +27,31 @@ export interface RootNavigatorProps {
   >;
 }
 
-/** Application stack navigator declaring home, level selection, variant, settings, account, leaderboard and result routes (D-20). */
+/**
+ * Application stack navigator declaring home, level selection, variant,
+ * settings, account, leaderboard and result routes (D-20). Every route uses the
+ * unified Arcilla header inside its screen.
+ */
 export function RootNavigator({
   initialRouteName = 'Home',
   initialResultParams,
   variantComponent = VariantScreen,
 }: RootNavigatorProps = {}) {
-  const { navigation: titles } = useMessages();
   return (
     <NavigationContainer>
-      <Stack.Navigator initialRouteName={initialRouteName}>
-        <Stack.Screen
-          name="Home"
-          component={HomeScreen}
-          options={{ headerShown: false }}
-        />
-        <Stack.Screen
-          name="LevelSelection"
-          component={LevelSelectionScreen}
-          options={({ route }) => ({ title: route.params.name })}
-        />
-        <Stack.Screen
-          name="Variant"
-          component={variantComponent}
-          options={({ route }) => ({ title: route.params.name })}
-        />
-        <Stack.Screen
-          name="Settings"
-          component={SettingsScreen}
-          options={{ title: titles.settings }}
-        />
-        <Stack.Screen
-          name="Account"
-          component={AccountScreen}
-          options={{ title: titles.account }}
-        />
-        <Stack.Screen
-          name="Leaderboard"
-          component={LeaderboardScreen}
-          options={{ title: titles.leaderboard }}
-        />
+      <Stack.Navigator
+        initialRouteName={initialRouteName}
+        screenOptions={{ headerShown: false }}
+      >
+        <Stack.Screen name="Home" component={HomeScreen} />
+        <Stack.Screen name="LevelSelection" component={LevelSelectionScreen} />
+        <Stack.Screen name="Variant" component={variantComponent} />
+        <Stack.Screen name="Settings" component={SettingsScreen} />
+        <Stack.Screen name="Account" component={AccountScreen} />
+        <Stack.Screen name="Leaderboard" component={LeaderboardScreen} />
         <Stack.Screen
           name="GameResult"
           component={GameResultScreen}
-          options={{ headerShown: false }}
           initialParams={initialResultParams}
         />
       </Stack.Navigator>
