@@ -19,24 +19,48 @@ import {
 } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { type SharedValue, useSharedValue } from 'react-native-reanimated';
+import Animated, {
+  type SharedValue,
+  useSharedValue,
+} from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
+import {
+  ArcillaHeader,
+  ArcillaIconButton,
+  ArcillaRestartButton,
+  ArcillaStatPill,
+  ArcillaWordmark,
+} from '../components/ArcillaChrome';
 import { GamePauseLayer } from '../components/GamePauseLayer';
-import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import { BoardArea } from '../layout/BoardArea';
 import {
   SkiaPolygonCanvas,
   type SkiaPolygonCell,
 } from '../components/SkiaPolygonCanvas';
+import { useBoardFeedbackMotion } from '../components/use-board-feedback-motion';
+import {
+  useLanguage,
+  useLocalizedText,
+  useMessages,
+} from '../i18n/LanguageContext';
+import { BoardArea } from '../layout/BoardArea';
+import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
 import type {
   GameScreen,
   GameScreenProps,
 } from '../navigation/game-screen-registry';
-import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
+import { arcillaCopy } from '../theme/arcilla-copy';
+import {
+  ARCILLA_COLORS,
+  ARCILLA_GEOMETRY,
+  arcillaTileAt,
+  arcillaVariantTheme,
+} from '../theme/arcilla-theme';
 import { BOARD_COLORS } from '../theme/board-colors';
 
 const ORIGIN: BoardPoint = { x: 0, y: 0 };
+const GAME_ID = 'hexa-lines';
 
 interface TrayPieceTargetProps {
   readonly slot: number;
@@ -173,9 +197,11 @@ interface LinesGameViewProps<TCoord extends ICoord> {
   readonly navigation: GameScreenProps['navigation'];
   readonly game: LinesGamePresenter<TCoord>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
+  readonly onRestart: () => void;
 }
 
-const PLACED_CELL_COLOR = '#2859aa';
+const PLACED_SWATCH = arcillaTileAt(3);
+const PLACED_CELL_COLOR = PLACED_SWATCH.face;
 
 /** Cell renderer of Hexa Lines for the menu demo (#118): placed or empty. */
 export const linesCellRenderer: ICellRenderer<string> = {
@@ -213,6 +239,7 @@ export function linesGameScreen<TCoord extends ICoord>({
 }: LinesGameScreenWiring<TCoord>): GameScreen {
   return function LinesGameScreen({ navigation, route }: GameScreenProps) {
     const t = useMessages();
+    const copy = arcillaCopy(useLanguage());
     const [game, setGame] = useState(() => (loadSeed ? null : start()));
 
     useEffect(() => {
@@ -228,14 +255,48 @@ export function linesGameScreen<TCoord extends ICoord>({
       };
     }, []);
 
-    return game === null ? (
-      <Text accessibilityLiveRegion="polite">{t.lines.starting}</Text>
-    ) : (
+    if (game === null) {
+      return (
+        <View style={styles.screen}>
+          <ArcillaBackdrop gameId={GAME_ID} />
+          <ArcillaHeader
+            sideWidth={96}
+            left={
+              navigation.canGoBack() ? (
+                <ArcillaIconButton
+                  icon="‹"
+                  label={copy.back}
+                  onPress={() => navigation.goBack()}
+                />
+              ) : undefined
+            }
+            center={<ArcillaWordmark gameId={GAME_ID} title="LINES" compact />}
+            right={
+              <ArcillaIconButton
+                icon="⚙"
+                label={t.navigation.settings}
+                onPress={() => navigation.navigate('Settings')}
+              />
+            }
+          />
+          <View style={styles.waitingWrap}>
+            <View style={styles.waitingCard}>
+              <Text accessibilityLiveRegion="polite" style={styles.waitingText}>
+                {t.lines.starting}
+              </Text>
+            </View>
+          </View>
+        </View>
+      );
+    }
+
+    return (
       <View style={styles.frame}>
         <LinesGameView
           navigation={navigation}
           game={game}
           createProjection={createProjection}
+          onRestart={() => navigation.replace('Variant', route.params)}
         />
         <GamePauseLayer
           controls={game.controls}
@@ -251,15 +312,20 @@ function LinesGameView<TCoord extends ICoord>({
   navigation,
   game,
   createProjection,
+  onRestart,
 }: LinesGameViewProps<TCoord>) {
   const t = useMessages();
+  const copy = arcillaCopy(useLanguage());
+  const theme = arcillaVariantTheme(GAME_ID);
+  const { boardMotionStyle, triggerPlace, triggerReject } =
+    useBoardFeedbackMotion();
   const [view, setView] = useState(() => game.view);
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   useFocusEffect(
     useCallback(() => {
       if (result !== null) {
         navigation.replace('GameResult', {
-          gameId: 'hexa-lines',
+          gameId: GAME_ID,
           variantName: 'Hexa Lines',
           levelId: null,
           result,
@@ -280,6 +346,7 @@ function LinesGameView<TCoord extends ICoord>({
     view.board.map(({ coord }) => unit.centerOf(coord)),
     PORTRAIT_LAYOUT.cellMargin,
   );
+  const remainingPieces = view.tray.filter((slot) => slot !== null).length;
 
   function clearDrag() {
     setDragSlot(null);
@@ -289,9 +356,11 @@ function LinesGameView<TCoord extends ICoord>({
   function place(slot: number, anchor: TCoord) {
     clearDrag();
     if (!game.place(slot, anchor)) {
+      triggerReject();
       setMessage((m) => m.lines.doesNotFit);
       return;
     }
+    triggerPlace();
     setSelected(null);
     setView(game.view);
     setMessage((m) => m.lines.instructions);
@@ -330,152 +399,254 @@ function LinesGameView<TCoord extends ICoord>({
       const preview = dragPreview?.preview.cells.some(
         (cell) => cell.key() === coord.key(),
       );
-      const color = clearing
-        ? '#e3a745'
-        : preview
-          ? dragPreview?.preview.valid
-            ? '#66b693'
-            : '#d56b6b'
-          : occupied
-            ? PLACED_CELL_COLOR
-            : BOARD_COLORS.emptyCell;
-      canvasCells.push({ corners: projection.cornersOf(coord, 0.91), color });
+      if (clearing) {
+        canvasCells.push({
+          corners: projection.cornersOf(coord, ARCILLA_GEOMETRY.tileScale),
+          color: ARCILLA_COLORS.previewClearing,
+          kind: 'tile',
+          cutback: ARCILLA_GEOMETRY.cornerCutback,
+          highlightColor: ARCILLA_COLORS.goldStar,
+          sideColor: ARCILLA_COLORS.goldStarBorder,
+        });
+      } else if (preview) {
+        canvasCells.push({
+          corners: projection.cornersOf(coord, ARCILLA_GEOMETRY.tileScale),
+          color: dragPreview?.preview.valid
+            ? ARCILLA_COLORS.previewValid
+            : ARCILLA_COLORS.previewInvalid,
+          kind: 'flat',
+          cutback: ARCILLA_GEOMETRY.cornerCutback,
+        });
+      } else if (occupied) {
+        canvasCells.push({
+          corners: projection.cornersOf(coord, ARCILLA_GEOMETRY.tileScale),
+          color: PLACED_SWATCH.face,
+          kind: 'tile',
+          cutback: ARCILLA_GEOMETRY.cornerCutback,
+          highlightColor: PLACED_SWATCH.highlight,
+          sideColor: PLACED_SWATCH.side,
+          markColor: PLACED_SWATCH.mark,
+          symbol: PLACED_SWATCH.symbol,
+        });
+      } else {
+        canvasCells.push({
+          corners: projection.cornersOf(coord, ARCILLA_GEOMETRY.cellScale),
+          color: ARCILLA_COLORS.cellInsetMiddle,
+          kind: 'recess',
+          cutback: ARCILLA_GEOMETRY.cornerCutback,
+          rimColor: ARCILLA_COLORS.cellRim,
+          edgeColor: ARCILLA_COLORS.cellEdge,
+        });
+      }
     }
 
     view.tray.forEach((cells, slot) => {
       if (cells === null) return;
       const trayProjection = createProjection(trayCenter(slot), size * 0.63);
-      const color =
-        dragSlot === slot
-          ? '#94a3b866'
-          : selected === slot
-            ? '#2e826d'
-            : '#2859aa';
+      const swatch = arcillaTileAt(slot);
+      const scale = selected === slot ? 0.6 / 0.63 : 0.55 / 0.63;
+      if (dragSlot === slot) {
+        for (const coord of cells) {
+          canvasCells.push({
+            corners: trayProjection.cornersOf(coord, scale),
+            color: '#94a3b866',
+            kind: 'flat',
+            cutback: ARCILLA_GEOMETRY.cornerCutback,
+          });
+        }
+        return;
+      }
       for (const coord of cells) {
         canvasCells.push({
-          corners: trayProjection.cornersOf(coord, 0.55 / 0.63),
-          color,
+          corners: trayProjection.cornersOf(coord, scale),
+          color: swatch.face,
+          kind: 'tile',
+          cutback: ARCILLA_GEOMETRY.cornerCutback,
+          highlightColor:
+            selected === slot ? ARCILLA_COLORS.goldStar : swatch.highlight,
+          sideColor: swatch.side,
+          edgeColor: selected === slot ? ARCILLA_COLORS.goldStar : undefined,
+          markColor: swatch.mark,
+          symbol: swatch.symbol,
         });
       }
     });
 
     const activeGhostCells =
       dragSlot === null ? null : (view.tray[dragSlot] ?? null);
-    const floatingColor = dragPreview?.preview.valid
-      ? '#4eaa84b0'
-      : '#db6b6ba8';
+    const valid = dragPreview?.preview.valid ?? false;
     const floatingCells: SkiaPolygonCell[] = activeGhostCells
       ? activeGhostCells.map((coord) => ({
-          corners: ghostProjection.cornersOf(coord, 0.87),
-          color: floatingColor,
+          corners: ghostProjection.cornersOf(coord, ARCILLA_GEOMETRY.tileScale),
+          color: valid
+            ? ARCILLA_COLORS.previewValid
+            : ARCILLA_COLORS.previewInvalid,
+          kind: 'tile',
+          cutback: ARCILLA_GEOMETRY.cornerCutback,
+          highlightColor: ARCILLA_COLORS.surfaceCream,
+          sideColor: valid
+            ? ARCILLA_COLORS.nodeCompletedEnd
+            : ARCILLA_COLORS.cardDarkClay,
         }))
       : [];
-    return { projection, slotWidth, trayCenter, canvasCells, floatingCells };
+    return {
+      projection,
+      trayTop,
+      slotWidth,
+      trayCenter,
+      canvasCells,
+      floatingCells,
+    };
   }
 
   return (
     <View style={styles.screen}>
-      <Text accessibilityRole="header" style={styles.score}>
-        {t.common.score(view.score)}
-      </Text>
-      <BoardArea
-        extent={{
-          ...boardExtent,
-          width: Math.max(boardExtent.width, LINES_TRAY.minWidth),
-          height: boardExtent.height + LINES_TRAY.height,
-        }}
-      >
-        {({ cellSize: size, width: edge, height: playHeight }) => {
-          const {
-            projection,
-            slotWidth,
-            trayCenter,
-            canvasCells,
-            floatingCells,
-          } = drawAt(size, edge);
-          return (
-            <View style={{ width: edge, height: playHeight }}>
-              <SkiaPolygonCanvas
-                width={edge}
-                height={playHeight}
-                cells={canvasCells}
-                floatingCells={floatingCells}
-                dragX={dragX}
-                dragY={dragY}
-              />
-              {view.board.map(({ coord }) => {
-                const center = projection.centerOf(coord);
-                return (
-                  <Pressable
-                    key={coord.key()}
-                    accessibilityRole="button"
-                    accessibilityLabel={t.common.cell(coord.key())}
-                    onPress={() => {
-                      if (selected !== null) place(selected, coord);
-                    }}
-                    style={{
-                      position: 'absolute',
-                      left: center.x - size * 0.73,
-                      top: center.y - size * 0.72,
-                      width: size * 1.46,
-                      height: size * 1.44,
-                    }}
-                  />
-                );
-              })}
-              {view.tray.map(
-                (cells, slot) =>
-                  cells && (
-                    <TrayPieceTarget
-                      key={slot}
-                      slot={slot}
-                      center={trayCenter(slot)}
-                      touchWidth={Math.min(slotWidth, size * 4.5)}
-                      size={size}
-                      selected={selected === slot}
-                      dragX={dragX}
-                      dragY={dragY}
-                      onSelect={() => {
-                        setSelected(slot);
-                        setMessage((m) => m.common.chooseCell);
+      <ArcillaBackdrop gameId={GAME_ID} />
+      <ArcillaHeader
+        sideWidth={96}
+        left={
+          navigation.canGoBack() ? (
+            <ArcillaIconButton
+              icon="‹"
+              label={copy.back}
+              onPress={() => navigation.goBack()}
+            />
+          ) : undefined
+        }
+        center={<ArcillaWordmark gameId={GAME_ID} title="LINES" compact />}
+        right={
+          <ArcillaIconButton
+            icon="⚙"
+            label={t.navigation.settings}
+            onPress={() => navigation.navigate('Settings')}
+          />
+        }
+      />
+      <View style={styles.hudRow}>
+        <ArcillaStatPill
+          icon="★"
+          caption={copy.score}
+          value={String(view.score)}
+          accentColor={theme.primaryPillStart}
+          style={styles.hudPill}
+        />
+        <ArcillaStatPill
+          icon="⬢"
+          caption={copy.left}
+          value={`${remainingPieces}/${view.tray.length}`}
+          style={styles.hudPill}
+        />
+      </View>
+      <Animated.View style={[styles.boardShell, boardMotionStyle]}>
+        <BoardArea
+          extent={{
+            ...boardExtent,
+            width: Math.max(boardExtent.width, LINES_TRAY.minWidth),
+            height: boardExtent.height + LINES_TRAY.height,
+          }}
+        >
+          {({ cellSize: size, width: edge, height: playHeight }) => {
+            const {
+              projection,
+              trayTop,
+              slotWidth,
+              trayCenter,
+              canvasCells,
+              floatingCells,
+            } = drawAt(size, edge);
+            return (
+              <View style={{ width: edge, height: playHeight }}>
+                <View
+                  pointerEvents="none"
+                  style={[styles.trayBackdrop, { top: trayTop + 4 }]}
+                />
+                <SkiaPolygonCanvas
+                  width={edge}
+                  height={playHeight}
+                  cells={canvasCells}
+                  floatingCells={floatingCells}
+                  dragX={dragX}
+                  dragY={dragY}
+                />
+                {view.board.map(({ coord }) => {
+                  const center = projection.centerOf(coord);
+                  return (
+                    <Pressable
+                      key={coord.key()}
+                      accessibilityRole="button"
+                      accessibilityLabel={t.common.cell(coord.key())}
+                      onPress={() => {
+                        if (selected !== null) place(selected, coord);
                       }}
-                      onDragStart={() => {
-                        setDragSlot(slot);
+                      style={{
+                        position: 'absolute',
+                        left: center.x - size * 0.73,
+                        top: center.y - size * 0.72,
+                        width: size * 1.46,
+                        height: size * 1.44,
                       }}
-                      onDragMove={(x, y) => {
-                        const anchor = projection.coordAt({ x, y });
-                        setDragPreview((previous) => {
-                          if (
-                            previous?.slot === slot &&
-                            previous.anchor.key() === anchor.key()
-                          ) {
-                            return previous;
-                          }
-                          return {
-                            slot,
-                            anchor,
-                            preview: game.preview(slot, anchor),
-                          };
-                        });
-                      }}
-                      onDrop={(x, y) =>
-                        place(slot, projection.coordAt({ x, y }))
-                      }
-                      onCancel={clearDrag}
                     />
-                  ),
-              )}
-            </View>
-          );
-        }}
-      </BoardArea>
-      <Text
-        accessibilityLiveRegion="polite"
-        numberOfLines={PORTRAIT_LAYOUT.status.lines}
-        style={styles.status}
-      >
-        {message}
-      </Text>
+                  );
+                })}
+                {view.tray.map(
+                  (cells, slot) =>
+                    cells && (
+                      <TrayPieceTarget
+                        key={slot}
+                        slot={slot}
+                        center={trayCenter(slot)}
+                        touchWidth={Math.min(slotWidth, size * 4.5)}
+                        size={size}
+                        selected={selected === slot}
+                        dragX={dragX}
+                        dragY={dragY}
+                        onSelect={() => {
+                          setSelected(slot);
+                          setMessage((m) => m.common.chooseCell);
+                        }}
+                        onDragStart={() => {
+                          setDragSlot(slot);
+                        }}
+                        onDragMove={(x, y) => {
+                          const anchor = projection.coordAt({ x, y });
+                          setDragPreview((previous) => {
+                            if (
+                              previous?.slot === slot &&
+                              previous.anchor.key() === anchor.key()
+                            ) {
+                              return previous;
+                            }
+                            return {
+                              slot,
+                              anchor,
+                              preview: game.preview(slot, anchor),
+                            };
+                          });
+                        }}
+                        onDrop={(x, y) =>
+                          place(slot, projection.coordAt({ x, y }))
+                        }
+                        onCancel={clearDrag}
+                      />
+                    ),
+                )}
+              </View>
+            );
+          }}
+        </BoardArea>
+      </Animated.View>
+      <View style={styles.footer}>
+        <View style={styles.statusChip}>
+          <Text
+            accessibilityLiveRegion="polite"
+            numberOfLines={PORTRAIT_LAYOUT.status.lines}
+            style={styles.status}
+          >
+            {message}
+          </Text>
+        </View>
+        <ArcillaRestartButton label={t.pause.restart} onPress={onRestart} />
+      </View>
     </View>
   );
 }
@@ -486,15 +657,75 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     alignItems: 'center',
-    paddingTop: PORTRAIT_LAYOUT.topInset,
-    backgroundColor: '#f4f7fb',
+    backgroundColor: ARCILLA_COLORS.surfaceCream,
+    paddingBottom: 12,
   },
-  score: { fontSize: 24, color: '#17243c', fontWeight: '700' },
-  status: {
-    minHeight: PORTRAIT_LAYOUT.status.minHeight,
-    fontSize: 15,
-    color: '#465671',
+  hudRow: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 18,
+    marginBottom: 4,
+    width: '100%',
+    maxWidth: 420,
+  },
+  hudPill: { flex: 1 },
+  boardShell: {
+    flex: 1,
+    width: '100%',
+  },
+  trayBackdrop: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: ARCILLA_COLORS.trayInset,
+    borderColor: ARCILLA_COLORS.trayRimBottom,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderRadius: ARCILLA_GEOMETRY.trayRadius,
+  },
+  footer: {
+    width: '100%',
+    alignItems: 'center',
+    gap: 6,
     paddingHorizontal: 16,
+  },
+  statusChip: {
+    backgroundColor: ARCILLA_COLORS.surfaceCream,
+    borderColor: ARCILLA_COLORS.surfaceCreamBorder,
+    borderWidth: 1.5,
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    minHeight: PORTRAIT_LAYOUT.status.minHeight,
+    justifyContent: 'center',
+    maxWidth: 380,
+  },
+  status: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: ARCILLA_COLORS.contentPrimary,
+    textAlign: 'center',
+  },
+  waitingWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  waitingCard: {
+    backgroundColor: ARCILLA_COLORS.surfaceCream,
+    borderColor: ARCILLA_COLORS.surfaceCreamBorder,
+    borderWidth: 2,
+    borderBottomWidth: 5,
+    borderRadius: 22,
+    paddingHorizontal: 24,
+    paddingVertical: 18,
+  },
+  waitingText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: ARCILLA_COLORS.contentPrimary,
     textAlign: 'center',
   },
 });

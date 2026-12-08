@@ -91,17 +91,23 @@ export function ArcillaHeader({
   left,
   center,
   right,
+  sideWidth = 48,
 }: {
   readonly left?: ReactNode;
   readonly center?: ReactNode;
   readonly right?: ReactNode;
+  readonly sideWidth?: number;
 }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.header, { paddingTop: Math.max(insets.top + 6, 14) }]}>
-      <View style={styles.headerSide}>{left}</View>
+      <View style={[styles.headerSide, { width: sideWidth }]}>{left}</View>
       <View style={styles.headerCenter}>{center}</View>
-      <View style={[styles.headerSide, styles.headerRight]}>{right}</View>
+      <View
+        style={[styles.headerSide, styles.headerRight, { width: sideWidth }]}
+      >
+        {right}
+      </View>
     </View>
   );
 }
