@@ -25,6 +25,8 @@ export function GameResultScreen({ navigation, route }: GameResultScreenProps) {
   return (
     <GameResultView
       viewModel={viewModel}
+      gameId={gameId}
+      stars={route.params.result.stars}
       onRetry={() =>
         navigation.replace('Variant', {
           gameId,
@@ -50,6 +52,7 @@ export function GameResultScreen({ navigation, route }: GameResultScreenProps) {
       onOpenLeaderboard={() =>
         navigation.navigate('Leaderboard', { gameId, levelId })
       }
+      onOpenSettings={() => navigation.navigate('Settings')}
     />
   );
 }
