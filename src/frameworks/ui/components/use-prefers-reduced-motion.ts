@@ -1,34 +1,43 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, AppState } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 /**
- * Combines Reanimated's `useReducedMotion` with React Native's
- * `AccessibilityInfo.isReduceMotionEnabled` so Android `animator_duration_scale=0`,
- * iOS Reduce Motion, and Web `prefers-reduced-motion` all settle immediately.
+ * Tracks system Reduce Motion across iOS, Android, and Web, refreshing on
+ * `reduceMotionChanged` and when the app returns to foreground so toggling
+ * Android's "Remove animations" takes effect without restarting the process.
  */
 export function usePrefersReducedMotion(): boolean {
-  const reanimatedReduced = useReducedMotion();
-  const [a11yReduced, setA11yReduced] = useState(false);
+  const initialReduced = useReducedMotion();
+  const [reduced, setReduced] = useState<boolean>(initialReduced);
 
   useEffect(() => {
     let active = true;
-    void AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (active) setA11yReduced(enabled);
-      })
-      .catch(() => undefined);
-    const subscription = AccessibilityInfo.addEventListener(
+    const refresh = () => {
+      void AccessibilityInfo.isReduceMotionEnabled()
+        .then((enabled) => {
+          if (active) setReduced(enabled);
+        })
+        .catch(() => undefined);
+    };
+    refresh();
+    const motionSub = AccessibilityInfo.addEventListener(
       'reduceMotionChanged',
       (enabled) => {
-        setA11yReduced(enabled);
+        setReduced(enabled);
       },
     );
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        refresh();
+      }
+    });
     return () => {
       active = false;
-      subscription.remove();
+      motionSub.remove();
+      appStateSub.remove();
     };
   }, []);
 
-  return reanimatedReduced || a11yReduced;
+  return reduced;
 }
