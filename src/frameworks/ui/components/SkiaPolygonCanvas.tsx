@@ -146,8 +146,14 @@ export function SkiaPolygonCanvas({
     [floatingCells, preserveOrder],
   );
 
+  // One flat style object: on the web Skia wraps the canvas in its own <div>,
+  // which spreads `style` (an array would become keys '0', '1') and drops the
+  // `pointerEvents` prop, so it is also set as a style (#230).
   return (
-    <Canvas pointerEvents="none" style={[styles.canvas, { width, height }]}>
+    <Canvas
+      pointerEvents="none"
+      style={StyleSheet.flatten([styles.canvas, { width, height }])}
+    >
       {layers.map((layer, index) => (
         <Path
           key={`${index}-${layer.color}`}
@@ -171,5 +177,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     top: 0,
+    pointerEvents: 'none',
   },
 });
