@@ -2564,6 +2564,15 @@ One entry per significant use. Copy the template.
     narrows variant events directly via `event.type` without custom type
     predicates.
 
+### Arcilla · HexaHUB visual redesign (Steps 1–6)
+
+- **Tool / model:** Antigravity (Gemini 4 Neon, visual implementation) + OpenAI Codex (`t2` via Herdr coordinator, adversarial cross-review).
+- **Branch / PR:** `feat/arcilla-visual-redesign` (visual UI layer only; zero edits to `src/domain/`, `src/application/`, `src/adapters/`, or `package.json`).
+- **Result:** Implemented Arcilla warm-clay tokens (`arcilla-theme.ts`, `arcilla-copy.ts`), full-bleed Skia gradient `ArcillaBackdrop`, unified `ArcillaHeader`/`ArcillaWordmark`/`ArcillaChrome`, beveled `recess`/`tile` polygons with 8 color-blind symbols in `SkiaPolygonCanvas`, Reanimated board motion feedback (`useBoardFeedbackMotion`), sequential star reveals on `GameResultView`, deterministic zigzag `LevelSelectionView` maps (`level-map-layout.ts`), `HexaHUB` `MainMenuView` dock & `VariantDemo`, `LeaderboardView` 3-place podium, and clay `SettingsScreen`/`AccountScreen` cards (`900 / 900` app, `5 / 5` Pact, `58 / 58` panel, Android `1882` modules).
+- **Team modifications:** Codex (`t2`) cross-reviewed the full branch diff and flagged 6 UI/a11y improvements (bottom safe-area insets on Fit/Lines/Sort/Merge and `LevelSelectionView`, podium score scaling and first-place WCAG contrast, `44 dp` leaderboard sub-chip touch targets, `Current` state in level accessibility labels, hollow `ring` symbol path, and tile `edgeColor` selection border rendering), all fixed and verified with a new `skia-polygon-canvas.test.ts` case.
+- **Lessons / limitations:**
+  - Computing beveled polygon primitives through existing projection points preserves domain geometry independence while delivering 3D clay depth without extra rendering dependencies.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
