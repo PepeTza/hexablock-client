@@ -3,6 +3,7 @@ import type {
   BoardPoint,
   BoardProjectionFactory,
 } from '@adapters/presentation/board/board-projection';
+import type { ICellRenderer } from '@adapters/presentation/board/cell-renderer';
 import { chipTowerHeadroom } from '@adapters/presentation/board/chip-tower';
 import type {
   SortFrameView,
@@ -13,6 +14,7 @@ import type {
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type { LevelDefinition } from '@domain/content/level-definition';
 import type { ICoord } from '@domain/engine/geometry/coord';
+import type { ColorStack } from '@domain/variants/hexa-sort/color-stack';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -28,6 +30,15 @@ import Reanimated, {
   useSharedValue,
 } from 'react-native-reanimated';
 
+import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
+import {
+  ArcillaHeader,
+  ArcillaIconButton,
+  ArcillaProgressBar,
+  ArcillaRestartButton,
+  ArcillaStatPill,
+  ArcillaWordmark,
+} from '../components/ArcillaChrome';
 import {
   buildSortPlayAreaPolygons,
   ChipStack,
@@ -38,19 +49,30 @@ import {
 } from '../components/ColorStackCell';
 import { GamePauseLayer } from '../components/GamePauseLayer';
 import { SkiaPolygonCanvas } from '../components/SkiaPolygonCanvas';
+import { useBoardFeedbackMotion } from '../components/use-board-feedback-motion';
+import {
+  useLanguage,
+  useLocalizedText,
+  useMessages,
+} from '../i18n/LanguageContext';
+import { BoardArea } from '../layout/BoardArea';
+import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
 import type {
   GameScreen,
   GameScreenProps,
 } from '../navigation/game-screen-registry';
-import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
-import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import { BoardArea } from '../layout/BoardArea';
-import type { ICellRenderer } from '@adapters/presentation/board/cell-renderer';
-import type { ColorStack } from '@domain/variants/hexa-sort/color-stack';
+import { arcillaCopy } from '../theme/arcilla-copy';
+import {
+  ARCILLA_COLORS,
+  ARCILLA_GEOMETRY,
+  arcillaVariantTheme,
+} from '../theme/arcilla-theme';
 import { BOARD_COLORS } from '../theme/board-colors';
 
-/** A drawn cell is a little smaller than its slot, so cells show a gap. */
-const CELL_SCALE = 0.92;
+const GAME_ID = 'hexa-sort';
+
+/** Cell scale within its slot so beveled rims remain crisp. */
+const CELL_SCALE = ARCILLA_GEOMETRY.cellScale;
 
 /** How long each cascade step stays on screen: animation timing only. */
 const FRAME_MS = 350;
@@ -90,6 +112,7 @@ interface SortGameViewProps<TCoord extends ICoord> {
   readonly levelId: string;
   readonly game: SortGamePresenter<TCoord>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
+  readonly onRestart: () => void;
 }
 
 /**
@@ -103,7 +126,10 @@ export const sortCellRenderer: ICellRenderer<ColorStack> = {
       ? { color: BOARD_COLORS.emptyCell, label: null }
       : {
           color: chipColor(top),
-          label: { text: String(stack.chips.length), color: '#ffffff' },
+          label: {
+            text: String(stack.chips.length),
+            color: ARCILLA_COLORS.contentInverse,
+          },
         };
   },
 };
@@ -139,6 +165,7 @@ export function sortGameScreen<TCoord extends ICoord>({
 }: SortGameScreenWiring<TCoord>): GameScreen {
   return function SortGameScreen({ navigation, route }: GameScreenProps) {
     const t = useMessages();
+    const copy = arcillaCopy(useLanguage());
     const levelId = route.params.levelId ?? null;
     const [game, setGame] = useState<SortGamePresenter<TCoord> | null>(null);
     const [waiting, setWaiting] = useState<Waiting>('starting');
@@ -171,15 +198,48 @@ export function sortGameScreen<TCoord extends ICoord>({
       };
     }, [levelId]);
 
-    return game === null || levelId === null ? (
-      <Text accessibilityLiveRegion="polite">
-        {levelId === null
+    if (game === null || levelId === null) {
+      const waitMessage =
+        levelId === null
           ? t.sort.chooseLevel
           : waiting === 'unavailable'
             ? t.sort.levelUnavailable
-            : t.sort.starting}
-      </Text>
-    ) : (
+            : t.sort.starting;
+      return (
+        <View style={styles.screen}>
+          <ArcillaBackdrop gameId={GAME_ID} />
+          <ArcillaHeader
+            sideWidth={96}
+            left={
+              navigation.canGoBack() ? (
+                <ArcillaIconButton
+                  icon="‹"
+                  label={copy.back}
+                  onPress={() => navigation.goBack()}
+                />
+              ) : undefined
+            }
+            center={<ArcillaWordmark gameId={GAME_ID} title="SORT" compact />}
+            right={
+              <ArcillaIconButton
+                icon="⚙"
+                label={t.navigation.settings}
+                onPress={() => navigation.navigate('Settings')}
+              />
+            }
+          />
+          <View style={styles.waitingWrap}>
+            <View style={styles.waitingCard}>
+              <Text accessibilityLiveRegion="polite" style={styles.waitingText}>
+                {waitMessage}
+              </Text>
+            </View>
+          </View>
+        </View>
+      );
+    }
+
+    return (
       <View style={styles.frame}>
         <SortGameView
           navigation={navigation}
@@ -187,6 +247,7 @@ export function sortGameScreen<TCoord extends ICoord>({
           levelId={levelId}
           game={game}
           createProjection={createProjection}
+          onRestart={() => navigation.replace('Variant', route.params)}
         />
         <GamePauseLayer
           controls={game.controls}
@@ -212,8 +273,13 @@ function SortGameView<TCoord extends ICoord>({
   levelId,
   game,
   createProjection,
+  onRestart,
 }: SortGameViewProps<TCoord>) {
   const t = useMessages();
+  const copy = arcillaCopy(useLanguage());
+  const theme = arcillaVariantTheme(GAME_ID);
+  const { boardMotionStyle, triggerPlace, triggerReject } =
+    useBoardFeedbackMotion();
   const [view, setView] = useState(() => game.view);
   const [shown, setShown] = useState<ShownStep<TCoord> | null>(null);
   const flightProgress = useRef(new Animated.Value(0)).current;
@@ -241,7 +307,7 @@ function SortGameView<TCoord extends ICoord>({
     useCallback(() => {
       if (result !== null) {
         navigation.replace('GameResult', {
-          gameId: 'hexa-sort',
+          gameId: GAME_ID,
           variantName,
           levelId,
           result,
@@ -259,7 +325,7 @@ function SortGameView<TCoord extends ICoord>({
     void outcome
       .then((either) => either.fold(showFinishError, setResult))
       .catch(showFinishError);
-  }, [game]);
+  }, [game, setMessage]);
 
   // Pausing mid-cascade drops the lock (D-22): on resume the board is shown
   // as it is and, if that cascade ended the game, it finishes.
@@ -277,9 +343,11 @@ function SortGameView<TCoord extends ICoord>({
       if (game.view.isResolving || game.view.isOver) return;
       const placement = game.place(coord);
       if (placement.kind === 'rejected') {
+        triggerReject();
         setMessage((m) => game.rejectionMessage(placement.reason, m));
         return;
       }
+      triggerPlace();
       const { steps } = placement;
       setView(game.view);
       setMessage((m) => m.sort.sorting);
@@ -317,7 +385,7 @@ function SortGameView<TCoord extends ICoord>({
         }, steps.length * FRAME_MS),
       );
     },
-    [finish, flightProgress, game],
+    [finish, flightProgress, game, setMessage, triggerPlace, triggerReject],
   );
 
   const pan = usePanGesture({
@@ -360,222 +428,296 @@ function SortGameView<TCoord extends ICoord>({
     height: cells.height + headroomSpan,
     center: { x: cells.center.x, y: cells.center.y - headroomSpan / 2 },
   };
+  const goalRatio = view.goalTarget > 0 ? view.goals / view.goalTarget : 0;
 
   return (
     <View style={styles.screen}>
-      <View style={styles.stats}>
-        <Text accessibilityRole="header" style={styles.score}>
-          {t.sort.goals(view.goals, view.goalTarget)}
-        </Text>
-        <Text style={styles.detail}>{t.common.score(view.score)}</Text>
-        <Text style={styles.detail}>{t.common.moves(view.moveCount)}</Text>
+      <ArcillaBackdrop gameId={GAME_ID} />
+      <ArcillaHeader
+        sideWidth={96}
+        left={
+          navigation.canGoBack() ? (
+            <ArcillaIconButton
+              icon="‹"
+              label={copy.back}
+              onPress={() => navigation.goBack()}
+            />
+          ) : undefined
+        }
+        center={<ArcillaWordmark gameId={GAME_ID} title="SORT" compact />}
+        right={
+          <ArcillaIconButton
+            icon="⚙"
+            label={t.navigation.settings}
+            onPress={() => navigation.navigate('Settings')}
+          />
+        }
+      />
+      <View style={styles.hudContainer}>
+        <View style={styles.goalCard}>
+          <View style={styles.goalHeader}>
+            <Text accessibilityRole="header" style={styles.goalLabel}>
+              {t.sort.goals(view.goals, view.goalTarget)}
+            </Text>
+          </View>
+          <ArcillaProgressBar
+            ratio={goalRatio}
+            label={t.sort.goals(view.goals, view.goalTarget)}
+          />
+        </View>
+        <View style={styles.hudRow}>
+          <ArcillaStatPill
+            icon="★"
+            caption={copy.score}
+            value={String(view.score)}
+            accentColor={theme.primaryPillStart}
+            style={styles.hudPill}
+          />
+          <ArcillaStatPill
+            icon="◆"
+            caption={copy.moves}
+            value={String(view.moveCount)}
+            style={styles.hudPill}
+          />
+        </View>
       </View>
       {/* The board and, under it, the next stack (with its own tower room)
           share the measured space; the label keeps its pixel height. */}
-      <BoardArea
-        extent={{
-          ...boardExtent,
-          height: boardExtent.height + SORT_TRAY_CELLS + headroomSpan,
-        }}
-        reservedHeight={PORTRAIT_LAYOUT.labelHeight}
-      >
-        {({ cellSize: size }) => {
-          const boardWidth = boardExtent.width * size;
-          const headroom = headroomSpan * size;
-          const boardHeight = boardExtent.height * size;
-          const playWidth = Math.max(boardWidth, size * 2);
-          const boardLeft = (playWidth - boardWidth) / 2;
-          const trayLabelTop = boardHeight;
-          const trayBoxTop = trayLabelTop + PORTRAIT_LAYOUT.labelHeight;
-          const trayBoxHeight = size * 2 + headroom;
-          const playHeight = trayBoxTop + trayBoxHeight;
-          const trayCenter = {
-            x: playWidth / 2,
-            y: trayBoxTop + size + headroom,
-          };
-          const projection = createProjection(
-            originFor(boardExtent, size),
-            size,
-          );
-          const cellSize = size * CELL_SCALE;
-          const cornersAt: StackCornersAt = (center, scale = 1) =>
-            projection.cornersAt(center, CELL_SCALE * scale);
-          // Top to bottom: a tall tower covers part of the cell above it (#249).
-          const cellsTopToBottom = [...board]
-            .map(({ coord, chips }) => ({
-              coord,
-              chips,
-              center: projection.centerOf(coord),
-            }))
-            .sort((a, b) => a.center.y - b.center.y);
-          // Bleed around the play area prevents clipping the dragged tower
-          // when crossing the top row or edges of the board.
-          const canvasBleed = cellSize * 2 + headroom;
-          const { cells: canvasCells, floatingCells } =
-            buildSortPlayAreaPolygons({
-              boardCells: cellsTopToBottom.map(({ chips, center }) => ({
-                point: { x: boardLeft + center.x, y: center.y },
-                chips,
-              })),
-              trayCenter,
-              trayChips: view.tray,
-              cellSize,
-              draggingTray,
-              cornersAt,
-              offset: { x: canvasBleed, y: canvasBleed },
-            });
-
-          drop.current = (finger) => {
-            const origin = boardOrigin.current;
-            if (origin === null) return;
-            const coord = projection.coordAt({
-              x: finger.x - origin.x,
-              y: finger.y - origin.y,
-            });
-            const onBoard = board.some(
-              (cell) => cell.coord.key() === coord.key(),
+      <Reanimated.View style={[styles.boardShell, boardMotionStyle]}>
+        <BoardArea
+          extent={{
+            ...boardExtent,
+            height: boardExtent.height + SORT_TRAY_CELLS + headroomSpan,
+          }}
+          reservedHeight={PORTRAIT_LAYOUT.labelHeight}
+        >
+          {({ cellSize: size }) => {
+            const boardWidth = boardExtent.width * size;
+            const headroom = headroomSpan * size;
+            const boardHeight = boardExtent.height * size;
+            const playWidth = Math.max(boardWidth, size * 2);
+            const boardLeft = (playWidth - boardWidth) / 2;
+            const trayLabelTop = boardHeight;
+            const trayBoxTop = trayLabelTop + PORTRAIT_LAYOUT.labelHeight;
+            const trayBoxHeight = size * 2 + headroom;
+            const playHeight = trayBoxTop + trayBoxHeight;
+            const trayCenter = {
+              x: playWidth / 2,
+              y: trayBoxTop + size + headroom,
+            };
+            const projection = createProjection(
+              originFor(boardExtent, size),
+              size,
             );
-            if (!onBoard) {
-              setMessage((m) => m.sort.dropOnBoard);
-              return;
-            }
-            place(coord);
-          };
-          return (
-            <View style={{ width: playWidth, height: playHeight }}>
-              <View
-                pointerEvents="none"
-                style={[styles.cell, { left: -canvasBleed, top: -canvasBleed }]}
-              >
-                <SkiaPolygonCanvas
-                  width={playWidth + canvasBleed * 2}
-                  height={playHeight + canvasBleed * 2}
-                  cells={canvasCells}
-                  floatingCells={floatingCells}
-                  dragX={dragX}
-                  dragY={dragY}
-                  preserveOrder
-                />
-              </View>
-              <View
-                ref={boardRef}
-                testID="sort-board"
-                style={[
-                  styles.cell,
-                  {
-                    left: boardLeft,
-                    top: 0,
-                    width: boardWidth,
-                    height: boardHeight,
-                  },
-                ]}
-              >
-                {cellsTopToBottom.map(({ coord, chips, center }) => (
-                  <View
-                    key={coord.key()}
-                    accessibilityLabel={
-                      chips === null
-                        ? t.sort.emptyCell
-                        : t.sort.stack(chips.length)
-                    }
-                    style={[
-                      styles.cell,
-                      {
-                        left: center.x - cellSize,
-                        top: center.y - cellSize,
-                        width: cellSize * 2,
-                        height: cellSize * 2,
-                      },
-                    ]}
-                  />
-                ))}
-                {cellsTopToBottom.map(({ coord, chips, center }) =>
-                  chips !== null && chips.length > 0 ? (
-                    <StackCountLabel
-                      key={`count-${coord.key()}`}
-                      left={center.x - cellSize}
-                      top={
-                        chipTowerTopY(center.y, chips.length, cellSize) -
-                        cellSize
-                      }
-                      size={cellSize}
-                      count={chips.length}
-                    />
-                  ) : null,
-                )}
-                {flight !== null && (
-                  <FlyingChips
-                    from={projection.centerOf(flight.from)}
-                    to={projection.centerOf(flight.to)}
-                    size={cellSize}
-                    cornersAt={cornersAt}
-                    chips={flight.chips}
-                    progress={flightProgress}
-                  />
-                )}
-              </View>
-              <Text
-                pointerEvents="none"
-                style={[
-                  styles.trayLabel,
-                  styles.cell,
-                  { top: trayLabelTop, width: playWidth, textAlign: 'center' },
-                ]}
-              >
-                {t.sort.nextStack}
-              </Text>
-              <GestureDetector gesture={pan}>
+            const cellSize = size * CELL_SCALE;
+            const cornersAt: StackCornersAt = (center, scale = 1) =>
+              projection.cornersAt(center, CELL_SCALE * scale);
+            // Top to bottom: a tall tower covers part of the cell above it (#249).
+            const cellsTopToBottom = [...board]
+              .map(({ coord, chips }) => ({
+                coord,
+                chips,
+                center: projection.centerOf(coord),
+              }))
+              .sort((a, b) => a.center.y - b.center.y);
+            // Bleed around the play area prevents clipping the dragged tower
+            // when crossing the top row or edges of the board.
+            const canvasBleed = cellSize * 2 + headroom;
+            const { cells: canvasCells, floatingCells } =
+              buildSortPlayAreaPolygons({
+                boardCells: cellsTopToBottom.map(({ chips, center }) => ({
+                  point: { x: boardLeft + center.x, y: center.y },
+                  chips,
+                })),
+                trayCenter,
+                trayChips: view.tray,
+                cellSize,
+                draggingTray,
+                cornersAt,
+                offset: { x: canvasBleed, y: canvasBleed },
+              });
+
+            drop.current = (finger) => {
+              const origin = boardOrigin.current;
+              if (origin === null) return;
+              const coord = projection.coordAt({
+                x: finger.x - origin.x,
+                y: finger.y - origin.y,
+              });
+              const onBoard = board.some(
+                (cell) => cell.coord.key() === coord.key(),
+              );
+              if (!onBoard) {
+                triggerReject();
+                setMessage((m) => m.sort.dropOnBoard);
+                return;
+              }
+              place(coord);
+            };
+            const dockWidth = Math.max(
+              size * 3.2,
+              Math.min(playWidth, size * 4),
+            );
+            return (
+              <View style={{ width: playWidth, height: playHeight }}>
                 <View
-                  accessibilityLabel={t.sort.nextStackHint}
+                  pointerEvents="none"
                   style={[
-                    styles.cell,
+                    styles.trayDock,
                     {
-                      left: playWidth / 2 - size,
-                      top: trayBoxTop,
-                      width: size * 2,
-                      height: trayBoxHeight,
+                      left: (playWidth - dockWidth) / 2,
+                      top: trayLabelTop - 4,
+                      width: dockWidth,
+                      height: trayBoxHeight + PORTRAIT_LAYOUT.labelHeight + 8,
                     },
                   ]}
                 />
-              </GestureDetector>
-              {view.tray.length > 0 && (
-                <Reanimated.View
+                <View
                   pointerEvents="none"
                   style={[
                     styles.cell,
-                    {
-                      left: trayCenter.x - cellSize,
-                      top:
-                        chipTowerTopY(
-                          trayCenter.y,
-                          view.tray.length,
-                          cellSize,
-                        ) - cellSize,
-                      width: cellSize * 2,
-                      height: cellSize * 2,
-                    },
-                    trayCountStyle,
+                    { left: -canvasBleed, top: -canvasBleed },
                   ]}
                 >
-                  <StackCountLabel
-                    left={0}
-                    top={0}
-                    size={cellSize}
-                    count={view.tray.length}
+                  <SkiaPolygonCanvas
+                    width={playWidth + canvasBleed * 2}
+                    height={playHeight + canvasBleed * 2}
+                    cells={canvasCells}
+                    floatingCells={floatingCells}
+                    dragX={dragX}
+                    dragY={dragY}
+                    preserveOrder
                   />
-                </Reanimated.View>
-              )}
-            </View>
-          );
-        }}
-      </BoardArea>
-      <Text
-        accessibilityLiveRegion="polite"
-        numberOfLines={PORTRAIT_LAYOUT.status.lines}
-        style={styles.status}
-      >
-        {message}
-      </Text>
+                </View>
+                <View
+                  ref={boardRef}
+                  testID="sort-board"
+                  style={[
+                    styles.cell,
+                    {
+                      left: boardLeft,
+                      top: 0,
+                      width: boardWidth,
+                      height: boardHeight,
+                    },
+                  ]}
+                >
+                  {cellsTopToBottom.map(({ coord, chips, center }) => (
+                    <View
+                      key={coord.key()}
+                      accessibilityLabel={
+                        chips === null
+                          ? t.sort.emptyCell
+                          : t.sort.stack(chips.length)
+                      }
+                      style={[
+                        styles.cell,
+                        {
+                          left: center.x - cellSize,
+                          top: center.y - cellSize,
+                          width: cellSize * 2,
+                          height: cellSize * 2,
+                        },
+                      ]}
+                    />
+                  ))}
+                  {cellsTopToBottom.map(({ coord, chips, center }) =>
+                    chips !== null && chips.length > 0 ? (
+                      <StackCountLabel
+                        key={`count-${coord.key()}`}
+                        left={center.x - cellSize}
+                        top={
+                          chipTowerTopY(center.y, chips.length, cellSize) -
+                          cellSize
+                        }
+                        size={cellSize}
+                        count={chips.length}
+                      />
+                    ) : null,
+                  )}
+                  {flight !== null && (
+                    <FlyingChips
+                      from={projection.centerOf(flight.from)}
+                      to={projection.centerOf(flight.to)}
+                      size={cellSize}
+                      cornersAt={cornersAt}
+                      chips={flight.chips}
+                      progress={flightProgress}
+                    />
+                  )}
+                </View>
+                <Text
+                  pointerEvents="none"
+                  style={[
+                    styles.trayLabel,
+                    styles.cell,
+                    {
+                      top: trayLabelTop,
+                      width: playWidth,
+                      textAlign: 'center',
+                    },
+                  ]}
+                >
+                  {t.sort.nextStack}
+                </Text>
+                <GestureDetector gesture={pan}>
+                  <View
+                    accessibilityLabel={t.sort.nextStackHint}
+                    style={[
+                      styles.cell,
+                      {
+                        left: playWidth / 2 - size,
+                        top: trayBoxTop,
+                        width: size * 2,
+                        height: trayBoxHeight,
+                      },
+                    ]}
+                  />
+                </GestureDetector>
+                {view.tray.length > 0 && (
+                  <Reanimated.View
+                    pointerEvents="none"
+                    style={[
+                      styles.cell,
+                      {
+                        left: trayCenter.x - cellSize,
+                        top:
+                          chipTowerTopY(
+                            trayCenter.y,
+                            view.tray.length,
+                            cellSize,
+                          ) - cellSize,
+                        width: cellSize * 2,
+                        height: cellSize * 2,
+                      },
+                      trayCountStyle,
+                    ]}
+                  >
+                    <StackCountLabel
+                      left={0}
+                      top={0}
+                      size={cellSize}
+                      count={view.tray.length}
+                    />
+                  </Reanimated.View>
+                )}
+              </View>
+            );
+          }}
+        </BoardArea>
+      </Reanimated.View>
+      <View style={styles.footer}>
+        <View style={styles.statusChip}>
+          <Text
+            accessibilityLiveRegion="polite"
+            numberOfLines={PORTRAIT_LAYOUT.status.lines}
+            style={styles.status}
+          >
+            {message}
+          </Text>
+        </View>
+        <ArcillaRestartButton label={t.pause.restart} onPress={onRestart} />
+      </View>
     </View>
   );
 }
@@ -649,35 +791,105 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     alignItems: 'center',
-    paddingTop: PORTRAIT_LAYOUT.topInset,
-    backgroundColor: '#f4f7fb',
+    backgroundColor: ARCILLA_COLORS.surfaceCream,
+    paddingBottom: 10,
   },
-  stats: {
+  hudContainer: {
+    width: '100%',
+    maxWidth: 420,
+    paddingHorizontal: 16,
+    gap: 8,
+    marginBottom: 4,
+  },
+  goalCard: {
+    backgroundColor: ARCILLA_COLORS.surfaceCream,
+    borderColor: ARCILLA_COLORS.surfaceCreamBorder,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderRadius: ARCILLA_GEOMETRY.statRadius,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    gap: 5,
+  },
+  goalHeader: {
     flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 16,
-    marginBottom: 8,
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
-  score: { fontSize: 22, color: '#17243c', fontWeight: '700' },
-  detail: {
-    fontSize: 15,
-    color: '#465671',
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
+  goalLabel: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: ARCILLA_COLORS.contentPrimary,
+  },
+  hudRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  hudPill: { flex: 1 },
+  boardShell: {
+    flex: 1,
+    width: '100%',
+  },
+  trayDock: {
+    position: 'absolute',
+    backgroundColor: ARCILLA_COLORS.trayInset,
+    borderColor: ARCILLA_COLORS.trayRimBottom,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderRadius: ARCILLA_GEOMETRY.trayRadius,
   },
   cell: { position: 'absolute' },
   trayLabel: {
     height: PORTRAIT_LAYOUT.labelHeight,
-    fontSize: 14,
-    color: '#465671',
-    fontWeight: '600',
+    fontSize: 12,
+    color: ARCILLA_COLORS.contentInverse,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    paddingTop: 2,
+  },
+  footer: {
+    width: '100%',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    marginTop: 4,
+  },
+  statusChip: {
+    backgroundColor: ARCILLA_COLORS.surfaceCream,
+    borderColor: ARCILLA_COLORS.surfaceCreamBorder,
+    borderWidth: 1.5,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    minHeight: PORTRAIT_LAYOUT.status.minHeight,
+    justifyContent: 'center',
+    maxWidth: 380,
   },
   status: {
-    minHeight: PORTRAIT_LAYOUT.status.minHeight,
-    fontSize: 15,
-    color: '#465671',
-    paddingHorizontal: 16,
-    marginTop: 8,
+    fontSize: 13,
+    fontWeight: '600',
+    color: ARCILLA_COLORS.contentPrimary,
+    textAlign: 'center',
+  },
+  waitingWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  waitingCard: {
+    backgroundColor: ARCILLA_COLORS.surfaceCream,
+    borderColor: ARCILLA_COLORS.surfaceCreamBorder,
+    borderWidth: 2,
+    borderBottomWidth: 5,
+    borderRadius: 22,
+    paddingHorizontal: 24,
+    paddingVertical: 18,
+  },
+  waitingText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: ARCILLA_COLORS.contentPrimary,
     textAlign: 'center',
   },
 });
