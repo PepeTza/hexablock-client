@@ -1,8 +1,4 @@
-import { registerRootComponent } from 'expo';
-
-import App from './App';
-
-// registerRootComponent calls AppRegistry.registerComponent('main', () => App);
-// It also ensures that whether you load the app in Expo Go or in a native build,
-// the environment is set up appropriately
-registerRootComponent(App);
+// Registers the root component. Each platform does it in its own file:
+// register-app.ts (Android) registers App at once; register-app.web.ts first
+// loads Skia's CanvasKit, which every board screen needs (#230, D-24).
+import './register-app';
