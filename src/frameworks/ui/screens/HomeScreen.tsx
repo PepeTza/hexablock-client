@@ -3,13 +3,13 @@ import { MENU_VARIANTS } from '@adapters/presentation/main-menu/menu-variants';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
-import { ArcillaWordmark } from '../components/ArcillaChrome';
 import { useLanguage, useMessages } from '../i18n/LanguageContext';
 import type { RootStackParamList } from '../navigation/routes';
 import { useServices } from '../services/ServicesContext';
+import { ARCILLA_CHROME_ARTWORK } from '../theme/arcilla-artwork';
 import { ARCILLA_COLORS } from '../theme/arcilla-theme';
 import { MainMenuView } from './MainMenuView';
 
@@ -49,9 +49,13 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
   if (viewModel === null) {
     return (
       <View style={styles.loading}>
-        <ArcillaBackdrop gameId="hexa-lines" />
+        <ArcillaBackdrop gameId="hexa-lines" surface="menu" />
         <View style={styles.loadingCard}>
-          <ArcillaWordmark gameId="hexa-lines" prefix="HEXA" title="HUB" />
+          <Image
+            source={ARCILLA_CHROME_ARTWORK.hexahubWordmark.source}
+            resizeMode="contain"
+            style={styles.loadingBrand}
+          />
           <ActivityIndicator
             accessibilityLabel={t.mainMenu.loading}
             color={ARCILLA_COLORS.primaryPillStart}
@@ -105,6 +109,12 @@ const styles = StyleSheet.create({
     paddingVertical: 24,
     alignItems: 'center',
     gap: 14,
+  },
+  loadingBrand: {
+    width: 196,
+    height: Math.round(
+      196 / ARCILLA_CHROME_ARTWORK.hexahubWordmark.aspectRatio,
+    ),
   },
   loadingLabel: {
     color: ARCILLA_COLORS.contentSecondary,

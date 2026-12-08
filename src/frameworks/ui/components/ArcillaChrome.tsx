@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import {
-  Pressable,
   StyleSheet,
   Text,
   type StyleProp,
@@ -14,6 +13,7 @@ import {
   ARCILLA_GEOMETRY,
   arcillaVariantTheme,
 } from '../theme/arcilla-theme';
+import { ArcillaPressable } from './ArcillaPressable';
 
 /** Square cream-clay header action (`44x44` minimum touch target, DESIGN-TOKENS). */
 export function ArcillaIconButton({
@@ -28,20 +28,18 @@ export function ArcillaIconButton({
   readonly testID?: string;
 }) {
   return (
-    <Pressable
+    <ArcillaPressable
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.iconButton,
-        pressed && styles.buttonPressed,
-      ]}
+      elevated
+      style={styles.iconButton}
     >
       <Text accessible={false} style={styles.iconButtonGlyph}>
         {icon}
       </Text>
-    </Pressable>
+    </ArcillaPressable>
   );
 }
 
@@ -266,17 +264,17 @@ export function ArcillaButton({
       : ARCILLA_COLORS.contentInverse;
 
   return (
-    <Pressable
+    <ArcillaPressable
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={accessibilityState ?? { disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
+      elevated
+      style={[
         styles.buttonBase,
         { backgroundColor: background, borderColor: border },
         disabled && styles.buttonDisabled,
-        pressed && !disabled && styles.buttonPressed,
         style,
       ]}
     >
@@ -289,7 +287,7 @@ export function ArcillaButton({
           {trailing}
         </Text>
       ) : null}
-    </Pressable>
+    </ArcillaPressable>
   );
 }
 
@@ -303,19 +301,17 @@ export function ArcillaRestartButton({
 }) {
   return (
     <View style={styles.restartWrap}>
-      <Pressable
+      <ArcillaPressable
         accessibilityRole="button"
         accessibilityLabel={label}
         onPress={onPress}
-        style={({ pressed }) => [
-          styles.restartButton,
-          pressed && styles.buttonPressed,
-        ]}
+        elevated
+        style={styles.restartButton}
       >
         <Text accessible={false} style={styles.restartGlyph}>
           ↺
         </Text>
-      </Pressable>
+      </ArcillaPressable>
       <Text style={styles.restartCaption}>{label}</Text>
     </View>
   );

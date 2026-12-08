@@ -50,12 +50,22 @@ export const ARCILLA_COLORS = {
   previewValid: '#53A88B',
   previewInvalid: '#D45A4A',
   previewClearing: '#F3B44E',
+  dockSurface: '#F3D4A6',
+  dockTopHighlight: '#FCE8C8',
+  dockTabActive: '#FFF6E3',
+  dockTabActiveBorder: '#8E5036',
+  rankingStripFace: '#FCE9C2',
+  rankingStripBorder: '#D2A276',
+  rankingStripLip: '#A8734F',
 } as const;
 
 export interface ArcillaVariantTheme {
   readonly backgroundTop: string;
   readonly backgroundGlow: string;
   readonly backgroundBottom: string;
+  readonly menuBackgroundTop: string;
+  readonly menuBackgroundGlow: string;
+  readonly menuBackgroundBottom: string;
   readonly primaryPillStart: string;
   readonly primaryPillEnd: string;
   readonly bannerStart: string;
@@ -70,6 +80,9 @@ const DEFAULT_VARIANT_THEME: ArcillaVariantTheme = {
   backgroundTop: '#EDAE75',
   backgroundGlow: '#FFDAA0',
   backgroundBottom: '#CF8257',
+  menuBackgroundTop: '#EDAA73',
+  menuBackgroundGlow: '#FFE0AA',
+  menuBackgroundBottom: '#C77855',
   primaryPillStart: '#B65134',
   primaryPillEnd: '#863821',
   bannerStart: '#B65134',
@@ -85,6 +98,9 @@ const VARIANT_THEMES: Record<string, ArcillaVariantTheme> = {
     backgroundTop: '#EDAE75',
     backgroundGlow: '#FFDAA0',
     backgroundBottom: '#CF8257',
+    menuBackgroundTop: '#EDAA73',
+    menuBackgroundGlow: '#FFE0AA',
+    menuBackgroundBottom: '#C77855',
     primaryPillStart: '#B65134',
     primaryPillEnd: '#863821',
     bannerStart: '#B65134',
@@ -98,6 +114,9 @@ const VARIANT_THEMES: Record<string, ArcillaVariantTheme> = {
     backgroundTop: '#C7B078',
     backgroundGlow: '#F5D7A6',
     backgroundBottom: '#8AA48A',
+    menuBackgroundTop: '#C4BA87',
+    menuBackgroundGlow: '#F7DFA8',
+    menuBackgroundBottom: '#8BA487',
     primaryPillStart: '#4D8873',
     primaryPillEnd: '#2C6252',
     bannerStart: '#4D8873',
@@ -111,6 +130,9 @@ const VARIANT_THEMES: Record<string, ArcillaVariantTheme> = {
     backgroundTop: '#C87A55',
     backgroundGlow: '#EEAA73',
     backgroundBottom: '#915039',
+    menuBackgroundTop: '#D78C64',
+    menuBackgroundGlow: '#F5C18C',
+    menuBackgroundBottom: '#A45743',
     primaryPillStart: '#944736',
     primaryPillEnd: '#652D26',
     bannerStart: '#944736',
@@ -124,6 +146,9 @@ const VARIANT_THEMES: Record<string, ArcillaVariantTheme> = {
     backgroundTop: '#C99892',
     backgroundGlow: '#EAC0AA',
     backgroundBottom: '#946171',
+    menuBackgroundTop: '#CE9B99',
+    menuBackgroundGlow: '#F2D2AE',
+    menuBackgroundBottom: '#956B85',
     primaryPillStart: '#8B5472',
     primaryPillEnd: '#6D3C58',
     bannerStart: '#8B5472',
