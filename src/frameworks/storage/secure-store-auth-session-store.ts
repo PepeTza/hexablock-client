@@ -5,7 +5,8 @@ import {
 } from '@application/ports/auth-session-store';
 import type { IClock } from '@application/ports/logger';
 import type { ISessionProvider } from '@application/ports/session-provider';
-import * as SecureStore from 'expo-secure-store';
+
+import { platformKeyValueStorage } from './platform-key-value-storage';
 
 /** The part of `expo-secure-store` this adapter uses, injectable in tests. */
 export interface SecureKeyValueStorage {
@@ -41,8 +42,9 @@ function readSession(raw: string): AuthSession | null {
 }
 
 /**
- * Adapter: keeps the account session in the phone's secure storage
- * (`expo-secure-store`, Android Keystore), so it survives closing the app
+ * Adapter: keeps the account session in the platform's key-value storage
+ * (`expo-secure-store` on Android, `localStorage` on the web), so it survives
+ * closing the app
  * (CU-10 step 6). It also answers `ISessionProvider` (ISP: two small ports,
  * one class): an expired session is no session (CU-11 A5).
  */
@@ -51,7 +53,7 @@ export class SecureStoreAuthSessionStore
 {
   constructor(
     private readonly clock: IClock,
-    private readonly storage: SecureKeyValueStorage = SecureStore,
+    private readonly storage: SecureKeyValueStorage = platformKeyValueStorage,
   ) {}
 
   async load(): Promise<AuthSession | null> {
