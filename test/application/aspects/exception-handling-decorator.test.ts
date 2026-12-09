@@ -1,4 +1,4 @@
-import { ExceptionHandlingTestAPI } from '../../builders/exception-handling/exception-handling-test-api';
+import { ExceptionHandlingTestAPI } from '@test/builders/exception-handling/exception-handling-test-api';
 
 describe('ExceptionHandlingCommandServiceDecorator', () => {
   let api: ExceptionHandlingTestAPI;

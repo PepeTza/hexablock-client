@@ -63,8 +63,12 @@ export class ExceptionHandlingTestAPI {
   }
 
   thenTheCauseIsWhatWasThrown(): this {
-    const thrown = this.script.kind === 'throws' ? this.script.thrown : null;
-    expect(this.failure()?.cause).toBe(thrown);
+    if (this.script.kind !== 'throws') {
+      throw new Error('ExceptionHandlingTestAPI: the service did not throw');
+    }
+    const failure = this.failure();
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure?.cause).toBe(this.script.thrown);
     return this;
   }
 
