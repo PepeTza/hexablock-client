@@ -56,15 +56,15 @@ or in the domain model is listed here; a new port is added here first.
 | Port | Repo | Named in | Used by |
 |---|---|---|---|
 | `IProgressRepository` | client (local SQLite, D-06, #40; remote with #74), backend | §2, `domain-model.md` | CU-07, CU-08, CU-12 |
-| `ILevelRepository` | client, backend | §2, `domain-model.md` | CU-01, CU-08, CU-15, CU-17 (backend: stores the published level). In the client it is generic in the type of its levels (`TLevel`, `ILevelSummary` by default), so `LoadLevelUseCase` gets whole `LevelDefinition`s, spec included, to start a Hexa Sort level (#89) |
-| `ISeedConfigRepository` | client (the SQLite copy of the last download, #91); in the backend it is `ISeedConfigStore` | `domain-model.md` | CU-01, CU-15, CU-18 |
+| `ILevelRepository` | client, backend | §2, `domain-model.md` | Client: CU-01, CU-08, CU-15. Backend: only which level ids exist, for CU-12, CU-13, CU-14 and CU-18 (publishing goes through `ILevelCatalog`). In the client it is generic in the type of its levels (`TLevel`, `ILevelSummary` by default), so `LoadLevelUseCase` gets whole `LevelDefinition`s, spec included, to start a Hexa Sort level (#89) |
+| `ISeedConfigRepository` | client (the SQLite copy of the last download, #91) | `domain-model.md` | CU-01, CU-15, CU-18 |
 | `ILevelStore` | client (local SQLite, D-06, #91) | CU-15 | CU-15 (downloaded levels, only appended, RN-37, RN-38); level selection reads them through `CombinedLevelRepository` with the bundled ones |
 | `ILevelCatalogApi` | client | CU-15 | CU-15 (`GET /levels/{gameId}?after=`; returns raw JSON that the use case builds and validates, D-16, #91) |
 | `ISeedConfigApi` | client | CU-15 | CU-15 (`GET /seed-config/{gameId}`, the whole configuration of a variant; split from `ISeedConfigRepository` by ISP, #91) |
 | `ISeedConfigStore` | client (local SQLite, D-06, #91) | CU-15 | CU-15 (replaces the stored configuration of a variant) |
 | `IAdminSeedConfigRepository` | client (`admin/`) | §2 | CU-18 (admin panel seed configuration read/save) |
 | `ILevelPublisher` | client (`admin/`) | CU-17 | CU-17 (`POST /levels/{gameId}` with the admin's token; `CreateLevelUseCase` runs the game's validator first, so an invalid level never reaches the server, D-16, #93) |
-| `ILeaderboardRepository` | client (future offline cache, CU-14 A2), backend | `domain-model.md` | CU-13, CU-14 |
+| `ILeaderboardRepository` | client (future offline cache, CU-14 A2), backend | `domain-model.md` | Client: CU-13, CU-14. Backend: CU-14 (CU-13 updates the leaderboard through `IScoreRepository`) |
 | `ILeaderboardApi` | client | CU-14 | CU-14 (`GET /leaderboard/{gameId}?levelId=`; translates to the application shape, #85) |
 | `IAuthService` | client | §2 | CU-11 (app and admin panel log in) |
 | `IAccountRegistration` | client | §2 | CU-10 (only the app creates accounts; split from `IAuthService` by ISP, #62) |
@@ -85,11 +85,12 @@ or in the domain model is listed here; a new port is added here first.
 | `IScoreApi` | client | CU-13 | CU-13 (`POST /scores`, #75) |
 | `IIdGenerator` | client (`expo-crypto`) | CU-13 | CU-13 (`sessionId` of each queued score, #75) |
 | `IEventBus` | client | CU-07 | CU-02, CU-06, CU-07, CU-09, CU-10, CU-11 (Observer); `InMemoryEventBus` in the app, where the composition root subscribes (`SessionStarted` sends the account's queued scores, #75) |
-| `ILogger` | client, backend | `implementation-plan.md` §4 | Logging aspect (RNF-04) |
+| `ILogger` | client (the backend logs in `frameworks/http`, with no port) | `implementation-plan.md` §4 | Logging aspect (RNF-04) |
 | `ISeedGenerator` | client | CU-01, RN-05 | `StartGameUseCase` (injectable random seeds) |
 | `IUserRepository` | backend | `domain-model.md` | CU-10, CU-11 |
 | `IScoreRepository` | backend | CU-13 | CU-13 (`SubmitScoreUseCase`: stores the submission and updates the leaderboard) |
 | `ILevelCatalog` | backend | CU-15, CU-17 | CU-15, CU-17 (`ListLevelsUseCase`, `PublishLevelUseCase`: published levels in order) |
+| `ISeedConfigStore` (backend) | backend; not the client's `ISeedConfigStore` above | `domain-model.md` | CU-15, CU-18 (`GetSeedConfigUseCase` reads and `ConfigureSeedUseCase` writes the seed configuration of a variant) |
 | `IDatabaseProbe` | backend | `GET /health` | `CheckHealthUseCase` (whether the database answers, backend #15) |
 | `IPasswordHasher`, `ITokenService`, `IClock` | client (`IClock`), backend | `implementation-plan.md` §4 | CU-10, CU-11, CU-13, logging duration (RNF-04); on the client `IClock` is declared in the domain (`src/domain/engine/time/clock.ts`, #95) for the game time of `PlayClock` (RN-07), and the application's `ports/logger.ts` re-exports it, so there is one clock port |
 
