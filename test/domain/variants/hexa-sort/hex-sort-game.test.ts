@@ -1,4 +1,5 @@
 import { HexCoord } from '@domain/engine/hex/hex-coord';
+import { DEFAULT_CLEAR_AT } from '@domain/variants/hexa-sort/sort-rules';
 import {
   ColorStackMother,
   HexaSortTestBuilder,
@@ -10,6 +11,9 @@ const FAR_EAST = new HexCoord(2, 0);
 const FAR_WEST = new HexCoord(-2, 0);
 const FAR_SOUTH_WEST = new HexCoord(-2, 1);
 const WEST = new HexCoord(-1, 0);
+
+/** The tray-colour chips of `givenTowerForTheTray`: one short of a goal. */
+const TOWER_RUN = DEFAULT_CLEAR_AT - 1;
 
 describe('createHexSortGame', () => {
   it('should_start_on_a_19_cell_board_with_one_stack_in_the_tray', () => {
@@ -146,10 +150,11 @@ describe('createHexSortGame', () => {
     // Act
     sort.whenPlacing(CENTER);
 
-    // Assert: the tower (10 chips plus the tray's run) is gone and scored.
-    expect(sort.stackOn(EAST)).toBeUndefined();
+    // Assert: the run (the tower's nine plus the tray's run) is gone and
+    // scored; the chip under it is not scored (RN-23, RN-40).
+    expect(sort.stackOn(EAST)?.at(-1)).not.toBe(sort.firstTray.top());
     expect(sort.state.goals).toBe(1);
-    expect(sort.state.score).toBe(10 + sort.firstTray.topRun());
+    expect(sort.state.score).toBe(TOWER_RUN + sort.firstTray.topRun());
   });
 
   it('should_add_the_goals_of_each_move_to_the_counter', () => {
@@ -320,7 +325,7 @@ describe('summarizeSortGame', () => {
       gameId: 'hexa-sort',
       levelId: 'sort-01',
       reason: 'victory',
-      score: 10 + sort.firstTray.topRun(),
+      score: TOWER_RUN + sort.firstTray.topRun(),
       moveCount: 1,
       durationMs: 42_000,
       seed: 11,

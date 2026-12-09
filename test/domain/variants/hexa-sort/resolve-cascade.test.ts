@@ -183,8 +183,23 @@ describe('resolveCascade', () => {
   });
 
   describe('goals (RN-23)', () => {
-    it('should_remove_the_whole_stack_when_its_top_run_reaches_ten', () => {
+    it('should_remove_only_the_top_run_when_it_reaches_ten', () => {
       // Arrange: two reds join eight reds sitting on three blues.
+      const board = boardWith([
+        [CENTER, [R, R]],
+        [EAST, [B, B, B, ...run(R, 8)]],
+      ]);
+
+      // Act
+      resolveCascade(board, CENTER, CLEAR_AT);
+
+      // Assert: the ten reds go; the blues under them stay.
+      expect(chipsAt(board, EAST)).toEqual([B, B, B]);
+      expect(chipsAt(board, CENTER)).toBeUndefined();
+    });
+
+    it('should_count_only_the_run_chips_when_a_goal_completes', () => {
+      // Arrange
       const board = boardWith([
         [CENTER, [R, R]],
         [EAST, [B, B, B, ...run(R, 8)]],
@@ -193,10 +208,45 @@ describe('resolveCascade', () => {
       // Act
       const { resolution } = resolveCascade(board, CENTER, CLEAR_AT);
 
-      // Assert: the blues under the run go too, and all 13 chips count.
+      // Assert: the ten reds score (RN-40), not the blues left below.
+      expect(resolution).toEqual({ transfers: 1, goals: 1, chipsCleared: 10 });
+    });
+
+    it('should_clear_the_cell_when_the_stack_was_only_the_run', () => {
+      // Arrange
+      const board = boardWith([
+        [CENTER, [R, R]],
+        [EAST, run(R, 8)],
+      ]);
+
+      // Act
+      resolveCascade(board, CENTER, CLEAR_AT);
+
+      // Assert
       expect(chipsAt(board, EAST)).toBeUndefined();
-      expect(chipsAt(board, CENTER)).toBeUndefined();
-      expect(resolution).toEqual({ transfers: 1, goals: 1, chipsCleared: 13 });
+    });
+
+    it('should_merge_the_rest_with_its_neighbours_when_a_goal_exposes_it', () => {
+      // Arrange: a blue beside the stack waits for the blues under the reds.
+      const board = boardWith([
+        [CENTER, [R, R]],
+        [EAST, [B, B, B, ...run(R, 8)]],
+        [FAR_EAST, [G, B]],
+      ]);
+
+      // Act
+      const { events } = resolveCascade(board, CENTER, CLEAR_AT);
+
+      // Assert: once the reds go, the exposed blues gather the neighbour's.
+      expect(chipsAt(board, EAST)).toEqual([B, B, B, B]);
+      expect(chipsAt(board, FAR_EAST)).toEqual([G]);
+      expect(events.at(-1)).toEqual({
+        type: 'StackMerged',
+        from: FAR_EAST,
+        to: EAST,
+        color: B,
+        count: 1,
+      });
     });
 
     it('should_keep_the_stack_when_its_top_run_is_nine', () => {
@@ -334,7 +384,7 @@ describe('resolveCascade', () => {
       // Assert: the transfer first, then the goal it completed.
       expect(events).toEqual([
         { type: 'StackMerged', from: CENTER, to: EAST, color: R, count: 2 },
-        { type: 'GoalCompleted', at: EAST, color: R, chips: 13 },
+        { type: 'GoalCompleted', at: EAST, color: R, chips: 10 },
       ]);
     });
   });

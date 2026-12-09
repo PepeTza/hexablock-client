@@ -12,13 +12,13 @@ export interface StackMerged<TCoord extends ICoord> extends DomainEvent {
   readonly count: number;
 }
 
-/** A stack removed after its top run reached the goal size (RN-23). */
+/** A top run removed after it reached the goal size (RN-23). */
 export interface GoalCompleted<TCoord extends ICoord> extends DomainEvent {
   readonly type: 'GoalCompleted';
   readonly at: TCoord;
   /** The colour of the top run that completed the goal. */
   readonly color: number;
-  /** Every chip of the removed stack, including those under the run. */
+  /** The chips of the removed run; the chips under it stay on the cell. */
   readonly chips: number;
 }
 
@@ -28,9 +28,9 @@ export type SortEvent<TCoord extends ICoord> =
 /** What one placement produced, for scoring and the screen. */
 export interface SortResolution {
   readonly transfers: number;
-  /** Stacks removed as goals in this cascade (RN-23). */
+  /** Top runs removed as goals in this cascade (RN-23). */
   readonly goals: number;
-  /** Chips of every removed stack (RN-40 scores each one). */
+  /** Chips of every removed run (RN-40 scores each one). */
   readonly chipsCleared: number;
 }
 
@@ -47,12 +47,14 @@ export interface SortResolution {
  * stack with the longest top run; on a tie, the first one in the group.
  * Every other stack of the group moves its top run onto the target, and
  * every stack that changed goes back to the queue. Once the whole group has
- * moved, a target whose top run reached `clearAt` is removed as a goal; so
- * is any stack taken from the queue, such as a source whose new top run is
- * long enough, so the board never keeps a completed goal.
+ * moved, a target whose top run reached `clearAt` loses that run as a goal;
+ * so does any stack taken from the queue, such as a source whose new top
+ * run is long enough, so the board never keeps a completed goal. The chips
+ * under a removed run stay on the cell and go back to the queue, because
+ * their top colour may now match a neighbour.
  *
- * It always ends: each transfer joins two runs into one and each removal
- * takes runs off the board, so the number of runs drops with every step.
+ * It always ends: each transfer joins two runs into one and each goal takes
+ * a run off the board, so the number of runs drops with every step.
  * Worked examples are in `docs/rules/hexa-sort.md`.
  */
 export function resolveCascade<TCoord extends ICoord>(
@@ -69,20 +71,30 @@ export function resolveCascade<TCoord extends ICoord>(
   let goals = 0;
   let chipsCleared = 0;
 
-  /** Removes the stack on `cell` if its top run completes a goal (RN-23). */
+  /**
+   * Removes the top run of the stack on `cell` if it completes a goal
+   * (RN-23). The chips under it stay and are resolved again.
+   */
   const clearIfGoal = (cell: TCoord): boolean => {
     const tower = board.cellAt(cell);
     if (tower === undefined || tower.topRun() < clearAt) {
       return false;
     }
-    board.remove(cell);
+    const cleared = tower.topRun();
+    const rest = tower.withoutTopRun();
+    if (rest === null) {
+      board.remove(cell);
+    } else {
+      board.place(cell, rest);
+      queue.push(cell);
+    }
     goals += 1;
-    chipsCleared += tower.chips.length;
+    chipsCleared += cleared;
     events.push({
       type: 'GoalCompleted',
       at: cell,
       color: tower.top(),
-      chips: tower.chips.length,
+      chips: cleared,
     });
     return true;
   };
