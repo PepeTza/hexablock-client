@@ -155,7 +155,8 @@ export interface Messages {
     readonly dropOnBoard: string;
     readonly goals: (goals: number, target: number) => string;
     readonly emptyCell: string;
-    readonly stack: (chips: number) => string;
+    /** A stack's total chips and its top run, for screen readers. */
+    readonly stack: (chips: number, topRun: number) => string;
     readonly nextStack: string;
     readonly nextStackHint: string;
   };
