@@ -202,8 +202,10 @@ export function sortGameScreen<TCoord extends ICoord>({
  * The player drags the tray stack onto a cell. Each placement is shown as its
  * cascade steps, one every `FRAME_MS`; in a transfer the moved chips fly from
  * their stack to the target (`FLY_MS`). Then the screen tells the presenter
- * the resolution was shown (D-22). Dragging is off while a cascade is on
- * screen (RN-06), and the session rejects moves too. The drag uses
+ * the resolution was shown (D-22). While a cascade is on screen (RN-06), or
+ * once the game is over, the next stack cannot be lifted or dropped, and
+ * the session rejects moves too; the gesture itself stays enabled (#293).
+ * The drag uses
  * `react-native-gesture-handler`, which also works on the web build (D-24).
  */
 function SortGameView<TCoord extends ICoord>({
@@ -225,6 +227,9 @@ function SortGameView<TCoord extends ICoord>({
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
   const [draggingTray, setDraggingTray] = useState(false);
+  // Whether this drag lifted the stack: false when it began during a
+  // cascade or after the game ended, so it moves and drops nothing (#293).
+  const lifted = useRef(false);
   // Updated every render, so the gesture always drops on the current board.
   const drop = useRef<(finger: BoardPoint) => void>(() => undefined);
   const trayCountStyle = useAnimatedStyle(() => ({
@@ -323,23 +328,29 @@ function SortGameView<TCoord extends ICoord>({
   // Always enabled (#293): turning the handler off while a cascade resolves
   // flips it in the middle of the drop, and on the web gesture-handler then
   // loses the gesture, so the stack stays in the air or never drops again.
-  // `place` already refuses a move while resolving or after the game ends.
+  // Instead, the stack is not lifted or dropped while resolving or over.
   const pan = usePanGesture({
     runOnJS: true,
     onActivate: () => {
+      lifted.current = !game.view.isResolving && !game.view.isOver;
+      if (!lifted.current) return;
       setDraggingTray(true);
       boardRef.current?.measureInWindow((x, y) => {
         boardOrigin.current = { x, y };
       });
     },
     onUpdate: ({ translationX, translationY }) => {
+      if (!lifted.current) return;
       dragX.value = translationX;
       dragY.value = translationY;
     },
     onDeactivate: ({ absoluteX, absoluteY, canceled }) => {
-      if (!canceled) drop.current({ x: absoluteX, y: absoluteY });
+      if (lifted.current && !canceled) {
+        drop.current({ x: absoluteX, y: absoluteY });
+      }
     },
     onFinalize: () => {
+      lifted.current = false;
       dragX.value = 0;
       dragY.value = 0;
       setDraggingTray(false);
@@ -430,6 +441,7 @@ function SortGameView<TCoord extends ICoord>({
             });
 
           drop.current = (finger) => {
+            if (game.view.isResolving || game.view.isOver) return;
             const origin = boardOrigin.current;
             if (origin === null) return;
             const coord = projection.coordAt({
