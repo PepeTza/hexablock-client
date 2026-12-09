@@ -2564,6 +2564,43 @@ One entry per significant use. Copy the template.
     narrows variant events directly via `event.type` without custom type
     predicates.
 
+### 2026-12-09 — Web build for iOS hosted on AWS (issue #230)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (`claude-opus-5-5`).
+- **Issue / PR:** Refs #230 (branch `feat/230-web-build`); twin backend PR on
+  branch `ci/230-web-cors`.
+- **Prompt:** Build the web version of the client so iOS players can play in
+  Safari (D-24), with local storage working on the web, a CI check, an
+  automatic deploy to the owner's AWS account and the documentation.
+- **Result:** Web dependencies and Metro setup (`.wasm` assets),
+  `register-app.web.ts` that loads CanvasKit before importing `App`, the
+  SQLite file opened with `openDatabaseAsync` (the web worker is not ready for
+  the synchronous API), one flat style on the Skia canvas (Skia's web `<div>`
+  dropped `pointerEvents`), the account session in `localStorage` on the web
+  with tests in the three-level structure of #281, the CI `web` job,
+  `deploy-web.yml`, step-by-step AWS console instructions, `docs/web-hosting.md`,
+  D-33 and the backend `CORS_ORIGINS` change.
+- **Team modifications:** The owner chose `expo-sqlite`'s web build over the
+  issue's per-port `localStorage` adapters (one set of adapters, at the cost of
+  the COOP/COEP headers), chose loading Skia in `register-app.web.ts` over
+  `App.tsx`, and chose AWS (S3 + CloudFront) as the host. He created every AWS
+  resource himself in the console, following the instructions one screen at a
+  time; the AI never had access to the account. When the account's Free plan
+  blocked the OIDC identity provider, he chose an IAM user's access key with an
+  inline policy over upgrading the account, and he put the key straight into
+  GitHub secrets.
+- **Lessons / limitations:**
+  - The AI's first deploy design assumed an OIDC role and a standalone
+    (managed) IAM policy; the AWS Free plan allowed neither, which only showed
+    up in the console. The same policy works inline on the user.
+  - The AI suggested the `us-east-1` region out of habit; the bucket lives in
+    `us-east-2` and CloudFront is global, so it made no difference.
+  - The Expo web dev server sends COOP/COEP only with the bundles, not the
+    page, so cross-origin isolation had to be tested on the exported site
+    served with both headers (headless Firefox, `crossOriginIsolated` true).
+  - The first real deploy runs on the merge; the iPhone Safari check comes
+    after it.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
