@@ -95,6 +95,9 @@ interface Rules<
 }
 
 const DEFAULT_LENGTH = 4;
+/** The letter game's rules: 10 points a merge, the target is C. */
+export const LETTER_POINTS_PER_MERGE = 10;
+export const LETTER_TARGET = 'C';
 const SEED = 7;
 
 /**
@@ -133,7 +136,10 @@ export class MergeLineMother {
         });
   }
 
-  /** Letter tiles (A + A -> B); 10 points a merge, target C, spawns A. */
+  /**
+   * Letter tiles (A + A -> B) on four cells; `LETTER_POINTS_PER_MERGE` a
+   * merge, target `LETTER_TARGET`, spawns A.
+   */
   static aLetterLine(
     overrides: LetterLineOverrides = {},
   ): AnyMergeLine<LetterTile, string> {
@@ -145,12 +151,12 @@ export class MergeLineMother {
       seed: SEED,
       scoring: {
         pointsFor: ({ merges }: { merges: readonly unknown[] }) =>
-          merges.length * 10,
+          merges.length * LETTER_POINTS_PER_MERGE,
       },
       spawn: new LetterTile('A'),
       target: {
-        target: 'C',
-        isReached: (tile: LetterTile) => tile.letter === 'C',
+        target: LETTER_TARGET,
+        isReached: (tile: LetterTile) => tile.letter === LETTER_TARGET,
       },
     };
     return overrides.geometry === 'square'
