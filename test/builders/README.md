@@ -25,6 +25,12 @@ Every test is built from three levels, each with one responsibility:
 | Folder | Testing API | Mothers | Used by |
 | --- | --- | --- | --- |
 | [`auth-session/`](./auth-session/) | `WebAuthSessionTestAPI` | `AuthSessionMother` | `test/frameworks/web-auth-session-store.test.ts` |
+| [`finish-game/`](./finish-game/) | `FinishGameTestAPI` | `FinishedGameMother` | `test/application/use-cases/finish-game.test.ts` |
+| [`player-progress/`](./player-progress/) | — | `PlayerProgressMother` | `finish-game/` |
+
+Shared fakes in [`fakes/`](./fakes/): `InMemoryProgressRepository`,
+`InMemoryProgressSyncQueue`, `InMemoryScoreSubmissionQueue`,
+`FixedSessionProvider`, `RecordingEventBus`, `RecordingLogger`.
 
 ## Not migrated yet (#281)
 
