@@ -37,7 +37,7 @@ Shared fakes in [`fakes/`](./fakes/): `InMemoryProgressRepository`,
 
 ## Not migrated yet (#281)
 
-The flat files in this folder (`*-test-builder.ts`, `square-geometry.ts`,
-`node-sqlite-database.ts`, …) predate the three-level structure. Each layer's
+The flat files in this folder (`*-test-builder.ts`, `api-contract-mother.ts`,
+`square-geometry.ts`, `node-sqlite-database.ts`, …) predate the three-level structure. Each layer's
 migration moves the files it uses into a topic folder or `fakes/`; until
 then, do not add new flat files.
