@@ -28,7 +28,7 @@ Every test is built from three levels, each with one responsibility:
 | [`exception-handling/`](./exception-handling/) | `ExceptionHandlingTestAPI` (fakes `ScriptedCommandService`, `ScriptedAsyncCommandService`) | — | `test/application/aspects/exception-handling-decorator.test.ts` |
 | [`finish-game/`](./finish-game/) | `FinishGameTestAPI` | `FinishedGameMother` | `test/application/use-cases/finish-game.test.ts` |
 | [`game-result/`](./game-result/) | `GameResultTestAPI` | `GameResultMother` | `test/adapters/presentation/game-result/game-result-presenter.test.ts` |
-| [`merge-game/`](./merge-game/) | `MergeGameTestAPI`, `SquareLineMergeTestAPI`, `MergeVariantFactoryTestAPI` | `MergeGameMother`, `SquareLineMergeMother` | `test/domain/variants/hexa-merge/hexa-merge-game.test.ts` |
+| [`merge-game/`](./merge-game/) | `MergeGameTestAPI`, `MergeLineTestAPI`, `MergeVariantFactoryTestAPI` | `MergeGameMother`, `MergeLineMother` | `test/domain/variants/hexa-merge/hexa-merge-game.test.ts` |
 | [`player-progress/`](./player-progress/) | — | `PlayerProgressMother` | `finish-game/` |
 
 Shared fakes in [`fakes/`](./fakes/): `InMemoryProgressRepository`,
