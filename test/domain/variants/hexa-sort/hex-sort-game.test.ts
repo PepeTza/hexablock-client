@@ -151,8 +151,13 @@ describe('createHexSortGame', () => {
     sort.whenPlacing(CENTER);
 
     // Assert: the run (the tower's nine plus the tray's run) is gone and
-    // scored; the chip under it is not scored (RN-23, RN-40).
-    expect(sort.stackOn(EAST)?.at(-1)).not.toBe(sort.firstTray.top());
+    // scored; the tower's chip under it stays in play, with what the tray
+    // stack left on the centre (RN-23, RN-40).
+    const chipsLeft =
+      (sort.stackOn(CENTER)?.length ?? 0) + (sort.stackOn(EAST)?.length ?? 0);
+    expect(chipsLeft).toBe(
+      sort.firstTray.chips.length - sort.firstTray.topRun() + 1,
+    );
     expect(sort.state.goals).toBe(1);
     expect(sort.state.score).toBe(TOWER_RUN + sort.firstTray.topRun());
   });

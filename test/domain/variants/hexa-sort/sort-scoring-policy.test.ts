@@ -13,7 +13,7 @@ describe('SortScoringPolicy', () => {
   });
 
   it('should_score_one_point_per_cleared_chip_when_one_goal', () => {
-    // Act / Assert: a removed stack of 13 chips (RN-40).
+    // Act / Assert: a removed run of 13 chips (RN-40).
     expect(
       new SortScoringPolicy().pointsFor({
         transfers: 1,
