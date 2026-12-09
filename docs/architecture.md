@@ -440,9 +440,10 @@ A repeat may improve the score or stars already saved for that level.
 
 ## 11. Testing strategy
 
-- **Unit** (AAA, `should_<result>_when_<condition>`): rules of the 4 variants
-  (lines on 3 axes, exact coverage, cascade, merge), geometry and engine with a
-  test cell; repository mocks and a fixed seed.
+- **Unit** (Given / When / Then, `should_<result>_when_<condition>`, written
+  in three levels: Object Mother, Testing API, clean `it`): rules of the 4
+  variants (lines on 3 axes, exact coverage, cascade, merge), geometry and
+  engine with a test cell; hand-written fakes for the ports and a fixed seed.
 - **Integration:** use cases with an in-memory database; REST endpoints with
   an HTTP client, including the `gameId` filter; save-and-load flow per
   variant.
