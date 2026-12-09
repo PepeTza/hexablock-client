@@ -25,6 +25,7 @@ Every test is built from three levels, each with one responsibility:
 | Folder | Testing API | Mothers | Used by |
 | --- | --- | --- | --- |
 | [`auth-session/`](./auth-session/) | `WebAuthSessionTestAPI` | `AuthSessionMother` | `test/frameworks/web-auth-session-store.test.ts` |
+| [`exception-handling/`](./exception-handling/) | `ExceptionHandlingTestAPI` (fakes `ScriptedCommandService`, `ScriptedAsyncCommandService`) | — | `test/application/aspects/exception-handling-decorator.test.ts` |
 | [`finish-game/`](./finish-game/) | `FinishGameTestAPI` | `FinishedGameMother` | `test/application/use-cases/finish-game.test.ts` |
 | [`merge-game/`](./merge-game/) | `MergeGameTestAPI`, `SquareLineMergeTestAPI`, `MergeVariantFactoryTestAPI` | `MergeGameMother`, `SquareLineMergeMother` | `test/domain/variants/hexa-merge/hexa-merge-game.test.ts` |
 | [`player-progress/`](./player-progress/) | — | `PlayerProgressMother` | `finish-game/` |
