@@ -55,7 +55,13 @@ export class MergeLineTestAPI {
     return this.withNumbers({ targetTile: value });
   }
 
+  /** Letters replace the number line; number givens cannot be mixed in. */
   givenTheLetters(...letters: LineCell<string>[]): this {
+    if (
+      this.line.kind === 'aNumberLine' &&
+      Object.keys(this.line.data).length > 1
+    )
+      throw new Error('MergeLineTestAPI: the line already holds numbers');
     this.line = {
       kind: 'aLetterLine',
       data: { geometry: this.line.data.geometry, letters },
@@ -165,9 +171,15 @@ function slide<TCell extends IMergeable<TCell>, TTarget>(
   line: AnyMergeLine<TCell, TTarget>,
   show: (cell: TCell) => string,
 ): Outcome {
-  return line.geometry === 'hexagonal'
-    ? slideOn(line, show)
-    : slideOn(line, show);
+  // The cases look the same on purpose: each one narrows the union to a
+  // single coordinate type, which `slideOn` needs (`GameEngine` is invariant
+  // in its coordinate).
+  switch (line.geometry) {
+    case 'hexagonal':
+      return slideOn(line, show);
+    case 'square':
+      return slideOn(line, show);
+  }
 }
 
 function slideOn<
