@@ -1,6 +1,6 @@
 import { MergeGameTestAPI } from '@test/builders/merge-game/merge-game-test-api';
 import { MergeVariantFactoryTestAPI } from '@test/builders/merge-game/merge-variant-factory-test-api';
-import { SquareLineMergeTestAPI } from '@test/builders/merge-game/square-line-merge-test-api';
+import { MergeLineTestAPI } from '@test/builders/merge-game/merge-line-test-api';
 
 describe('Hexa Merge game session', () => {
   describe('starting a game', () => {
@@ -114,17 +114,6 @@ describe('Hexa Merge game session', () => {
       },
     );
 
-    it('should_reject_the_slide_when_no_tile_can_move', () => {
-      // Given
-      const api = new MergeGameTestAPI().givenATileAt(2, 0, 2);
-
-      // When
-      api.whenSliding('EAST');
-
-      // Then
-      api.thenTheSlideIsRejectedAsNoTileMoved();
-    });
-
     it('should_not_spawn_or_use_randomness_when_a_slide_is_rejected', () => {
       // Given
       const api = new MergeGameTestAPI()
@@ -153,87 +142,6 @@ describe('Hexa Merge game session', () => {
     });
   });
 
-  describe('merging equal tiles and scoring', () => {
-    const fourTwosInARow = (api: MergeGameTestAPI): MergeGameTestAPI =>
-      api
-        .givenTheTiles([
-          [-2, 0, 2],
-          [-1, 0, 2],
-          [0, 0, 2],
-          [1, 0, 2],
-        ])
-        .givenTheNextTileIs(8);
-
-    it('should_merge_each_equal_pair_once_when_four_equal_tiles_collide', () => {
-      // Given
-      const api = fourTwosInARow(new MergeGameTestAPI());
-
-      // When
-      api.whenSliding('EAST');
-
-      // Then
-      api
-        .thenTheTileAtIs(2, 0, 4)
-        .thenTheTileAtIs(1, 0, 4)
-        .thenTilesMergedTimes(2);
-    });
-
-    it('should_score_the_merged_values_when_tiles_merge', () => {
-      // Given
-      const api = fourTwosInARow(new MergeGameTestAPI());
-
-      // When
-      api.whenSliding('EAST');
-
-      // Then
-      api.thenTheScoreIs(8);
-    });
-
-    it('should_spawn_one_tile_when_a_slide_is_applied', () => {
-      // Given
-      const api = fourTwosInARow(new MergeGameTestAPI());
-
-      // When
-      api.whenSliding('EAST');
-
-      // Then
-      api.thenOneTileSpawns();
-    });
-
-    it('should_merge_the_pair_nearest_the_border_first_when_three_equal_tiles_collide', () => {
-      // Given
-      const api = new MergeGameTestAPI()
-        .givenTheTiles([
-          [-2, 0, 2],
-          [-1, 0, 2],
-          [0, 0, 2],
-        ])
-        .givenTheNextTileIs(8);
-
-      // When
-      api.whenSliding('EAST');
-
-      // Then
-      api.thenTheTileAtIs(2, 0, 4).thenTheTileAtIs(1, 0, 2).thenTheScoreIs(4);
-    });
-
-    it('should_allow_a_merge_only_move_when_tiles_already_touch_the_border', () => {
-      // Given
-      const api = new MergeGameTestAPI()
-        .givenTheTiles([
-          [1, 0, 4],
-          [2, 0, 4],
-        ])
-        .givenTheNextTileIs(2);
-
-      // When
-      api.whenSliding('EAST');
-
-      // Then
-      api.thenTheSlideIsApplied().thenTheTileAtIs(2, 0, 8).thenTheScoreIs(8);
-    });
-  });
-
   describe('target tile and defeat', () => {
     const twoFoursTowardsTarget8 = (api: MergeGameTestAPI): MergeGameTestAPI =>
       api
@@ -243,17 +151,6 @@ describe('Hexa Merge game session', () => {
           [0, 0, 4],
         ])
         .givenTheNextTileIs(2);
-
-    it('should_announce_the_target_when_the_target_tile_is_formed', () => {
-      // Given
-      const api = twoFoursTowardsTarget8(new MergeGameTestAPI());
-
-      // When
-      api.whenSliding('EAST');
-
-      // Then
-      api.thenTheTargetIsAnnounced();
-    });
 
     it('should_not_announce_the_target_again_when_the_next_slide_is_played', () => {
       // Given: EAST forms an 8 in the bottom row; the two 4s on the east
@@ -273,17 +170,6 @@ describe('Hexa Merge game session', () => {
         .thenTheTileAtIs(2, -1, 8)
         .thenTheTargetIsNotAnnounced()
         .thenTheTargetIsMarkedReached();
-    });
-
-    it('should_keep_playing_when_the_target_tile_is_formed', () => {
-      // Given
-      const api = twoFoursTowardsTarget8(new MergeGameTestAPI());
-
-      // When
-      api.whenSliding('EAST');
-
-      // Then
-      api.thenTheTargetIsMarkedReached().thenTheGameIsStillPlaying();
     });
 
     it('should_end_in_defeat_when_the_board_fills_with_no_moves_left', () => {
@@ -399,35 +285,139 @@ describe('Hexa Merge game session', () => {
       api.thenTheUndoIsRefused();
     });
   });
-
-  describe('independence from the geometry and the cell type', () => {
-    it('should_merge_tiles_when_the_board_is_a_square_line', () => {
-      // Given
-      const api = new SquareLineMergeTestAPI().givenNumberTiles(2, 2);
-
-      // When
-      api.whenSlidingRight();
-
-      // Then
-      api.thenTheSlideIsApplied().thenTheRightEndHolds(4).thenTheScoreIs(4);
-    });
-
-    it('should_reach_the_target_when_the_cells_are_letters', () => {
-      // Given
-      const api = new SquareLineMergeTestAPI().givenLetterTiles('B', 'B');
-
-      // When
-      api.whenSlidingRight();
-
-      // Then
-      api
-        .thenTheSlideIsApplied()
-        .thenTheRightEndHolds('C')
-        .thenTheScoreIs(10)
-        .thenTheTargetIsReached();
-    });
-  });
 });
+
+describe.each(['hexagonal', 'square'] as const)(
+  'Hexa Merge rules on a line, in the %s geometry',
+  (geometry) => {
+    let api: MergeLineTestAPI;
+
+    beforeEach(() => {
+      api = new MergeLineTestAPI(geometry);
+    });
+
+    describe('merging equal tiles and scoring', () => {
+      it('should_merge_two_equal_tiles_at_the_far_end_when_sliding_along_the_line', () => {
+        // Given
+        api.givenTheLine(2, 2);
+
+        // When
+        api.whenSlidingTowardsTheFarEnd();
+
+        // Then
+        api.thenTheSlideIsApplied().thenTheLineEndsWith(4).thenTheScoreIs(4);
+      });
+
+      it('should_merge_each_equal_pair_once_when_four_equal_tiles_collide', () => {
+        // Given
+        api.givenTheLine(2, 2, 2, 2).givenTheNextTileIs(8);
+
+        // When
+        api.whenSlidingTowardsTheFarEnd();
+
+        // Then
+        api.thenTheLineEndsWith(4, 4).thenTilesMergedTimes(2);
+      });
+
+      it('should_score_the_merged_values_when_tiles_merge', () => {
+        // Given
+        api.givenTheLine(2, 2, 2, 2).givenTheNextTileIs(8);
+
+        // When
+        api.whenSlidingTowardsTheFarEnd();
+
+        // Then
+        api.thenTheScoreIs(8);
+      });
+
+      it('should_spawn_one_tile_when_a_slide_is_applied', () => {
+        // Given
+        api.givenTheLine(2, 2, 2, 2).givenTheNextTileIs(8);
+
+        // When
+        api.whenSlidingTowardsTheFarEnd();
+
+        // Then
+        api.thenOneTileSpawns();
+      });
+
+      it('should_merge_the_pair_nearest_the_border_first_when_three_equal_tiles_collide', () => {
+        // Given
+        api.givenTheLine(2, 2, 2, null).givenTheNextTileIs(8);
+
+        // When
+        api.whenSlidingTowardsTheFarEnd();
+
+        // Then
+        api.thenTheLineEndsWith(2, 4).thenTheScoreIs(4);
+      });
+
+      it('should_allow_a_merge_only_move_when_tiles_already_touch_the_border', () => {
+        // Given
+        api.givenTheLine(null, null, 4, 4).givenTheNextTileIs(2);
+
+        // When
+        api.whenSlidingTowardsTheFarEnd();
+
+        // Then
+        api.thenTheSlideIsApplied().thenTheLineEndsWith(8).thenTheScoreIs(8);
+      });
+
+      it('should_reject_the_slide_when_no_tile_can_move', () => {
+        // Given
+        api.givenTheLine(null, null, null, 2);
+
+        // When
+        api.whenSlidingTowardsTheFarEnd();
+
+        // Then
+        api
+          .thenTheSlideIsRejectedAsNoTileMoved()
+          .thenTheLineReads(null, null, null, 2);
+      });
+    });
+
+    describe('target tile', () => {
+      it('should_announce_the_target_when_the_target_tile_is_formed', () => {
+        // Given
+        api.givenTheTargetTile(8).givenTheLine(4, null, 4);
+
+        // When
+        api.whenSlidingTowardsTheFarEnd();
+
+        // Then
+        api.thenTheLineEndsWith(8).thenTheTargetIsAnnounced();
+      });
+
+      it('should_keep_playing_when_the_target_tile_is_formed', () => {
+        // Given
+        api.givenTheTargetTile(8).givenTheLine(4, null, 4);
+
+        // When
+        api.whenSlidingTowardsTheFarEnd();
+
+        // Then
+        api.thenTheTargetIsMarkedReached().thenTheGameIsStillPlaying();
+      });
+
+      it('should_reach_the_target_when_the_cells_are_letters', () => {
+        // Given
+        api.givenTheLetters('B', 'B');
+
+        // When
+        api.whenSlidingTowardsTheFarEnd();
+
+        // Then
+        api
+          .thenTheSlideIsApplied()
+          .thenTheLineEndsWith('C')
+          .thenTheScoreIs(10)
+          .thenTheTargetIsAnnounced()
+          .thenTheTargetIsMarkedReached();
+      });
+    });
+  },
+);
 
 describe('MergeVariantFactory', () => {
   it('should_create_a_seeded_session_when_the_factory_starts_a_game', () => {
