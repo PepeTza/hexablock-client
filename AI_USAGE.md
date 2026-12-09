@@ -2601,6 +2601,37 @@ One entry per significant use. Copy the template.
   - The first real deploy runs on the merge; the iPhone Safari check comes
     after it.
 
+### 2026-12-09 — Three-level test structure, rules and reference suites (issue #281, PR 1)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (`claude-opus-5-5`).
+- **Issue / PR:** Refs #281 (branch `test/281-three-level-tests`); the
+  backend copy of the `aaa-test` skill goes in a twin PR.
+- **Prompt:** Migrate the tests to three levels (Object Mother, Testing API,
+  clean `it`), starting with the written rules and one reference suite per
+  layer, so the rest of the suite can follow them layer by layer.
+- **Result:** `CONTRIBUTING.md` §5 and the `aaa-test` skill describe the
+  three levels; `test/builders/README.md` is the entry point; hand-written
+  fakes in `test/builders/fakes/`; four suites rewritten: `FinishGameUseCase`
+  (20 tests), the Hexa Merge game (30), the exception-handling aspect (3
+  behaviours, sync and async) and the game result presenter (12). Each was
+  checked by comparing coverage with the old suite and by mutating the
+  production code by hand.
+- **Team modifications:** The owner chose to phase the migration by layers,
+  hand-written fakes over a mocking library, a neutral default actor in each
+  Mother (only the datum that is the test's condition is named), one
+  behaviour per test with several `then` allowed, and running the Merge rules
+  over both geometries in the domain-layer PR instead of this one. The owner
+  also corrected the AI's reading of the statement's test requirements
+  (§3.6): repository tests against a local database are enough; the gaps
+  found went to #289 and #290, with UI tests kept apart from the fast suite.
+- **Lessons / limitations:**
+  - Mutation checks found a gap that coverage hid: neither the old nor the
+    first new Merge suite caught a mutant announcing the target on every
+    merge; one test's setup was strengthened. One mutant (no seed check)
+    survives because `SeededRandom` already rejects the seed: equivalent.
+  - The AI proposed a commit scope (`application`) that commitlint does not
+    allow; the hook caught it.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
