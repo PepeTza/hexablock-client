@@ -1,0 +1,34 @@
+# Testing API (`test/builders/`)
+
+Start here when you write or read a test. The rules are in
+[`CONTRIBUTING.md` §5](../../CONTRIBUTING.md#5-tests) and the
+[`aaa-test` skill](../../.claude/skills/aaa-test/SKILL.md).
+
+Every test is built from three levels, each with one responsibility:
+
+| Level | Answers | Lives in |
+| --- | --- | --- |
+| **Object Mother** | _Who_ or _what_ do we play with? | `<topic>/<name>-mother.ts` |
+| **Testing API** | _How_ is the scenario set up and checked? | `<topic>/<name>-test-api.ts` |
+| **Clean `it`** | _Which_ behaviour is protected? | `test/<layer>/...` |
+
+## Layout
+
+- `<topic>/`: one folder per aggregate or use case, holding its Mother(s)
+  and its Testing API. The test file imports only from here.
+- `fakes/`: hand-written port fakes shared by several Testing APIs. A fake
+  works (in memory) and is asked for its final state, never for the calls it
+  received.
+
+## Topics
+
+| Folder | Testing API | Mothers | Used by |
+| --- | --- | --- | --- |
+| [`auth-session/`](./auth-session/) | `WebAuthSessionTestAPI` | `AuthSessionMother` | `test/frameworks/web-auth-session-store.test.ts` |
+
+## Not migrated yet (#281)
+
+The flat files in this folder (`*-test-builder.ts`, `square-geometry.ts`,
+`node-sqlite-database.ts`, …) predate the three-level structure. Each layer's
+migration moves the files it uses into a topic folder or `fakes/`; until
+then, do not add new flat files.
