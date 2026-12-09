@@ -5,6 +5,8 @@ import { HexCoord } from '@domain/engine/hex/hex-coord';
 import { HexDirection } from '@domain/engine/hex/hex-geometry';
 
 import {
+  DEFAULT_BOARD_RADIUS,
+  DEFAULT_SEED,
   type MergeGame,
   type MergeGameOverrides,
   MergeGameMother,
@@ -16,9 +18,14 @@ export type SlideDirection = keyof typeof HexDirection;
 
 type GameKind = 'aMergeGame' | 'oneMoveFromDefeat';
 type EarlierAction =
-  | { readonly kind: 'slide'; readonly direction: Direction }
+  | { readonly kind: 'slide'; readonly direction: SlideDirection }
   | { readonly kind: 'undo' };
 type Cell = { readonly q: number; readonly r: number; readonly value: number };
+type Snapshot = {
+  readonly cells: readonly Cell[];
+  readonly score: number;
+  readonly targetReached: boolean;
+};
 
 /** Something a test can be refused with: an error class such as `RangeError`. */
 type ErrorType = abstract new (...args: never[]) => Error;
@@ -41,7 +48,8 @@ export class MergeGameTestAPI {
   private startError: unknown = null;
   private moveResult: MoveResult | null = null;
   private actionAccepted: boolean | null = null;
-  private cellsBeforeUndo: readonly Cell[] = [];
+  private beforeUndo: Snapshot | null = null;
+  private withoutEarlierActions: readonly Cell[] = [];
   private readonly events: DomainEvent[] = [];
 
   // GIVEN
@@ -94,7 +102,7 @@ export class MergeGameTestAPI {
   }
 
   givenTheyAlreadySlid(direction: SlideDirection): this {
-    this.earlier.push({ kind: 'slide', direction: HexDirection[direction] });
+    this.earlier.push({ kind: 'slide', direction });
     return this;
   }
 
@@ -142,14 +150,14 @@ export class MergeGameTestAPI {
   /** Undoes the last earlier slide and plays it again from the restored state. */
   whenTheLastSlideIsUndoneAndPlayedAgain(): this {
     const game = this.play();
-    this.cellsBeforeUndo = cellsOf(game);
+    this.beforeUndo = snapshotOf(game);
     const last = [...this.earlier]
       .reverse()
       .find((action) => action.kind === 'slide');
     if (last?.kind !== 'slide')
       throw new Error('MergeGameTestAPI: no earlier slide to undo');
     this.actionAccepted = game.undo();
-    this.slide(game, last.direction);
+    this.slide(game, HexDirection[last.direction]);
     return this;
   }
 
@@ -165,7 +173,7 @@ export class MergeGameTestAPI {
   }
 
   thenTheStartingTilesAreAwayFromTheBorder(): this {
-    const radius = this.data.boardRadius ?? 2;
+    const radius = this.data.boardRadius ?? DEFAULT_BOARD_RADIUS;
     for (const { q, r } of cellsOf(this.started())) {
       expect(Math.max(Math.abs(q), Math.abs(r), Math.abs(-q - r))).toBeLessThan(
         radius,
@@ -183,7 +191,7 @@ export class MergeGameTestAPI {
   }
 
   thenTheGameKeepsItsSeed(): this {
-    expect(this.started().seed).toBe(this.data.seed ?? 42);
+    expect(this.started().seed).toBe(this.data.seed ?? DEFAULT_SEED);
     return this;
   }
 
@@ -222,10 +230,7 @@ export class MergeGameTestAPI {
 
   /** The rejected earlier slide spawned nothing and used no randomness. */
   thenTheBoardIsAsIfTheRejectedSlideNeverHappened(): this {
-    const control = this.newGame();
-    const last = this.lastDirectionPlayed;
-    if (last !== null) this.slide(control, last);
-    expect(cellsOf(this.started())).toEqual(cellsOf(control));
+    expect(cellsOf(this.started())).toEqual(this.withoutEarlierActions);
     return this;
   }
 
@@ -288,18 +293,23 @@ export class MergeGameTestAPI {
     return this.thenTheUndoIsRefused();
   }
 
+  /** Board, score and target flag are as before the undo; the spawn too. */
   thenTheBoardMatchesTheFirstTime(): this {
     expect(this.actionAccepted).toBe(true);
-    expect(cellsOf(this.started())).toEqual(this.cellsBeforeUndo);
+    expect(snapshotOf(this.started())).toEqual(this.beforeUndo);
     return this;
   }
 
-  private lastDirectionPlayed: Direction | null = null;
-
+  /**
+   * Plays the slide; also plays it on a fresh game without the earlier
+   * actions, the control for a rejected earlier slide.
+   */
   private whenSlidingTowards(direction: Direction): this {
     const game = this.play();
     this.moveResult = this.slide(game, direction);
-    this.lastDirectionPlayed = direction;
+    const control = this.newGame();
+    this.slide(control, direction);
+    this.withoutEarlierActions = cellsOf(control);
     return this;
   }
 
@@ -311,8 +321,10 @@ export class MergeGameTestAPI {
       if (recording) this.events.push(event);
     });
     for (const action of this.earlier) {
-      if (action.kind === 'slide') this.slide(game, action.direction);
-      else game.undo();
+      if (action.kind === 'slide')
+        this.slide(game, HexDirection[action.direction]);
+      else if (!game.undo())
+        throw new Error('MergeGameTestAPI: an earlier undo was refused');
     }
     recording = true;
     this.game = game;
@@ -338,6 +350,14 @@ export class MergeGameTestAPI {
       throw new Error('MergeGameTestAPI: the game did not start');
     return this.game;
   }
+}
+
+function snapshotOf(game: MergeGame): Snapshot {
+  return {
+    cells: cellsOf(game),
+    score: game.state.score,
+    targetReached: game.state.targetReached,
+  };
 }
 
 function cellsOf(game: MergeGame): readonly Cell[] {

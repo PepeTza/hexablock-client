@@ -68,7 +68,6 @@ describe('FinishGameUseCase', () => {
       // Given
       const api = new FinishGameTestAPI()
         .givenALoggedInPlayer()
-        .givenThePlayerQuit()
         .givenNothingChanges();
 
       // When
@@ -82,7 +81,7 @@ describe('FinishGameUseCase', () => {
     });
 
     it('should_publish_game_finished_with_reason_quit_when_the_player_quits', async () => {
-      // Given
+      // Given: a quit never improves the progress.
       const api = new FinishGameTestAPI()
         .givenThePlayerQuit()
         .givenNothingChanges();

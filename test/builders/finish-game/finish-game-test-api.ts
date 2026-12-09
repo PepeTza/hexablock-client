@@ -22,10 +22,7 @@ import { InMemoryScoreSubmissionQueue } from '../fakes/in-memory-score-submissio
 import { RecordingEventBus } from '../fakes/recording-event-bus';
 import { RecordingLogger } from '../fakes/recording-logger';
 import { PlayerProgressMother } from '../player-progress/player-progress-mother';
-import {
-  type FinishedGameOverrides,
-  FinishedGameMother,
-} from './finished-game-mother';
+import { FinishedGameMother } from './finished-game-mother';
 
 type GameKind =
   'aFinishedGame' | 'aQuit' | 'aLevelVictory' | 'aSortVictory' | 'aSortDefeat';
@@ -55,9 +52,11 @@ export class FinishGameTestAPI {
   private readonly logger = new RecordingLogger();
 
   private gameKind: GameKind = 'aFinishedGame';
-  private gameData: FinishedGameOverrides = {};
   private change: ProgressChange = { kind: 'improves' };
   private loggedIn = false;
+  /** What the scenario expects the result to say, recorded by the givens. */
+  private expectedNewRecord = true;
+  private expectedNextLevel: string | null = null;
   private savingFails = false;
   private sessionCheckFails = false;
   private syncQueueingFails = false;
@@ -81,21 +80,25 @@ export class FinishGameTestAPI {
   givenTheLevelWasWonWithStars(stars: number): this {
     this.gameKind = 'aLevelVictory';
     this.change = { kind: 'levelWithStars', stars };
+    this.expectedNextLevel = NEXT_FIT_LEVEL;
     return this;
   }
 
   givenASortLevelWasWon(): this {
     this.gameKind = 'aSortVictory';
+    this.expectedNextLevel = NEXT_SORT_LEVEL;
     return this;
   }
 
   givenASortLevelWasLost(): this {
     this.gameKind = 'aSortDefeat';
+    this.expectedNewRecord = false;
     return this;
   }
 
   givenNothingChanges(): this {
     this.change = { kind: 'unchanged' };
+    this.expectedNewRecord = false;
     return this;
   }
 
@@ -121,7 +124,7 @@ export class FinishGameTestAPI {
 
   // WHEN
   async whenTheGameFinishes(): Promise<this> {
-    const game = FinishedGameMother[this.gameKind](this.gameData);
+    const game = FinishedGameMother[this.gameKind]();
     this.finishedGame = game;
     this.sessions.setActive(this.loggedIn);
     if (this.savingFails) this.progress.failSavingWith(PORT_FAILURE);
@@ -170,7 +173,8 @@ export class FinishGameTestAPI {
   }
 
   thenTheNextLevelIsUnlocked(): this {
-    expect(this.output().unlockedLevelId).toBe(this.nextLevel());
+    expect(this.expectedNextLevel).not.toBeNull();
+    expect(this.output().unlockedLevelId).toBe(this.expectedNextLevel);
     return this;
   }
 
@@ -245,7 +249,7 @@ export class FinishGameTestAPI {
         gameId: game.gameId,
         reason: game.reason,
         score: game.score,
-        isNewRecord: this.expectsNewRecord(),
+        isNewRecord: this.expectedNewRecord,
       },
     ]);
     return this;
@@ -366,15 +370,6 @@ export class FinishGameTestAPI {
       },
       createProgressModel: () => model,
     };
-  }
-
-  private expectsNewRecord(): boolean {
-    if (this.gameKind === 'aSortDefeat') return false;
-    return this.gameKind === 'aSortVictory' || this.change.kind !== 'unchanged';
-  }
-
-  private nextLevel(): string {
-    return this.gameKind === 'aSortVictory' ? NEXT_SORT_LEVEL : NEXT_FIT_LEVEL;
   }
 
   private game(): FinishedGameSummary {

@@ -21,6 +21,10 @@ export interface MergeGameOverrides {
 
 export type MergeGame = ReturnType<typeof startMergeGame>;
 
+/** The neutral actor's seed and board; the Testing API reads them from here. */
+export const DEFAULT_SEED = 42;
+export const DEFAULT_BOARD_RADIUS = 2;
+
 /**
  * Object Mother (test data): Hexa Merge game sessions, the aggregate of the
  * variant. `aMergeGame` is the neutral actor; `oneMoveFromDefeat` is a fixed
@@ -31,7 +35,7 @@ export type MergeGame = ReturnType<typeof startMergeGame>;
  */
 export class MergeGameMother {
   static aMergeGame(overrides: MergeGameOverrides = {}): MergeGame {
-    return MergeGameMother.build({ seed: 42, ...overrides });
+    return MergeGameMother.build({ seed: DEFAULT_SEED, ...overrides });
   }
 
   /**
@@ -40,7 +44,7 @@ export class MergeGameMother {
    */
   static oneMoveFromDefeat(overrides: MergeGameOverrides = {}): MergeGame {
     return MergeGameMother.build({
-      seed: 42,
+      seed: DEFAULT_SEED,
       boardRadius: 1,
       tiles: [
         [-1, 0, 128],
@@ -63,8 +67,8 @@ export class MergeGameMother {
         throw new Error('MergeGameMother: refused two tiles on one cell');
       }
     }
-    return startMergeGame(data.seed ?? 42, {
-      boardRadius: data.boardRadius,
+    return startMergeGame(data.seed ?? DEFAULT_SEED, {
+      boardRadius: data.boardRadius ?? DEFAULT_BOARD_RADIUS,
       initialTileCount: data.startingTileCount,
       targetTile: data.targetTile,
       undoAllowance: data.undoAllowance,
