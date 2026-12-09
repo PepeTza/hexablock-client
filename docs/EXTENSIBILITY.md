@@ -119,7 +119,11 @@ entry or a menu entry has no registered variant. If the variant
 syncs with the server, coordinate support for its ID in the API and
 persistence layer as a separate contract change: today the server answers
 `400` to an unknown `gameId`, so its scores and progress are dropped and
-logged, never retried forever, and the game keeps working offline.
+logged, never retried forever, and the game keeps working offline. The
+engine and the use cases need no change, but the server does: `GameId` is a
+PostgreSQL enum, so the new ID needs a database migration
+(`ALTER TYPE "game_id" ADD VALUE`, backend
+[`data-model.md` §3](https://github.com/PepeTza/hexablock-backend/blob/main/docs/data-model.md), backend #23).
 
 ## 3. Step by step: the files
 
