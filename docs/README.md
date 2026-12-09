@@ -16,6 +16,7 @@ model live in the
 | [`rules/hexa-sort.md`](./rules/hexa-sort.md) | Hexa Sort cascade: algorithm, tie-break, worked examples and other cell shapes | Draft |
 | [`piece-catalog.md`](./piece-catalog.md) | Every piece shape drawn, the 5-cell alternatives and how to change them (D-07) | Draft |
 | [`EXTENSIBILITY.md`](./EXTENSIBILITY.md) | How to add a fifth variant; worked example (Hexa Quest) | Draft |
+| [`web-hosting.md`](./web-hosting.md) | How the web build is published on AWS (S3 + CloudFront) and deployed from GitHub Actions (D-33) | Draft |
 | [`implementation-plan.md`](./implementation-plan.md) | Iterations, work split, issues, setup and pending decisions | Approved |
 | [`diagrams/`](./diagrams/README.md) | Class, layer and extensibility diagrams (image + editable source) | Planned (T19 v1 in I1, T39 final) |
 | [API contract](https://github.com/PepeTza/hexablock-backend/blob/main/docs/api-contracts.md) | REST endpoints, DTOs, errors | Draft (backend repo) |
