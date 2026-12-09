@@ -164,7 +164,8 @@ events (#61). The screen replays them so the player sees each step (#88):
 1. `cascadeFrames` (`hexa-sort/cascade-frames.ts`) builds a first frame with
    the board before the move plus the placed stack, then one frame per
    event: a `StackMerged` moves `count` chips of `color` from the top of
-   `from` onto `to`, and a `GoalCompleted` empties `at`. The last frame always
+   `from` onto `to`, and a `GoalCompleted` removes the top run of `at` (the
+   chips under it stay). The last frame always
    equals the board the engine kept.
 2. `SortGamePresenter` returns those frames as steps from `place(cell)`, or
    the session's reason when the move is rejected. A transfer step also says which chips
