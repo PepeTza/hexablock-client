@@ -280,9 +280,9 @@ describe('resolveCascade', () => {
       expect(resolution.goals).toBe(0);
     });
 
-    it('should_gather_the_whole_group_before_removing_the_stack', () => {
+    it('should_gather_the_whole_group_before_removing_the_run', () => {
       // Arrange: the first transfer already makes ten; the second neighbour
-      // still joins before the stack is removed.
+      // still joins before the run is removed.
       const board = boardWith([
         [CENTER, run(R, 8)],
         [EAST, [R, R]],
