@@ -1,264 +1,307 @@
-import { Board } from '@domain/engine/board/board';
-import { BoardShape } from '@domain/engine/board/board-shape';
-import type { IMergeable } from '@domain/engine/board/mergeable';
-import { CommandHistory } from '@domain/engine/commands/command-history';
-import type { DomainEvent } from '@domain/engine/events/domain-event';
-import { GameEngine } from '@domain/engine/game/game-engine';
-import { Direction } from '@domain/engine/geometry/direction';
-import { HexDirection } from '@domain/engine/hex/hex-geometry';
-import { SeededRandom } from '@domain/engine/random/seeded-random';
-import { Snapshot } from '@domain/engine/state/snapshot';
-import { emptyProgress } from '@domain/progress/player-progress';
-import { tileTargetSpec } from '@domain/variants/hexa-merge/merge-game';
-import { MergeRules } from '@domain/variants/hexa-merge/merge-rules';
-import { MergeScoringPolicy } from '@domain/variants/hexa-merge/merge-scoring-policy';
-import { MergeVariantFactory } from '@domain/variants/hexa-merge/merge-variant-factory';
-import type { SlideMove } from '@domain/variants/hexa-merge/slide-tiles';
-import { Tile } from '@domain/variants/hexa-merge/tile';
-import { HexaMergeTestBuilder } from '@test/builders/hexa-merge-test-builder';
-import {
-  LineSquareGeometry,
-  SQUARE_RIGHT,
-  SquareCoord,
-} from '@test/builders/square-geometry';
+import { MergeGameTestAPI } from '@test/builders/merge-game/merge-game-test-api';
+import { MergeVariantFactoryTestAPI } from '@test/builders/merge-game/merge-variant-factory-test-api';
+import { SquareLineMergeTestAPI } from '@test/builders/merge-game/square-line-merge-test-api';
 
 describe('Hexa Merge game session', () => {
-  describe('starting a seeded game and board configuration', () => {
-    it('should_start_a_nineteen_cell_board_with_two_interior_starting_tiles_and_reproducible_seed', () => {
-      // Arrange & Act
-      const first = new HexaMergeTestBuilder().givenSeed(42).build();
-      const second = new HexaMergeTestBuilder().givenSeed(42).build();
+  describe('starting a game', () => {
+    it('should_start_a_nineteen_cell_board_with_two_tiles_when_a_game_begins', () => {
+      // Given
+      const api = new MergeGameTestAPI();
 
-      // Assert: RN-44 places starting tiles strictly on non-border cells (distance < 2).
-      expect(first.boardSize()).toBe(19);
-      expect(first.occupiedCount()).toBe(2);
-      expect(first.session.seed).toBe(42);
-      expect(first.occupiedCells()).toEqual(second.occupiedCells());
-      for (const { q, r } of first.occupiedCells()) {
-        const distance = Math.max(Math.abs(q), Math.abs(r), Math.abs(-q - r));
-        expect(distance).toBeLessThan(2);
-      }
+      // When
+      api.whenTheGameStarts();
+
+      // Then
+      api.thenTheBoardHasCells(19).thenTheBoardHoldsTiles(2);
     });
 
-    it('should_support_configurable_board_radius_when_starting_a_session', () => {
-      // Arrange
-      const game = new HexaMergeTestBuilder()
-        .givenBoardRadius(3)
-        .givenTile(-3, 0, 2)
-        .givenGuaranteedSpawn(4)
-        .build();
+    it('should_place_the_starting_tiles_away_from_the_border_when_a_game_begins', () => {
+      // Given
+      const api = new MergeGameTestAPI();
 
-      // Act
-      const result = game.whenSliding(HexDirection.EAST);
+      // When
+      api.whenTheGameStarts();
 
-      // Assert
-      expect(game.boardSize()).toBe(37);
-      expect(result.kind).toBe('applied');
-      expect(game.tileAt(3, 0)).toBe(2);
+      // Then: RN-44.
+      api.thenTheStartingTilesAreAwayFromTheBorder();
     });
 
-    it('should_reject_invalid_tile_values_initial_counts_and_empty_spawn_pools', () => {
-      // Arrange & Act & Assert
-      expect(() =>
-        new HexaMergeTestBuilder().givenTargetTile(3).build(),
-      ).toThrow(RangeError);
-      expect(() =>
-        new HexaMergeTestBuilder().givenSpawnPool([]).build(),
-      ).toThrow(RangeError);
-      expect(() =>
-        new HexaMergeTestBuilder().givenSpawnPool([[2, 0]]).build(),
-      ).toThrow(RangeError);
-      expect(() =>
-        new HexaMergeTestBuilder().givenInitialTileCount(-1).build(),
-      ).toThrow(RangeError);
-      expect(() =>
-        new HexaMergeTestBuilder().givenInitialTileCount(8).build(),
-      ).toThrow(RangeError);
+    it('should_start_the_same_board_when_two_games_share_a_seed', () => {
+      // Given
+      const api = new MergeGameTestAPI().givenTheSeed(42);
+
+      // When
+      api.whenTwoGamesStartWithTheSameSeed();
+
+      // Then
+      api.thenBothGamesStartTheSame().thenTheGameKeepsItsSeed();
+    });
+
+    it('should_play_on_a_bigger_board_when_the_radius_is_configured', () => {
+      // Given
+      const api = new MergeGameTestAPI()
+        .givenABoardOfRadius(3)
+        .givenATileAt(-3, 0, 2)
+        .givenTheNextTileIs(4);
+
+      // When
+      api.whenSliding('EAST');
+
+      // Then
+      api
+        .thenTheBoardHasCells(37)
+        .thenTheSlideIsApplied()
+        .thenTheTileAtIs(3, 0, 2);
+    });
+
+    it.each([
+      [
+        'the_target_tile_is_not_a_power_of_two',
+        (api: MergeGameTestAPI) => api.givenTheTargetTile(3),
+      ],
+      [
+        'the_spawn_pool_is_empty',
+        (api: MergeGameTestAPI) => api.givenTheSpawnPool([]),
+      ],
+      [
+        'the_spawn_pool_has_no_weight',
+        (api: MergeGameTestAPI) => api.givenTheSpawnPool([[2, 0]]),
+      ],
+      [
+        'the_starting_tile_count_is_negative',
+        (api: MergeGameTestAPI) => api.givenAStartingTileCountOf(-1),
+      ],
+      [
+        'more_starting_tiles_than_inner_cells',
+        (api: MergeGameTestAPI) => api.givenAStartingTileCountOf(8),
+      ],
+    ])('should_refuse_to_start_when_%s', (_condition, given) => {
+      // Given
+      const api = given(new MergeGameTestAPI());
+
+      // When
+      api.whenTheGameStarts();
+
+      // Then
+      api.thenTheStartIsRefusedWith(RangeError);
     });
   });
 
-  describe('sliding in all six hexagonal directions', () => {
+  describe('sliding in the six hexagonal directions', () => {
     it.each([
-      ['EAST', HexDirection.EAST, [2, 0] as const],
-      ['WEST', HexDirection.WEST, [-2, 0] as const],
-      ['SOUTH_EAST', HexDirection.SOUTH_EAST, [0, 2] as const],
-      ['NORTH_WEST', HexDirection.NORTH_WEST, [0, -2] as const],
-      ['SOUTH_WEST', HexDirection.SOUTH_WEST, [-2, 2] as const],
-      ['NORTH_EAST', HexDirection.NORTH_EAST, [2, -2] as const],
-    ])(
+      ['EAST', 2, 0],
+      ['WEST', -2, 0],
+      ['SOUTH_EAST', 0, 2],
+      ['NORTH_WEST', 0, -2],
+      ['SOUTH_WEST', -2, 2],
+      ['NORTH_EAST', 2, -2],
+    ] as const)(
       'should_slide_a_centre_tile_to_the_far_border_when_sliding_%s',
-      (_label, direction, [expectedQ, expectedR]) => {
-        // Arrange
-        const game = new HexaMergeTestBuilder()
-          .givenTile(0, 0, 2)
-          .givenGuaranteedSpawn(4)
-          .build();
+      (direction, q, r) => {
+        // Given
+        const api = new MergeGameTestAPI()
+          .givenATileAt(0, 0, 2)
+          .givenTheNextTileIs(4);
 
-        // Act
-        const result = game.whenSliding(direction);
+        // When
+        api.whenSliding(direction);
 
-        // Assert
-        expect(result.kind).toBe('applied');
-        expect(game.tileAt(expectedQ, expectedR)).toBe(2);
-        expect(game.occupiedCount()).toBe(2);
+        // Then
+        api
+          .thenTheSlideIsApplied()
+          .thenTheTileAtIs(q, r, 2)
+          .thenTheBoardHoldsTiles(2);
       },
     );
 
-    it('should_reject_a_slide_without_spawning_or_consuming_random_state_when_no_tile_can_move', () => {
-      // Arrange
-      const game = new HexaMergeTestBuilder()
-        .givenSeed(10)
-        .givenTile(2, 0, 2)
-        .build();
-      const control = new HexaMergeTestBuilder()
-        .givenSeed(10)
-        .givenTile(2, 0, 2)
-        .build();
+    it('should_reject_the_slide_when_no_tile_can_move', () => {
+      // Given
+      const api = new MergeGameTestAPI().givenATileAt(2, 0, 2);
 
-      // Act
-      const rejected = game.whenSliding(HexDirection.EAST);
-      const afterRejected = game.whenSliding(HexDirection.WEST);
-      const controlMove = control.whenSliding(HexDirection.WEST);
+      // When
+      api.whenSliding('EAST');
 
-      // Assert
-      expect(rejected).toEqual({ kind: 'rejected', reason: 'no-tiles-moved' });
-      expect(afterRejected.kind).toBe('applied');
-      expect(controlMove.kind).toBe('applied');
-      expect(game.occupiedCells()).toEqual(control.occupiedCells());
+      // Then
+      api.thenTheSlideIsRejectedAsNoTileMoved();
     });
 
-    it('should_reject_a_direction_that_does_not_belong_to_the_board_geometry', () => {
-      // Arrange
-      const game = new HexaMergeTestBuilder().givenTile(0, 0, 2).build();
+    it('should_not_spawn_or_use_randomness_when_a_slide_is_rejected', () => {
+      // Given
+      const api = new MergeGameTestAPI()
+        .givenTheSeed(10)
+        .givenATileAt(2, 0, 2)
+        .givenTheyAlreadySlid('EAST');
 
-      // Act
-      const result = game.whenSliding(new Direction('UP'));
+      // When
+      api.whenSliding('WEST');
 
-      // Assert
-      expect(result).toEqual({ kind: 'rejected', reason: 'invalid-direction' });
+      // Then
+      api
+        .thenTheSlideIsApplied()
+        .thenTheBoardIsAsIfTheRejectedSlideNeverHappened();
+    });
+
+    it('should_reject_a_direction_outside_the_board_geometry', () => {
+      // Given
+      const api = new MergeGameTestAPI().givenATileAt(0, 0, 2);
+
+      // When
+      api.whenSlidingInADirectionOutsideTheBoard();
+
+      // Then
+      api.thenTheSlideIsRejectedAsAnInvalidDirection();
     });
   });
 
   describe('merging equal tiles and scoring', () => {
-    it('should_merge_adjacent_equal_tiles_once_per_move_and_score_the_merged_values', () => {
-      // Arrange
-      const game = new HexaMergeTestBuilder()
-        .givenTiles([
+    const fourTwosInARow = (api: MergeGameTestAPI): MergeGameTestAPI =>
+      api
+        .givenTheTiles([
           [-2, 0, 2],
           [-1, 0, 2],
           [0, 0, 2],
           [1, 0, 2],
         ])
-        .givenGuaranteedSpawn(8)
-        .build();
+        .givenTheNextTileIs(8);
 
-      // Act
-      const result = game.whenSliding(HexDirection.EAST);
+    it('should_merge_each_equal_pair_once_when_four_equal_tiles_collide', () => {
+      // Given
+      const api = fourTwosInARow(new MergeGameTestAPI());
 
-      // Assert
-      expect(result.kind).toBe('applied');
-      expect(game.tileAt(2, 0)).toBe(4);
-      expect(game.tileAt(1, 0)).toBe(4);
-      expect(game.score()).toBe(8);
-      expect(
-        game.events().filter((event) => event.type === 'TileMerged'),
-      ).toHaveLength(2);
-      expect(
-        game.events().filter((event) => event.type === 'TileSpawned'),
-      ).toHaveLength(1);
+      // When
+      api.whenSliding('EAST');
+
+      // Then
+      api
+        .thenTheTileAtIs(2, 0, 4)
+        .thenTheTileAtIs(1, 0, 4)
+        .thenTilesMergedTimes(2);
     });
 
-    it('should_merge_target_edge_pair_first_when_three_equal_tiles_collide', () => {
-      // Arrange
-      const game = new HexaMergeTestBuilder()
-        .givenTiles([
+    it('should_score_the_merged_values_when_tiles_merge', () => {
+      // Given
+      const api = fourTwosInARow(new MergeGameTestAPI());
+
+      // When
+      api.whenSliding('EAST');
+
+      // Then
+      api.thenTheScoreIs(8);
+    });
+
+    it('should_spawn_one_tile_when_a_slide_is_applied', () => {
+      // Given
+      const api = fourTwosInARow(new MergeGameTestAPI());
+
+      // When
+      api.whenSliding('EAST');
+
+      // Then
+      api.thenOneTileSpawns();
+    });
+
+    it('should_merge_the_pair_nearest_the_border_first_when_three_equal_tiles_collide', () => {
+      // Given
+      const api = new MergeGameTestAPI()
+        .givenTheTiles([
           [-2, 0, 2],
           [-1, 0, 2],
           [0, 0, 2],
         ])
-        .givenGuaranteedSpawn(8)
-        .build();
+        .givenTheNextTileIs(8);
 
-      // Act
-      const result = game.whenSliding(HexDirection.EAST);
+      // When
+      api.whenSliding('EAST');
 
-      // Assert: the two tiles closest to the EAST border merge into 4 at (2,0),
-      // leaving the trailing 2 at (1,0).
-      expect(result.kind).toBe('applied');
-      expect(game.tileAt(2, 0)).toBe(4);
-      expect(game.tileAt(1, 0)).toBe(2);
-      expect(game.score()).toBe(4);
+      // Then
+      api.thenTheTileAtIs(2, 0, 4).thenTheTileAtIs(1, 0, 2).thenTheScoreIs(4);
     });
 
-    it('should_allow_a_merge_only_move_when_tiles_are_already_against_the_border', () => {
-      // Arrange
-      const game = new HexaMergeTestBuilder()
-        .givenTiles([
+    it('should_allow_a_merge_only_move_when_tiles_already_touch_the_border', () => {
+      // Given
+      const api = new MergeGameTestAPI()
+        .givenTheTiles([
           [1, 0, 4],
           [2, 0, 4],
         ])
-        .givenGuaranteedSpawn(2)
-        .build();
+        .givenTheNextTileIs(2);
 
-      // Act
-      const result = game.whenSliding(HexDirection.EAST);
+      // When
+      api.whenSliding('EAST');
 
-      // Assert
-      expect(result.kind).toBe('applied');
-      expect(game.tileAt(2, 0)).toBe(8);
-      expect(game.score()).toBe(8);
+      // Then
+      api.thenTheSlideIsApplied().thenTheTileAtIs(2, 0, 8).thenTheScoreIs(8);
     });
   });
 
-  describe('target tile and defeat detection', () => {
-    it('should_emit_target_reached_once_and_keep_playing_when_the_target_tile_is_formed', () => {
-      // Arrange
-      const game = new HexaMergeTestBuilder()
-        .givenTargetTile(8)
-        .givenTiles([
+  describe('target tile and defeat', () => {
+    const twoFoursTowardsTarget8 = (api: MergeGameTestAPI): MergeGameTestAPI =>
+      api
+        .givenTheTargetTile(8)
+        .givenTheTiles([
           [-2, 0, 4],
           [0, 0, 4],
         ])
-        .givenGuaranteedSpawn(2)
-        .build();
+        .givenTheNextTileIs(2);
 
-      // Act
-      game.whenSliding(HexDirection.EAST);
-      const firstTargetEvents = game
-        .events()
-        .filter((event) => event.type === 'TargetReached');
-      game.clearEvents();
-      game.whenSliding(HexDirection.WEST);
-      const secondTargetEvents = game
-        .events()
-        .filter((event) => event.type === 'TargetReached');
+    it('should_announce_the_target_when_the_target_tile_is_formed', () => {
+      // Given
+      const api = twoFoursTowardsTarget8(new MergeGameTestAPI());
 
-      // Assert
-      expect(firstTargetEvents).toHaveLength(1);
-      expect(secondTargetEvents).toHaveLength(0);
-      expect(game.targetReached()).toBe(true);
-      expect(game.session.status).toBe('playing');
-      expect(game.session.outcome).toBeNull();
+      // When
+      api.whenSliding('EAST');
+
+      // Then
+      api.thenTheTargetIsAnnounced();
     });
 
-    it('should_end_in_defeat_when_the_board_fills_with_no_valid_moves_remaining', () => {
-      // Arrange
-      const game = new HexaMergeTestBuilder().givenOneMoveFromDefeat().build();
+    it('should_not_announce_the_target_again_when_the_next_slide_is_played', () => {
+      // Given: EAST forms an 8 in the bottom row; the two 4s on the east
+      // border then merge into a second 8 when sliding SOUTH_EAST.
+      const api = twoFoursTowardsTarget8(new MergeGameTestAPI())
+        .givenTheTiles([
+          [2, -2, 4],
+          [2, -1, 4],
+        ])
+        .givenTheyAlreadySlid('EAST');
 
-      // Act
-      const result = game.whenSliding(HexDirection.EAST);
+      // When
+      api.whenSliding('SOUTH_EAST');
 
-      // Assert
-      expect(result.kind).toBe('applied');
-      expect(game.session.status).toBe('finished');
-      expect(game.session.outcome).toBe('defeat');
+      // Then
+      api
+        .thenTheTileAtIs(2, -1, 8)
+        .thenTheTargetIsNotAnnounced()
+        .thenTheTargetIsMarkedReached();
     });
 
-    it('should_keep_playing_when_the_board_is_full_but_an_adjacent_merge_remains', () => {
-      // Arrange: radius-1 board where sliding EAST spawns 128 next to (0,0)=128.
-      const game = new HexaMergeTestBuilder()
-        .givenBoardRadius(1)
-        .givenTiles([
+    it('should_keep_playing_when_the_target_tile_is_formed', () => {
+      // Given
+      const api = twoFoursTowardsTarget8(new MergeGameTestAPI());
+
+      // When
+      api.whenSliding('EAST');
+
+      // Then
+      api.thenTheTargetIsMarkedReached().thenTheGameIsStillPlaying();
+    });
+
+    it('should_end_in_defeat_when_the_board_fills_with_no_moves_left', () => {
+      // Given
+      const api = new MergeGameTestAPI().givenTheGameIsOneMoveFromDefeat();
+
+      // When
+      api.whenSliding('EAST');
+
+      // Then
+      api.thenTheSlideIsApplied().thenTheGameIsLost();
+    });
+
+    it('should_keep_playing_when_the_board_is_full_but_a_merge_remains', () => {
+      // Given: the spawned 128 lands next to the 128 already there.
+      const api = new MergeGameTestAPI()
+        .givenABoardOfRadius(1)
+        .givenTheTiles([
           [-1, 0, 128],
           [0, 0, 256],
           [0, -1, 4],
@@ -266,231 +309,168 @@ describe('Hexa Merge game session', () => {
           [-1, 1, 16],
           [0, 1, 32],
         ])
-        .givenGuaranteedSpawn(128)
-        .build();
+        .givenTheNextTileIs(128);
 
-      // Act
-      const result = game.whenSliding(HexDirection.EAST);
+      // When
+      api.whenSliding('EAST');
 
-      // Assert
-      expect(result.kind).toBe('applied');
-      expect(game.occupiedCount()).toBe(7);
-      expect(game.session.status).toBe('playing');
-      expect(game.session.outcome).toBeNull();
+      // Then
+      api
+        .thenTheSlideIsApplied()
+        .thenTheBoardHoldsTiles(7)
+        .thenTheGameIsStillPlaying();
     });
   });
 
-  describe('single-step undo without redo', () => {
-    it('should_restore_board_score_target_flag_and_random_seed_on_undo_and_forbid_second_undo_or_redo', () => {
-      // Arrange
-      const game = new HexaMergeTestBuilder()
-        .givenSeed(77)
-        .givenTargetTile(4)
-        .givenTiles([
+  describe('undo of one move, without redo (RN-31)', () => {
+    it('should_replay_the_same_slide_when_the_last_slide_is_undone', () => {
+      // Given
+      const api = new MergeGameTestAPI()
+        .givenTheSeed(77)
+        .givenTheTargetTile(4)
+        .givenTheTiles([
           [-2, 0, 2],
           [0, 0, 2],
         ])
-        .build();
-      game.whenSliding(HexDirection.EAST);
-      const cellsAfterFirstSlide = game.occupiedCells();
+        .givenTheyAlreadySlid('EAST');
 
-      // Act
-      const undone = game.whenUndoing();
-      const secondUndo = game.whenUndoing();
-      const redone = game.whenRedoing();
-      game.whenSliding(HexDirection.EAST);
-      const cellsAfterReplay = game.occupiedCells();
+      // When
+      api.whenTheLastSlideIsUndoneAndPlayedAgain();
 
-      // Assert
-      expect(undone).toBe(true);
-      expect(secondUndo).toBe(false);
-      expect(redone).toBe(false);
-      expect(cellsAfterReplay).toEqual(cellsAfterFirstSlide);
+      // Then: board, score, target flag and random state were all restored.
+      api.thenTheBoardMatchesTheFirstTime();
     });
 
-    it('should_support_custom_undo_allowance_and_forbid_undo_after_defeat', () => {
-      // Arrange
-      const multiUndo = new HexaMergeTestBuilder()
-        .givenUndoAllowance(2)
-        .givenTile(0, 0, 2)
-        .givenGuaranteedSpawn(4)
-        .build();
-      const defeatGame = new HexaMergeTestBuilder()
-        .givenOneMoveFromDefeat()
-        .build();
+    it('should_refuse_a_second_undo_when_only_one_is_allowed', () => {
+      // Given
+      const api = new MergeGameTestAPI()
+        .givenATileAt(0, 0, 2)
+        .givenTheyAlreadySlid('EAST')
+        .givenTheyAlreadyUndid();
 
-      // Act
-      multiUndo.whenSliding(HexDirection.EAST);
-      multiUndo.whenSliding(HexDirection.WEST);
-      const firstUndo = multiUndo.whenUndoing();
-      const secondUndo = multiUndo.whenUndoing();
-      defeatGame.whenSliding(HexDirection.EAST);
-      const undoAfterDefeat = defeatGame.whenUndoing();
+      // When
+      api.whenUndoing();
 
-      // Assert
-      expect(firstUndo).toBe(true);
-      expect(secondUndo).toBe(true);
-      expect(undoAfterDefeat).toBe(false);
+      // Then
+      api.thenTheUndoIsRefused();
+    });
+
+    it('should_refuse_redo_when_a_slide_was_undone', () => {
+      // Given
+      const api = new MergeGameTestAPI()
+        .givenATileAt(0, 0, 2)
+        .givenTheyAlreadySlid('EAST')
+        .givenTheyAlreadyUndid();
+
+      // When
+      api.whenRedoing();
+
+      // Then
+      api.thenTheRedoIsRefused();
+    });
+
+    it('should_allow_two_undos_when_the_allowance_is_two', () => {
+      // Given
+      const api = new MergeGameTestAPI()
+        .givenAnUndoAllowanceOf(2)
+        .givenATileAt(0, 0, 2)
+        .givenTheNextTileIs(4)
+        .givenTheyAlreadySlid('EAST')
+        .givenTheyAlreadySlid('WEST')
+        .givenTheyAlreadyUndid();
+
+      // When
+      api.whenUndoing();
+
+      // Then
+      api.thenTheUndoIsAccepted();
+    });
+
+    it('should_refuse_undo_when_the_game_is_lost', () => {
+      // Given
+      const api = new MergeGameTestAPI()
+        .givenTheGameIsOneMoveFromDefeat()
+        .givenTheyAlreadySlid('EAST');
+
+      // When
+      api.whenUndoing();
+
+      // Then
+      api.thenTheUndoIsRefused();
     });
   });
 
-  describe('geometry independence and variant factory', () => {
-    it('should_run_merge_rules_on_a_non_hexagonal_board_geometry', () => {
-      // Arrange
-      const geometry = new LineSquareGeometry();
-      const board = new Board<Tile, SquareCoord>(
-        BoardShape.of([
-          new SquareCoord(0, 0),
-          new SquareCoord(1, 0),
-          new SquareCoord(2, 0),
-        ]),
-        geometry,
-      );
-      board.place(new SquareCoord(0, 0), new Tile(2));
-      board.place(new SquareCoord(1, 0), new Tile(2));
-      const engine = GameEngine.start({
-        board,
-        state: {
-          score: 0,
-          moveCount: 0,
-          targetReached: false,
-          source: Snapshot.of(new SeededRandom(7)),
-        },
-        rules: new MergeRules<SquareCoord, Tile>(
-          new MergeScoringPolicy<SquareCoord>(),
-          [{ item: new Tile(4), weight: 1 }],
-          tileTargetSpec(),
-        ),
-        seed: 7,
-        history: new CommandHistory<SlideMove>({
-          allowancePerMove: 1,
-          allowRedo: false,
-        }),
-      });
+  describe('independence from the geometry and the cell type', () => {
+    it('should_merge_tiles_when_the_board_is_a_square_line', () => {
+      // Given
+      const api = new SquareLineMergeTestAPI().givenNumberTiles(2, 2);
 
-      // Act
-      const result = engine.applyMove({ direction: SQUARE_RIGHT });
-      engine.resolutionDone();
+      // When
+      api.whenSlidingRight();
 
-      // Assert
-      expect(result.kind).toBe('applied');
-      expect(engine.board.cellAt(new SquareCoord(2, 0))?.value).toBe(4);
-      expect(engine.state.score).toBe(4);
+      // Then
+      api.thenTheSlideIsApplied().thenTheRightEndHolds(4).thenTheScoreIs(4);
     });
 
-    it('should_merge_and_reach_target_when_using_a_custom_mergeable_cell_type', () => {
-      // Arrange: a non-numeric IMergeable cell type (A + A -> B, B + B -> C)
-      class LetterTile implements IMergeable<LetterTile> {
-        constructor(readonly letter: string) {}
+    it('should_reach_the_target_when_the_cells_are_letters', () => {
+      // Given
+      const api = new SquareLineMergeTestAPI().givenLetterTiles('B', 'B');
 
-        canMergeWith(other: LetterTile): boolean {
-          return this.letter === other.letter;
-        }
+      // When
+      api.whenSlidingRight();
 
-        mergeWith(other: LetterTile): LetterTile {
-          if (!this.canMergeWith(other)) {
-            throw new RangeError(
-              `Cannot merge ${this.letter} with ${other.letter}`,
-            );
-          }
-          return new LetterTile(
-            String.fromCharCode(this.letter.charCodeAt(0) + 1),
-          );
-        }
-      }
-
-      const geometry = new LineSquareGeometry();
-      const board = new Board<LetterTile, SquareCoord>(
-        BoardShape.of([
-          new SquareCoord(0, 0),
-          new SquareCoord(1, 0),
-          new SquareCoord(2, 0),
-        ]),
-        geometry,
-      );
-      board.place(new SquareCoord(0, 0), new LetterTile('B'));
-      board.place(new SquareCoord(1, 0), new LetterTile('B'));
-      const events: DomainEvent[] = [];
-      const engine = GameEngine.start({
-        board,
-        state: {
-          score: 0,
-          moveCount: 0,
-          targetReached: false,
-          source: Snapshot.of(new SeededRandom(11)),
-        },
-        rules: new MergeRules<SquareCoord, LetterTile, string>(
-          {
-            pointsFor: ({ merges }) => merges.length * 10,
-          },
-          [{ item: new LetterTile('A'), weight: 1 }],
-          {
-            target: 'C',
-            isReached: (tile) => tile.letter === 'C',
-          },
-        ),
-        seed: 11,
-        history: new CommandHistory<SlideMove>({
-          allowancePerMove: 1,
-          allowRedo: false,
-        }),
-        listeners: [(event) => events.push(event)],
-      });
-
-      // Act
-      const result = engine.applyMove({ direction: SQUARE_RIGHT });
-      engine.resolutionDone();
-
-      // Assert
-      expect(result.kind).toBe('applied');
-      expect(engine.board.cellAt(new SquareCoord(2, 0))?.letter).toBe('C');
-      expect(engine.state.score).toBe(10);
-      expect(engine.state.targetReached).toBe(true);
-      expect(events.some((event) => event.type === 'TargetReached')).toBe(true);
+      // Then
+      api
+        .thenTheSlideIsApplied()
+        .thenTheRightEndHolds('C')
+        .thenTheScoreIs(10)
+        .thenTheTargetIsReached();
     });
+  });
+});
 
-    it('should_create_a_seeded_session_and_evaluate_high_score_progress_through_the_variant_factory', () => {
-      // Arrange
-      const factory = new MergeVariantFactory();
-      const events: DomainEvent[] = [];
-      const current = { ...emptyProgress('hexa-merge'), highScore: 256 };
+describe('MergeVariantFactory', () => {
+  it('should_create_a_seeded_session_when_the_factory_starts_a_game', () => {
+    // Given
+    const api = new MergeVariantFactoryTestAPI();
 
-      // Act
-      const session = factory.createEngine({
-        seed: 42,
-        listeners: [(event) => events.push(event)],
-      });
-      session.applyMove({ direction: HexDirection.EAST });
-      const progressModel = factory.createProgressModel();
-      const beaten = progressModel.evaluate(current, {
-        gameId: 'hexa-merge',
-        levelId: null,
-        reason: 'defeat',
-        score: 512,
-        moveCount: 30,
-        durationMs: 45_000,
-        seed: 42,
-      });
-      const tied = progressModel.evaluate(current, {
-        gameId: 'hexa-merge',
-        levelId: null,
-        reason: 'defeat',
-        score: 256,
-        moveCount: 20,
-        durationMs: 30_000,
-        seed: 42,
-      });
+    // When
+    api.whenTheFirstSlideIsPlayed();
 
-      // Assert
-      expect(factory.gameId).toBe('hexa-merge');
-      expect(factory.usesSeed).toBe(true);
-      expect(factory.usesLevels).toBe(false);
-      expect(events.some((event) => event.type === 'TileSpawned')).toBe(true);
-      expect(() => factory.createEngine({ seed: null })).toThrow(RangeError);
-      expect(beaten.isNewRecord).toBe(true);
-      expect(beaten.progress?.highScore).toBe(512);
-      expect(tied.isNewRecord).toBe(false);
-      expect(tied.progress).toBeNull();
-    });
+    // Then
+    api.thenItIsASeededEndlessVariant().thenATileSpawns();
+  });
+
+  it('should_refuse_to_start_when_no_seed_is_given', () => {
+    // Given
+    const api = new MergeVariantFactoryTestAPI().givenNoSeed();
+
+    // When
+    api.whenTheFactoryStartsAGame();
+
+    // Then
+    api.thenTheStartIsRefusedWith(RangeError);
+  });
+
+  it('should_record_a_new_high_score_when_the_score_beats_it', () => {
+    // Given
+    const api = new MergeVariantFactoryTestAPI().givenAHighScoreOf(256);
+
+    // When
+    api.whenAGameEndsWithAScoreOf(512);
+
+    // Then
+    api.thenItIsANewRecord().thenTheHighScoreBecomes(512);
+  });
+
+  it('should_keep_the_progress_when_the_score_only_ties_it', () => {
+    // Given
+    const api = new MergeVariantFactoryTestAPI().givenAHighScoreOf(256);
+
+    // When
+    api.whenAGameEndsWithAScoreOf(256);
+
+    // Then
+    api.thenItIsNotANewRecord().thenTheProgressIsUnchanged();
   });
 });
