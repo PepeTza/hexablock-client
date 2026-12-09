@@ -14,7 +14,7 @@ constraints.
 | Part | Choice |
 |---|---|
 | Client | React Native + TypeScript with Expo (managed workflow; `expo prebuild` for the APK); rendering and drag with Skia and Reanimated; navigation with React Navigation |
-| Admin panel | React + TypeScript with Vite; SVG hex grid; imports `src/domain` through the `@domain` alias; hosted on GitHub Pages |
+| Admin panel | React + TypeScript with Vite; SVG hex grid; imports `src/domain` and `src/application` through the `@domain` and `@application` aliases (D-19); hosted on GitHub Pages |
 | Backend | Node.js + TypeScript with NestJS; OpenAPI/Swagger; hosted on Render |
 | Database | PostgreSQL managed on Supabase (used only as a database) |
 | Web build (iOS) | The same client on `react-native-web`, played in Safari on iOS; Skia draws on CanvasKit (WebAssembly) (D-24) |
@@ -57,7 +57,7 @@ or in the domain model is listed here; a new port is added here first.
 |---|---|---|---|
 | `IProgressRepository` | client (local SQLite, D-06, #40; remote with #74), backend | §2, `domain-model.md` | CU-07, CU-08, CU-12 |
 | `ILevelRepository` | client, backend | §2, `domain-model.md` | CU-01, CU-08, CU-15, CU-17 (backend: stores the published level). In the client it is generic in the type of its levels (`TLevel`, `ILevelSummary` by default), so `LoadLevelUseCase` gets whole `LevelDefinition`s, spec included, to start a Hexa Sort level (#89) |
-| `ISeedConfigRepository` | client (the SQLite copy of the last download, #91), backend | `domain-model.md` | CU-01, CU-15, CU-18 |
+| `ISeedConfigRepository` | client (the SQLite copy of the last download, #91); in the backend it is `ISeedConfigStore` | `domain-model.md` | CU-01, CU-15, CU-18 |
 | `ILevelStore` | client (local SQLite, D-06, #91) | CU-15 | CU-15 (downloaded levels, only appended, RN-37, RN-38); level selection reads them through `CombinedLevelRepository` with the bundled ones |
 | `ILevelCatalogApi` | client | CU-15 | CU-15 (`GET /levels/{gameId}?after=`; returns raw JSON that the use case builds and validates, D-16, #91) |
 | `ISeedConfigApi` | client | CU-15 | CU-15 (`GET /seed-config/{gameId}`, the whole configuration of a variant; split from `ISeedConfigRepository` by ISP, #91) |
@@ -88,6 +88,9 @@ or in the domain model is listed here; a new port is added here first.
 | `ILogger` | client, backend | `implementation-plan.md` §4 | Logging aspect (RNF-04) |
 | `ISeedGenerator` | client | CU-01, RN-05 | `StartGameUseCase` (injectable random seeds) |
 | `IUserRepository` | backend | `domain-model.md` | CU-10, CU-11 |
+| `IScoreRepository` | backend | CU-13 | CU-13 (`SubmitScoreUseCase`: stores the submission and updates the leaderboard) |
+| `ILevelCatalog` | backend | CU-15, CU-17 | CU-15, CU-17 (`ListLevelsUseCase`, `PublishLevelUseCase`: published levels in order) |
+| `IDatabaseProbe` | backend | `GET /health` | `CheckHealthUseCase` (whether the database answers, backend #15) |
 | `IPasswordHasher`, `ITokenService`, `IClock` | client (`IClock`), backend | `implementation-plan.md` §4 | CU-10, CU-11, CU-13, logging duration (RNF-04); on the client `IClock` is declared in the domain (`src/domain/engine/time/clock.ts`, #95) for the game time of `PlayClock` (RN-07), and the application's `ports/logger.ts` re-exports it, so there is one clock port |
 
 ## 3. Generic engine
