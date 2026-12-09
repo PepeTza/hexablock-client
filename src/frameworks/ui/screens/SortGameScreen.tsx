@@ -94,7 +94,7 @@ interface SortGameViewProps<TCoord extends ICoord> {
 
 /**
  * Cell renderer of Hexa Sort for the menu demo (#118): the colour of the
- * top chip and the number of chips.
+ * top chip and its top run, as on the game board (#284).
  */
 export const sortCellRenderer: ICellRenderer<ColorStack> = {
   look: (stack) => {
@@ -103,7 +103,7 @@ export const sortCellRenderer: ICellRenderer<ColorStack> = {
       ? { color: BOARD_COLORS.emptyCell, label: null }
       : {
           color: chipColor(top),
-          label: { text: String(stack.chips.length), color: '#ffffff' },
+          label: { text: String(stack.topRun()), color: '#ffffff' },
         };
   },
 };
@@ -402,9 +402,10 @@ function SortGameView<TCoord extends ICoord>({
             projection.cornersAt(center, CELL_SCALE * scale);
           // Top to bottom: a tall tower covers part of the cell above it (#249).
           const cellsTopToBottom = [...board]
-            .map(({ coord, chips }) => ({
+            .map(({ coord, chips, topRun }) => ({
               coord,
               chips,
+              topRun,
               center: projection.centerOf(coord),
             }))
             .sort((a, b) => a.center.y - b.center.y);
@@ -470,13 +471,13 @@ function SortGameView<TCoord extends ICoord>({
                   },
                 ]}
               >
-                {cellsTopToBottom.map(({ coord, chips, center }) => (
+                {cellsTopToBottom.map(({ coord, chips, topRun, center }) => (
                   <View
                     key={coord.key()}
                     accessibilityLabel={
                       chips === null
                         ? t.sort.emptyCell
-                        : t.sort.stack(chips.length)
+                        : t.sort.stack(chips.length, topRun)
                     }
                     style={[
                       styles.cell,
@@ -489,7 +490,7 @@ function SortGameView<TCoord extends ICoord>({
                     ]}
                   />
                 ))}
-                {cellsTopToBottom.map(({ coord, chips, center }) =>
+                {cellsTopToBottom.map(({ coord, chips, topRun, center }) =>
                   chips !== null && chips.length > 0 ? (
                     <StackCountLabel
                       key={`count-${coord.key()}`}
@@ -499,7 +500,7 @@ function SortGameView<TCoord extends ICoord>({
                         cellSize
                       }
                       size={cellSize}
-                      count={chips.length}
+                      count={topRun}
                     />
                   ) : null,
                 )}
