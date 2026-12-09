@@ -30,16 +30,18 @@ that cell:
 5. Every other stack of the group moves its top run onto the target. Each
    source goes back to the queue, because its top changed.
 6. **Goal (RN-23):** once the whole group has moved, if the target's top run
-   is 10 or more (`DEFAULT_CLEAR_AT`), the whole target stack is removed,
-   chips under the run included, and counts as a goal. Otherwise the target
-   goes back to the queue.
+   is 10 or more (`DEFAULT_CLEAR_AT`), that run is removed and counts as a
+   goal. The chips under it stay on the cell and go back to the queue,
+   because their top colour may now match a neighbour; a stack that was only
+   the run leaves the cell empty. Otherwise the target goes back to the
+   queue.
 7. Repeat until the queue is empty: the board is stable.
 
 Each transfer emits a `StackMerged` event (`from`, `to`, `color`, `count`)
 and each goal a `GoalCompleted` event (`at`, `color`, `chips`) for the
 screen.
 
-**Points (RN-40):** every chip of a removed stack is worth 1 point, and a
+**Points (RN-40):** every chip of a removed run is worth 1 point, and a
 cascade that completes k goals multiplies its points by k. The game state
 keeps the goals completed so far (`goals`) for the screen's counter.
 
@@ -62,7 +64,7 @@ stars; a defeat changes nothing (CU-07 A1).
 
 **Why it always ends:** a transfer joins the source's top run with the
 target's top run, so the total number of runs on the board drops by one with
-every transfer, and a removal takes the removed stack's runs off the board.
+every transfer, and a goal takes its run off the board.
 The number of runs is finite, so the steps are too.
 
 ## 3. Worked examples
@@ -112,11 +114,12 @@ the centre would have won, because the resolving cell always comes first.
 | Cell | Before | After |
 |---|---|---|
 | centre (placed) | `[R, R]` | empty |
-| east | `[B, B, B, R×8]` | empty (goal) |
+| east | `[B, B, B, R×8]` | `[B, B, B]` (goal) |
 
 East has the longer top run (8 against 2), so the centre's two reds move
-onto it. East's top run is now 10, so the whole stack is removed, with its
-three blues: one goal and 13 cleared chips, worth 13 points.
+onto it. East's top run is now 10, so the ten reds are removed: one goal and
+10 cleared chips, worth 10 points. The three blues stay on east and go back
+to the queue; a neighbour with blue on top would now join them.
 
 Only the top run counts: `[R×6, B, B, R×4]` holds ten reds, but its top run
 is four, so it stays.
