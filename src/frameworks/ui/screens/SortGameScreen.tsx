@@ -320,9 +320,12 @@ function SortGameView<TCoord extends ICoord>({
     [finish, flightProgress, game],
   );
 
+  // Always enabled (#293): turning the handler off while a cascade resolves
+  // flips it in the middle of the drop, and on the web gesture-handler then
+  // loses the gesture, so the stack stays in the air or never drops again.
+  // `place` already refuses a move while resolving or after the game ends.
   const pan = usePanGesture({
     runOnJS: true,
-    enabled: !view.isResolving && !view.isOver,
     onActivate: () => {
       setDraggingTray(true);
       boardRef.current?.measureInWindow((x, y) => {
