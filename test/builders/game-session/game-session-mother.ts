@@ -71,6 +71,10 @@ export interface DealingStart {
   /** The source the state captured, still live: the test may advance it. */
   readonly source: Pieces;
   readonly board: () => Board<string, HexCoord>;
+  /** The seed of the random pool (the default one when the pieces are fixed). */
+  readonly seed: number;
+  /** The pieces of a fixed source, in dealing order; empty for a random pool. */
+  readonly pieces: readonly string[];
 }
 
 export type NumberGame = ReturnType<typeof GameSessionMother.aNumberGame>;
@@ -89,6 +93,13 @@ const geometry = new HexGeometry();
  * same engine; `aDealingGame` deals pieces from a source saved in the state.
  * The engine's own rules refuse an invalid configuration (RangeError from
  * `CommandHistory`); the builders refuse test data that makes no sense.
+ *
+ * Exceptions to the standard, kept on purpose: each variant has its own
+ * assembler, because the variants have different types and one `build` would
+ * need casts; `aDealingStart` is public so the rules can be played without
+ * the engine; and the overrides accept the Testing API's listeners, error
+ * handler and clone counter, because `GameStarted` only reaches the listeners
+ * given at the start.
  */
 export class GameSessionMother {
   static aNumberGame(overrides: NumberGameOverrides = {}) {
@@ -123,9 +134,7 @@ export class GameSessionMother {
     });
   }
 
-  static aDealingStart(
-    overrides: DealingOverrides = {},
-  ): DealingStart & { readonly seed: number } {
+  static aDealingStart(overrides: DealingOverrides = {}): DealingStart {
     const seed = overrides.seed ?? DEFAULT_SEED;
     const pool = overrides.randomPool;
     if (pool !== undefined && pool.length === 0) {
@@ -145,6 +154,7 @@ export class GameSessionMother {
       source,
       board: () => GameSessionMother.board<string>(radius),
       seed,
+      pieces: pool === undefined ? (overrides.pieces ?? DEFAULT_PIECES) : [],
     };
   }
 

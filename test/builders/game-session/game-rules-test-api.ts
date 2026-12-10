@@ -43,6 +43,13 @@ export class GameRulesTestAPI {
     return this;
   }
 
+  /** A fixed source, or a uniform pool on a `SeededRandom` with seed 7. */
+  givenASourceThatIs(kind: 'fixed' | 'seeded-random'): this {
+    return kind === 'fixed'
+      ? this.givenThePieces(['a', 'b', 'c'])
+      : this.givenARandomPool(['a', 'b', 'c', 'd', 'e'], 7);
+  }
+
   givenARandomPool(pool: readonly string[], seed: number): this {
     this.data.randomPool = pool;
     this.data.seed = seed;
@@ -145,9 +152,7 @@ export class GameRulesTestAPI {
   thenTheStartingStateIsUntouched(): this {
     const state = this.ready().state;
     expect(state.tray).toEqual([]);
-    return this.thenTheStartingSourceStillDeals(
-      this.data.pieces ?? ['a', 'b', 'c'],
-    );
+    return this.thenTheStartingSourceStillDeals(this.ready().pieces);
   }
 
   thenTheStartingSourceStillDeals(pieces: readonly string[]): this {

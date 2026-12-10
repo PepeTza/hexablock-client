@@ -71,12 +71,16 @@ export class GameSessionTestAPI {
   private eventsBeforeAction = 0;
   private readonly received: Received[] = [];
   private readonly reported: ReportedError[] = [];
+  private readonly reportedErrors: unknown[] = [];
+  private readonly thrownErrors: Error[] = [];
   private readonly statusSeen: GameStatus[] = [];
   private readonly originalListenerError = new RangeError('listener bug');
   private failure: unknown = null;
   private moveResult: MoveResult | null = null;
   private previewResult: MoveOutcome<NumberState> | null = null;
   private actionAccepted: boolean | null = null;
+  private undosAccepted = 0;
+  private undoAvailableBeforeGrant: boolean | null = null;
   private stateBeforeAction: NumberState | null = null;
   private readonly outcomesSeen: (GameOutcome | null)[] = [];
   private colourGame: ColourGame | null = null;
@@ -192,6 +196,19 @@ export class GameSessionTestAPI {
     return this.givenTheyPlaced(0, 0, 4);
   }
 
+  /**
+   * `status` reached with one move already in the history, so a refused undo
+   * is refused because of the status: resolving and paused after a move on a
+   * radius-1 board, finished by the winning move on a radius-0 board.
+   */
+  givenTheSessionIsAfterAMove(status: ReachedStatus): this {
+    if (status === 'finished') return this.givenTheSessionIs('finished');
+    if (status === 'resolving') {
+      return this.givenTheyPlacedWithoutFinishingTheResolution(0, 0, 4);
+    }
+    return this.givenTheyPlaced(0, 0, 4).givenTheyPaused();
+  }
+
   // WHEN
   whenTheGameStarts(): this {
     this.attempt(() => this.start());
@@ -255,6 +272,7 @@ export class GameSessionTestAPI {
   /** Grants one undo, then undoes as long as the game lets them. */
   whenGrantingAnUndoAndUndoingUntilRefused(): this {
     const game = this.ready();
+    this.undoAvailableBeforeGrant = game.canUndo;
     game.grantUndo(1);
     let undos = 0;
     while (game.undo()) undos += 1;
@@ -443,8 +461,13 @@ export class GameSessionTestAPI {
     return this;
   }
 
+  /** Each report carries the very error the listener threw, with its event. */
   thenTheListenerErrorsReportedAre(reported: readonly ReportedError[]): this {
     expect(this.reported).toEqual(reported);
+    expect(this.reportedErrors).toHaveLength(this.thrownErrors.length);
+    this.thrownErrors.forEach((thrown, i) =>
+      expect(this.reportedErrors[i]).toBe(thrown),
+    );
     return this;
   }
 
@@ -473,6 +496,11 @@ export class GameSessionTestAPI {
     return this;
   }
 
+  thenUndoWasUnavailableBeforeTheGrant(): this {
+    expect(this.undoAvailableBeforeGrant).toBe(false);
+    return this;
+  }
+
   thenUndoIsAvailable(available: boolean): this {
     expect(this.played().canUndo).toBe(available);
     return this;
@@ -496,7 +524,6 @@ export class GameSessionTestAPI {
   }
 
   // Helpers
-  private undosAccepted = 0;
 
   private start(): NumberGame {
     this.game = GameSessionMother.aNumberGame({
@@ -523,7 +550,9 @@ export class GameSessionTestAPI {
   private subscribe(game: NumberGame, listener: ExtraListener): void {
     game.subscribe((event) => {
       if (listener === 'throws-per-event') {
-        throw new Error(`bug on ${event.type}`);
+        const error = new Error(`bug on ${event.type}`);
+        this.thrownErrors.push(error);
+        throw error;
       }
       if (listener === 'throws-the-original-error') {
         throw this.originalListenerError;
@@ -557,6 +586,7 @@ export class GameSessionTestAPI {
   }
 
   private report(error: unknown, event: NumberEvent): void {
+    this.reportedErrors.push(error);
     const message = error instanceof Error ? error.message : String(error);
     this.reported.push({ message, type: event.type, value: valueOf(event) });
   }
