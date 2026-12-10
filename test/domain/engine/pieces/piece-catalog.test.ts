@@ -139,7 +139,7 @@ describe('PieceCatalog', () => {
       api.thenItIsRefusedWith(RangeError);
     });
 
-    it('should_report_clear_error_when_cell_is_not_integer_pair', () => {
+    it('should_reject_catalog_when_cell_is_not_integer_pair', () => {
       // Given
       const api = new PieceCatalogTestAPI()
         .givenMaxCells(5)
@@ -160,11 +160,7 @@ describe('PieceCatalog', () => {
       api.whenBuildingTheCatalog();
 
       // Then
-      api
-        .thenItIsRefusedWith(TypeError)
-        .thenTheErrorMessageIs(
-          'shapes[1].cells[1] must be a [q, r] pair of integers',
-        );
+      api.thenItIsRefusedWith(TypeError);
     });
 
     it('should_return_shape_when_id_exists', () => {

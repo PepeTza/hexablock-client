@@ -17,6 +17,19 @@ import {
 
 type BoardKind = 'hex-radius' | 'free-form' | 'cube';
 type ErrorType = abstract new (...args: never[]) => Error;
+type InitialHexSpec =
+  | {
+      readonly kind: 'value';
+      readonly q: number;
+      readonly r: number;
+      readonly value: CellValue;
+    }
+  | {
+      readonly kind: 'tile';
+      readonly q: number;
+      readonly r: number;
+      readonly tileValue: number;
+    };
 
 /**
  * Testing API: generic `Board` and `BoardShape` behaviour across hexagonal
@@ -28,9 +41,10 @@ export class BoardTestAPI {
   private kind: BoardKind = 'hex-radius';
   private radius: number | undefined;
   private freeFormCoords: readonly HexCellAt[] = [];
-  private readonly initialHexCells: HexPlacement<CellValue>[] = [];
+  private readonly initialHexSpecs: InitialHexSpec[] = [];
   private readonly initialCubeCells: CubePlacement<CellValue>[] = [];
 
+  private builtInitialCells: readonly HexPlacement<CellValue>[] = [];
   private hexBoard: Board<CellValue, HexCoord> | null = null;
   private hexClone: Board<CellValue, HexCoord> | null = null;
   private cubeBoard: Board<CellValue, TestCubeCoord> | null = null;
@@ -38,7 +52,6 @@ export class BoardTestAPI {
 
   private placedSample: CellValue | null = null;
   private clonedInitialCell: CellValue | undefined;
-  private readResult: CellValue | undefined;
   private failure: unknown = null;
   private neighbourKeys: readonly string[] = [];
   private lineResults: readonly (readonly string[])[] = [];
@@ -64,12 +77,12 @@ export class BoardTestAPI {
   }
 
   givenACellAt(q: number, r: number, value: CellValue): this {
-    this.initialHexCells.push([q, r, value]);
+    this.initialHexSpecs.push({ kind: 'value', q, r, value });
     return this;
   }
 
-  givenATileAt(q: number, r: number, value: number): this {
-    this.initialHexCells.push([q, r, BoardMother.aTile(value)]);
+  givenATileAt(q: number, r: number, tileValue: number): this {
+    this.initialHexSpecs.push({ kind: 'tile', q, r, tileValue });
     return this;
   }
 
@@ -107,7 +120,7 @@ export class BoardTestAPI {
   whenReading(q: number, r: number): this {
     const board = this.readyHexBoard();
     this.attempt(() => {
-      this.readResult = board.cellAt(BoardMother.hexCoord(q, r));
+      board.cellAt(BoardMother.hexCoord(q, r));
     });
     return this;
   }
@@ -159,11 +172,16 @@ export class BoardTestAPI {
     return this;
   }
 
-  whenQueryingCubeNeighboursAndLines(): this {
+  whenQueryingCubeNeighbours(): this {
     const board = this.readyCubeBoard();
     this.neighbourKeys = board
       .neighbours(BoardMother.cubeOrigin())
       .map((coord) => coord.key());
+    return this;
+  }
+
+  whenQueryingCubeLines(): this {
+    const board = this.readyCubeBoard();
     this.lineResults = board
       .lines(CubeAxisZ)
       .map((line) => line.map((coord) => coord.key()));
@@ -248,20 +266,6 @@ export class BoardTestAPI {
     return this;
   }
 
-  thenTheCellAtHasValue(q: number, r: number, expected: CellValue): this {
-    expect(this.activeHexBoard().cellAt(BoardMother.hexCoord(q, r))).toBe(
-      expected,
-    );
-    return this;
-  }
-
-  thenTheHexCellAtIsNotEmpty(q: number, r: number): this {
-    expect(this.activeHexBoard().isEmpty(BoardMother.hexCoord(q, r))).toBe(
-      false,
-    );
-    return this;
-  }
-
   thenTheHexCellIsEmpty(q: number, r: number): this {
     expect(this.activeHexBoard().isEmpty(BoardMother.hexCoord(q, r))).toBe(
       true,
@@ -275,7 +279,7 @@ export class BoardTestAPI {
   }
 
   thenTheCloneStartedWithTheOriginalCellAt(q: number, r: number): this {
-    const initial = this.initialHexCells.find(
+    const initial = this.builtInitialCells.find(
       ([cq, cr]) => cq === q && cr === r,
     );
     expect(initial).toBeDefined();
@@ -284,7 +288,7 @@ export class BoardTestAPI {
   }
 
   thenTheOriginalKeptItsInitialCellAt(q: number, r: number): this {
-    const initial = this.initialHexCells.find(
+    const initial = this.builtInitialCells.find(
       ([cq, cr]) => cq === q && cr === r,
     );
     expect(initial).toBeDefined();
@@ -311,11 +315,6 @@ export class BoardTestAPI {
     return this;
   }
 
-  thenTheReadResultIsUndefined(): this {
-    expect(this.readResult).toBeUndefined();
-    return this;
-  }
-
   thenItIsRefusedWith(errorType: ErrorType): this {
     expect(this.failure).toBeInstanceOf(errorType);
     return this;
@@ -332,9 +331,9 @@ export class BoardTestAPI {
   }
 
   thenLineLengthsSortedAre(expected: readonly number[]): this {
-    expect(this.lineResults.map((line) => line.length).sort()).toEqual(
-      expected,
-    );
+    expect(
+      this.lineResults.map((line) => line.length).sort((a, b) => a - b),
+    ).toEqual(expected);
     return this;
   }
 
@@ -373,15 +372,20 @@ export class BoardTestAPI {
 
   // Helpers
   private buildCurrentBoard(): void {
+    this.builtInitialCells = this.initialHexSpecs.map((spec) =>
+      spec.kind === 'tile'
+        ? ([spec.q, spec.r, BoardMother.aTile(spec.tileValue)] as const)
+        : ([spec.q, spec.r, spec.value] as const),
+    );
     if (this.kind === 'hex-radius') {
       this.hexBoard = BoardMother.aHexBoard<CellValue>({
         radius: this.radius,
-        cells: this.initialHexCells,
+        cells: this.builtInitialCells,
       });
     } else if (this.kind === 'free-form') {
       this.hexBoard = BoardMother.aFreeFormBoard<CellValue>({
         coords: this.freeFormCoords,
-        cells: this.initialHexCells,
+        cells: this.builtInitialCells,
       });
     } else {
       this.cubeBoard = BoardMother.aCubeBoard<CellValue>({

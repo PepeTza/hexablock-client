@@ -285,15 +285,26 @@ describe('Board', () => {
         .thenTheCubeCloneCellIsEmpty(0, 0, 1);
     });
 
-    it('should_find_neighbours_and_lines_when_3d_cube_geometry_is_injected', () => {
+    it('should_find_neighbours_when_3d_cube_geometry_is_injected', () => {
       // Given
       const api = new BoardTestAPI().givenACubeBoardOfRadius(1);
 
       // When
-      api.whenQueryingCubeNeighboursAndLines();
+      api.whenQueryingCubeNeighbours();
 
       // Then
-      api.thenNeighbourCountIs(6).thenIncludesALineOfLength(3);
+      api.thenNeighbourCountIs(6);
+    });
+
+    it('should_find_lines_when_3d_cube_geometry_is_injected', () => {
+      // Given
+      const api = new BoardTestAPI().givenACubeBoardOfRadius(1);
+
+      // When
+      api.whenQueryingCubeLines();
+
+      // Then
+      api.thenIncludesALineOfLength(3);
     });
   });
 });

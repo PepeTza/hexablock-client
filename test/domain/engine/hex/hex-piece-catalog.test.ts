@@ -27,7 +27,7 @@ describe('hex piece catalog', () => {
     api.thenShapeCountsAre([6]);
   });
 
-  it('should_load_bundled_catalog_without_errors', () => {
+  it('should_contain_21_shapes_when_bundled_hex_catalog_is_loaded', () => {
     // Given
     const api = new PieceCatalogTestAPI().givenTheBundledHexCatalog();
 

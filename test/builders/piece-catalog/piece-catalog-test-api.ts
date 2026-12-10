@@ -11,6 +11,19 @@ import {
 
 type SourceKind = 'shapes' | 'raw-data' | 'bundled';
 type ErrorType = abstract new (...args: never[]) => Error;
+type PendingShapeSpec =
+  | {
+      readonly kind: 'cells';
+      readonly id: string;
+      readonly cells: readonly ShapeCell[];
+    }
+  | {
+      readonly kind: 'turned-and-centred';
+      readonly id: string;
+      readonly cells: readonly ShapeCell[];
+      readonly steps: number;
+      readonly centreIndex: number;
+    };
 
 /**
  * Testing API: `PieceCatalog`, `PieceShape` and `Piece` behaviour. `given`
@@ -20,7 +33,7 @@ type ErrorType = abstract new (...args: never[]) => Error;
  */
 export class PieceCatalogTestAPI {
   private sourceKind: SourceKind = 'shapes';
-  private readonly shapes: ShapeSpec[] = [];
+  private readonly shapeSpecs: PendingShapeSpec[] = [];
   private maxCells: number | undefined;
   private rawData: unknown = null;
 
@@ -35,7 +48,7 @@ export class PieceCatalogTestAPI {
   // GIVEN
   givenAShape(id: string, cells: readonly ShapeCell[]): this {
     this.sourceKind = 'shapes';
-    this.shapes.push({ id, cells });
+    this.shapeSpecs.push({ kind: 'cells', id, cells });
     return this;
   }
 
@@ -46,10 +59,15 @@ export class PieceCatalogTestAPI {
     steps: number,
     centreIndex: number,
   ): this {
-    return this.givenAShape(
+    this.sourceKind = 'shapes';
+    this.shapeSpecs.push({
+      kind: 'turned-and-centred',
       id,
-      PieceCatalogMother.turnedAndCentredCells(cells, steps, centreIndex),
-    );
+      cells,
+      steps,
+      centreIndex,
+    });
+    return this;
   }
 
   givenMaxCells(maxCells: number): this {
@@ -92,9 +110,9 @@ export class PieceCatalogTestAPI {
     return this;
   }
 
-  whenRotatingPiece(id: string, steps: number, initialRotation = 0): this {
+  whenRotatingPiece(id: string, steps: number): this {
     const catalog = this.readyCatalog();
-    const piece = PieceCatalogMother.aPiece(catalog, id, initialRotation);
+    const piece = PieceCatalogMother.aPiece(catalog, id);
     this.originalPiece = piece;
     this.activePiece = piece.rotate(steps);
     this.pieceCells = this.activePiece.cells();
@@ -120,11 +138,6 @@ export class PieceCatalogTestAPI {
   // THEN
   thenItIsRefusedWith(errorType: ErrorType): this {
     expect(this.failure).toBeInstanceOf(errorType);
-    return this;
-  }
-
-  thenTheErrorMessageIs(message: string): this {
-    expect(this.failure).toHaveProperty('message', message);
     return this;
   }
 
@@ -184,8 +197,20 @@ export class PieceCatalogTestAPI {
     if (this.sourceKind === 'raw-data') {
       return PieceCatalogMother.fromRawData(this.rawData, this.maxCells);
     }
+    const shapes: ShapeSpec[] = this.shapeSpecs.map((spec) =>
+      spec.kind === 'turned-and-centred'
+        ? {
+            id: spec.id,
+            cells: PieceCatalogMother.turnedAndCentredCells(
+              spec.cells,
+              spec.steps,
+              spec.centreIndex,
+            ),
+          }
+        : { id: spec.id, cells: spec.cells },
+    );
     return PieceCatalogMother.aCatalog({
-      shapes: this.shapes,
+      shapes: shapes.length > 0 ? shapes : undefined,
       maxCells: this.maxCells,
     });
   }
