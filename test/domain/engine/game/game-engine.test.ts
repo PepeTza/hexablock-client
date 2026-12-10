@@ -572,7 +572,7 @@ describe('GameEngine', () => {
         // Given
         const api = new GameSessionTestAPI()
           .givenTheUndoPolicy('unlimited')
-          .givenTheSessionIs(status);
+          .givenTheSessionIsAfterAMove(status);
 
         // When
         api.whenUndoingAndRedoing();
@@ -630,6 +630,7 @@ describe('GameEngine', () => {
 
       // Then
       api
+        .thenUndoWasUnavailableBeforeTheGrant()
         .thenTheUndosAcceptedAre(1)
         .thenTheCellIsEmpty(1, 0)
         .thenUndoIsAvailable(false);

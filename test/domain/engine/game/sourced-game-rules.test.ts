@@ -24,24 +24,13 @@ describe('SourcedGameRules', () => {
     api.thenTheTrayIs(['a', 'b']);
   });
 
-  it.each([
-    [
-      'a_fixed_source',
-      (api: GameRulesTestAPI) => api.givenThePieces(['a', 'b', 'c']),
-    ],
-    [
-      'a_seeded_random_source',
-      (api: GameRulesTestAPI) =>
-        api.givenARandomPool(['a', 'b', 'c', 'd', 'e'], 7),
-    ],
-  ])(
-    'should_deal_the_same_pieces_when_replaying_from_a_saved_state_with_%s',
-    (_source, given) => {
+  it.each(['fixed', 'seeded-random'] as const)(
+    'should_deal_the_same_pieces_when_replaying_from_a_saved_state_with_a_%s_source',
+    (kind) => {
       // Given
-      const api = given(new GameRulesTestAPI()).givenAGameSavedAfterPlaying(
-        [0, 0],
-        [1, 0],
-      );
+      const api = new GameRulesTestAPI()
+        .givenASourceThatIs(kind)
+        .givenAGameSavedAfterPlaying([0, 0], [1, 0]);
 
       // When
       api.whenReplayingFromTheSavedState([0, 1], [-1, 0]);
