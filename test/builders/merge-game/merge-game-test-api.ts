@@ -50,6 +50,7 @@ export class MergeGameTestAPI {
   private actionAccepted: boolean | null = null;
   private beforeUndo: Snapshot | null = null;
   private withoutEarlierActions: readonly Cell[] = [];
+  private readonly earlierSpawnValues: number[] = [];
   private readonly events: DomainEvent[] = [];
 
   // GIVEN
@@ -300,6 +301,13 @@ export class MergeGameTestAPI {
     return this;
   }
 
+  /** Earlier slides drew distinct tile values, proving the random state advanced. */
+  thenEarlierSlidesSpawnedDifferentValues(): this {
+    expect(this.earlierSpawnValues.length).toBeGreaterThan(1);
+    expect(new Set(this.earlierSpawnValues).size).toBeGreaterThan(1);
+    return this;
+  }
+
   /**
    * Plays the slide; also plays it on a fresh game without the earlier
    * actions, the control for a rejected earlier slide.
@@ -318,7 +326,11 @@ export class MergeGameTestAPI {
     const game = this.newGame();
     let recording = false;
     game.subscribe((event) => {
-      if (recording) this.events.push(event);
+      if (recording) {
+        this.events.push(event);
+      } else if (event.type === 'TileSpawned') {
+        this.earlierSpawnValues.push(event.tile.value);
+      }
     });
     for (const action of this.earlier) {
       if (action.kind === 'slide')
