@@ -25,11 +25,15 @@ Every test is built from three levels, each with one responsibility:
 | Folder | Testing API | Mothers | Used by |
 | --- | --- | --- | --- |
 | [`auth-session/`](./auth-session/) | `WebAuthSessionTestAPI` | `AuthSessionMother` | `test/frameworks/web-auth-session-store.test.ts` |
+| [`board/`](./board/) | `BoardTestAPI` | `BoardMother` (3D cube geometry in `cube-geometry.ts`) | `test/domain/engine/board/board.test.ts` |
 | [`exception-handling/`](./exception-handling/) | `ExceptionHandlingTestAPI` (fakes `ScriptedCommandService`, `ScriptedAsyncCommandService`) | — | `test/application/aspects/exception-handling-decorator.test.ts` |
 | [`finish-game/`](./finish-game/) | `FinishGameTestAPI` | `FinishedGameMother` | `test/application/use-cases/finish-game.test.ts` |
 | [`game-session/`](./game-session/) | `GameSessionTestAPI`, `DealingGameTestAPI`, `GameRulesTestAPI`, `PlayClockTestAPI` | `GameSessionMother` (test variants in `test-variants.ts`) | `test/domain/engine/game/*.test.ts`, `test/domain/engine/pieces/piece-source.test.ts` |
 | [`game-result/`](./game-result/) | `GameResultTestAPI` | `GameResultMother` | `test/adapters/presentation/game-result/game-result-presenter.test.ts` |
+| [`hex-geometry/`](./hex-geometry/) | `HexGeometryTestAPI` | `HexGeometryMother` | `test/domain/engine/hex/hex-geometry.test.ts` |
 | [`merge-game/`](./merge-game/) | `MergeGameTestAPI`, `MergeLineTestAPI`, `MergeVariantFactoryTestAPI` | `MergeGameMother`, `MergeLineMother` | `test/domain/variants/hexa-merge/hexa-merge-game.test.ts` |
+| [`piece-catalog/`](./piece-catalog/) | `PieceCatalogTestAPI` | `PieceCatalogMother` | `test/domain/engine/pieces/piece-catalog.test.ts`, `test/domain/engine/hex/hex-piece-catalog.test.ts` |
+| [`piece-source/`](./piece-source/) | `PieceSourceTestAPI` | `PieceSourceMother` | `test/domain/engine/pieces/piece-source.test.ts` |
 | [`player-progress/`](./player-progress/) | — | `PlayerProgressMother` | `finish-game/` |
 | [`variant-registry/`](./variant-registry/) | `VariantRegistryTestAPI` | `VariantFactoryMother` | `test/domain/engine/game/variant-factory.test.ts` |
 
