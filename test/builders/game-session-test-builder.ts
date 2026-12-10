@@ -15,7 +15,6 @@ import { GameEngine } from '@domain/engine/game/game-engine';
 import type { GameState } from '@domain/engine/game/game-state';
 import { HexCoord } from '@domain/engine/hex/hex-coord';
 import { HexGeometry } from '@domain/engine/hex/hex-geometry';
-import type { IClock } from '@domain/engine/time/clock';
 import type { FinishedGameSummary } from '@domain/progress/progress-model';
 
 /**
@@ -101,16 +100,7 @@ export function paint(session: PaintSession, cell: HexCoord): void {
   session.resolutionDone();
 }
 
-/** Fake of `IClock`: a clock that only moves when the test says so. */
-export class FakeClock implements IClock {
-  private time = 1_000;
-
-  readonly now = (): number => this.time;
-
-  advance(ms: number): void {
-    this.time += ms;
-  }
-}
+export { FakeClock } from './fakes/fake-clock';
 
 /** Fake of `IAppActivity`: the test sends the app to the background and back. */
 export class FakeAppActivity implements IAppActivity {
