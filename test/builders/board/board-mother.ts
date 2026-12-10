@@ -1,5 +1,7 @@
 import { Board } from '@domain/engine/board/board';
 import { BoardShape } from '@domain/engine/board/board-shape';
+import type { IBoardGeometry } from '@domain/engine/geometry/board-geometry';
+import type { ICoord } from '@domain/engine/geometry/coord';
 import { HexCoord } from '@domain/engine/hex/hex-coord';
 import { HexGeometry } from '@domain/engine/hex/hex-geometry';
 
@@ -40,12 +42,8 @@ const cubeGeometry = new TestCubeGeometry();
 /**
  * Object Mother (test data): `Board` and `BoardShape` assemblies over
  * hexagonal and 3D cube coordinates. `aHexBoard` is the neutral actor
- * (radius 2).
- *
- * Exception to the standard, kept on purpose: `aHexBoard`/`aFreeFormBoard`
- * and `aCubeBoard` are separate assemblers because `Board<TCell, HexCoord>`
- * and `Board<TCell, TestCubeCoord>` have different coordinate type
- * parameters and a single `build` would require type casts.
+ * (radius 2); `aFreeFormBoard` builds a custom set of cells; `aCubeBoard`
+ * builds a 3D cube board. All three delegate assembly to `build`.
  */
 export class BoardMother {
   static aHexBoard<TCell extends NonNullable<unknown>>(
@@ -55,11 +53,10 @@ export class BoardMother {
       hexGeometry,
       overrides.radius ?? DEFAULT_HEX_RADIUS,
     );
-    const board = new Board<TCell, HexCoord>(shape, hexGeometry);
-    for (const [q, r, cell] of overrides.cells ?? []) {
-      board.place(new HexCoord(q, r), cell);
-    }
-    return board;
+    const cells = (overrides.cells ?? []).map(
+      ([q, r, cell]) => [new HexCoord(q, r), cell] as const,
+    );
+    return BoardMother.build(shape, hexGeometry, cells);
   }
 
   static aFreeFormBoard<TCell extends NonNullable<unknown>>(
@@ -68,11 +65,10 @@ export class BoardMother {
     const shape = BoardShape.of(
       overrides.coords.map(([q, r]) => new HexCoord(q, r)),
     );
-    const board = new Board<TCell, HexCoord>(shape, hexGeometry);
-    for (const [q, r, cell] of overrides.cells ?? []) {
-      board.place(new HexCoord(q, r), cell);
-    }
-    return board;
+    const cells = (overrides.cells ?? []).map(
+      ([q, r, cell]) => [new HexCoord(q, r), cell] as const,
+    );
+    return BoardMother.build(shape, hexGeometry, cells);
   }
 
   static aCubeBoard<TCell extends NonNullable<unknown>>(
@@ -82,9 +78,23 @@ export class BoardMother {
       cubeGeometry,
       overrides.radius ?? DEFAULT_CUBE_RADIUS,
     );
-    const board = new Board<TCell, TestCubeCoord>(shape, cubeGeometry);
-    for (const [x, y, z, cell] of overrides.cells ?? []) {
-      board.place(new TestCubeCoord(x, y, z), cell);
+    const cells = (overrides.cells ?? []).map(
+      ([x, y, z, cell]) => [new TestCubeCoord(x, y, z), cell] as const,
+    );
+    return BoardMother.build(shape, cubeGeometry, cells);
+  }
+
+  private static build<
+    TCell extends NonNullable<unknown>,
+    TCoord extends ICoord,
+  >(
+    shape: BoardShape<TCoord>,
+    geometry: IBoardGeometry<TCoord>,
+    cells: readonly (readonly [TCoord, TCell])[],
+  ): Board<TCell, TCoord> {
+    const board = new Board<TCell, TCoord>(shape, geometry);
+    for (const [coord, cell] of cells) {
+      board.place(coord, cell);
     }
     return board;
   }

@@ -1,5 +1,6 @@
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
+import type { HexGeometry } from '@domain/engine/hex/hex-geometry';
 
 import {
   type HexAxisName,
@@ -18,7 +19,7 @@ type ErrorType = abstract new (...args: never[]) => Error;
  * compile-time/runtime rejections.
  */
 export class HexGeometryTestAPI {
-  private readonly geometry = HexGeometryMother.aGeometry();
+  private geometry: HexGeometry | null = null;
   private cellPair: CellPair = [0, 0];
   private secondPair: CellPair = [0, 0];
   private insideRadius = 4;
@@ -58,16 +59,18 @@ export class HexGeometryTestAPI {
 
   // WHEN
   whenInspectingTheGeometry(): this {
-    this.inspectedDirections = this.geometry.directions.map(String);
-    this.inspectedAxes = this.geometry.axes.map(String);
-    this.inspectedOrigin = this.geometry.origin;
-    this.inspectedRotationSteps = this.geometry.rotationSteps;
+    const geometry = this.readyGeometry();
+    this.inspectedDirections = geometry.directions.map(String);
+    this.inspectedAxes = geometry.axes.map(String);
+    this.inspectedOrigin = geometry.origin;
+    this.inspectedRotationSteps = geometry.rotationSteps;
     return this;
   }
 
   whenMovingOneStep(direction: HexDirectionName): this {
+    const geometry = this.readyGeometry();
     const cell = HexGeometryMother.aCoord(this.cellPair[0], this.cellPair[1]);
-    this.resultCoord = this.geometry.neighbour(
+    this.resultCoord = geometry.neighbour(
       cell,
       HexGeometryMother.aDirection(direction),
     );
@@ -75,9 +78,10 @@ export class HexGeometryTestAPI {
   }
 
   whenMovingInForeignDirection(name: string): this {
+    const geometry = this.readyGeometry();
     const cell = HexGeometryMother.aCoord(this.cellPair[0], this.cellPair[1]);
     this.attempt(() => {
-      this.resultCoord = this.geometry.neighbour(
+      this.resultCoord = geometry.neighbour(
         cell,
         HexGeometryMother.aForeignDirection(name),
       );
@@ -86,37 +90,39 @@ export class HexGeometryTestAPI {
   }
 
   whenPassingDirectionWhereAxisIsExpected(): this {
+    const geometry = this.readyGeometry();
     const cell = HexGeometryMother.aCoord(this.cellPair[0], this.cellPair[1]);
     const direction = HexGeometryMother.aDirection('EAST');
     this.attempt(() => {
       // @ts-expect-error a Direction is not an Axis
-      this.resultList = this.geometry.line(cell, direction, (c) =>
-        c.equals(cell),
-      );
+      this.resultList = geometry.line(cell, direction, (c) => c.equals(cell));
     });
     return this;
   }
 
   whenPassingAxisWhereDirectionIsExpected(): this {
+    const geometry = this.readyGeometry();
     const cell = HexGeometryMother.aCoord(this.cellPair[0], this.cellPair[1]);
     const axis = HexGeometryMother.anAxis('R');
     this.attempt(() => {
       // @ts-expect-error an Axis is not a Direction
-      this.resultCoord = this.geometry.neighbour(cell, axis);
+      this.resultCoord = geometry.neighbour(cell, axis);
     });
     return this;
   }
 
   whenQueryingNeighbours(): this {
+    const geometry = this.readyGeometry();
     const cell = HexGeometryMother.aCoord(this.cellPair[0], this.cellPair[1]);
-    this.resultList = this.geometry.neighbours(cell);
+    this.resultList = geometry.neighbours(cell);
     return this;
   }
 
   whenQueryingLineAlong(axis: HexAxisName): this {
+    const geometry = this.readyGeometry();
     const cell = HexGeometryMother.aCoord(this.cellPair[0], this.cellPair[1]);
     const limit = this.insideRadius;
-    this.resultList = this.geometry.line(
+    this.resultList = geometry.line(
       cell,
       HexGeometryMother.anAxis(axis),
       (candidate) => cubeDistance(candidate) <= limit,
@@ -125,9 +131,10 @@ export class HexGeometryTestAPI {
   }
 
   whenQueryingLineAlongForeignAxis(name: string): this {
+    const geometry = this.readyGeometry();
     const cell = HexGeometryMother.aCoord(this.cellPair[0], this.cellPair[1]);
     this.attempt(() => {
-      this.resultList = this.geometry.line(
+      this.resultList = geometry.line(
         cell,
         HexGeometryMother.aForeignAxis(name),
         () => true,
@@ -137,9 +144,10 @@ export class HexGeometryTestAPI {
   }
 
   whenQueryingRing(radius: number): this {
+    const geometry = this.readyGeometry();
     const centre = HexGeometryMother.aCoord(this.cellPair[0], this.cellPair[1]);
     this.attempt(() => {
-      this.resultList = this.geometry.ring(centre, radius);
+      this.resultList = geometry.ring(centre, radius);
     });
     return this;
   }
@@ -148,38 +156,42 @@ export class HexGeometryTestAPI {
     direction: HexDirectionName,
     steps: number,
   ): this {
-    const start = this.geometry.neighbour(
-      this.geometry.origin,
+    const geometry = this.readyGeometry();
+    const start = geometry.neighbour(
+      geometry.origin,
       HexGeometryMother.aDirection(direction),
     );
-    this.resultCoord = this.geometry.rotate(start, steps);
+    this.resultCoord = geometry.rotate(start, steps);
     return this;
   }
 
   whenRotating(steps: number, centre?: CellPair): this {
+    const geometry = this.readyGeometry();
     const cell = HexGeometryMother.aCoord(this.cellPair[0], this.cellPair[1]);
     const pivot =
       centre === undefined
         ? undefined
         : HexGeometryMother.aCoord(centre[0], centre[1]);
     this.attempt(() => {
-      this.resultCoord = this.geometry.rotate(cell, steps, pivot);
+      this.resultCoord = geometry.rotate(cell, steps, pivot);
     });
     return this;
   }
 
   whenRotatingAndReversing(steps: number, equivalentSteps: number): this {
+    const geometry = this.readyGeometry();
     const cell = HexGeometryMother.aCoord(this.cellPair[0], this.cellPair[1]);
-    const rotated = this.geometry.rotate(cell, steps);
+    const rotated = geometry.rotate(cell, steps);
     this.resultCoord = rotated;
-    this.roundTripCoord = this.geometry.rotate(rotated, -steps);
-    this.alternativeCoord = this.geometry.rotate(cell, equivalentSteps);
+    this.roundTripCoord = geometry.rotate(rotated, -steps);
+    this.alternativeCoord = geometry.rotate(cell, equivalentSteps);
     return this;
   }
 
   whenTranslating(from: CellPair, to: CellPair): this {
+    const geometry = this.readyGeometry();
     const cell = HexGeometryMother.aCoord(this.cellPair[0], this.cellPair[1]);
-    this.resultCoord = this.geometry.translate(
+    this.resultCoord = geometry.translate(
       cell,
       HexGeometryMother.aCoord(from[0], from[1]),
       HexGeometryMother.aCoord(to[0], to[1]),
@@ -206,14 +218,17 @@ export class HexGeometryTestAPI {
     return this;
   }
 
-  whenCheckingCoordTypeSafety(): this {
+  whenComparingHexCoordWithForeignICoord(): this {
     const hex = HexGeometryMother.aCoord(2, -1);
     const otherCoord: ICoord = { key: () => '2,-1' };
     const compareWithForeignCoord = (): boolean =>
       // @ts-expect-error equals only accepts HexCoord, not any ICoord
       hex.equals(otherCoord);
     this.foreignEqualsFnType = typeof compareWithForeignCoord;
+    return this;
+  }
 
+  whenPassingValuesWithoutKeyAsICoord(): this {
     class CoordWithoutKey {
       toString(): string {
         return '0,0';
@@ -221,6 +236,7 @@ export class HexGeometryTestAPI {
     }
     const acceptCoord = (coord: ICoord): string => coord.key();
     const invalid = new CoordWithoutKey();
+    const valid = HexGeometryMother.aCoord(2, -1);
     try {
       // @ts-expect-error an object with only toString() does not implement ICoord
       acceptCoord(invalid);
@@ -233,7 +249,7 @@ export class HexGeometryTestAPI {
     } catch (error) {
       this.primitiveTypeError = error;
     }
-    this.validCoordKey = acceptCoord(hex);
+    this.validCoordKey = acceptCoord(valid);
     return this;
   }
 
@@ -266,8 +282,9 @@ export class HexGeometryTestAPI {
   }
 
   thenResultMatchesDirectionFromOrigin(direction: HexDirectionName): this {
-    const expected = this.geometry.neighbour(
-      this.geometry.origin,
+    const geometry = this.readyGeometry();
+    const expected = geometry.neighbour(
+      geometry.origin,
       HexGeometryMother.aDirection(direction),
     );
     expect(this.resultCoord).toEqual(expected);
@@ -345,7 +362,9 @@ export class HexGeometryTestAPI {
   }
 
   thenRingMatchesNeighboursOf(q: number, r: number): this {
-    const neighbours = this.geometry.neighbours(HexGeometryMother.aCoord(q, r));
+    const neighbours = this.readyGeometry().neighbours(
+      HexGeometryMother.aCoord(q, r),
+    );
     expect(this.resultList.map(String)).toEqual(neighbours.map(String));
     return this;
   }
@@ -376,9 +395,14 @@ export class HexGeometryTestAPI {
     return this;
   }
 
-  /** Compile-time checks enforced by `npm run typecheck`, plus runtime errors. */
-  thenInvalidCoordImplementationsAreRejected(): this {
+  /** Compile-time check enforced by `npm run typecheck`. */
+  thenForeignEqualsIsRejectedAtCompileTime(): this {
     expect(this.foreignEqualsFnType).toBe('function');
+    return this;
+  }
+
+  /** Compile-time checks enforced by `npm run typecheck`, plus runtime errors. */
+  thenValuesWithoutKeyAreRejected(): this {
     expect(this.foreignTypeError).toBeInstanceOf(TypeError);
     expect(this.primitiveTypeError).toBeInstanceOf(TypeError);
     expect(this.validCoordKey).toBe('2,-1');
@@ -391,6 +415,12 @@ export class HexGeometryTestAPI {
   }
 
   // Helpers
+  private readyGeometry(): HexGeometry {
+    if (this.geometry !== null) return this.geometry;
+    this.geometry = HexGeometryMother.aGeometry();
+    return this.geometry;
+  }
+
   private attempt(run: () => void): void {
     try {
       run();

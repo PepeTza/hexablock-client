@@ -349,16 +349,22 @@ describe('HexGeometry', () => {
       api.thenDerivedSIs(-2);
     });
 
-    it('should_throw_when_component_is_not_an_integer', () => {
-      // Given
-      const api = new HexGeometryTestAPI();
+    it.each([
+      ['q', 0.5, 1],
+      ['r', 1, 0.5],
+    ] as const)(
+      'should_throw_when_%s_component_is_not_an_integer',
+      (_component, q, r) => {
+        // Given
+        const api = new HexGeometryTestAPI();
 
-      // When
-      api.whenCreatingCoord(0.5, 1);
+        // When
+        api.whenCreatingCoord(q, r);
 
-      // Then
-      api.thenItIsRefusedWith(RangeError);
-    });
+        // Then
+        api.thenItIsRefusedWith(RangeError);
+      },
+    );
 
     it('should_store_zero_when_component_is_negative_zero', () => {
       // Given
@@ -371,15 +377,26 @@ describe('HexGeometry', () => {
       api.thenNegativeZeroIsNormalised();
     });
 
-    it('should_enforce_icoord_and_hex_coord_types_at_compile_time', () => {
+    it('should_accept_only_hex_coords_when_comparing_for_equality', () => {
       // Given
       const api = new HexGeometryTestAPI();
 
       // When
-      api.whenCheckingCoordTypeSafety();
+      api.whenComparingHexCoordWithForeignICoord();
+
+      // Then: compile-time check enforced by `npm run typecheck`.
+      api.thenForeignEqualsIsRejectedAtCompileTime();
+    });
+
+    it('should_reject_values_without_key_when_icoord_is_expected', () => {
+      // Given
+      const api = new HexGeometryTestAPI();
+
+      // When
+      api.whenPassingValuesWithoutKeyAsICoord();
 
       // Then: compile-time checks enforced by `npm run typecheck`.
-      api.thenInvalidCoordImplementationsAreRejected();
+      api.thenValuesWithoutKeyAreRejected();
     });
   });
 });

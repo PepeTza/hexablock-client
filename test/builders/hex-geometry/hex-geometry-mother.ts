@@ -13,6 +13,10 @@ export type HexAxisName = keyof typeof HexAxis;
 /**
  * Object Mother (test data): hexagonal geometry, axial coordinates and
  * foreign directions/axes for boundary tests.
+ *
+ * Exception to the standard, kept on purpose: `HexGeometry` and its value
+ * inputs are stateless, so each helper constructs its value directly without a
+ * shared `private static build` assembler.
  */
 export class HexGeometryMother {
   static aGeometry(): HexGeometry {

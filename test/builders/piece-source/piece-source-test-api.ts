@@ -41,23 +41,24 @@ export class PieceSourceTestAPI {
     return this;
   }
 
-  givenARandomPool(
-    pool: readonly SourceItem[],
-    seed: number = DEFAULT_SEED,
-  ): this {
+  givenARandomPool(pool: readonly SourceItem[], seed?: number): this {
     this.kind = 'uniform-random';
     this.items = [...pool];
-    this.seed = seed;
+    if (seed !== undefined) {
+      this.seed = seed;
+    }
     return this;
   }
 
   givenAWeightedPool(
     entries: readonly WeightedEntrySpec<SourceItem>[],
-    seed: number = DEFAULT_SEED,
+    seed?: number,
   ): this {
     this.kind = 'weighted-random';
     this.weightedEntries = entries;
-    this.seed = seed;
+    if (seed !== undefined) {
+      this.seed = seed;
+    }
     return this;
   }
 
