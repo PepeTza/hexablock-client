@@ -227,6 +227,30 @@ describe('Hexa Merge game session', () => {
       api.thenTheBoardMatchesTheFirstTime();
     });
 
+    it('should_deal_the_same_spawn_from_the_advanced_seed_when_a_later_slide_is_undone', () => {
+      // Given
+      const api = new MergeGameTestAPI()
+        .givenTheSeed(42)
+        .givenTheSpawnPool([
+          [2, 1],
+          [4, 1],
+        ])
+        .givenTheTiles([
+          [-2, 0, 2],
+          [0, 0, 2],
+        ])
+        .givenTheyAlreadySlid('EAST')
+        .givenTheyAlreadySlid('WEST');
+
+      // When
+      api.whenTheLastSlideIsUndoneAndPlayedAgain();
+
+      // Then: the advanced seed state was cloned, not reset or shared.
+      api
+        .thenEarlierSlidesSpawnedDifferentValues()
+        .thenTheBoardMatchesTheFirstTime();
+    });
+
     it('should_refuse_a_second_undo_when_only_one_is_allowed', () => {
       // Given
       const api = new MergeGameTestAPI()
