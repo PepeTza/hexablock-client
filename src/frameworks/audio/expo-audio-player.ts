@@ -30,6 +30,8 @@ import starTwoSound from '../../../assets/sounds/star-two.wav';
 import starThreeSound from '../../../assets/sounds/star-three.wav';
 import victorySound from '../../../assets/sounds/victory.wav';
 
+import { createWebEffects } from './web-effects';
+
 /** Minimal player handle used by `ExpoAudioPlayer`, injectable in tests. */
 export interface NativeAudioHandle {
   loop: boolean;
@@ -47,7 +49,7 @@ export type CreateNativeAudioPlayer = (
   source: AudioSource,
 ) => NativeAudioHandle;
 
-const EFFECT_SOURCES = new Map<AudioEffectCue, AudioSource>([
+const EFFECT_SOURCES = new Map<AudioEffectCue, number>([
   ['move', moveSound],
   ['victory', victorySound],
   ['defeat', defeatSound],
@@ -87,6 +89,7 @@ export class ExpoAudioPlayer implements IAudioPlayer {
   private initialized = false;
   private disposed = false;
   private initPromise: Promise<void> | null = null;
+  private readonly webEffects = createWebEffects(EFFECT_SOURCES);
   private musicPlayer: NativeAudioHandle | null = null;
   private readonly effectPlayers = new Map<AudioEffectCue, NativeAudioHandle>();
 
@@ -97,6 +100,7 @@ export class ExpoAudioPlayer implements IAudioPlayer {
   applySettings(settings: AudioSettings): void {
     this.settings = settings;
     if (this.disposed) return;
+    this.webEffects?.applySettings(settings);
     if (this.initialized) {
       this.syncPlayers();
       return;
@@ -108,6 +112,10 @@ export class ExpoAudioPlayer implements IAudioPlayer {
 
   playEffect(cue: AudioEffectCue): void {
     if (this.disposed || !this.effectsAudible) return;
+    if (this.webEffects) {
+      this.webEffects.play(cue);
+      return;
+    }
     if (this.initialized) {
       this.triggerCue(cue);
       return;
@@ -120,7 +128,9 @@ export class ExpoAudioPlayer implements IAudioPlayer {
   }
 
   dispose(): void {
+    if (this.disposed) return;
     this.disposed = true;
+    this.webEffects?.dispose();
     this.releaseHandles();
   }
 
@@ -140,8 +150,10 @@ export class ExpoAudioPlayer implements IAudioPlayer {
     }
     try {
       this.musicPlayer = createPlayer(musicTrack);
-      for (const [cue, source] of EFFECT_SOURCES) {
-        this.effectPlayers.set(cue, createPlayer(source));
+      if (this.webEffects === null) {
+        for (const [cue, source] of EFFECT_SOURCES) {
+          this.effectPlayers.set(cue, createPlayer(source));
+        }
       }
       if (this.disposed) {
         this.releaseHandles();
