@@ -4,12 +4,15 @@ import type { FinishReason } from '@domain/progress/progress-model';
 import type { GameResultInput } from '@adapters/presentation/game-result/game-result-view-model';
 
 export interface GameResultOverrides {
+  readonly gameId?: GameResultInput['gameId'];
   readonly variantName?: string;
+  readonly levelId?: string | null;
   readonly score?: number;
   readonly seed?: number | null;
   readonly isNewRecord?: boolean;
   readonly stars?: number | null;
   readonly unlockedLevelId?: string | null;
+  readonly nextLevelId?: string | null;
   readonly saveFailed?: boolean;
 }
 
@@ -42,9 +45,9 @@ export class GameResultMother {
       throw new RangeError(`Stars must be 0..${MAX_STARS}: ${stars}`);
     }
     return {
-      gameId: 'hexa-lines',
+      gameId: data.gameId ?? 'hexa-lines',
       variantName: data.variantName ?? 'Hexa Lines',
-      levelId: null,
+      levelId: data.levelId ?? null,
       result: {
         score,
         seed: data.seed ?? null,
@@ -52,6 +55,7 @@ export class GameResultMother {
         isNewRecord: data.isNewRecord ?? false,
         stars,
         unlockedLevelId: data.unlockedLevelId ?? null,
+        nextLevelId: data.nextLevelId ?? null,
         saveFailed: data.saveFailed ?? false,
       },
     };

@@ -71,6 +71,8 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
       tray: state.pendingPieces.map(({ id, piece }) => ({
         id,
         cells: piece.cells(),
+        baseCells: piece.shape.cells,
+        rotation: piece.rotation,
       })),
       placed: state.placedPieces.map(({ id, anchor }) => ({ id, anchor })),
       moveCount: state.moveCount,

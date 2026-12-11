@@ -81,6 +81,92 @@ describe('MergeGamePresenter', () => {
     );
   });
 
+  it('tracks both original tiles into the same merge destination', () => {
+    const { session } = new HexaMergeTestBuilder()
+      .givenTiles([
+        [-2, 0, 2],
+        [0, 0, 2],
+      ])
+      .build();
+    const { finishGame } = createFinishGameStub();
+    const presenter = new MergeGamePresenter(session, finishGame, {
+      now: () => 0,
+    });
+
+    const motion = presenter.slideWithMotion(HexDirection.EAST);
+
+    expect(
+      motion?.map(({ from, to, value }) => [from.key(), to.key(), value]),
+    ).toEqual([
+      ['0,0', '2,0', 2],
+      ['-2,0', '2,0', 2],
+    ]);
+    expect(presenter.view.score).toBe(4);
+  });
+
+  it('reports two merge destinations and the actual points earned in one swipe', () => {
+    const { session } = new HexaMergeTestBuilder()
+      .givenTiles([
+        [-1, 0, 2],
+        [0, 0, 2],
+        [-1, 1, 4],
+        [0, 1, 4],
+      ])
+      .build();
+    const { finishGame } = createFinishGameStub();
+    const presenter = new MergeGamePresenter(session, finishGame, {
+      now: () => 0,
+    });
+
+    expect(presenter.slide(HexDirection.EAST)).toBe(true);
+    expect(presenter.lastMergedCells).toHaveLength(2);
+    expect(presenter.view.score).toBe(12);
+  });
+
+  it('counts consecutive successful fusions and only sounds the third small combo', () => {
+    const { session } = new HexaMergeTestBuilder()
+      .givenTiles([
+        [-2, 0, 2],
+        [-1, 0, 2],
+        [0, 0, 4],
+        [1, 0, 8],
+      ])
+      .build();
+    const { finishGame } = createFinishGameStub();
+    const presenter = new MergeGamePresenter(session, finishGame, {
+      now: () => 0,
+    });
+
+    expect(presenter.slide(HexDirection.EAST)).toBe(true);
+    expect(presenter.lastMergeFeedback).toEqual({ combo: 0, sound: 0 });
+    expect(presenter.slide(HexDirection.EAST)).toBe(true);
+    expect(presenter.lastMergeFeedback).toEqual({ combo: 2, sound: 0 });
+    expect(presenter.slide(HexDirection.EAST)).toBe(true);
+    expect(presenter.lastMergeFeedback).toEqual({ combo: 3, sound: 3 });
+  });
+
+  it.each([
+    [32, 0],
+    [64, 1],
+  ])(
+    'only sounds a single fusion from the 64 input threshold',
+    (value, sound) => {
+      const { session } = new HexaMergeTestBuilder()
+        .givenTiles([
+          [-1, 0, value],
+          [0, 0, value],
+        ])
+        .build();
+      const { finishGame } = createFinishGameStub();
+      const presenter = new MergeGamePresenter(session, finishGame, {
+        now: () => 0,
+      });
+
+      expect(presenter.slide(HexDirection.EAST)).toBe(true);
+      expect(presenter.lastMergeFeedback).toEqual({ combo: 0, sound });
+    },
+  );
+
   it('should_return_false_and_keep_state_when_slide_cannot_move_any_tile', () => {
     // Arrange
     const { session } = new HexaMergeTestBuilder().givenTile(2, 0, 2).build();
