@@ -478,7 +478,13 @@ function MergeGameView<TCoord extends ICoord>({
                     height={height}
                     cells={canvasCells}
                   />
-                  <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
+                  <Canvas
+                    pointerEvents="none"
+                    style={StyleSheet.flatten([
+                      StyleSheet.absoluteFill,
+                      { pointerEvents: 'none' },
+                    ])}
+                  >
                     {tiles.map(({ from, to, value }) => (
                       <MergeTileFace
                         key={from.key()}

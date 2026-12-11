@@ -170,6 +170,21 @@ describe('SortGamePresenter', () => {
     expect(sort.view.moveCount).toBe(2);
   });
 
+  it('should_show_the_top_run_when_a_stack_has_two_colours', () => {
+    // Arrange: two blues under seven reds, far from the placement.
+    const sort = new HexaSortTestBuilder()
+      .givenStack(FAR_WEST, [1, 1, 0, 0, 0, 0, 0, 0, 0])
+      .build();
+
+    // Act
+    const cell = sort.view.board.find(
+      ({ coord }) => coord.key() === FAR_WEST.key(),
+    );
+
+    // Assert: the seven reds the goal counts (RN-23), not all nine chips.
+    expect(cell?.topRun).toBe(7);
+  });
+
   it('should_start_with_the_placed_stack_and_end_on_the_kept_board_when_a_placement_merges', () => {
     // Arrange
     const sort = new HexaSortTestBuilder()

@@ -2564,7 +2564,7 @@ One entry per significant use. Copy the template.
     narrows variant events directly via `event.type` without custom type
     predicates.
 
-### Arcilla · HexaHUB visual redesign (Steps 1–6)
+### 2026-12-08 — Arcilla · HexaHUB visual redesign (Steps 1–6)
 
 - **Tool / model:** Antigravity (Gemini 4 Neon, visual implementation) + OpenAI Codex (`t2` via Herdr coordinator, adversarial cross-review).
 - **Branch / PR:** `feat/arcilla-visual-redesign` (visual UI layer only; zero edits to `src/domain/`, `src/application/`, `src/adapters/`, or `package.json`).
@@ -2578,6 +2578,74 @@ One entry per significant use. Copy the template.
 - **Tool:** OpenAI Codex.
 - **Scope:** UI only. Diagnosed Android playback through before/after ADB frame comparison, integrated the SDK-compatible Expo Image decoder and retained the static reduced-motion fallback. Connected the approved gameplay title artwork, fitted the Fit board and tray to the available vertical area, and corrected and tested the ascending level map.
 - **Evidence:** Real playback through multiple turns in Expo Go on the Infinix X6855. Verified the pause-and-resume behavior for reduced motion in the same device. iPhone Safari remains unverified.
+
+### 2026-12-09 — Web build for iOS hosted on AWS (issue #230)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (`claude-opus-5-5`).
+- **Issue / PR:** Refs #230 (branch `feat/230-web-build`); twin backend PR on
+  branch `ci/230-web-cors`.
+- **Prompt:** Build the web version of the client so iOS players can play in
+  Safari (D-24), with local storage working on the web, a CI check, an
+  automatic deploy to the owner's AWS account and the documentation.
+- **Result:** Web dependencies and Metro setup (`.wasm` assets),
+  `register-app.web.ts` that loads CanvasKit before importing `App`, the
+  SQLite file opened with `openDatabaseAsync` (the web worker is not ready for
+  the synchronous API), one flat style on the Skia canvas (Skia's web `<div>`
+  dropped `pointerEvents`), the account session in `localStorage` on the web
+  with tests in the three-level structure of #281, the CI `web` job,
+  `deploy-web.yml`, step-by-step AWS console instructions, `docs/web-hosting.md`,
+  D-33 and the backend `CORS_ORIGINS` change.
+- **Team modifications:** The owner chose `expo-sqlite`'s web build over the
+  issue's per-port `localStorage` adapters (one set of adapters, at the cost of
+  the COOP/COEP headers), chose loading Skia in `register-app.web.ts` over
+  `App.tsx`, and chose AWS (S3 + CloudFront) as the host. He created every AWS
+  resource himself in the console, following the instructions one screen at a
+  time; the AI never had access to the account. When the account's Free plan
+  blocked the OIDC identity provider, he chose an IAM user's access key with an
+  inline policy over upgrading the account, and he put the key straight into
+  GitHub secrets.
+- **Lessons / limitations:**
+  - The AI's first deploy design assumed an OIDC role and a standalone
+    (managed) IAM policy; the AWS Free plan allowed neither, which only showed
+    up in the console. The same policy works inline on the user.
+  - The AI suggested the `us-east-1` region out of habit; the bucket lives in
+    `us-east-2` and CloudFront is global, so it made no difference.
+  - The Expo web dev server sends COOP/COEP only with the bundles, not the
+    page, so cross-origin isolation had to be tested on the exported site
+    served with both headers (headless Firefox, `crossOriginIsolated` true).
+  - The first real deploy runs on the merge; the iPhone Safari check comes
+    after it.
+
+### 2026-12-09 — Three-level test structure, rules and reference suites (issue #281, PR 1)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (`claude-opus-5-5`).
+- **Issue / PR:** Refs #281 (branch `test/281-three-level-tests`); the
+  backend copy of the `aaa-test` skill goes in a twin PR.
+- **Prompt:** Migrate the tests to three levels (Object Mother, Testing API,
+  clean `it`), starting with the written rules and one reference suite per
+  layer, so the rest of the suite can follow them layer by layer.
+- **Result:** `CONTRIBUTING.md` §5 and the `aaa-test` skill describe the
+  three levels; `test/builders/README.md` is the entry point; hand-written
+  fakes in `test/builders/fakes/`; four suites rewritten: `FinishGameUseCase`
+  (20 tests), the Hexa Merge game (30), the exception-handling aspect (3
+  behaviours, sync and async) and the game result presenter (12). Each was
+  checked by comparing coverage with the old suite and by mutating the
+  production code by hand.
+- **Team modifications:** The owner chose to phase the migration by layers,
+  hand-written fakes over a mocking library, a neutral default actor in each
+  Mother (only the datum that is the test's condition is named), one
+  behaviour per test with several `then` allowed, and running the Merge rules
+  over both geometries in the domain-layer PR instead of this one. The owner
+  also corrected the AI's reading of the statement's test requirements
+  (§3.6): repository tests against a local database are enough; the gaps
+  found went to #289 and #290, with UI tests kept apart from the fast suite.
+- **Lessons / limitations:**
+  - Mutation checks found a gap that coverage hid: neither the old nor the
+    first new Merge suite caught a mutant announcing the target on every
+    merge; one test's setup was strengthened. One mutant (no seed check)
+    survives because `SeededRandom` already rejects the seed: equivalent.
+  - The AI proposed a commit scope (`application`) that commitlint does not
+    allow; the hook caught it.
 
 ## 3. Critical evaluation
 

@@ -283,10 +283,15 @@ export function LevelSelectionView({
             ]}
           >
             <Canvas
-              style={[
+              pointerEvents="none"
+              style={StyleSheet.flatten([
                 styles.pathLayer,
-                { width: mapLayout.width, height: mapLayout.height },
-              ]}
+                {
+                  width: mapLayout.width,
+                  height: mapLayout.height,
+                  pointerEvents: 'none',
+                },
+              ])}
             >
               <Path
                 path={connectorPath}

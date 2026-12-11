@@ -50,7 +50,8 @@ export function cascadeFrames<TCoord extends ICoord>(
         set(event.from, stackOn(event.from).withoutTopRun());
         break;
       case 'GoalCompleted':
-        set(event.at, null);
+        // Only the run leaves (RN-23); the chips under it stay.
+        set(event.at, stackOn(event.at).withoutTopRun());
         break;
     }
     frames.push([...board.values()]);

@@ -167,8 +167,10 @@ export const SPANISH: Messages = {
     dropOnBoard: 'Suelta la pila sobre una celda del tablero.',
     goals: (goals, target) => `Metas: ${goals} / ${target}`,
     emptyCell: 'Celda vacía',
-    stack: (chips) =>
-      chips === 1 ? 'Pila de 1 ficha' : `Pila de ${chips} fichas`,
+    stack: (chips, topRun) =>
+      chips === 1
+        ? 'Pila de 1 ficha'
+        : `Pila de ${chips} fichas, ${topRun} arriba`,
     nextStack: 'Siguiente pila',
     nextStackHint: 'Siguiente pila, arrástrala al tablero',
   },

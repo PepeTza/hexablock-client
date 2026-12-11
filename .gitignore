@@ -34,3 +34,6 @@ ios/build/
 .idea/
 .DS_Store
 *.log
+
+# Web build: canvaskit.wasm is copied by setup-skia-web (postinstall)
+public/canvaskit.wasm

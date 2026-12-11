@@ -119,7 +119,11 @@ entry or a menu entry has no registered variant. If the variant
 syncs with the server, coordinate support for its ID in the API and
 persistence layer as a separate contract change: today the server answers
 `400` to an unknown `gameId`, so its scores and progress are dropped and
-logged, never retried forever, and the game keeps working offline.
+logged, never retried forever, and the game keeps working offline. The
+engine and the use cases need no change, but the server does: `GameId` is a
+PostgreSQL enum, so the new ID needs a database migration
+(`ALTER TYPE "game_id" ADD VALUE`, backend
+[`data-model.md` §3](https://github.com/PepeTza/hexablock-backend/blob/main/docs/data-model.md#3-enumerations), backend #23).
 
 ## 3. Step by step: the files
 
@@ -135,7 +139,7 @@ Checked by the rehearsal of §4. Paths are from the repository root;
 | Adapters | `src/adapters/presentation/<variant>/<variant>-game-presenter.ts` | The game presenter and its view model |
 | Frameworks | `src/frameworks/ui/screens/<Variant>GameScreen.tsx` | The game screen factory (`<variant>GameScreen(...)`, §2) and, with a menu demo, its `<variant>CellRenderer` (`ICellRenderer<TCell>`) |
 | Adapters (optional) | `src/adapters/presentation/<variant>/<variant>-demo-script.ts` | Only with a menu demo: its `DemoScript` (a seed and moves the engine accepts, D-31) |
-| Tests | `test/domain/variants/<variant>/*.test.ts`, `test/adapters/presentation/<variant>/*.test.ts` | Session tests through `GameEngine` and presenter tests (`aaa-test` skill); a builder in `test/builders/` if the scenarios repeat |
+| Tests | `test/domain/variants/<variant>/*.test.ts`, `test/adapters/presentation/<variant>/*.test.ts` | Session tests through `GameEngine` and presenter tests (`aaa-test` skill); an Object Mother and Testing API in `test/builders/<topic>/` (`test/builders/README.md`) |
 | Data | Level JSON files | Only if level-based (`design-level` skill) |
 
 ### Existing files touched (one line or one block each)

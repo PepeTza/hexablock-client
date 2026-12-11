@@ -191,7 +191,8 @@ export function GameResultView({
   const title = viewModel.title.replace(/^¡|!$/g, '');
   const { nextLevelId } = viewModel;
   const isVictory = viewModel.outcome === 'victory';
-  const earnedStars = Math.max(0, Math.min(3, stars ?? (isVictory ? 1 : 0)));
+  const hasStars = stars !== null && stars !== undefined;
+  const earnedStars = hasStars ? Math.max(0, Math.min(3, stars)) : 0;
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const burstX = width / 2;
@@ -204,7 +205,13 @@ export function GameResultView({
 
   return (
     <View style={styles.root}>
-      <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Canvas
+        style={StyleSheet.flatten([
+          StyleSheet.absoluteFill,
+          { pointerEvents: 'none' },
+        ])}
+        pointerEvents="none"
+      >
         <Rect x={0} y={0} width={width} height={height}>
           <LinearGradient
             start={vec(0, 0)}
@@ -271,7 +278,7 @@ export function GameResultView({
 
         <View style={isVictory ? styles.showcaseCard : styles.defeatShowcase}>
           {!isVictory && <DefeatEmblem />}
-          {isVictory && (
+          {isVictory && hasStars && (
             <View style={styles.starsSection}>
               <View style={styles.starsRow}>
                 <ResultLaurel />
@@ -284,6 +291,12 @@ export function GameResultView({
               {viewModel.starsLabel !== null && (
                 <Text style={styles.starsCaption}>{viewModel.starsLabel}</Text>
               )}
+            </View>
+          )}
+          {isVictory && !hasStars && (
+            <View style={styles.starsRow}>
+              <ResultLaurel />
+              <ResultLaurel mirrored />
             </View>
           )}
         </View>
@@ -418,7 +431,11 @@ function ResultLaurel({ mirrored = false }: { readonly mirrored?: boolean }) {
   return (
     <Canvas
       pointerEvents="none"
-      style={[styles.laurel, mirrored && styles.laurelMirrored]}
+      style={StyleSheet.flatten([
+        styles.laurel,
+        mirrored && styles.laurelMirrored,
+        { pointerEvents: 'none' },
+      ])}
     >
       <Path
         path="M28 68 Q6 55 9 27 Q10 15 18 7"

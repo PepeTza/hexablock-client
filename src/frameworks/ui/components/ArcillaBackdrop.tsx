@@ -74,7 +74,13 @@ export function ArcillaBackdrop({
       pointerEvents="none"
       style={[StyleSheet.absoluteFill, { backgroundColor: topColor }]}
     >
-      <Canvas style={StyleSheet.absoluteFill}>
+      <Canvas
+        pointerEvents="none"
+        style={StyleSheet.flatten([
+          StyleSheet.absoluteFill,
+          { pointerEvents: 'none' },
+        ])}
+      >
         <Rect x={0} y={0} width={safeWidth} height={safeHeight}>
           <LinearGradient
             start={vec(0, 0)}

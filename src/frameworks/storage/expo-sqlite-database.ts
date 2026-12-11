@@ -3,7 +3,7 @@ import type {
   SqlRow,
   SqlValue,
 } from '@adapters/persistence/sql-database';
-import { openDatabaseSync, type SQLiteBindValue } from 'expo-sqlite';
+import { openDatabaseAsync, type SQLiteBindValue } from 'expo-sqlite';
 
 /** The phone's database file (D-06). */
 export const DATABASE_NAME = 'hexablock.db';
@@ -18,7 +18,9 @@ export interface SqliteConnection {
 /**
  * `ISqlDatabase` on `expo-sqlite`, the phone's SQLite (D-06). The file is
  * opened on the first query, not when the services are created, so building
- * the app's services never touches the native module.
+ * the app's services never touches the native module. It is opened with
+ * `openDatabaseAsync`: on the web the synchronous API fails until SQLite's web
+ * worker has loaded (#230).
  *
  * Statements run one at a time, in the order they were asked for: `expo-sqlite`
  * does not keep other queries out of an open transaction, so a write arriving
@@ -26,12 +28,12 @@ export interface SqliteConnection {
  * (`withTransactionAsync`): https://docs.expo.dev/versions/latest/sdk/sqlite/
  */
 export class ExpoSqliteDatabase implements ISqlDatabase {
-  private connection: SqliteConnection | undefined;
+  private connection: Promise<SqliteConnection> | undefined;
   private queue: Promise<unknown> = Promise.resolve();
 
   constructor(
-    private readonly open: () => SqliteConnection = () =>
-      openDatabaseSync(DATABASE_NAME),
+    private readonly open: () => Promise<SqliteConnection> = () =>
+      openDatabaseAsync(DATABASE_NAME),
   ) {}
 
   run(sql: string, params: readonly SqlValue[] = []): Promise<void> {
@@ -53,14 +55,21 @@ export class ExpoSqliteDatabase implements ISqlDatabase {
   }
 
   private inTurn<T>(task: (db: SqliteConnection) => Promise<T>): Promise<T> {
-    const result = this.queue.then(() => task(this.database()));
+    const result = this.queue.then(async () => task(await this.database()));
     // A failed statement must not block the ones after it.
     this.queue = result.catch(() => undefined);
     return result;
   }
 
-  private database(): SqliteConnection {
-    this.connection ??= this.open();
+  private database(): Promise<SqliteConnection> {
+    if (this.connection === undefined) {
+      const opening = this.open();
+      this.connection = opening;
+      // A failed open is not kept: the next statement tries again.
+      opening.catch(() => {
+        if (this.connection === opening) this.connection = undefined;
+      });
+    }
     return this.connection;
   }
 }

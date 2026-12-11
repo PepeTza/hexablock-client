@@ -144,7 +144,7 @@ interface SortGameViewProps<TCoord extends ICoord> {
 
 /**
  * Cell renderer of Hexa Sort for the menu demo (#118): the colour of the
- * top chip and the number of chips.
+ * top chip and its top run, as on the game board (#284).
  */
 export const sortCellRenderer: ICellRenderer<ColorStack> = {
   look: (stack) => {
@@ -154,7 +154,7 @@ export const sortCellRenderer: ICellRenderer<ColorStack> = {
       : {
           color: chipColor(top),
           label: {
-            text: String(stack.chips.length),
+            text: String(stack.topRun()),
             color: ARCILLA_COLORS.contentInverse,
           },
         };
@@ -289,9 +289,11 @@ export function sortGameScreen<TCoord extends ICoord>({
 /**
  * The player drags the tray stack onto a cell. Each placement is shown as its
  * cascade steps, one at a readable cadence; in a transfer the moved chips fly from
- * their stack to the target . Then the screen tells the presenter
- * the resolution was shown (D-22). Dragging is off while a cascade is on
- * screen (RN-06), and the session rejects moves too. The drag uses
+ * their stack to the target. Then the screen tells the presenter
+ * the resolution was shown (D-22). While a cascade is on screen (RN-06), or
+ * once the game is over, the next stack cannot be lifted or dropped, and
+ * the session rejects moves too; the gesture itself stays enabled (#293).
+ * The drag uses
  * `react-native-gesture-handler`, which also works on the web build (D-24).
  */
 function SortGameView<TCoord extends ICoord>({
@@ -338,7 +340,10 @@ function SortGameView<TCoord extends ICoord>({
   const dragY = useSharedValue(0);
   const { cancelReturn, returnTo } = useDragReturn(dragX, dragY, reducedMotion);
   const [draggingTray, setDraggingTray] = useState(false);
-
+  // Whether this drag lifted the stack: false when it began during a
+  // cascade or after the game ended, so it moves and drops nothing (#293).
+  const lifted = useSharedValue(false);
+  const canDragShared = useSharedValue(!view.isResolving && !view.isOver);
   const trayCountStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: dragX.value }, { translateY: dragY.value }],
   }));
@@ -535,6 +540,7 @@ function SortGameView<TCoord extends ICoord>({
   );
 
   function startDrag() {
+    if (game.view.isResolving || game.view.isOver) return;
     playPlacementHaptics('grab');
     cancelReturn();
     setDraggingTray(true);
@@ -556,6 +562,10 @@ function SortGameView<TCoord extends ICoord>({
       dragY.value = 0;
       setDraggingTray(false);
     };
+    if (game.view.isResolving || game.view.isOver) {
+      clear();
+      return;
+    }
     const candidate = canceled ? null : resolveDrop.current({ x, y });
     if (candidate?.open && place(candidate.coord)) {
       clear();
@@ -571,7 +581,15 @@ function SortGameView<TCoord extends ICoord>({
   const dragActions = useRef({ startDrag, previewDrop, finishDrag });
   useLayoutEffect(() => {
     dragActions.current = { startDrag, previewDrop, finishDrag };
-  }, [startDrag, previewDrop, finishDrag]);
+    canDragShared.value = !view.isResolving && !view.isOver;
+  }, [
+    canDragShared,
+    finishDrag,
+    previewDrop,
+    startDrag,
+    view.isOver,
+    view.isResolving,
+  ]);
   const notifyStart = useCallback(() => dragActions.current.startDrag(), []);
   const notifyPreview = useCallback(
     (x: number, y: number) => dragActions.current.previewDrop(x, y),
@@ -584,19 +602,23 @@ function SortGameView<TCoord extends ICoord>({
   );
   const sampledX = useSharedValue(0);
   const sampledY = useSharedValue(0);
-  const canDrag = !view.isResolving && !view.isOver;
+  // Always enabled (#293): turning the handler off while a cascade resolves
+  // flips it in the middle of the drop, and on the web gesture-handler then
+  // loses the gesture, so the stack stays in the air or never drops again.
   const pan = useMemo(
     () =>
       Gesture.Pan()
         .minDistance(2)
         .maxPointers(1)
-        .enabled(canDrag)
         .onStart(() => {
+          lifted.value = canDragShared.value;
+          if (!lifted.value) return;
           sampledX.value = 0;
           sampledY.value = 0;
           scheduleOnRN(notifyStart);
         })
         .onUpdate(({ translationX, translationY }) => {
+          if (!lifted.value) return;
           dragX.value = translationX;
           dragY.value = translationY;
           if (
@@ -610,12 +632,17 @@ function SortGameView<TCoord extends ICoord>({
           }
         })
         .onEnd(({ translationX, translationY }, success) => {
+          if (!lifted.value) return;
           scheduleOnRN(notifyFinish, translationX, translationY, !success);
+        })
+        .onFinalize(() => {
+          lifted.value = false;
         }),
     [
-      canDrag,
+      canDragShared,
       dragX,
       dragY,
+      lifted,
       notifyFinish,
       notifyPreview,
       notifyStart,
@@ -735,9 +762,10 @@ function SortGameView<TCoord extends ICoord>({
               projection.cornersAt(center, CELL_SCALE * scale);
             // Top to bottom: a tall tower covers part of the cell above it (#249).
             const cellsTopToBottom = [...board]
-              .map(({ coord, chips }) => ({
+              .map(({ coord, chips, topRun }) => ({
                 coord,
                 chips,
+                topRun,
                 center: projection.centerOf(coord),
               }))
               .sort((a, b) => a.center.y - b.center.y);
@@ -832,13 +860,13 @@ function SortGameView<TCoord extends ICoord>({
                     },
                   ]}
                 >
-                  {cellsTopToBottom.map(({ coord, chips, center }) => (
+                  {cellsTopToBottom.map(({ coord, chips, topRun, center }) => (
                     <View
                       key={coord.key()}
                       accessibilityLabel={
                         chips === null
                           ? t.sort.emptyCell
-                          : t.sort.stack(chips.length)
+                          : t.sort.stack(chips.length, topRun)
                       }
                       style={[
                         styles.cell,
@@ -851,7 +879,7 @@ function SortGameView<TCoord extends ICoord>({
                       ]}
                     />
                   ))}
-                  {cellsTopToBottom.map(({ coord, chips, center }) =>
+                  {cellsTopToBottom.map(({ coord, chips, topRun, center }) =>
                     chips !== null && chips.length > 0 ? (
                       <StackCountLabel
                         key={`count-${coord.key()}`}
@@ -861,7 +889,7 @@ function SortGameView<TCoord extends ICoord>({
                           cellSize
                         }
                         size={cellSize}
-                        count={chips.length}
+                        count={topRun}
                       />
                     ) : null,
                   )}

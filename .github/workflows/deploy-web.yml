@@ -1,0 +1,89 @@
+# #230 (D-24): builds the web version of the game, the way iOS players reach
+# it, and publishes it to AWS: a private S3 bucket served by CloudFront, which
+# adds the COOP/COEP headers expo-sqlite needs. Setup: docs/web-hosting.md.
+name: Deploy Web
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - admin/**
+      - docs/**
+      - harness/**
+      - '**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel a deploy halfway through an upload; queue the next one instead.
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HUSKY: '0'
+      # Inlined into the bundle at build time; the public deployed API.
+      EXPO_PUBLIC_API_URL: https://hexablock-api.onrender.com/api/v1
+      # Read by the AWS CLI, preinstalled on the runner. An access key of the
+      # IAM user hexablock-web-deploy, allowed only to write this bucket and
+      # invalidate this distribution (the AWS Free plan blocks OIDC roles).
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: ${{ vars.AWS_REGION }}
+      WEB_BUCKET: ${{ vars.WEB_BUCKET }}
+      WEB_DISTRIBUTION_ID: ${{ vars.WEB_DISTRIBUTION_ID }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      # postinstall copies canvaskit.wasm (Skia) to public/.
+      - name: Install dependencies
+        run: npm ci
+      - name: Export the web build
+        run: npx expo export --platform web --output-dir dist
+      # Same check as the CI web job: never publish a site that cannot start.
+      - name: Check the site has its WebAssembly files
+        run: |
+          test -f dist/index.html
+          test -f dist/canvaskit.wasm
+          find dist/assets -name 'wa-sqlite*.wasm' | grep -q .
+      # Files under _expo/ and assets/ carry a content hash in their name, so
+      # browsers may keep them for a year. Browsers only compile WebAssembly
+      # served as application/wasm, so .wasm files get that type explicitly.
+      - name: Upload the hashed files
+        run: |
+          immutable='public, max-age=31536000, immutable'
+          aws s3 sync dist/_expo "s3://$WEB_BUCKET/_expo" --delete \
+            --cache-control "$immutable"
+          aws s3 sync dist/assets "s3://$WEB_BUCKET/assets" --delete \
+            --exclude '*.wasm' --cache-control "$immutable"
+          aws s3 sync dist/assets "s3://$WEB_BUCKET/assets" \
+            --exclude '*' --include '*.wasm' \
+            --content-type application/wasm --cache-control "$immutable"
+      # Uploaded after the hashed files, so the new index.html never points to
+      # a file that is not there yet. Their names never change, so browsers
+      # must ask for a new version on every visit.
+      - name: Upload the entry files
+        run: |
+          aws s3 cp dist/index.html "s3://$WEB_BUCKET/index.html" \
+            --cache-control no-cache
+          aws s3 cp dist/metadata.json "s3://$WEB_BUCKET/metadata.json" \
+            --cache-control no-cache
+          aws s3 cp dist/canvaskit.wasm "s3://$WEB_BUCKET/canvaskit.wasm" \
+            --content-type application/wasm --cache-control no-cache
+      # CloudFront keeps its own copies; drop them so players get this build.
+      - name: Clear the CloudFront cache
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id "$WEB_DISTRIBUTION_ID" --paths '/*'

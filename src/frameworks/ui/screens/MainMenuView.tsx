@@ -429,10 +429,14 @@ export function MainMenuView({
             >
               <Canvas
                 pointerEvents="none"
-                style={[
+                style={StyleSheet.flatten([
                   StyleSheet.absoluteFill,
-                  { width: stageWidth, height: stageHeight },
-                ]}
+                  {
+                    width: stageWidth,
+                    height: stageHeight,
+                    pointerEvents: 'none',
+                  },
+                ])}
               >
                 <Path
                   path={orbitPath}

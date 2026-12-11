@@ -1,27 +1,16 @@
-import { Axis } from '@domain/engine/geometry/axis';
-import { Direction } from '@domain/engine/geometry/direction';
-import { HexCoord } from '@domain/engine/hex/hex-coord';
-import {
-  HexAxis,
-  HexDirection,
-  HexGeometry,
-} from '@domain/engine/hex/hex-geometry';
-
-/** Inside a hexagonal board of radius 4 (61 cells) centred on the origin. */
-function insideRadius4(cell: HexCoord): boolean {
-  return Math.max(Math.abs(cell.q), Math.abs(cell.r), Math.abs(cell.s)) <= 4;
-}
-
-const keys = (cells: HexCoord[]): string[] => cells.map(String);
+import { HexGeometryTestAPI } from '@test/builders/hex-geometry/hex-geometry-test-api';
 
 describe('HexGeometry', () => {
   describe('directions and axes', () => {
-    it('should_declare_six_directions_and_three_axes_when_geometry_is_hexagonal', () => {
-      // Arrange / Act
-      const geometry = new HexGeometry();
+    it('should_declare_six_clockwise_directions_when_geometry_is_hexagonal', () => {
+      // Given
+      const api = new HexGeometryTestAPI();
 
-      // Assert
-      expect(geometry.directions.map(String)).toEqual([
+      // When
+      api.whenInspectingTheGeometry();
+
+      // Then
+      api.thenDirectionsAre([
         'EAST',
         'SOUTH_EAST',
         'SOUTH_WEST',
@@ -29,265 +18,385 @@ describe('HexGeometry', () => {
         'NORTH_WEST',
         'NORTH_EAST',
       ]);
-      expect(geometry.axes.map(String)).toEqual(['Q', 'R', 'S']);
     });
 
-    it('should_expose_origin_and_six_rotation_steps_when_geometry_is_hexagonal', () => {
-      // Arrange / Act
-      const geometry = new HexGeometry();
+    it('should_declare_three_cube_axes_when_geometry_is_hexagonal', () => {
+      // Given
+      const api = new HexGeometryTestAPI();
 
-      // Assert
-      expect(geometry.origin.equals(HexCoord.ORIGIN)).toBe(true);
-      expect(geometry.rotationSteps).toBe(6);
+      // When
+      api.whenInspectingTheGeometry();
+
+      // Then
+      api.thenAxesAre(['Q', 'R', 'S']);
+    });
+
+    it('should_expose_origin_at_zero_when_geometry_is_hexagonal', () => {
+      // Given
+      const api = new HexGeometryTestAPI();
+
+      // When
+      api.whenInspectingTheGeometry();
+
+      // Then
+      api.thenOriginIs(0, 0);
+    });
+
+    it('should_expose_six_rotation_steps_when_geometry_is_hexagonal', () => {
+      // Given
+      const api = new HexGeometryTestAPI();
+
+      // When
+      api.whenInspectingTheGeometry();
+
+      // Then
+      api.thenRotationStepsAre(6);
     });
 
     it('should_throw_when_direction_does_not_belong_to_geometry', () => {
-      // Arrange
-      const geometry = new HexGeometry();
-      const squareNorth = new Direction('NORTH');
+      // Given
+      const api = new HexGeometryTestAPI().givenCell(0, 0);
 
-      // Act
-      const move = () => geometry.neighbour(HexCoord.ORIGIN, squareNorth);
+      // When
+      api.whenMovingInForeignDirection('NORTH');
 
-      // Assert
-      expect(move).toThrow(RangeError);
+      // Then
+      api.thenItIsRefusedWith(RangeError);
     });
 
     it('should_throw_when_axis_does_not_belong_to_geometry', () => {
-      // Arrange
-      const geometry = new HexGeometry();
-      const squareRow = new Axis('ROW');
+      // Given
+      const api = new HexGeometryTestAPI().givenCell(0, 0);
 
-      // Act
-      const line = () => geometry.line(HexCoord.ORIGIN, squareRow, () => true);
+      // When
+      api.whenQueryingLineAlongForeignAxis('ROW');
 
-      // Assert
-      expect(line).toThrow(RangeError);
+      // Then
+      api.thenItIsRefusedWith(RangeError);
+    });
+
+    it('should_reject_direction_when_axis_is_expected', () => {
+      // Given
+      const api = new HexGeometryTestAPI().givenCell(0, 0);
+
+      // When
+      api.whenPassingDirectionWhereAxisIsExpected();
+
+      // Then: compile-time check enforced by `npm run typecheck`, plus runtime guard.
+      api.thenItIsRefusedWith(RangeError);
+    });
+
+    it('should_reject_axis_when_direction_is_expected', () => {
+      // Given
+      const api = new HexGeometryTestAPI().givenCell(0, 0);
+
+      // When
+      api.whenPassingAxisWhereDirectionIsExpected();
+
+      // Then: compile-time check enforced by `npm run typecheck`, plus runtime guard.
+      api.thenItIsRefusedWith(RangeError);
     });
   });
 
   describe('neighbours', () => {
     it.each([
-      [HexDirection.EAST, '3,-1'],
-      [HexDirection.SOUTH_EAST, '2,0'],
-      [HexDirection.SOUTH_WEST, '1,0'],
-      [HexDirection.WEST, '1,-1'],
-      [HexDirection.NORTH_WEST, '2,-2'],
-      [HexDirection.NORTH_EAST, '3,-2'],
-    ])(
-      'should_return_offset_cell_when_moving_one_step_in_each_direction (%s)',
+      ['EAST', '3,-1'],
+      ['SOUTH_EAST', '2,0'],
+      ['SOUTH_WEST', '1,0'],
+      ['WEST', '1,-1'],
+      ['NORTH_WEST', '2,-2'],
+      ['NORTH_EAST', '3,-2'],
+    ] as const)(
+      'should_return_offset_cell_when_moving_one_step_%s',
       (direction, expected) => {
-        // Arrange
-        const geometry = new HexGeometry();
-        const cell = new HexCoord(2, -1);
+        // Given
+        const api = new HexGeometryTestAPI().givenCell(2, -1);
 
-        // Act
-        const neighbour = geometry.neighbour(cell, direction);
+        // When
+        api.whenMovingOneStep(direction);
 
-        // Assert
-        expect(neighbour.toString()).toBe(expected);
+        // Then
+        api.thenResultCoordIs(expected);
       },
     );
 
     it('should_return_six_distinct_neighbours_when_cell_is_any_coord', () => {
-      // Arrange
-      const geometry = new HexGeometry();
-      const cell = new HexCoord(-3, 5);
+      // Given
+      const api = new HexGeometryTestAPI().givenCell(-3, 5);
 
-      // Act
-      const neighbours = geometry.neighbours(cell);
+      // When
+      api.whenQueryingNeighbours();
 
-      // Assert
-      expect(neighbours).toHaveLength(6);
-      expect(new Set(keys(neighbours)).size).toBe(6);
-      expect(neighbours.some((neighbour) => neighbour.equals(cell))).toBe(
-        false,
-      );
+      // Then
+      api
+        .thenResultListHasLength(6)
+        .thenResultListCellsAreDistinct()
+        .thenResultListExcludesSourceCell();
     });
   });
 
   describe('line', () => {
     it.each([
-      [HexAxis.R, '-4,0', '4,0'],
-      [HexAxis.Q, '0,-4', '0,4'],
-      [HexAxis.S, '-4,4', '4,-4'],
-    ])(
-      'should_return_nine_ordered_cells_when_line_crosses_centre_of_radius_4_board (%s)',
+      ['R', '-4,0', '4,0'],
+      ['Q', '0,-4', '0,4'],
+      ['S', '-4,4', '4,-4'],
+    ] as const)(
+      'should_return_nine_ordered_cells_when_line_crosses_centre_along_%s',
       (axis, first, last) => {
-        // Arrange
-        const geometry = new HexGeometry();
+        // Given
+        const api = new HexGeometryTestAPI()
+          .givenInsideRadius(4)
+          .givenCell(0, 0);
 
-        // Act
-        const line = geometry.line(HexCoord.ORIGIN, axis, insideRadius4);
+        // When
+        api.whenQueryingLineAlong(axis);
 
-        // Assert
-        expect(line).toHaveLength(9);
-        expect(line[0]?.toString()).toBe(first);
-        expect(line[8]?.toString()).toBe(last);
-        expect(line.some((cell) => cell.equals(HexCoord.ORIGIN))).toBe(true);
+        // Then
+        api
+          .thenResultListHasLength(9)
+          .thenResultListEndsAre(first, last)
+          .thenResultListIncludes(0, 0);
       },
     );
 
     it('should_return_five_cells_when_line_runs_along_edge_of_radius_4_board', () => {
-      // Arrange
-      const geometry = new HexGeometry();
-      const edgeCell = new HexCoord(2, -4);
+      // Given
+      const api = new HexGeometryTestAPI()
+        .givenInsideRadius(4)
+        .givenCell(2, -4);
 
-      // Act
-      const line = geometry.line(edgeCell, HexAxis.R, insideRadius4);
+      // When
+      api.whenQueryingLineAlong('R');
 
-      // Assert
-      expect(keys(line)).toEqual(['0,-4', '1,-4', '2,-4', '3,-4', '4,-4']);
+      // Then
+      api.thenResultListKeysAre(['0,-4', '1,-4', '2,-4', '3,-4', '4,-4']);
     });
 
     it('should_return_empty_line_when_coord_is_outside', () => {
-      // Arrange
-      const geometry = new HexGeometry();
-      const outside = new HexCoord(5, 0);
+      // Given
+      const api = new HexGeometryTestAPI().givenInsideRadius(4).givenCell(5, 0);
 
-      // Act
-      const line = geometry.line(outside, HexAxis.R, insideRadius4);
+      // When
+      api.whenQueryingLineAlong('R');
 
-      // Assert
-      expect(line).toEqual([]);
+      // Then
+      api.thenResultListIsEmpty();
     });
   });
 
   describe('ring', () => {
     it('should_return_only_centre_when_ring_radius_is_zero', () => {
-      // Arrange
-      const geometry = new HexGeometry();
-      const centre = new HexCoord(1, 1);
+      // Given
+      const api = new HexGeometryTestAPI().givenCell(1, 1);
 
-      // Act
-      const ring = geometry.ring(centre, 0);
+      // When
+      api.whenQueryingRing(0);
 
-      // Assert
-      expect(keys(ring)).toEqual(['1,1']);
+      // Then
+      api.thenResultListKeysAre(['1,1']);
     });
 
     it.each([1, 2, 3])(
-      'should_return_six_times_radius_cells_when_ring_radius_is_positive (%i)',
+      'should_return_six_times_radius_cells_when_ring_radius_is_%i',
       (radius) => {
-        // Arrange
-        const geometry = new HexGeometry();
+        // Given
+        const api = new HexGeometryTestAPI().givenCell(0, 0);
 
-        // Act
-        const ring = geometry.ring(HexCoord.ORIGIN, radius);
+        // When
+        api.whenQueryingRing(radius);
 
-        // Assert
-        expect(ring).toHaveLength(6 * radius);
-        expect(new Set(keys(ring)).size).toBe(6 * radius);
-        expect(
-          ring.every(
-            (cell) =>
-              Math.max(Math.abs(cell.q), Math.abs(cell.r), Math.abs(cell.s)) ===
-              radius,
-          ),
-        ).toBe(true);
+        // Then
+        api
+          .thenResultListHasLength(6 * radius)
+          .thenResultListCellsAreDistinct()
+          .thenEveryRingCellIsAtDistance(radius);
       },
     );
 
     it('should_return_neighbours_when_ring_radius_is_one', () => {
-      // Arrange
-      const geometry = new HexGeometry();
-      const centre = new HexCoord(2, -3);
+      // Given
+      const api = new HexGeometryTestAPI().givenCell(2, -3);
 
-      // Act
-      const ring = geometry.ring(centre, 1);
+      // When
+      api.whenQueryingRing(1);
 
-      // Assert
-      expect(keys(ring)).toEqual(keys(geometry.neighbours(centre)));
+      // Then
+      api.thenRingMatchesNeighboursOf(2, -3);
     });
 
-    it('should_throw_when_ring_radius_is_negative', () => {
-      // Arrange
-      const geometry = new HexGeometry();
+    it.each([
+      ['negative', -1],
+      ['not_an_integer', 1.5],
+    ] as const)('should_throw_when_ring_radius_is_%s', (_caseName, radius) => {
+      // Given
+      const api = new HexGeometryTestAPI().givenCell(0, 0);
 
-      // Act
-      const ring = () => geometry.ring(HexCoord.ORIGIN, -1);
+      // When
+      api.whenQueryingRing(radius);
 
-      // Assert
-      expect(ring).toThrow(RangeError);
+      // Then
+      api.thenItIsRefusedWith(RangeError);
     });
   });
 
   describe('rotate', () => {
     it('should_rotate_east_neighbour_to_south_east_when_rotating_one_step', () => {
-      // Arrange
-      const geometry = new HexGeometry();
-      const east = geometry.neighbour(HexCoord.ORIGIN, HexDirection.EAST);
+      // Given
+      const api = new HexGeometryTestAPI();
 
-      // Act
-      const rotated = geometry.rotate(east, 1);
+      // When
+      api.whenRotatingDirectionFromOrigin('EAST', 1);
 
-      // Assert
-      expect(rotated).toEqual(
-        geometry.neighbour(HexCoord.ORIGIN, HexDirection.SOUTH_EAST),
-      );
+      // Then
+      api.thenResultMatchesDirectionFromOrigin('SOUTH_EAST');
     });
 
     it('should_return_same_coord_when_rotating_six_steps', () => {
-      // Arrange
-      const geometry = new HexGeometry();
-      const cell = new HexCoord(3, -1);
+      // Given
+      const api = new HexGeometryTestAPI().givenCell(3, -1);
 
-      // Act
-      const rotated = geometry.rotate(cell, 6);
+      // When
+      api.whenRotating(6);
 
-      // Assert
-      expect(rotated).toEqual(cell);
+      // Then
+      api.thenResultMatchesOriginalCell();
     });
 
     it('should_rotate_counter_clockwise_when_steps_are_negative', () => {
-      // Arrange
-      const geometry = new HexGeometry();
-      const cell = new HexCoord(3, -1);
+      // Given
+      const api = new HexGeometryTestAPI().givenCell(3, -1);
 
-      // Act
-      const rotated = geometry.rotate(cell, -1);
+      // When
+      api.whenRotatingAndReversing(-1, 5);
 
-      // Assert
-      expect(geometry.rotate(rotated, 1)).toEqual(cell);
-      expect(rotated).toEqual(geometry.rotate(cell, 5));
+      // Then
+      api.thenRoundTripMatchesOriginalCell().thenResultMatchesEquivalentTurn();
     });
 
     it('should_throw_when_rotation_steps_are_not_an_integer', () => {
-      // Arrange
-      const geometry = new HexGeometry();
+      // Given
+      const api = new HexGeometryTestAPI().givenCell(0, 0);
 
-      // Act
-      const rotate = () => geometry.rotate(HexCoord.ORIGIN, 1.5);
+      // When
+      api.whenRotating(1.5);
 
-      // Assert
-      expect(rotate).toThrow(RangeError);
+      // Then
+      api.thenItIsRefusedWith(RangeError);
     });
 
     it('should_rotate_around_centre_when_centre_is_given', () => {
-      // Arrange
-      const geometry = new HexGeometry();
-      const centre = new HexCoord(2, 3);
-      const eastOfCentre = new HexCoord(3, 3);
+      // Given
+      const api = new HexGeometryTestAPI().givenCell(3, 3);
 
-      // Act
-      const rotated = geometry.rotate(eastOfCentre, 1, centre);
+      // When
+      api.whenRotating(1, [2, 3]);
 
-      // Assert
-      expect(rotated.toString()).toBe('2,4');
+      // Then
+      api.thenResultCoordIs('2,4');
     });
   });
+
   describe('translate', () => {
     it('should_move_cell_by_offset_when_translating', () => {
-      // Arrange
-      const geometry = new HexGeometry();
-      const from = new HexCoord(0, 0);
-      const to = new HexCoord(3, -2);
+      // Given
+      const api = new HexGeometryTestAPI().givenCell(1, 1);
 
-      // Act
-      const moved = geometry.translate(new HexCoord(1, 1), from, to);
+      // When
+      api.whenTranslating([0, 0], [3, -2]);
 
-      // Assert
-      expect(moved).toEqual(new HexCoord(4, -1));
+      // Then
+      api.thenResultCoordIs('4,-1');
+    });
+  });
+
+  describe('coordinates', () => {
+    it('should_be_equal_when_coords_have_same_q_and_r', () => {
+      // Given
+      const api = new HexGeometryTestAPI().givenCoords([2, -1], [2, -1]);
+
+      // When
+      api.whenComparingCoords();
+
+      // Then
+      api.thenCoordsAreEqual();
+    });
+
+    it.each([
+      ['q_differs', [2, -1] as const, [3, -1] as const],
+      ['r_differs', [2, -1] as const, [2, 0] as const],
+    ])(
+      'should_not_be_equal_when_hex_coords_differ_on_%s',
+      (_axis, first, second) => {
+        // Given
+        const api = new HexGeometryTestAPI().givenCoords(first, second);
+
+        // When
+        api.whenComparingCoords();
+
+        // Then
+        api.thenCoordsAreNotEqual();
+      },
+    );
+
+    it('should_derive_s_when_coord_is_created', () => {
+      // Given
+      const api = new HexGeometryTestAPI();
+
+      // When
+      api.whenCreatingCoord(3, -1);
+
+      // Then
+      api.thenDerivedSIs(-2);
+    });
+
+    it.each([
+      ['q', 0.5, 1],
+      ['r', 1, 0.5],
+    ] as const)(
+      'should_throw_when_%s_component_is_not_an_integer',
+      (_component, q, r) => {
+        // Given
+        const api = new HexGeometryTestAPI();
+
+        // When
+        api.whenCreatingCoord(q, r);
+
+        // Then
+        api.thenItIsRefusedWith(RangeError);
+      },
+    );
+
+    it('should_store_zero_when_component_is_negative_zero', () => {
+      // Given
+      const api = new HexGeometryTestAPI();
+
+      // When
+      api.whenCreatingCoord(-0, -0);
+
+      // Then
+      api.thenNegativeZeroIsNormalised();
+    });
+
+    it('should_accept_only_hex_coords_when_comparing_for_equality', () => {
+      // Given
+      const api = new HexGeometryTestAPI();
+
+      // When
+      api.whenComparingHexCoordWithForeignICoord();
+
+      // Then: compile-time check enforced by `npm run typecheck`.
+      api.thenForeignEqualsIsRejectedAtCompileTime();
+    });
+
+    it('should_reject_values_without_key_when_icoord_is_expected', () => {
+      // Given
+      const api = new HexGeometryTestAPI();
+
+      // When
+      api.whenPassingValuesWithoutKeyAsICoord();
+
+      // Then: compile-time checks enforced by `npm run typecheck`.
+      api.thenValuesWithoutKeyAreRejected();
     });
   });
 });

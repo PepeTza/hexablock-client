@@ -1,267 +1,237 @@
-import { Axis } from '@domain/engine/geometry/axis';
-import type { IBoardGeometry } from '@domain/engine/geometry/board-geometry';
-import type { ICoord } from '@domain/engine/geometry/coord';
-import { Direction } from '@domain/engine/geometry/direction';
-import { HexCoord } from '@domain/engine/hex/hex-coord';
-import { HexAxis, HexGeometry } from '@domain/engine/hex/hex-geometry';
-import { Board } from '@domain/engine/board/board';
-import type { HexBoard } from '@domain/engine/hex/hex-board';
-import { BoardShape } from '@domain/engine/board/board-shape';
-
-// Test cell types, shaped like the real ones that arrive with each variant:
-// Color (Lines), PieceId (Fit), ColorStack (Sort) and Tile (Merge).
-type TestColor = 'red' | 'blue';
-type TestPieceId = number;
-class TestColorStack {
-  constructor(readonly chips: readonly TestColor[]) {}
-}
-class TestTile {
-  constructor(readonly value: number) {}
-}
-
-class TestCubeCoord implements ICoord {
-  constructor(
-    readonly x: number,
-    readonly y: number,
-    readonly z: number,
-  ) {}
-
-  key(): string {
-    return `${this.x},${this.y},${this.z}`;
-  }
-}
-
-const CubeAxisZ = new Axis('Z');
-const CubeDirection = Object.freeze({
-  POS_X: new Direction('+X'),
-  NEG_X: new Direction('-X'),
-  POS_Y: new Direction('+Y'),
-  NEG_Y: new Direction('-Y'),
-  POS_Z: new Direction('+Z'),
-  NEG_Z: new Direction('-Z'),
-});
-
-class TestCubeGeometry implements IBoardGeometry<TestCubeCoord> {
-  readonly origin = new TestCubeCoord(0, 0, 0);
-  readonly directions = [
-    CubeDirection.POS_X,
-    CubeDirection.NEG_X,
-    CubeDirection.POS_Y,
-    CubeDirection.NEG_Y,
-    CubeDirection.POS_Z,
-    CubeDirection.NEG_Z,
-  ];
-  readonly axes = [CubeAxisZ];
-
-  neighbour(coord: TestCubeCoord, direction: Direction): TestCubeCoord {
-    switch (direction) {
-      case CubeDirection.POS_X:
-        return new TestCubeCoord(coord.x + 1, coord.y, coord.z);
-      case CubeDirection.NEG_X:
-        return new TestCubeCoord(coord.x - 1, coord.y, coord.z);
-      case CubeDirection.POS_Y:
-        return new TestCubeCoord(coord.x, coord.y + 1, coord.z);
-      case CubeDirection.NEG_Y:
-        return new TestCubeCoord(coord.x, coord.y - 1, coord.z);
-      case CubeDirection.POS_Z:
-        return new TestCubeCoord(coord.x, coord.y, coord.z + 1);
-      case CubeDirection.NEG_Z:
-        return new TestCubeCoord(coord.x, coord.y, coord.z - 1);
-      default:
-        throw new RangeError(`Unknown cube direction: ${String(direction)}`);
-    }
-  }
-
-  neighbours(coord: TestCubeCoord): TestCubeCoord[] {
-    return this.directions.map((dir) => this.neighbour(coord, dir));
-  }
-
-  line(
-    coord: TestCubeCoord,
-    axis: Axis,
-    isInside: (cell: TestCubeCoord) => boolean,
-  ): TestCubeCoord[] {
-    if (axis !== CubeAxisZ || !isInside(coord)) {
-      return [];
-    }
-    let start = coord;
-    while (isInside(this.neighbour(start, CubeDirection.NEG_Z))) {
-      start = this.neighbour(start, CubeDirection.NEG_Z);
-    }
-    const cells: TestCubeCoord[] = [];
-    for (
-      let cell = start;
-      isInside(cell);
-      cell = this.neighbour(cell, CubeDirection.POS_Z)
-    ) {
-      cells.push(cell);
-    }
-    return cells;
-  }
-
-  translate(
-    coord: TestCubeCoord,
-    from: TestCubeCoord,
-    to: TestCubeCoord,
-  ): TestCubeCoord {
-    return new TestCubeCoord(
-      coord.x - from.x + to.x,
-      coord.y - from.y + to.y,
-      coord.z - from.z + to.z,
-    );
-  }
-
-  ring(centre: TestCubeCoord, radius: number): TestCubeCoord[] {
-    if (radius === 0) {
-      return [centre];
-    }
-    return this.directions.map((dir) => {
-      let cell = centre;
-      for (let step = 0; step < radius; step++) {
-        cell = this.neighbour(cell, dir);
-      }
-      return cell;
-    });
-  }
-}
-
-const geometry = new HexGeometry();
-
-function radiusBoard<TCell extends NonNullable<unknown>>(
-  radius: number,
-): HexBoard<TCell> {
-  return new Board<TCell, HexCoord>(
-    BoardShape.ofRadius(geometry, radius),
-    geometry,
-  );
-}
-
-function storesCell<TCell extends NonNullable<unknown>>(cell: TCell): void {
-  // Arrange
-  const board = radiusBoard<TCell>(4);
-  const coord = new HexCoord(1, -2);
-
-  // Act
-  board.place(coord, cell);
-
-  // Assert
-  expect(board.cellAt(coord)).toBe(cell);
-  expect(board.isEmpty(coord)).toBe(false);
-}
+import { BoardTestAPI } from '@test/builders/board/board-test-api';
 
 describe('Board', () => {
+  describe('shapes', () => {
+    it('should_have_61_distinct_cells_when_radius_is_4', () => {
+      // Given
+      const api = new BoardTestAPI().givenARadius(4);
+
+      // When
+      api.whenCreatingTheBoard();
+
+      // Then
+      api.thenTheShapeSizeIs(61).thenTheBoardHasDistinctCells(61);
+    });
+
+    it('should_have_19_cells_bounded_by_radius_when_radius_is_2', () => {
+      // Given
+      const api = new BoardTestAPI().givenARadius(2);
+
+      // When
+      api.whenCreatingTheBoard();
+
+      // Then
+      api
+        .thenTheShapeSizeIs(19)
+        .thenItContainsHexCell(2, -2)
+        .thenItDoesNotContainHexCell(3, 0);
+    });
+
+    it.each([
+      ['negative', -1],
+      ['not_an_integer', 1.5],
+    ] as const)('should_throw_when_radius_is_%s', (_caseName, radius) => {
+      // Given
+      const api = new BoardTestAPI().givenARadius(radius);
+
+      // When
+      api.whenCreatingTheBoard();
+
+      // Then
+      api.thenItIsRefusedWith(RangeError);
+    });
+
+    it('should_contain_only_given_cells_when_shape_is_free_form', () => {
+      // Given
+      const api = new BoardTestAPI().givenAFreeFormShape(
+        [0, 0],
+        [1, 0],
+        [5, -3],
+      );
+
+      // When
+      api.whenCreatingTheBoard();
+
+      // Then
+      api
+        .thenTheShapeSizeIs(3)
+        .thenItContainsHexCell(5, -3)
+        .thenItDoesNotContainHexCell(2, 0);
+    });
+
+    it('should_ignore_duplicates_when_free_form_repeats_a_coord', () => {
+      // Given
+      const api = new BoardTestAPI().givenAFreeFormShape(
+        [0, 0],
+        [1, 0],
+        [0, 0],
+      );
+
+      // When
+      api.whenCreatingTheBoard();
+
+      // Then
+      api.thenTheShapeSizeIs(2);
+    });
+
+    it('should_throw_when_free_form_shape_is_empty', () => {
+      // Given
+      const api = new BoardTestAPI().givenAFreeFormShape();
+
+      // When
+      api.whenCreatingTheBoard();
+
+      // Then
+      api.thenItIsRefusedWith(RangeError);
+    });
+
+    it('should_keep_every_cell_inside_when_rotating_hexagon_shape', () => {
+      // Given
+      const api = new BoardTestAPI().givenARadius(4);
+
+      // When
+      api.whenRotatingEveryShapeCell(1);
+
+      // Then
+      api.thenAllRotatedCellsStayInside();
+    });
+
+    it('should_leave_shape_when_rotating_free_form_cell', () => {
+      // Given
+      const api = new BoardTestAPI().givenAFreeFormShape([0, 0], [1, 0]);
+
+      // When
+      api.whenRotatingCell(1, 0, 1);
+
+      // Then
+      api.thenNoRotatedCellStaysInside();
+    });
+  });
+
   describe('cells', () => {
-    it('should_store_cell_when_set_inside_board (Color)', () => {
-      storesCell<TestColor>('red');
-    });
+    it.each(['color', 'piece-id', 'color-stack', 'tile'] as const)(
+      'should_store_cell_when_set_inside_board_for_%s',
+      (cellKind) => {
+        // Given
+        const api = new BoardTestAPI().givenARadius(4);
 
-    it('should_store_cell_when_set_inside_board (PieceId)', () => {
-      storesCell<TestPieceId>(7);
-    });
+        // When
+        api.whenPlacingSampleCell(cellKind, 1, -2);
 
-    it('should_store_cell_when_set_inside_board (ColorStack)', () => {
-      storesCell<TestColorStack>(new TestColorStack(['red', 'blue']));
-    });
-
-    it('should_store_cell_when_set_inside_board (Tile)', () => {
-      storesCell<TestTile>(new TestTile(2048));
-    });
+        // Then
+        api.thenThePlacedSampleIsStoredAt(1, -2);
+      },
+    );
 
     it('should_be_empty_when_board_is_new', () => {
-      // Arrange / Act
-      const board = radiusBoard<TestColor>(2);
+      // Given
+      const api = new BoardTestAPI().givenARadius(2);
 
-      // Assert
-      expect(board.shape.coords.every((coord) => board.isEmpty(coord))).toBe(
-        true,
-      );
+      // When
+      api.whenCreatingTheBoard();
+
+      // Then
+      api.thenEveryCellIsEmpty();
     });
 
     it('should_be_empty_when_cell_is_cleared', () => {
-      // Arrange
-      const board = radiusBoard<TestColor>(2);
-      board.place(HexCoord.ORIGIN, 'blue');
+      // Given
+      const api = new BoardTestAPI().givenARadius(2).givenACellAt(0, 0, 'blue');
 
-      // Act
-      board.remove(HexCoord.ORIGIN);
+      // When
+      api.whenRemoving(0, 0);
 
-      // Assert
-      expect(board.cellAt(HexCoord.ORIGIN)).toBeUndefined();
+      // Then
+      api.thenTheCellIsEmpty(0, 0).thenTheHexCellIsEmpty(0, 0);
     });
 
     it('should_throw_when_setting_cell_outside_board', () => {
-      // Arrange
-      const board = radiusBoard<TestColor>(2);
+      // Given
+      const api = new BoardTestAPI().givenARadius(2);
 
-      // Act
-      const place = () => board.place(new HexCoord(3, 0), 'red');
+      // When
+      api.whenPlacing(3, 0, 'red');
 
-      // Assert
-      expect(place).toThrow(RangeError);
+      // Then
+      api.thenItIsRefusedWith(RangeError);
     });
 
     it('should_throw_when_reading_cell_outside_board', () => {
-      // Arrange
-      const board = radiusBoard<TestColor>(2);
+      // Given
+      const api = new BoardTestAPI().givenARadius(2);
 
-      // Act
-      const read = () => board.cellAt(new HexCoord(0, 3));
+      // When
+      api.whenReading(0, 3);
 
-      // Assert
-      expect(read).toThrow(RangeError);
+      // Then
+      api.thenItIsRefusedWith(RangeError);
+    });
+
+    it('should_throw_when_removing_cell_outside_board', () => {
+      // Given
+      const api = new BoardTestAPI().givenARadius(2);
+
+      // When
+      api.whenRemoving(0, 3);
+
+      // Then
+      api.thenItIsRefusedWith(RangeError);
     });
   });
 
   describe('neighbourhood and axes', () => {
     it('should_return_six_neighbours_when_cell_is_centre', () => {
-      // Arrange
-      const board = radiusBoard<TestColor>(4);
+      // Given
+      const api = new BoardTestAPI().givenARadius(4);
 
-      // Act
-      const neighbours = board.neighbours(HexCoord.ORIGIN);
+      // When
+      api.whenQueryingNeighbours(0, 0);
 
-      // Assert
-      expect(neighbours).toHaveLength(6);
+      // Then
+      api.thenNeighbourCountIs(6);
     });
 
     it('should_return_three_neighbours_when_cell_is_corner_of_radius_4_board', () => {
-      // Arrange
-      const board = radiusBoard<TestColor>(4);
+      // Given
+      const api = new BoardTestAPI().givenARadius(4);
 
-      // Act
-      const neighbours = board.neighbours(new HexCoord(4, 0));
+      // When
+      api.whenQueryingNeighbours(4, 0);
 
-      // Assert
-      expect(neighbours.map(String).sort()).toEqual(['3,0', '3,1', '4,-1']);
+      // Then
+      api.thenSortedNeighboursAre(['3,0', '3,1', '4,-1']);
     });
 
-    it.each([HexAxis.Q, HexAxis.R, HexAxis.S])(
-      'should_return_nine_lines_per_axis_when_board_has_radius_4 (%s)',
+    it.each(['Q', 'R', 'S'] as const)(
+      'should_return_nine_lines_covering_61_cells_when_board_has_radius_4_along_%s',
       (axis) => {
-        // Arrange
-        const board = radiusBoard<TestColor>(4);
+        // Given
+        const api = new BoardTestAPI().givenARadius(4);
 
-        // Act
-        const lines = board.lines(axis);
+        // When
+        api.whenQueryingLines(axis);
 
-        // Assert
-        expect(lines.map((line) => line.length).sort()).toEqual([
-          5, 5, 6, 6, 7, 7, 8, 8, 9,
-        ]);
-        expect(new Set(lines.flat().map(String)).size).toBe(61);
+        // Then
+        api
+          .thenLineLengthsSortedAre([5, 5, 6, 6, 7, 7, 8, 8, 9])
+          .thenLinesCoverDistinctCells(61);
       },
     );
 
     it('should_stop_line_at_gap_when_shape_is_free_form', () => {
-      // Arrange: one row with a gap at (2, 0)
-      const shape = BoardShape.of([0, 1, 3, 4].map((q) => new HexCoord(q, 0)));
-      const board = new Board<TestPieceId, HexCoord>(shape, geometry);
+      // Given: one row with a gap at (2, 0).
+      const api = new BoardTestAPI().givenAFreeFormShape(
+        [0, 0],
+        [1, 0],
+        [3, 0],
+        [4, 0],
+      );
 
-      // Act
-      const lines = board.lines(HexAxis.R);
+      // When
+      api.whenQueryingLines('R');
 
-      // Assert
-      expect(lines.map((line) => line.map(String))).toEqual([
+      // Then
+      api.thenTheLinesAre([
         ['0,0', '1,0'],
         ['3,0', '4,0'],
       ]);
@@ -270,43 +240,71 @@ describe('Board', () => {
 
   describe('clone', () => {
     it('should_not_change_original_when_clone_is_modified', () => {
-      // Arrange
-      const original = radiusBoard<TestTile>(2);
-      const tile = new TestTile(4);
-      original.place(HexCoord.ORIGIN, tile);
+      // Given
+      const api = new BoardTestAPI().givenARadius(2).givenATileAt(0, 0, 4);
 
-      // Act
-      const copy = original.clone();
-      copy.remove(HexCoord.ORIGIN);
-      copy.place(new HexCoord(1, 0), new TestTile(2));
+      // When
+      api.whenCloningAndModifying([0, 0], [1, 0]);
 
-      // Assert
-      expect(original.cellAt(HexCoord.ORIGIN)).toBe(tile);
-      expect(original.isEmpty(new HexCoord(1, 0))).toBe(true);
-      expect(copy.isEmpty(HexCoord.ORIGIN)).toBe(true);
+      // Then
+      api
+        .thenTheCloneStartedWithTheOriginalCellAt(0, 0)
+        .thenTheOriginalKeptItsInitialCellAt(0, 0)
+        .thenTheHexCellIsEmpty(1, 0)
+        .thenTheCloneCellIsEmpty(0, 0);
     });
   });
 
   describe('3D coordinate independence', () => {
-    it('should_operate_board_with_3d_test_coord_when_custom_geometry_is_injected', () => {
-      // Arrange
-      const cubeGeometry = new TestCubeGeometry();
-      const shape = BoardShape.ofRadius(cubeGeometry, 1);
-      const board = new Board<TestColor, TestCubeCoord>(shape, cubeGeometry);
-      const top = new TestCubeCoord(0, 0, 1);
+    it('should_build_shape_from_custom_coord_geometry_when_not_hexagonal', () => {
+      // Given
+      const api = new BoardTestAPI().givenACubeBoardOfRadius(1);
 
-      // Act
-      board.place(top, 'red');
-      const copy = board.clone();
-      copy.remove(top);
-      const centreNeighbours = board.neighbours(cubeGeometry.origin);
-      const zLines = board.lines(CubeAxisZ);
+      // When
+      api.whenCreatingTheBoard();
 
-      // Assert
-      expect(board.cellAt(top)).toBe('red');
-      expect(copy.isEmpty(top)).toBe(true);
-      expect(centreNeighbours).toHaveLength(6);
-      expect(zLines.some((line) => line.length === 3)).toBe(true);
+      // Then
+      api
+        .thenTheShapeSizeIs(7)
+        .thenItContainsCubeCell(0, 0, 1)
+        .thenItDoesNotContainCubeCell(1, 1, 1);
+    });
+
+    it('should_keep_original_when_cloned_on_3d_cube_board', () => {
+      // Given
+      const api = new BoardTestAPI()
+        .givenACubeBoardOfRadius(1)
+        .givenACubeCellAt(0, 0, 1, 'red');
+
+      // When
+      api.whenCloningCubeAndRemoving(0, 0, 1);
+
+      // Then
+      api
+        .thenTheCubeOriginalStillHas(0, 0, 1, 'red')
+        .thenTheCubeCloneCellIsEmpty(0, 0, 1);
+    });
+
+    it('should_find_neighbours_when_3d_cube_geometry_is_injected', () => {
+      // Given
+      const api = new BoardTestAPI().givenACubeBoardOfRadius(1);
+
+      // When
+      api.whenQueryingCubeNeighbours();
+
+      // Then
+      api.thenNeighbourCountIs(6);
+    });
+
+    it('should_find_lines_when_3d_cube_geometry_is_injected', () => {
+      // Given
+      const api = new BoardTestAPI().givenACubeBoardOfRadius(1);
+
+      // When
+      api.whenQueryingCubeLines();
+
+      // Then
+      api.thenIncludesALineOfLength(3);
     });
   });
 });

@@ -161,8 +161,10 @@ export const ENGLISH: Messages = {
     dropOnBoard: 'Drop the stack on a cell of the board.',
     goals: (goals, target) => `Goals: ${goals} / ${target}`,
     emptyCell: 'Empty cell',
-    stack: (chips) =>
-      chips === 1 ? 'Stack of 1 chip' : `Stack of ${chips} chips`,
+    stack: (chips, topRun) =>
+      chips === 1
+        ? 'Stack of 1 chip'
+        : `Stack of ${chips} chips, ${topRun} on top`,
     nextStack: 'Next stack',
     nextStackHint: 'Next stack, drag it onto the board',
   },

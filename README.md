@@ -206,6 +206,7 @@ their code. Each one is also cited in a comment in the file that uses it.
 | SQLite, ["PRAGMA user_version"](https://www.sqlite.org/pragma.html#pragma_user_version) | The schema version kept in the database file, so each migration runs once per phone | `src/adapters/persistence/sqlite-schema.ts` |
 | Expo, ["SQLite"](https://docs.expo.dev/versions/latest/sdk/sqlite/) (`withTransactionAsync`, `withExclusiveTransactionAsync`) | Other queries can enter an open transaction, and the exclusive one fails writes that arrive meanwhile; why statements take turns | `src/frameworks/storage/expo-sqlite-database.ts` |
 | React Native Skia, ["Web Support"](https://github.com/Shopify/react-native-skia/blob/main/apps/docs/docs/getting-started/web.mdx) | How Skia runs on the web: `canvaskit.wasm` (2.9 MB gzipped), `setup-skia-web`, loading Skia before the screens that use it | `docs/architecture.md` §10 D-24 |
+| MDN, ["SharedArrayBuffer: Security requirements"](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer#security_requirements) | Why the web build must be cross-origin isolated (COOP `same-origin`, COEP `require-corp`) for `expo-sqlite` on the web | `docs/web-hosting.md` §2, `docs/architecture.md` §10 D-33 |
 
 ### Third-party assets
 

@@ -42,6 +42,11 @@ export type SortGameSession<TCoord extends ICoord> = GameEngine<
 export interface SortCellView<TCoord extends ICoord> {
   readonly coord: TCoord;
   readonly chips: readonly number[] | null;
+  /**
+   * The top run the goal counts (RN-23), shown above the stack so the
+   * player sees how many chips are missing; `0` on an empty cell.
+   */
+  readonly topRun: number;
 }
 
 /** One board the screen shows while a placement resolves (RN-06). */
@@ -230,6 +235,7 @@ function toFrameView<TCoord extends ICoord>(
   return cells.map(({ coord, stack }) => ({
     coord,
     chips: stack?.chips ?? null,
+    topRun: stack?.topRun() ?? 0,
   }));
 }
 

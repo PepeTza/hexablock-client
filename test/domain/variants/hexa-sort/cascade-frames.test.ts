@@ -88,6 +88,23 @@ describe('cascadeFrames', () => {
     ]);
   });
 
+  it('should_show_the_rest_when_a_goal_leaves_chips_below', () => {
+    // Arrange: a goal of two chips on a stack with a blue below.
+    const cells = [{ coord: EAST, stack: ColorStack.of([1, 0, 0]) }];
+    const events: SortEvent<HexCoord>[] = [
+      { type: 'GoalCompleted', at: EAST, color: 0, chips: 2 },
+    ];
+
+    // Act
+    const frames = cascadeFrames(cells, null, events);
+
+    // Assert: the run leaves; the blue stays on the cell.
+    expect(frames.map(chipsOf)).toEqual([
+      { [EAST.key()]: [1, 0, 0] },
+      { [EAST.key()]: [1] },
+    ]);
+  });
+
   it('should_clear_the_cell_when_a_goal_completes', () => {
     // Arrange
     const cells = [{ coord: EAST, stack: ColorStack.of([0, 0]) }];

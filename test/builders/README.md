@@ -1,0 +1,51 @@
+# Testing API (`test/builders/`)
+
+Start here when you write or read a test. The rules are in
+[`CONTRIBUTING.md` §5](../../CONTRIBUTING.md#5-tests) and the
+[`aaa-test` skill](../../.claude/skills/aaa-test/SKILL.md).
+
+Every test is built from three levels, each with one responsibility:
+
+| Level | Answers | Lives in |
+| --- | --- | --- |
+| **Object Mother** | _Who_ or _what_ do we play with? | `<topic>/<name>-mother.ts` |
+| **Testing API** | _How_ is the scenario set up and checked? | `<topic>/<name>-test-api.ts` |
+| **Clean `it`** | _Which_ behaviour is protected? | `test/<layer>/...` |
+
+## Layout
+
+- `<topic>/`: one folder per aggregate or use case, holding its Mother(s)
+  and its Testing API. The test file imports only from here.
+- `fakes/`: hand-written port fakes shared by several Testing APIs. A fake
+  works (in memory) and is asked for its final state, never for the calls it
+  received.
+
+## Topics
+
+| Folder | Testing API | Mothers | Used by |
+| --- | --- | --- | --- |
+| [`auth-session/`](./auth-session/) | `WebAuthSessionTestAPI` | `AuthSessionMother` | `test/frameworks/web-auth-session-store.test.ts` |
+| [`board/`](./board/) | `BoardTestAPI` | `BoardMother` (3D cube geometry in `cube-geometry.ts`) | `test/domain/engine/board/board.test.ts` |
+| [`exception-handling/`](./exception-handling/) | `ExceptionHandlingTestAPI` (fakes `ScriptedCommandService`, `ScriptedAsyncCommandService`) | — | `test/application/aspects/exception-handling-decorator.test.ts` |
+| [`finish-game/`](./finish-game/) | `FinishGameTestAPI` | `FinishedGameMother` | `test/application/use-cases/finish-game.test.ts` |
+| [`game-session/`](./game-session/) | `GameSessionTestAPI`, `DealingGameTestAPI`, `GameRulesTestAPI`, `PlayClockTestAPI` | `GameSessionMother` (test variants in `test-variants.ts`) | `test/domain/engine/game/*.test.ts`, `test/domain/engine/pieces/piece-source.test.ts` |
+| [`game-result/`](./game-result/) | `GameResultTestAPI` | `GameResultMother` | `test/adapters/presentation/game-result/game-result-presenter.test.ts` |
+| [`hex-geometry/`](./hex-geometry/) | `HexGeometryTestAPI` | `HexGeometryMother` | `test/domain/engine/hex/hex-geometry.test.ts` |
+| [`level-builder/`](./level-builder/) | `LevelBuilderTestAPI` | `LevelDataMother` | `test/domain/content/level-builder.test.ts` |
+| [`lines-game/`](./lines-game/) | `LinesGameTestAPI`, `LinesPositionTestAPI`, `LinesScoringTestAPI`, `LinesVariantFactoryTestAPI` | `LinesGameMother`, `LinesPositionMother` (two-cell line geometry in `two-cell-geometry.ts`) | `test/domain/variants/hexa-lines/lines-game.test.ts` |
+| [`merge-game/`](./merge-game/) | `MergeGameTestAPI`, `MergeLineTestAPI`, `MergeVariantFactoryTestAPI` | `MergeGameMother`, `MergeLineMother` | `test/domain/variants/hexa-merge/hexa-merge-game.test.ts` |
+| [`piece-catalog/`](./piece-catalog/) | `PieceCatalogTestAPI` | `PieceCatalogMother` | `test/domain/engine/pieces/piece-catalog.test.ts`, `test/domain/engine/hex/hex-piece-catalog.test.ts` |
+| [`piece-source/`](./piece-source/) | `PieceSourceTestAPI` | `PieceSourceMother` | `test/domain/engine/pieces/piece-source.test.ts` |
+| [`player-progress/`](./player-progress/) | `PlayerProgressTestAPI` | `PlayerProgressMother` | `test/domain/progress/player-progress.test.ts`, `finish-game/`, `merge-game/`, `lines-game/` |
+| [`variant-registry/`](./variant-registry/) | `VariantRegistryTestAPI` | `VariantFactoryMother` | `test/domain/engine/game/variant-factory.test.ts` |
+
+Shared fakes in [`fakes/`](./fakes/): `InMemoryProgressRepository`,
+`InMemoryProgressSyncQueue`, `InMemoryScoreSubmissionQueue`,
+`FixedSessionProvider`, `RecordingEventBus`, `RecordingLogger`, `FakeClock`.
+
+## Not migrated yet (#281)
+
+The flat files in this folder (`*-test-builder.ts`, `api-contract-mother.ts`,
+`square-geometry.ts`, `node-sqlite-database.ts`, …) predate the three-level structure. Each layer's
+migration moves the files it uses into a topic folder or `fakes/`; until
+then, do not add new flat files.
