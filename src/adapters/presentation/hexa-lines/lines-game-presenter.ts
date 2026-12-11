@@ -49,9 +49,24 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
     clock: IClock,
   ) {
     this.playClock = new PlayClock(game, clock);
+    game.subscribe((event) => {
+      if (event.type === 'LineCleared') this.clearCount += event.linesCleared;
+    });
     this.controls = new GameSessionControls(game, () =>
       this.finish(this.summary(quitReason(game))),
     );
+  }
+
+  private clearCount = 0;
+
+  get lastClear(): number {
+    return this.clearCount;
+  }
+
+  private readonly placedSlots = new Map<string, number>();
+
+  placedSlot(coord: TCoord): number | undefined {
+    return this.placedSlots.get(coord.key());
   }
 
   get view() {
@@ -62,6 +77,7 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
       })),
       tray: this.game.state.tray.map((piece) => piece?.cells() ?? null),
       score: this.game.state.score,
+      streak: this.game.state.streak,
     };
   }
 
@@ -70,8 +86,14 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
   }
 
   place(slot: number, anchor: TCoord): boolean {
+    const cells = this.game.state.tray[slot]?.cellsAt(anchor) ?? [];
+    this.clearCount = 0;
     const result = this.game.applyMove({ slot, anchor });
     if (result.kind !== 'applied') return false;
+    for (const cell of cells) this.placedSlots.set(cell.key(), slot);
+    for (const cell of this.game.board.shape.coords) {
+      if (this.game.board.isEmpty(cell)) this.placedSlots.delete(cell.key());
+    }
     this.game.resolutionDone();
     return true;
   }

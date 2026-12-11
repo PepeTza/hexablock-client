@@ -78,6 +78,7 @@ describe('Hexa Fit scoring', () => {
       isNewRecord: false,
       stars: 2,
       unlockedLevelId: null,
+      nextLevelId: 'fit-02',
     });
   });
 

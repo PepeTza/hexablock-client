@@ -87,6 +87,8 @@ export function LeaderboardScreen({
       onSelectTable={setSelectedLevelId}
       onOpenAccount={() => navigation.navigate('Account')}
       onRetry={() => setReloadTick((count) => count + 1)}
+      onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+      onOpenSettings={() => navigation.navigate('Settings')}
     />
   );
 }

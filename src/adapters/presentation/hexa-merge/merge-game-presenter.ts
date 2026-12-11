@@ -17,6 +17,7 @@ import type {
   MergeRejectionReason,
   MergeState,
 } from '@domain/variants/hexa-merge/merge-rules';
+import { mergeTiles } from '@domain/variants/hexa-merge/merge-tiles';
 import type { SlideMove } from '@domain/variants/hexa-merge/slide-tiles';
 import type { Tile } from '@domain/variants/hexa-merge/tile';
 
@@ -30,6 +31,12 @@ export type MergeGameSession<TCoord extends ICoord> = GameEngine<
   MergeEvent<TCoord, Tile>,
   MergeRejectionReason
 >;
+
+export interface MergeTileTravel<TCoord extends ICoord> {
+  readonly from: TCoord;
+  readonly to: TCoord;
+  readonly value: number;
+}
 
 /** Read-only cell snapshot rendered by the Hexa Merge view. */
 export interface MergeBoardCellView<TCoord extends ICoord> {
@@ -64,9 +71,29 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
     clock: IClock,
   ) {
     this.playClock = new PlayClock(game, clock);
+    game.subscribe((event) => {
+      if (event.type === 'TileMerged') {
+        this.mergedCells.push(event.cell);
+        if (event.tile.value >= 128) this.hasLargeFusion = true;
+      }
+    });
     this.controls = new GameSessionControls(game, () =>
       this.finish(this.summary(quitReason(game))),
     );
+  }
+
+  private fusionStreak = 0;
+  private hasLargeFusion = false;
+  private mergeFeedback = { combo: 0, sound: 0 };
+
+  get lastMergeFeedback(): Readonly<{ combo: number; sound: number }> {
+    return this.mergeFeedback;
+  }
+
+  private mergedCells: TCoord[] = [];
+
+  get lastMergedCells(): readonly TCoord[] {
+    return this.mergedCells;
   }
 
   get view(): MergeGameViewModel<TCoord> {
@@ -86,14 +113,42 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
   }
 
   slide(direction: Direction): boolean {
+    this.mergedCells = [];
+    this.hasLargeFusion = false;
     const result = this.game.applyMove({ direction });
     if (result.kind !== 'applied') return false;
+    const fusions = this.mergedCells.length;
+    this.fusionStreak = fusions === 0 ? 0 : this.fusionStreak + 1;
+    const combo = Math.max(
+      this.fusionStreak >= 2 ? this.fusionStreak : 0,
+      fusions >= 3 ? fusions : 0,
+    );
+    this.mergeFeedback = {
+      combo,
+      sound: combo >= 3 ? combo : this.hasLargeFusion ? Math.max(1, combo) : 0,
+    };
     this.game.resolutionDone();
     return true;
   }
 
+  /** Uses the same lane compaction as the rules to identify each original tile. */
+  slideWithMotion(
+    direction: Direction,
+  ): readonly MergeTileTravel<TCoord>[] | null {
+    const before = this.game.board.clone();
+    if (!this.slide(direction)) return null;
+    const travel: MergeTileTravel<TCoord>[] = [];
+    mergeTiles(before, direction, (from, to, tile) => {
+      travel.push({ from, to, value: tile.value });
+    });
+    return travel;
+  }
+
   undo(): boolean {
-    return this.game.undo();
+    if (!this.game.undo()) return false;
+    this.fusionStreak = 0;
+    this.mergeFeedback = { combo: 0, sound: 0 };
+    return true;
   }
 
   finishIfOver(): Promise<Either<Error, FinishGameOutput>> | null {

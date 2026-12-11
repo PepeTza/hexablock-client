@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
-import { useIsFocused } from '@react-navigation/native';
-import { StyleSheet, Text, View } from 'react-native';
-
 import { extentOf } from '@adapters/presentation/board/board-layout';
 import type { DemoFactory } from '@adapters/presentation/demo/menu-demo-registry';
+import { useIsFocused } from '@react-navigation/native';
+import { useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
+import { ARCILLA_COLORS, ARCILLA_GEOMETRY } from '../theme/arcilla-theme';
+import { BOARD_COLORS } from '../theme/board-colors';
 import { SkiaPolygonCanvas, type SkiaPolygonCell } from './SkiaPolygonCanvas';
 
 /** How the menu demos play and look (#118, D-31), in one place. */
@@ -16,7 +17,7 @@ const MENU_DEMO = {
   /** Share of a cell its polygon fills, leaving a thin gap between cells. */
   cellFill: 0.92,
   /** Size of a label's text, as a share of the cell size. */
-  labelScale: 0.6,
+  labelScale: 0.56,
 } as const;
 
 interface VariantDemoProps {
@@ -73,11 +74,27 @@ export function VariantDemo({ create }: VariantDemoProps) {
               y: origin.y + center.y * cellSize,
             },
           }));
+          const sideDepth = Math.max(1, cellSize * 0.1);
           const canvasCells: SkiaPolygonCell[] = cells.map(
-            ({ corners, look }) => ({
-              corners,
-              color: look.color,
-            }),
+            ({ corners, look }) =>
+              look.color === BOARD_COLORS.emptyCell
+                ? {
+                    corners,
+                    color: look.color,
+                    kind: 'recess',
+                    cutback: ARCILLA_GEOMETRY.cornerCutback,
+                    rimColor: ARCILLA_COLORS.cellRim,
+                    edgeColor: ARCILLA_COLORS.cellEdge,
+                  }
+                : {
+                    corners,
+                    color: look.color,
+                    kind: 'tile',
+                    cutback: ARCILLA_GEOMETRY.cornerCutback,
+                    highlightColor: ARCILLA_COLORS.surfaceCreamWarm,
+                    sideColor: ARCILLA_COLORS.cardDarkClay,
+                    sideDepth,
+                  },
           );
           return (
             <View style={{ width, height }}>
@@ -119,6 +136,6 @@ const styles = StyleSheet.create({
   label: {
     position: 'absolute',
     textAlign: 'center',
-    fontWeight: '700',
+    fontWeight: '800',
   },
 });

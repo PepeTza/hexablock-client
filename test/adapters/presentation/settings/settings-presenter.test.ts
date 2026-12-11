@@ -60,6 +60,8 @@ describe('SettingsPresenter', () => {
       soundEffectsEnabled: true,
       musicLabel: 'Música',
       musicEnabled: true,
+      musicVolume: 35,
+      effectsVolume: 100,
     });
   });
 

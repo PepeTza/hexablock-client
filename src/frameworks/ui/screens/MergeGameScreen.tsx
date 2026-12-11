@@ -1,78 +1,116 @@
+import {
+  Canvas,
+  Group,
+  Path as SkiaPath,
+  Text as SkiaText,
+  matchFont,
+} from '@shopify/react-native-skia';
 import { extentOf } from '@adapters/presentation/board/board-layout';
-import type { BoardProjectionFactory } from '@adapters/presentation/board/board-projection';
-import { resolveHexSwipeDirection } from '@adapters/presentation/hexa-merge/hex-swipe-direction';
+import type {
+  IBoardProjection,
+  BoardProjectionFactory,
+} from '@adapters/presentation/board/board-projection';
 import type { ICellRenderer } from '@adapters/presentation/board/cell-renderer';
-import type { Tile } from '@domain/variants/hexa-merge/tile';
-import type { MergeGamePresenter } from '@adapters/presentation/hexa-merge/merge-game-presenter';
+import { resolveHexSwipeDirection } from '@adapters/presentation/hexa-merge/hex-swipe-direction';
+import type {
+  MergeGamePresenter,
+  MergeTileTravel,
+} from '@adapters/presentation/hexa-merge/merge-game-presenter';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type { ICoord } from '@domain/engine/geometry/coord';
+import type { Tile } from '@domain/variants/hexa-merge/tile';
 import { useFocusEffect } from '@react-navigation/native';
-import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import Animated, {
+  Easing,
+  useDerivedValue,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GamePauseLayer } from '../components/GamePauseLayer';
-import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import { BoardArea } from '../layout/BoardArea';
 import {
+  BoardRewardPulse,
+  GameplayRewardNotice,
+  useGameplayReward,
+} from '../components/GameplayRewardNotice';
+import { playComboSound } from '../components/combo-sound';
+import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
+import {
+  ArcillaButton,
+  ArcillaHeader,
+  ArcillaIconButton,
+  ArcillaRestartButton,
+  ArcillaStatPill,
+  ArcillaGameTitle,
+} from '../components/ArcillaChrome';
+import { playPlacementHaptics } from '../components/placement-haptics';
+import { GamePauseLayer } from '../components/GamePauseLayer';
+import {
+  buildOrderedPolygonLayers,
   SkiaPolygonCanvas,
   type SkiaPolygonCell,
 } from '../components/SkiaPolygonCanvas';
+import { usePrefersReducedMotion } from '../components/use-prefers-reduced-motion';
+import { useBoardFeedbackMotion } from '../components/use-board-feedback-motion';
+import {
+  useLanguage,
+  useLocalizedText,
+  useMessages,
+} from '../i18n/LanguageContext';
+import { BoardArea } from '../layout/BoardArea';
+import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
+import { useGameResultOverlay } from '../navigation/game-result-overlay-context';
 import type {
   GameScreen,
   GameScreenProps,
 } from '../navigation/game-screen-registry';
-import { useLocalizedText, useMessages } from '../i18n/LanguageContext';
+import { useServices } from '../services/ServicesContext';
+import { arcillaCopy } from '../theme/arcilla-copy';
+import {
+  ARCILLA_COLORS,
+  ARCILLA_GEOMETRY,
+  arcillaMergeSwatch,
+  arcillaVariantTheme,
+} from '../theme/arcilla-theme';
 import { BOARD_COLORS } from '../theme/board-colors';
+
+const GAME_ID = 'hexa-merge';
 
 /** Shortest swipe distance (px) on the Merge board before it slides tiles. */
 const SWIPE_MIN_DISTANCE = 6;
 
-interface TilePaletteEntry {
-  readonly background: string;
-  readonly text: string;
-}
-
-const DEFAULT_HIGH_TILE_STYLE: TilePaletteEntry = {
-  background: '#1e293b',
-  text: '#ffffff',
-};
-const TILE_PALETTE: Readonly<Record<number, TilePaletteEntry>> = {
-  2: { background: '#e2e8f0', text: '#1e293b' },
-  4: { background: '#cbd5e1', text: '#1e293b' },
-  8: { background: '#f59e0b', text: '#ffffff' },
-  16: { background: '#ea580c', text: '#ffffff' },
-  32: { background: '#dc2626', text: '#ffffff' },
-  64: { background: '#b91c1c', text: '#ffffff' },
-  128: { background: '#ca8a04', text: '#ffffff' },
-  256: { background: '#a16207', text: '#ffffff' },
-  512: { background: '#0d9488', text: '#ffffff' },
-  1024: { background: '#0284c7', text: '#ffffff' },
-  2048: { background: '#4f46e5', text: '#ffffff' },
-};
-
-function styleForTile(value: number): TilePaletteEntry {
-  return TILE_PALETTE[value] ?? DEFAULT_HIGH_TILE_STYLE;
+function tileFontFactor(value: number): number {
+  if (value >= 1000) return 0.34;
+  if (value >= 100) return 0.4;
+  return 0.48;
 }
 
 /** Cell renderer of Hexa Merge for the menu demo (#118): the tile's colour and value. */
 export const mergeCellRenderer: ICellRenderer<Tile> = {
-  look: (tile) =>
-    tile === undefined
-      ? { color: BOARD_COLORS.emptyCell, label: null }
-      : {
-          color: styleForTile(tile.value).background,
-          label: {
-            text: String(tile.value),
-            color: styleForTile(tile.value).text,
-          },
-        },
+  look: (tile) => {
+    if (tile === undefined) {
+      return { color: BOARD_COLORS.emptyCell, label: null };
+    }
+    const swatch = arcillaMergeSwatch(tile.value);
+    return {
+      color: swatch.face,
+      label: {
+        text: String(tile.value),
+        color: swatch.text,
+      },
+    };
+  },
 };
 
 interface MergeGameViewProps<TCoord extends ICoord> {
   readonly navigation: GameScreenProps['navigation'];
   readonly game: MergeGamePresenter<TCoord>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
+  readonly onRestart: () => void;
 }
 
 /** What the composition root gives the Hexa Merge screen (#241). */
@@ -96,6 +134,7 @@ export function mergeGameScreen<TCoord extends ICoord>({
 }: MergeGameScreenWiring<TCoord>): GameScreen {
   return function MergeGameScreen({ navigation, route }: GameScreenProps) {
     const t = useMessages();
+    const copy = arcillaCopy(useLanguage());
     const [game, setGame] = useState(() => (loadSeed ? null : start()));
 
     useEffect(() => {
@@ -111,14 +150,48 @@ export function mergeGameScreen<TCoord extends ICoord>({
       };
     }, []);
 
-    return game === null ? (
-      <Text accessibilityLiveRegion="polite">{t.merge.starting}</Text>
-    ) : (
+    if (game === null) {
+      return (
+        <View style={styles.screen}>
+          <ArcillaBackdrop gameId={GAME_ID} />
+          <ArcillaHeader
+            sideWidth={96}
+            left={
+              navigation.canGoBack() ? (
+                <ArcillaIconButton
+                  icon="‹"
+                  label={copy.back}
+                  onPress={() => navigation.goBack()}
+                />
+              ) : undefined
+            }
+            center={<ArcillaGameTitle gameId={GAME_ID} title="MERGE" />}
+            right={
+              <ArcillaIconButton
+                icon="⚙"
+                label={t.navigation.settings}
+                onPress={() => navigation.navigate('Settings')}
+              />
+            }
+          />
+          <View style={styles.waitingWrap}>
+            <View style={styles.waitingCard}>
+              <Text accessibilityLiveRegion="polite" style={styles.waitingText}>
+                {t.merge.starting}
+              </Text>
+            </View>
+          </View>
+        </View>
+      );
+    }
+
+    return (
       <View style={styles.frame}>
         <MergeGameView
           navigation={navigation}
           game={game}
           createProjection={createProjection}
+          onRestart={() => navigation.replace('Variant', route.params)}
         />
         <GamePauseLayer
           controls={game.controls}
@@ -134,36 +207,140 @@ function MergeGameView<TCoord extends ICoord>({
   navigation,
   game,
   createProjection,
+  onRestart,
 }: MergeGameViewProps<TCoord>) {
   const t = useMessages();
+  const isSpanish = useLanguage() === 'es';
+  const { audioPlayer, loadHighScore } = useServices();
+  const { reward, showReward } = useGameplayReward();
+  const highScore = useRef<number | undefined>(undefined);
+  const recordAnnounced = useRef(false);
+  useEffect(() => {
+    let active = true;
+    void loadHighScore(GAME_ID).then((score) => {
+      if (active) highScore.current = score;
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadHighScore]);
+  const copy = arcillaCopy(useLanguage());
+  const theme = arcillaVariantTheme(GAME_ID);
+  const insets = useSafeAreaInsets();
+  const { boardMotionStyle, triggerReject } = useBoardFeedbackMotion();
+  const [merged, setMerged] = useState<readonly TCoord[]>([]);
   const [view, setView] = useState(() => game.view);
+  const reducedMotion = usePrefersReducedMotion();
+  const [travel, setTravel] = useState<
+    readonly MergeTileTravel<TCoord>[] | null
+  >(null);
+  const travelProgress = useSharedValue(0);
+  const motionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recordTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingSwipe = useRef<(() => void) | null>(null);
+
+  useEffect(
+    () => () => {
+      if (motionTimer.current !== null) clearTimeout(motionTimer.current);
+      if (recordTimer.current !== null) clearTimeout(recordTimer.current);
+    },
+    [],
+  );
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   const [message, setMessage] = useLocalizedText((m) => m.merge.instructions);
 
+  const showResult = useGameResultOverlay();
   useFocusEffect(
     useCallback(() => {
-      if (result !== null) {
-        navigation.replace('GameResult', {
-          gameId: 'hexa-merge',
+      if (result !== null && travel === null) {
+        showResult({
+          gameId: GAME_ID,
           variantName: 'Hexa Merge',
           levelId: null,
           result,
         });
       }
-    }, [navigation, result]),
+    }, [showResult, result, travel]),
   );
 
   const handleSwipe = useCallback(
-    (dx: number, dy: number) => {
+    function swipe(dx: number, dy: number) {
       if (game.view.isOver) return;
       const direction = resolveHexSwipeDirection(dx, dy);
       if (direction === null) return;
-      if (!game.slide(direction)) {
+      if (motionTimer.current !== null) {
+        pendingSwipe.current = () => swipe(dx, dy);
+        return;
+      }
+      const previousScore = game.view.score;
+      const applied = reducedMotion
+        ? game.slide(direction)
+          ? []
+          : null
+        : game.slideWithMotion(direction);
+      if (applied === null) {
+        triggerReject();
         setMessage((m) => m.merge.cannotMove);
         return;
       }
-      setView(game.view);
+      setMerged([]);
+      const nextView = game.view;
+      setView(nextView);
       setMessage((m) => m.merge.instructions);
+      const mergedCells = game.lastMergedCells;
+      const { combo, sound } = game.lastMergeFeedback;
+      const record =
+        !recordAnnounced.current &&
+        highScore.current !== undefined &&
+        nextView.score > highScore.current;
+      if (record) recordAnnounced.current = true;
+      function celebrate() {
+        playPlacementHaptics(combo >= 2 || record ? 'reward' : 'place');
+        if (mergedCells.length > 0) {
+          setMerged(mergedCells);
+          audioPlayer.playEffect('merge-pop');
+        }
+        if (sound > 0) playComboSound(audioPlayer, sound);
+        if (combo >= 2) {
+          showReward({
+            title: `Combo ×${combo}`,
+            points: nextView.score - previousScore,
+            accent: '#70466E',
+          });
+        }
+        if (record) {
+          const announceRecord = () =>
+            showReward({
+              title: isSpanish ? '¡Nuevo récord!' : 'New record!',
+              record: true,
+              accent: '#8E502A',
+            });
+          if (sound > 0 && combo < 2) {
+            // A single large fusion has no combo badge to space the two sounds.
+            recordTimer.current = setTimeout(announceRecord, 1100);
+          } else {
+            announceRecord();
+          }
+        }
+      }
+      if (reducedMotion) {
+        celebrate();
+      } else {
+        setTravel(applied);
+        travelProgress.value = 0;
+        travelProgress.value = withTiming(1, {
+          duration: 260,
+          easing: Easing.out(Easing.cubic),
+        });
+        motionTimer.current = setTimeout(() => {
+          const nextSwipe = pendingSwipe.current;
+          pendingSwipe.current = null;
+          motionTimer.current = null;
+          setTravel(null);
+          celebrate();
+          nextSwipe?.();
+        }, 265);
+      }
       const finish = game.finishIfOver();
       if (finish !== null) {
         const showFinishError = () =>
@@ -173,11 +350,25 @@ function MergeGameView<TCoord extends ICoord>({
           .catch(showFinishError);
       }
     },
-    [game, setMessage],
+    [
+      audioPlayer,
+      game,
+      isSpanish,
+      reducedMotion,
+      setMessage,
+      showReward,
+      travelProgress,
+      triggerReject,
+    ],
   );
 
   const handleUndo = useCallback(() => {
     if (!game.undo()) return;
+    if (motionTimer.current !== null) clearTimeout(motionTimer.current);
+    motionTimer.current = null;
+    pendingSwipe.current = null;
+    setTravel(null);
+    setMerged([]);
     setView(game.view);
     setMessage((m) => m.merge.undone);
   }, [game, setMessage]);
@@ -186,10 +377,15 @@ function MergeGameView<TCoord extends ICoord>({
     runOnJS: true,
     enabled: !view.isOver,
     minDistance: SWIPE_MIN_DISTANCE,
+    onActivate: () => playPlacementHaptics('grab'),
     onDeactivate: ({ translationX, translationY, canceled }) => {
       if (!canceled) handleSwipe(translationX, translationY);
     },
   });
+
+  useEffect(() => {
+    if (reward?.record) audioPlayer.playEffect('new-record');
+  }, [audioPlayer, reward]);
 
   const unitProjection = createProjection({ x: 0, y: 0 }, 1);
   const extent = extentOf(
@@ -198,12 +394,47 @@ function MergeGameView<TCoord extends ICoord>({
   );
 
   return (
-    <View style={styles.screen}>
-      <View style={styles.stats}>
-        <Text accessibilityRole="header" style={styles.score}>
-          {t.common.score(view.score)}
-        </Text>
-        <Text style={styles.moves}>{t.common.moves(view.moveCount)}</Text>
+    <View
+      style={[
+        styles.screen,
+        { paddingBottom: Math.max(insets.bottom + 8, 10) },
+      ]}
+    >
+      <ArcillaBackdrop gameId={GAME_ID} />
+      <ArcillaHeader
+        sideWidth={96}
+        left={
+          navigation.canGoBack() ? (
+            <ArcillaIconButton
+              icon="‹"
+              label={copy.back}
+              onPress={() => navigation.goBack()}
+            />
+          ) : undefined
+        }
+        center={<ArcillaGameTitle gameId={GAME_ID} title="MERGE" />}
+        right={
+          <ArcillaIconButton
+            icon="⚙"
+            label={t.navigation.settings}
+            onPress={() => navigation.navigate('Settings')}
+          />
+        }
+      />
+      <View style={styles.hudRow}>
+        <ArcillaStatPill
+          icon="★"
+          caption={copy.score}
+          value={String(view.score)}
+          accentColor={reward?.record ? '#F0AB47' : theme.primaryPillStart}
+          style={styles.hudPill}
+        />
+        <ArcillaStatPill
+          icon="◆"
+          caption={copy.moves}
+          value={String(view.moveCount)}
+          style={styles.hudPill}
+        />
       </View>
       {/* Always takes its space, so the board does not move when it shows. */}
       <Text
@@ -216,83 +447,157 @@ function MergeGameView<TCoord extends ICoord>({
       >
         {t.merge.targetReached}
       </Text>
-      <BoardArea extent={extent}>
-        {({ cellSize: size, width, height, origin }) => {
-          const projection = createProjection(origin, size);
-          const cellSize = size * 0.92;
-          const cells = view.board.map(({ coord, value }) => ({
-            coord,
-            value,
-            center: projection.centerOf(coord),
-            tileStyle: value === null ? null : styleForTile(value),
-          }));
-          const canvasCells: SkiaPolygonCell[] = cells.map(
-            ({ coord, tileStyle }) => ({
-              corners: projection.cornersOf(coord, 0.92),
-              color: tileStyle?.background ?? BOARD_COLORS.emptyCell,
-            }),
-          );
-          return (
-            <GestureDetector gesture={pan}>
-              <View testID="merge-board" style={{ width, height }}>
-                <SkiaPolygonCanvas
-                  width={width}
-                  height={height}
-                  cells={canvasCells}
-                />
-                {cells.map(({ coord, value, center, tileStyle }) =>
-                  value !== null && tileStyle !== null ? (
-                    <View
-                      key={coord.key()}
-                      pointerEvents="none"
-                      style={[
-                        styles.tileLabelContainer,
-                        {
-                          left: center.x - cellSize * 0.85,
-                          top: center.y - cellSize * 0.55,
-                          width: cellSize * 1.7,
-                          height: cellSize * 1.1,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.tileLabel,
-                          {
-                            color: tileStyle.text,
-                            fontSize: Math.max(12, Math.round(size * 0.48)),
-                          },
-                        ]}
-                      >
-                        {value}
-                      </Text>
-                    </View>
-                  ) : null,
-                )}
-              </View>
-            </GestureDetector>
-          );
-        }}
-      </BoardArea>
+      <GameplayRewardNotice reward={reward} />
+      <Animated.View style={[styles.boardShell, boardMotionStyle]}>
+        <BoardArea extent={extent}>
+          {({ cellSize: size, width, height, origin }) => {
+            const projection = createProjection(origin, size);
+            const tiles =
+              travel ??
+              view.board.flatMap(({ coord, value }) =>
+                value === null ? [] : [{ from: coord, to: coord, value }],
+              );
+            const canvasCells: SkiaPolygonCell[] = view.board.map(
+              ({ coord }) => ({
+                corners: projection.cornersOf(
+                  coord,
+                  ARCILLA_GEOMETRY.cellScale,
+                ),
+                color: BOARD_COLORS.emptyCell,
+                kind: 'recess',
+                cutback: ARCILLA_GEOMETRY.cornerCutback,
+                rimColor: ARCILLA_COLORS.cellRim,
+                edgeColor: ARCILLA_COLORS.cellEdge,
+              }),
+            );
+            return (
+              <GestureDetector gesture={pan}>
+                <View testID="merge-board" style={{ width, height }}>
+                  <SkiaPolygonCanvas
+                    width={width}
+                    height={height}
+                    cells={canvasCells}
+                  />
+                  <Canvas
+                    pointerEvents="none"
+                    style={StyleSheet.flatten([
+                      StyleSheet.absoluteFill,
+                      { pointerEvents: 'none' },
+                    ])}
+                  >
+                    {tiles.map(({ from, to, value }) => (
+                      <MergeTileFace
+                        key={from.key()}
+                        projection={projection}
+                        from={from}
+                        to={to}
+                        size={size}
+                        value={value}
+                        progress={travelProgress}
+                      />
+                    ))}
+                  </Canvas>
+                  {merged.map((coord) => {
+                    const { x, y } = projection.centerOf(coord);
+                    return (
+                      <BoardRewardPulse
+                        key={coord.key()}
+                        x={x}
+                        y={y}
+                        radius={size * 0.64}
+                      />
+                    );
+                  })}
+                </View>
+              </GestureDetector>
+            );
+          }}
+        </BoardArea>
+      </Animated.View>
       <View style={styles.actions}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t.common.undo}
+        <ArcillaButton
+          label={t.common.undo}
+          tone="cream"
           disabled={!view.canUndo}
           onPress={handleUndo}
-          style={[styles.action, !view.canUndo && styles.disabled]}
-        >
-          <Text style={styles.actionLabel}>{t.common.undo}</Text>
-        </Pressable>
+        />
       </View>
-      <Text
-        accessibilityLiveRegion="polite"
-        numberOfLines={PORTRAIT_LAYOUT.status.lines}
-        style={styles.status}
-      >
-        {message}
-      </Text>
+      <Text style={styles.hint}>{copy.swipeHint}</Text>
+      <View style={styles.footer}>
+        <View style={styles.statusChip}>
+          <Text
+            accessibilityLiveRegion="polite"
+            numberOfLines={PORTRAIT_LAYOUT.status.lines}
+            style={styles.status}
+          >
+            {message}
+          </Text>
+        </View>
+        <ArcillaRestartButton label={t.pause.restart} onPress={onRestart} />
+      </View>
     </View>
+  );
+}
+
+interface MergeTileProps<TCoord extends ICoord> {
+  readonly projection: IBoardProjection<TCoord>;
+  readonly from: TCoord;
+  readonly to: TCoord;
+  readonly size: number;
+  readonly value: number;
+  readonly progress: SharedValue<number>;
+}
+
+const MERGE_TILE_SCALE = 0.86;
+
+function MergeTileFace<TCoord extends ICoord>({
+  projection,
+  from,
+  to,
+  size,
+  value,
+  progress,
+}: MergeTileProps<TCoord>) {
+  const start = projection.centerOf(from);
+  const target = projection.centerOf(to);
+  const dx = target.x - start.x;
+  const dy = target.y - start.y;
+  const transform = useDerivedValue(() => [
+    { translateX: dx * progress.value },
+    { translateY: dy * progress.value },
+  ]);
+  const swatch = arcillaMergeSwatch(value);
+  const layers = buildOrderedPolygonLayers([
+    {
+      corners: projection.cornersOf(from, MERGE_TILE_SCALE),
+      color: swatch.face,
+      kind: 'tile',
+      edgeColor: swatch.side,
+      highlightColor: swatch.highlight,
+      sideColor: swatch.side,
+      sideDepth: size * 0.09,
+    },
+  ]);
+  const fontSize = Math.max(12, Math.round(size * tileFontFactor(value)));
+  const font = useMemo(
+    () => matchFont({ fontFamily: 'sans-serif', fontSize, fontWeight: 'bold' }),
+    [fontSize],
+  );
+  const label = String(value);
+  const labelBounds = font.measureText(label);
+  return (
+    <Group transform={transform}>
+      {layers.map(({ path, color }, index) => (
+        <SkiaPath key={index} path={path} color={color} />
+      ))}
+      <SkiaText
+        text={label}
+        font={font}
+        color={swatch.text}
+        x={start.x - labelBounds.x - labelBounds.width / 2}
+        y={start.y - labelBounds.y - labelBounds.height / 2}
+      />
+    </Group>
   );
 }
 
@@ -301,65 +606,90 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     alignItems: 'center',
-    paddingTop: PORTRAIT_LAYOUT.topInset,
-    backgroundColor: '#f4f7fb',
+    backgroundColor: ARCILLA_COLORS.surfaceCream,
+    paddingBottom: 10,
   },
-  stats: {
+  hudRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 20,
-    marginBottom: 8,
+    gap: 10,
+    paddingHorizontal: 18,
+    marginBottom: 4,
+    width: '100%',
+    maxWidth: 420,
   },
-  score: { fontSize: 24, color: '#17243c', fontWeight: '700' },
-  moves: {
-    fontSize: 16,
-    color: '#465671',
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-  },
+  hudPill: { flex: 1 },
   hidden: { opacity: 0 },
   targetNotice: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#1e3a8a',
-    backgroundColor: '#dbeafe',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    marginBottom: 8,
+    fontSize: 13,
+    fontWeight: '800',
+    color: ARCILLA_COLORS.badgeDark,
+    backgroundColor: ARCILLA_COLORS.goldStar,
+    borderColor: ARCILLA_COLORS.goldStarBorder,
+    borderWidth: 1.5,
+    paddingHorizontal: 14,
+    paddingVertical: 4,
+    borderRadius: 999,
+    marginBottom: 4,
+    overflow: 'hidden',
   },
-  tileLabelContainer: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tileLabel: {
-    fontWeight: '700',
-    textAlign: 'center',
-    fontVariant: ['tabular-nums'],
+  boardShell: {
+    flex: 1,
+    width: '100%',
   },
   actions: {
     flexDirection: 'row',
     justifyContent: 'center',
-    marginTop: 16,
-    marginBottom: 12,
+    marginTop: 6,
+    marginBottom: 4,
   },
-  action: {
-    minHeight: 44,
-    minWidth: 88,
-    justifyContent: 'center',
+  hint: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: ARCILLA_COLORS.contentSecondary,
+    marginBottom: 4,
+  },
+  footer: {
+    width: '100%',
     alignItems: 'center',
-    paddingHorizontal: 18,
-    backgroundColor: '#2859aa',
-    borderRadius: 8,
-  },
-  disabled: { opacity: 0.43 },
-  actionLabel: { color: '#fff', fontWeight: '600', fontSize: 16 },
-  status: {
-    minHeight: PORTRAIT_LAYOUT.status.minHeight,
-    fontSize: 15,
-    color: '#465671',
+    gap: 6,
     paddingHorizontal: 16,
+  },
+  statusChip: {
+    backgroundColor: ARCILLA_COLORS.surfaceCream,
+    borderColor: ARCILLA_COLORS.surfaceCreamBorder,
+    borderWidth: 1.5,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    minHeight: PORTRAIT_LAYOUT.status.minHeight,
+    justifyContent: 'center',
+    maxWidth: 380,
+  },
+  status: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: ARCILLA_COLORS.contentPrimary,
+    textAlign: 'center',
+  },
+  waitingWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  waitingCard: {
+    backgroundColor: ARCILLA_COLORS.surfaceCream,
+    borderColor: ARCILLA_COLORS.surfaceCreamBorder,
+    borderWidth: 2,
+    borderBottomWidth: 5,
+    borderRadius: 22,
+    paddingHorizontal: 24,
+    paddingVertical: 18,
+  },
+  waitingText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: ARCILLA_COLORS.contentPrimary,
     textAlign: 'center',
   },
 });

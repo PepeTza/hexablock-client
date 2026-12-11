@@ -2,8 +2,13 @@ import type { BoardPoint } from '@adapters/presentation/board/board-projection';
 import { chipTowerLayers } from '@adapters/presentation/board/chip-tower';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { SkiaPolygonCanvas, type SkiaPolygonCell } from './SkiaPolygonCanvas';
+import {
+  ARCILLA_COLORS,
+  ARCILLA_GEOMETRY,
+  arcillaTileAt,
+} from '../theme/arcilla-theme';
 import { BOARD_COLORS } from '../theme/board-colors';
+import { SkiaPolygonCanvas, type SkiaPolygonCell } from './SkiaPolygonCanvas';
 
 /** Scale 1 draws the visible base size; chip scales are relative to it. */
 export type StackCornersAt = (
@@ -11,49 +16,34 @@ export type StackCornersAt = (
   scale?: number,
 ) => readonly BoardPoint[];
 
-export const STACK_CELL_COLOR = '#e8eef7';
-/**
- * One display colour per chip colour index (the level spec allows 2 to 8
- * colours). A theme of the screen, not a rule: the domain only knows indexes.
- */
-const CHIP_COLORS = [
-  '#e11d48',
-  '#2563eb',
-  '#16a34a',
-  '#f59e0b',
-  '#7c3aed',
-  '#0891b2',
-  '#db2777',
-  '#57534e',
-];
+export const STACK_CELL_COLOR = ARCILLA_COLORS.cellInsetLower;
 
 /** The display colour of a chip colour index. */
 export function chipColor(color: number): string {
-  return CHIP_COLORS[color % CHIP_COLORS.length] ?? '#000000';
+  return arcillaTileAt(color).face;
 }
 
-/** A chip tile is a little smaller than its cell, so the cell rim shows. */
-const TILE_SCALE = 0.9;
-/** How far a tile's darker edge shows below it, in cell sizes. */
-const EDGE_DEPTH = 0.07;
-/** Brightness of a tile's edge compared with its face. */
-const EDGE_SHADE = 0.62;
 /** Font size of the chip count on the top tile, in cell sizes. */
-export const COUNT_SCALE = 0.36;
+export const COUNT_SCALE = 0.28;
 
-/** The same colour with each channel scaled down, for a tile's edge. */
-function darker(hex: string): string {
-  const value = parseInt(hex.slice(1), 16);
-  const channel = (shift: number) =>
-    Math.round(((value >> shift) & 0xff) * EDGE_SHADE)
-      .toString(16)
-      .padStart(2, '0');
-  return `#${channel(16)}${channel(8)}${channel(0)}`;
+function recessBaseCell(
+  corners: readonly BoardPoint[],
+  occupied: boolean,
+): SkiaPolygonCell {
+  return {
+    corners,
+    color: occupied ? STACK_CELL_COLOR : BOARD_COLORS.emptyCell,
+    kind: 'recess',
+    cutback: ARCILLA_GEOMETRY.cornerCutback,
+    rimColor: ARCILLA_COLORS.cellRim,
+    edgeColor: ARCILLA_COLORS.cellEdge,
+  };
 }
 
 /**
- * Computes the polygons for a stack of chips around `point` in
- * bottom-to-top painter's order (edge shadow then chip face per tile, `#249`).
+ * Computes the beveled Arcilla tile polygons for a stack of chips around
+ * `point` in bottom-to-top painter's order (`#249`), drawing a crisp symbol
+ * only on the topmost chip so stacked rims stay legible.
  */
 export function chipStackPolygons(
   point: BoardPoint,
@@ -61,21 +51,26 @@ export function chipStackPolygons(
   chips: readonly number[],
   cornersAt: StackCornersAt,
 ): readonly SkiaPolygonCell[] {
-  const edge = Math.max(1, size * EDGE_DEPTH);
   const layers = chipTowerLayers(chips.length, size);
+  const sideDepth = Math.max(1.5, size * 0.12);
   const cells: SkiaPolygonCell[] = [];
   for (let index = 0; index < chips.length; index += 1) {
     const color = chips[index];
     if (color === undefined) continue;
     const y = point.y + (layers[index] ?? 0);
-    const face = chipColor(color);
-    cells.push(
-      {
-        corners: cornersAt({ x: point.x, y: y + edge }, TILE_SCALE),
-        color: darker(face),
-      },
-      { corners: cornersAt({ x: point.x, y }, TILE_SCALE), color: face },
-    );
+    const swatch = arcillaTileAt(color);
+    const isTop = index === chips.length - 1;
+    cells.push({
+      corners: cornersAt({ x: point.x, y }, ARCILLA_GEOMETRY.tileScale),
+      color: swatch.face,
+      kind: 'tile',
+      cutback: ARCILLA_GEOMETRY.cornerCutback,
+      highlightColor: swatch.highlight,
+      sideColor: swatch.side,
+      sideDepth,
+      edgeColor: swatch.highlight,
+      ...(isTop ? { markColor: swatch.mark, symbol: swatch.symbol } : {}),
+    });
   }
   return cells;
 }
@@ -100,10 +95,7 @@ export function colorStackPolygons(
   chips: readonly number[] | null,
   cornersAt: StackCornersAt,
 ): readonly SkiaPolygonCell[] {
-  const base: SkiaPolygonCell = {
-    corners: cornersAt(point),
-    color: chips === null ? BOARD_COLORS.emptyCell : STACK_CELL_COLOR,
-  };
+  const base = recessBaseCell(cornersAt(point), chips !== null);
   return chips === null
     ? [base]
     : [base, ...chipStackPolygons(point, size, chips, cornersAt)];
@@ -149,10 +141,7 @@ export function buildSortPlayAreaPolygons({
   });
   const cells: SkiaPolygonCell[] = [];
   for (const { chips, point } of boardCells) {
-    cells.push({
-      corners: cornersAt(shift(point)),
-      color: chips === null ? BOARD_COLORS.emptyCell : STACK_CELL_COLOR,
-    });
+    cells.push(recessBaseCell(cornersAt(shift(point)), chips !== null));
   }
   for (const { chips, point } of boardCells) {
     if (chips !== null) {
@@ -162,10 +151,7 @@ export function buildSortPlayAreaPolygons({
     }
   }
   const shiftedTrayCenter = shift(trayCenter);
-  cells.push({
-    corners: cornersAt(shiftedTrayCenter),
-    color: STACK_CELL_COLOR,
-  });
+  cells.push(recessBaseCell(cornersAt(shiftedTrayCenter), true));
   const trayStackCells = chipStackPolygons(
     shiftedTrayCenter,
     cellSize,
@@ -182,7 +168,8 @@ export function buildSortPlayAreaPolygons({
 }
 
 /**
- * Standalone chip-count label centred on top of a tower's topmost tile.
+ * Dark-clay circular count badge anchored on the upper edge of a tower's top
+ * tile so centered symbols remain readable.
  */
 export function StackCountLabel({
   left,
@@ -195,11 +182,12 @@ export function StackCountLabel({
   readonly size: number;
   readonly count: number;
 }) {
+  const badgeSize = Math.max(21, Math.round(size * 0.62));
   return (
     <View
       pointerEvents="none"
       style={[
-        styles.count,
+        styles.countContainer,
         {
           left,
           top,
@@ -208,14 +196,27 @@ export function StackCountLabel({
         },
       ]}
     >
-      <Text
+      <View
         style={[
-          styles.countText,
-          { fontSize: Math.max(10, Math.round(size * COUNT_SCALE)) },
+          styles.badge,
+          {
+            right: size * 0.09,
+            top: size * 0.06,
+            minWidth: badgeSize,
+            height: badgeSize,
+            borderRadius: badgeSize / 2,
+          },
         ]}
       >
-        {count}
-      </Text>
+        <Text
+          style={[
+            styles.countText,
+            { fontSize: Math.max(12, Math.round(size * COUNT_SCALE)) },
+          ]}
+        >
+          {count}
+        </Text>
+      </View>
     </View>
   );
 }
@@ -263,15 +264,21 @@ export function ChipStack({
 }
 
 const styles = StyleSheet.create({
-  count: {
+  countContainer: {
     position: 'absolute',
+  },
+  badge: {
+    position: 'absolute',
+    backgroundColor: ARCILLA_COLORS.badgeDark,
+    borderWidth: 1.5,
+    borderColor: ARCILLA_COLORS.badgeBorder,
+    paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
   },
   countText: {
-    fontWeight: '700',
-    color: '#ffffff',
-    textShadowColor: 'rgba(0, 0, 0, 0.45)',
-    textShadowRadius: 2,
+    fontWeight: '800',
+    color: ARCILLA_COLORS.contentInverse,
+    fontVariant: ['tabular-nums'],
   },
 });

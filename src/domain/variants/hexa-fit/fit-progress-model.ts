@@ -94,6 +94,7 @@ export class FitProgressModel implements IProgressModel {
         : null,
       isNewRecord,
       stars,
+      nextLevelId: rewards.nextLevelId,
       unlockedLevelId: firstCompletion ? rewards.nextLevelId : null,
       shouldSubmitScore: isNewRecord,
     };

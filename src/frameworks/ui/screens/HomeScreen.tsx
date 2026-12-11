@@ -1,13 +1,11 @@
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
-
 import type { MainMenuViewModel } from '@adapters/presentation/main-menu/main-menu-view-model';
 import { MENU_VARIANTS } from '@adapters/presentation/main-menu/menu-variants';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-
+import { useCallback, useState } from 'react';
+import { ArcillaLoading } from '../components/ArcillaLoading';
+import { useLanguage } from '../i18n/LanguageContext';
 import type { RootStackParamList } from '../navigation/routes';
-import { useLanguage, useMessages } from '../i18n/LanguageContext';
 import { useServices } from '../services/ServicesContext';
 import { MainMenuView } from './MainMenuView';
 
@@ -26,7 +24,6 @@ type HomeScreenProps = NativeStackScreenProps<RootStackParamList, 'Home'>;
 export function HomeScreen({ navigation }: HomeScreenProps) {
   const { mainMenu, menuDemos } = useServices();
   const language = useLanguage();
-  const t = useMessages();
   const [viewModel, setViewModel] = useState<MainMenuViewModel | null>(null);
 
   useFocusEffect(
@@ -44,13 +41,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
     }, [mainMenu, language]),
   );
 
-  if (viewModel === null) {
-    return (
-      <View style={styles.loading}>
-        <ActivityIndicator accessibilityLabel={t.mainMenu.loading} />
-      </View>
-    );
-  }
+  if (viewModel === null) return <ArcillaLoading animateEntrance={false} />;
 
   return (
     <MainMenuView
@@ -76,12 +67,3 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
     />
   );
 }
-
-const styles = StyleSheet.create({
-  loading: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#f8fafc',
-  },
-});
