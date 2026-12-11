@@ -17,6 +17,14 @@ export interface CompletedLevelOverrides {
   readonly stars?: number;
 }
 
+/** A level's saved progress, as `[level id, completed, best score, stars]`. */
+export type LevelAt = readonly [string, boolean, number, number];
+
+export interface LevelsOverrides {
+  readonly gameId?: GameId;
+  readonly highScore?: number;
+}
+
 interface BuildData {
   readonly gameId: GameId;
   readonly highScore: number;
@@ -54,6 +62,26 @@ export class PlayerProgressMother {
           stars: overrides.stars ?? MAX_STARS,
         },
       },
+    });
+  }
+
+  /** Progress of a level-based variant with the given levels saved. */
+  static withTheLevels(
+    levels: readonly LevelAt[],
+    overrides: LevelsOverrides = {},
+  ): PlayerProgress {
+    if (new Set(levels.map(([id]) => id)).size !== levels.length) {
+      throw new Error('PlayerProgressMother: refused one level twice');
+    }
+    return PlayerProgressMother.build({
+      gameId: overrides.gameId ?? 'hexa-fit',
+      highScore: overrides.highScore ?? 0,
+      levels: Object.fromEntries(
+        levels.map(([id, completed, bestScore, stars]) => [
+          id,
+          { completed, bestScore, stars },
+        ]),
+      ),
     });
   }
 
