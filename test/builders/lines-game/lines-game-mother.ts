@@ -25,6 +25,10 @@ export const DEFAULT_SEED = 42;
 
 /** The one-cell shape of the hexagonal catalog. */
 export const MONOMINO = 'p1-01';
+/** A two-cell shape of the hexagonal catalog. */
+export const DOMINO = 'p2-01';
+/** A five-cell shape of the hexagonal catalog. */
+export const PENTOMINO = 'p5-01';
 
 /**
  * Object Mother (test data): Hexa Lines game sessions, the aggregate of the

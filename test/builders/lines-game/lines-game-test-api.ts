@@ -12,10 +12,15 @@ import {
   type LinesGameOverrides,
   LinesGameMother,
   MONOMINO,
+  DOMINO,
+  PENTOMINO,
 } from './lines-game-mother';
 
 /** A piece of the tray in primitives, or `null` for a used slot. */
 export type TraySlot = { readonly shape: string; readonly rotation: number };
+
+/** A bound on the defeat loop, so a regression fails instead of hanging. */
+const MAX_PLACEMENTS = 80;
 
 /** A placement: the tray slot and the cell its centre goes on. */
 type Placement = { readonly slot: number; readonly at: CellAt };
@@ -59,6 +64,7 @@ export class LinesGameTestAPI {
   private result: string | null = null;
   private stateBefore: LinesGameState | null = null;
   private boardBefore: unknown = null;
+  private occupiedBefore: readonly string[] = [];
   private stateAfterPreview: LinesGameState | null = null;
   private initialTray: readonly (TraySlot | null)[] = [];
   private readonly trays: (readonly (TraySlot | null)[])[] = [];
@@ -92,18 +98,29 @@ export class LinesGameTestAPI {
     return this;
   }
 
-  givenTheShapeWeights(weights: readonly (readonly [string, number])[]): this {
-    this.data.shapeWeights = weights;
-    return this;
-  }
-
-  /** Every piece dealt is the shape `shape`. */
-  givenOnlyTheShapeIsDealt(shape: string): this {
-    return this.givenTheShapeWeights([[shape, 1_000_000]]);
-  }
-
   givenOnlyMonominoesAreDealt(): this {
     return this.givenOnlyTheShapeIsDealt(MONOMINO);
+  }
+
+  givenOnlyDominoesAreDealt(): this {
+    return this.givenOnlyTheShapeIsDealt(DOMINO);
+  }
+
+  givenOnlyPentominoesAreDealt(): this {
+    return this.givenOnlyTheShapeIsDealt(PENTOMINO);
+  }
+
+  /** The domino weighs far more than the other shapes, which keep weight 1. */
+  givenTheDominoDominatesTheDeal(): this {
+    return this.givenTheShapeWeights([[DOMINO, 10_000]]);
+  }
+
+  givenTheDominoWeighsZero(): this {
+    return this.givenTheShapeWeights([[DOMINO, 0]]);
+  }
+
+  givenAShapeOutsideTheCatalogIsWeighted(): this {
+    return this.givenTheShapeWeights([['not-in-the-catalog', 1]]);
   }
 
   givenTheSlotWasPlayedAt(slot: number, q: number, r: number): this {
@@ -141,6 +158,7 @@ export class LinesGameTestAPI {
     for (const [slot, q, r] of placements) {
       this.stateBefore = game.state;
       this.boardBefore = game.board;
+      this.occupiedBefore = occupiedCells(game);
       this.result = this.play(game, { slot, at: [q, r] });
       this.trays.push(describeTray(game.state.tray));
     }
@@ -176,7 +194,7 @@ export class LinesGameTestAPI {
   /** Plays the first piece that fits, from the first cell, until none fits. */
   whenPiecesArePlayedUntilNoneFits(): this {
     const game = this.started();
-    for (;;) {
+    for (let step = 0; step < MAX_PLACEMENTS; step++) {
       const next = firstFittingPlacement(game);
       if (next === undefined) break;
       this.result = this.play(game, next);
@@ -245,9 +263,9 @@ export class LinesGameTestAPI {
     return this;
   }
 
-  thenEveryDealtPieceIsTheShape(shape: string): this {
+  thenEveryDealtPieceIsADomino(): this {
     expect(this.trayPieces().map((piece) => piece.shape.id)).toEqual(
-      this.trayPieces().map(() => shape),
+      this.trayPieces().map(() => DOMINO),
     );
     return this;
   }
@@ -269,10 +287,11 @@ export class LinesGameTestAPI {
     return this;
   }
 
-  /** The rejected placement left the very same state and board. */
+  /** The rejected placement left the very same state and board, cell by cell. */
   thenNothingChanged(): this {
     expect(this.current().state).toBe(this.stateBefore);
     expect(this.current().board).toBe(this.boardBefore);
+    expect(occupiedCells(this.current())).toEqual(this.occupiedBefore);
     return this;
   }
 
@@ -335,6 +354,18 @@ export class LinesGameTestAPI {
     expect(this.current().state.moveCount).toBeGreaterThan(0);
     expect(this.current().outcome).toBe('defeat');
     return this;
+  }
+
+  private givenTheShapeWeights(
+    weights: readonly (readonly [string, number])[],
+  ): this {
+    this.data.shapeWeights = weights;
+    return this;
+  }
+
+  /** Every piece dealt is the shape `shape`. */
+  private givenOnlyTheShapeIsDealt(shape: string): this {
+    return this.givenTheShapeWeights([[shape, 1_000_000]]);
   }
 
   /** Starts the game once and replays the earlier placements. */
