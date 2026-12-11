@@ -13,9 +13,9 @@ export class TwoCellCoord implements ICoord {
 }
 
 /**
- * The smallest non-hexagonal board a Lines rule can run on: two cells, one
- * axis, no rotation. Proves the Lines rules depend on `PieceGeometry` only
- * (RNF-01, RNF-14).
+ * The smallest non-hexagonal board a variant's rules can run on: two cells,
+ * one axis, no rotation. Proves the Lines and Fit rules depend on
+ * `PieceGeometry` only (RNF-01, RNF-14).
  */
 export class TwoCellLineGeometry implements PieceGeometry<TwoCellCoord> {
   readonly origin = new TwoCellCoord(0);
