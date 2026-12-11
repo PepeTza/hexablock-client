@@ -260,7 +260,10 @@ export function MainMenuView({
     };
   });
 
-  const splitAt = Math.ceil(viewModel.variants.length / 2);
+  const raisedPlay = viewModel.variants.length >= 5;
+  const splitAt = raisedPlay
+    ? viewModel.variants.length
+    : Math.ceil(viewModel.variants.length / 2);
   const leftDockVariants = viewModel.variants.slice(0, splitAt);
   const rightDockVariants = viewModel.variants.slice(splitAt);
 
@@ -289,16 +292,19 @@ export function MainMenuView({
     brandWidth / ARCILLA_CHROME_ARTWORK.hexahubWordmark.aspectRatio,
   );
   const stageWidth = Math.min(windowWidth * 0.87, 360);
-  const stageHeight = Math.min(Math.max(windowHeight * 0.36, 210), 328);
+  const stageHeight =
+    raisedPlay && windowHeight < 760
+      ? Math.min(230, Math.max(150, windowHeight * 0.36 - 48))
+      : Math.min(Math.max(windowHeight * 0.36, 210), 328);
   const boardMaxWidth = Math.min(windowWidth * 0.79, 316);
   const boardMaxHeight = stageHeight * 0.9;
   const previewSide = Math.round(
     Math.min(windowWidth * 1.17, stageHeight * 1.32),
   );
   // The exported canvas includes transparent padding around the visible hexagon.
-  const playArtworkSize = isNarrow ? 90 : 105;
-  const playColumnWidth = isNarrow ? 94 : 110;
-  const dockRise = isNarrow ? 17 : 22;
+  const playArtworkSize = raisedPlay ? 92 : isNarrow ? 90 : 105;
+  const playColumnWidth = raisedPlay ? 132 : isNarrow ? 94 : 110;
+  const dockRise = raisedPlay ? 114 : isNarrow ? 17 : 22;
   const dockInset = isNarrow ? 4 : 8;
   const playLeft = (windowWidth - playColumnWidth) / 2;
   const dockWingWidth = Math.max(0, playLeft - dockInset);
@@ -329,7 +335,7 @@ export function MainMenuView({
   }, [activeArtwork, boardMaxHeight, boardMaxWidth]);
 
   const allowAnimatedPreview = focused && !reducedMotion;
-  const playLabel = isLevelVariant ? copy.seeLevels : copy.play;
+  const playLabel = isLevelVariant && !raisedPlay ? copy.seeLevels : copy.play;
   const dockPaddingBottom = Math.max(insets.bottom, 6);
 
   return (
@@ -569,6 +575,19 @@ export function MainMenuView({
                 pointerEvents="none"
                 style={[styles.dockSurface, { top: dockRise }]}
               />
+              {raisedPlay && (
+                <View
+                  pointerEvents="none"
+                  style={[
+                    styles.playDockBridge,
+                    {
+                      left: playLeft,
+                      top: dockRise - 32,
+                      width: playColumnWidth,
+                    },
+                  ]}
+                />
+              )}
               <View
                 style={[
                   styles.dockGroup,
@@ -576,7 +595,9 @@ export function MainMenuView({
                     left: dockInset,
                     top: dockRise,
                     bottom: dockPaddingBottom,
-                    width: dockWingWidth,
+                    width: raisedPlay
+                      ? windowWidth - dockInset * 2
+                      : dockWingWidth,
                   },
                 ]}
               >
@@ -587,38 +608,40 @@ export function MainMenuView({
                     variantName={shortVariantName(variant.name)}
                     fullName={variant.name}
                     active={localIndex === safeIndex}
-                    compact={isNarrow}
+                    compact={raisedPlay || isNarrow}
                     onPress={() => selectIndex(localIndex)}
                   />
                 ))}
               </View>
 
-              <View
-                style={[
-                  styles.dockGroup,
-                  {
-                    right: dockInset,
-                    top: dockRise,
-                    bottom: dockPaddingBottom,
-                    width: dockWingWidth,
-                  },
-                ]}
-              >
-                {rightDockVariants.map((variant, localIndex) => {
-                  const index = splitAt + localIndex;
-                  return (
-                    <DockVariantTab
-                      key={variant.gameId}
-                      gameId={variant.gameId}
-                      variantName={shortVariantName(variant.name)}
-                      fullName={variant.name}
-                      active={index === safeIndex}
-                      compact={isNarrow}
-                      onPress={() => selectIndex(index)}
-                    />
-                  );
-                })}
-              </View>
+              {!raisedPlay && (
+                <View
+                  style={[
+                    styles.dockGroup,
+                    {
+                      right: dockInset,
+                      top: dockRise,
+                      bottom: dockPaddingBottom,
+                      width: dockWingWidth,
+                    },
+                  ]}
+                >
+                  {rightDockVariants.map((variant, localIndex) => {
+                    const index = splitAt + localIndex;
+                    return (
+                      <DockVariantTab
+                        key={variant.gameId}
+                        gameId={variant.gameId}
+                        variantName={shortVariantName(variant.name)}
+                        fullName={variant.name}
+                        active={index === safeIndex}
+                        compact={isNarrow}
+                        onPress={() => selectIndex(index)}
+                      />
+                    );
+                  })}
+                </View>
+              )}
               <ArcillaPressable
                 accessibilityRole="button"
                 accessibilityLabel={`${playLabel}: ${activeVariant.name}`}
@@ -631,7 +654,8 @@ export function MainMenuView({
                 containerStyle={{
                   position: 'absolute',
                   top: 0,
-                  bottom: dockPaddingBottom,
+                  bottom: raisedPlay ? undefined : dockPaddingBottom,
+                  height: raisedPlay ? dockRise - 4 : undefined,
                   left: playLeft,
                   width: playColumnWidth,
                   zIndex: 1,
@@ -646,7 +670,10 @@ export function MainMenuView({
                 <Text
                   numberOfLines={1}
                   adjustsFontSizeToFit
-                  style={styles.playCaption}
+                  style={[
+                    styles.playCaption,
+                    raisedPlay && styles.raisedPlayCaption,
+                  ]}
                 >
                   {playLabel}
                 </Text>
@@ -947,6 +974,17 @@ const styles = StyleSheet.create({
     borderTopWidth: 2,
     borderTopColor: ARCILLA_COLORS.dockTopHighlight,
   },
+  playDockBridge: {
+    position: 'absolute',
+    height: 38,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    backgroundColor: ARCILLA_COLORS.dockSurface,
+    borderTopWidth: 2,
+    borderLeftWidth: 2,
+    borderRightWidth: 2,
+    borderColor: ARCILLA_COLORS.dockTopHighlight,
+  },
   dockGroup: {
     position: 'absolute',
     flexDirection: 'row',
@@ -999,6 +1037,20 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'flex-start',
+  },
+  raisedPlayCaption: {
+    marginTop: -11,
+    paddingHorizontal: 19,
+    paddingVertical: 3,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: ARCILLA_COLORS.goldStarBorder,
+    borderRadius: 13,
+    backgroundColor: ARCILLA_COLORS.goldStar,
+    flexShrink: 0,
+    lineHeight: 21,
+    fontSize: 17,
+    fontWeight: '900',
   },
   playCaption: {
     fontSize: 12,
