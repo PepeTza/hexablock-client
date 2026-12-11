@@ -107,13 +107,13 @@ export class ExpoAudioPlayer implements IAudioPlayer {
   }
 
   playEffect(cue: AudioEffectCue): void {
-    if (this.disposed || !this.settings.soundEffectsEnabled) return;
+    if (this.disposed || !this.effectsAudible) return;
     if (this.initialized) {
       this.triggerCue(cue);
       return;
     }
     void this.ensureInitialized().then(() => {
-      if (!this.disposed && this.settings.soundEffectsEnabled) {
+      if (!this.disposed && this.effectsAudible) {
         this.triggerCue(cue);
       }
     });
@@ -166,10 +166,18 @@ export class ExpoAudioPlayer implements IAudioPlayer {
       }
     }
     for (const player of this.effectPlayers.values()) {
-      player.muted = !this.settings.soundEffectsEnabled;
+      const muted = !this.settings.soundEffectsEnabled;
+      if (player.muted !== muted) player.muted = muted;
       if (this.settings.soundEffectsEnabled)
         player.volume = (this.settings.effectsVolume ?? 100) / 100;
     }
+  }
+
+  private get effectsAudible(): boolean {
+    return (
+      this.settings.soundEffectsEnabled &&
+      (this.settings.effectsVolume ?? 100) > 0
+    );
   }
 
   private triggerCue(cue: AudioEffectCue): void {
@@ -178,7 +186,8 @@ export class ExpoAudioPlayer implements IAudioPlayer {
     void player
       .seekTo(0)
       .then(() => {
-        if (!this.disposed && this.settings.soundEffectsEnabled) {
+        if (!this.disposed && this.effectsAudible) {
+          player.volume = (this.settings.effectsVolume ?? 100) / 100;
           player.play();
         }
       })
