@@ -1,8 +1,17 @@
+import { Image } from 'expo-image';
+import landscape from '../../../../assets/arcilla/level-map-landscape.webp';
 import type { BoardPoint } from '@adapters/presentation/board/board-projection';
 import type { LevelSelection } from '@application/use-cases/load-levels';
 import { MAX_STARS } from '@domain/progress/player-progress';
 import { Canvas, Path, Skia } from '@shopify/react-native-skia';
-import { useMemo } from 'react';
+import {
+  type ComponentRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Pressable,
   ScrollView,
@@ -100,6 +109,28 @@ export function LevelSelectionView({
     return null;
   }, [selection.levels]);
 
+  const mapScroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [mapViewportHeight, setMapViewportHeight] = useState(0);
+  const currentIndex = selection.levels.findIndex(
+    (item) => item.id === currentLevel?.id,
+  );
+  const currentNode = mapLayout.nodes[currentIndex];
+  const focusCurrentNode = useCallback(() => {
+    if (currentNode === undefined || mapViewportHeight === 0) return;
+    const padding = 12;
+    const maxOffset = Math.max(
+      0,
+      mapLayout.height + padding * 2 - mapViewportHeight,
+    );
+    const offset = Math.min(
+      maxOffset,
+      Math.max(0, currentNode.y + padding - mapViewportHeight / 2),
+    );
+    mapScroll.current?.scrollTo({ y: offset, animated: false });
+  }, [currentNode, mapLayout.height, mapViewportHeight]);
+
+  useEffect(focusCurrentNode, [focusCurrentNode]);
+
   const connectorPath = useMemo(() => {
     const builder = Skia.PathBuilder.Make();
     for (const { from, to } of mapLayout.segments) {
@@ -170,6 +201,14 @@ export function LevelSelectionView({
   return (
     <View style={styles.root}>
       <ArcillaBackdrop gameId={gameId} />
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <Image
+          source={landscape}
+          accessible={false}
+          contentFit="cover"
+          style={[StyleSheet.absoluteFill, { opacity: 0.47 }]}
+        />
+      </View>
       <ArcillaHeader
         left={
           onBack ? (
@@ -224,7 +263,14 @@ export function LevelSelectionView({
         <LegendChip color={ARCILLA_COLORS.nodeLockedFace} label={copy.locked} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        ref={mapScroll}
+        onLayout={({ nativeEvent }) =>
+          setMapViewportHeight(nativeEvent.layout.height)
+        }
+        onContentSizeChange={focusCurrentNode}
+        contentContainerStyle={styles.scrollContent}
+      >
         {selection.levels.length === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyText}>{t.levels.none}</Text>
@@ -522,7 +568,7 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   miniStar: {
-    fontSize: 11,
+    fontSize: 16,
   },
   miniStarEarned: {
     color: ARCILLA_COLORS.goldStar,

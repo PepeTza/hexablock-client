@@ -68,6 +68,7 @@ export function chipStackPolygons(
       highlightColor: swatch.highlight,
       sideColor: swatch.side,
       sideDepth,
+      edgeColor: swatch.highlight,
       ...(isTop ? { markColor: swatch.mark, symbol: swatch.symbol } : {}),
     });
   }
@@ -181,7 +182,7 @@ export function StackCountLabel({
   readonly size: number;
   readonly count: number;
 }) {
-  const badgeSize = Math.max(18, Math.round(size * 0.54));
+  const badgeSize = Math.max(21, Math.round(size * 0.62));
   return (
     <View
       pointerEvents="none"
@@ -199,8 +200,8 @@ export function StackCountLabel({
         style={[
           styles.badge,
           {
-            right: size * 0.16,
-            top: size * 0.14,
+            right: size * 0.09,
+            top: size * 0.06,
             minWidth: badgeSize,
             height: badgeSize,
             borderRadius: badgeSize / 2,
@@ -210,7 +211,7 @@ export function StackCountLabel({
         <Text
           style={[
             styles.countText,
-            { fontSize: Math.max(10, Math.round(size * COUNT_SCALE)) },
+            { fontSize: Math.max(12, Math.round(size * COUNT_SCALE)) },
           ]}
         >
           {count}

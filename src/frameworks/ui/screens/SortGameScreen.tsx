@@ -4,7 +4,10 @@ import type {
   BoardProjectionFactory,
 } from '@adapters/presentation/board/board-projection';
 import type { ICellRenderer } from '@adapters/presentation/board/cell-renderer';
-import { chipTowerHeadroom } from '@adapters/presentation/board/chip-tower';
+import {
+  chipTowerHeadroom,
+  chipTowerLayers,
+} from '@adapters/presentation/board/chip-tower';
 import type {
   SortFrameView,
   SortGamePresenter,
@@ -16,21 +19,29 @@ import type { LevelDefinition } from '@domain/content/level-definition';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { ColorStack } from '@domain/variants/hexa-sort/color-stack';
 import { useFocusEffect } from '@react-navigation/native';
-import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Animated,
-  type HostInstance,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { Animated, StyleSheet, Text, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, {
   useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import {
+  BoardRewardPulse,
+  GameplayRewardNotice,
+  useGameplayReward,
+} from '../components/GameplayRewardNotice';
+import { playComboSound } from '../components/combo-sound';
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
 import {
   ArcillaHeader,
@@ -38,7 +49,7 @@ import {
   ArcillaProgressBar,
   ArcillaRestartButton,
   ArcillaStatPill,
-  ArcillaWordmark,
+  ArcillaGameTitle,
 } from '../components/ArcillaChrome';
 import {
   buildSortPlayAreaPolygons,
@@ -49,7 +60,12 @@ import {
   StackCountLabel,
 } from '../components/ColorStackCell';
 import { GamePauseLayer } from '../components/GamePauseLayer';
-import { SkiaPolygonCanvas } from '../components/SkiaPolygonCanvas';
+import {
+  SkiaPolygonCanvas,
+  type SkiaPolygonCell,
+} from '../components/SkiaPolygonCanvas';
+import { useDragReturn } from '../components/use-drag-return';
+import { usePrefersReducedMotion } from '../components/use-prefers-reduced-motion';
 import { useBoardFeedbackMotion } from '../components/use-board-feedback-motion';
 import {
   useLanguage,
@@ -58,10 +74,14 @@ import {
 } from '../i18n/LanguageContext';
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
+import { sortChipFlightWindow } from '../layout/sort-chip-flight';
+import { useGameResultOverlay } from '../navigation/game-result-overlay-context';
 import type {
   GameScreen,
   GameScreenProps,
 } from '../navigation/game-screen-registry';
+import { useServices } from '../services/ServicesContext';
+import { playPlacementHaptics } from '../components/placement-haptics';
 import { arcillaCopy } from '../theme/arcilla-copy';
 import {
   ARCILLA_COLORS,
@@ -76,19 +96,25 @@ const GAME_ID = 'hexa-sort';
 const CELL_SCALE = ARCILLA_GEOMETRY.cellScale;
 
 /** How long each cascade step stays on screen: animation timing only. */
-const FRAME_MS = 350;
+const LANDING_MS = 150;
 /**
  * Cell units under the board for the next stack, so the board and the tray
  * fit together (RNF-07); its label keeps `PORTRAIT_LAYOUT.labelHeight`.
  */
 const SORT_TRAY_CELLS = 2;
 /** How long the moved chips take to fly to their target, within a step. */
-const FLY_MS = 250;
+const FLY_MS = 315;
+const TRAY_GAP = 14;
 
 /** What the board shows now: a step, with the chips still in flight. */
 interface ShownStep<TCoord extends ICoord> {
   readonly board: SortFrameView<TCoord>;
-  readonly flight: SortTransferView<TCoord> | null;
+  readonly flight:
+    | (SortTransferView<TCoord> & {
+        readonly sourceCount: number;
+        readonly targetCount: number;
+      })
+    | null;
 }
 
 /**
@@ -220,7 +246,7 @@ export function sortGameScreen<TCoord extends ICoord>({
                 />
               ) : undefined
             }
-            center={<ArcillaWordmark gameId={GAME_ID} title="SORT" compact />}
+            center={<ArcillaGameTitle gameId={GAME_ID} title="SORT" />}
             right={
               <ArcillaIconButton
                 icon="⚙"
@@ -262,8 +288,8 @@ export function sortGameScreen<TCoord extends ICoord>({
 
 /**
  * The player drags the tray stack onto a cell. Each placement is shown as its
- * cascade steps, one every `FRAME_MS`; in a transfer the moved chips fly from
- * their stack to the target (`FLY_MS`). Then the screen tells the presenter
+ * cascade steps, one at a readable cadence; in a transfer the moved chips fly from
+ * their stack to the target . Then the screen tells the presenter
  * the resolution was shown (D-22). Dragging is off while a cascade is on
  * screen (RN-06), and the session rejects moves too. The drag uses
  * `react-native-gesture-handler`, which also works on the web build (D-24).
@@ -277,24 +303,42 @@ function SortGameView<TCoord extends ICoord>({
   onRestart,
 }: SortGameViewProps<TCoord>) {
   const t = useMessages();
+  const isSpanish = useLanguage() === 'es';
+  const { audioPlayer } = useServices();
+  const { reward, showReward } = useGameplayReward();
+  useEffect(() => {
+    if (reward?.chainStep !== undefined)
+      playComboSound(audioPlayer, reward.chainStep);
+  }, [audioPlayer, reward]);
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(GAME_ID);
   const insets = useSafeAreaInsets();
+  const reducedMotion = usePrefersReducedMotion();
   const { boardMotionStyle, triggerPlace, triggerReject } =
     useBoardFeedbackMotion();
   const [view, setView] = useState(() => game.view);
+  const [cleared, setCleared] = useState<{
+    readonly coord: TCoord;
+    readonly id: number;
+  } | null>(null);
+  const pulseId = useRef(0);
   const [shown, setShown] = useState<ShownStep<TCoord> | null>(null);
   const flightProgress = useRef(new Animated.Value(0)).current;
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   const [message, setMessage] = useLocalizedText((m) => m.sort.instructions);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const boardRef = useRef<HostInstance>(null);
-  const boardOrigin = useRef<BoardPoint | null>(null);
+  const [hover, setHover] = useState<{ coord: TCoord; open: boolean } | null>(
+    null,
+  );
+  const hoverKey = useRef<string | null>(null);
+  const resolveDrop = useRef<
+    (delta: BoardPoint) => { coord: TCoord; open: boolean } | null
+  >(() => null);
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
+  const { cancelReturn, returnTo } = useDragReturn(dragX, dragY, reducedMotion);
   const [draggingTray, setDraggingTray] = useState(false);
-  // Updated every render, so the gesture always drops on the current board.
-  const drop = useRef<(finger: BoardPoint) => void>(() => undefined);
+
   const trayCountStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: dragX.value }, { translateY: dragY.value }],
   }));
@@ -305,10 +349,11 @@ function SortGameView<TCoord extends ICoord>({
   }, []);
   useEffect(() => clearTimers, [clearTimers]);
 
+  const showResult = useGameResultOverlay();
   useFocusEffect(
     useCallback(() => {
       if (result !== null) {
-        navigation.replace('GameResult', {
+        showResult({
           gameId: GAME_ID,
           variantName,
           levelId,
@@ -317,7 +362,7 @@ function SortGameView<TCoord extends ICoord>({
       }
       // Cascade timers keep running on blur: the last one releases the lock
       // (D-22). They are cleared only when the screen unmounts.
-    }, [levelId, navigation, result, variantName]),
+    }, [levelId, showResult, result, variantName]),
   );
 
   const finish = useCallback(() => {
@@ -342,76 +387,242 @@ function SortGameView<TCoord extends ICoord>({
 
   const place = useCallback(
     (coord: TCoord) => {
-      if (game.view.isResolving || game.view.isOver) return;
+      if (game.view.isResolving || game.view.isOver) return false;
+      const before = game.view;
       const placement = game.place(coord);
       if (placement.kind === 'rejected') {
         triggerReject();
         setMessage((m) => game.rejectionMessage(placement.reason, m));
-        return;
+        return false;
       }
       triggerPlace();
+      clearTimers();
+      setCleared(null);
       const { steps } = placement;
+      const after = game.view;
+      const goals = after.goals - before.goals;
+      let completed = 0;
+      const celebrateColumn = () => {
+        completed++;
+        const last = completed === goals;
+        playPlacementHaptics('reward');
+        showReward({
+          title:
+            goals === 1
+              ? isSpanish
+                ? '¡Columna completada!'
+                : 'Stack cleared!'
+              : completed === 1
+                ? isSpanish
+                  ? '¡Columna completada! ×1'
+                  : 'Stack cleared! ×1'
+                : `Combo ×${completed}`,
+          points: last ? after.score - before.score : undefined,
+          accent: '#864328',
+          chainStep: completed,
+          durationMs: last ? 1080 : 480,
+        });
+      };
+      const finishWithReward = () => {
+        if (goals > 0 && game.view.isOver)
+          timers.current.push(setTimeout(finish, 1080));
+        else finish();
+      };
+      if (reducedMotion) {
+        game.resolutionDone();
+        setShown(null);
+        setView(game.view);
+        setMessage((m) => m.sort.instructions);
+        if (goals > 0) {
+          completed = goals - 1;
+          celebrateColumn();
+        }
+        finishWithReward();
+        return true;
+      }
+      const flightMs = steps.length > 5 ? 280 : FLY_MS;
+      const pauseMs = steps.length > 5 ? 45 : 70;
       setView(game.view);
+      const landing = steps[0];
+      if (landing !== undefined && landing.transfer === null) {
+        setShown({ board: landing.board, flight: null });
+      }
       setMessage((m) => m.sort.sorting);
       const at = (ms: number, action: () => void) =>
         timers.current.push(setTimeout(action, ms));
+      let cursor = 0;
       steps.forEach((step, index) => {
-        const start = index * FRAME_MS;
+        const start = cursor;
         const { transfer } = step;
         const previous = steps[index - 1]?.board;
-        if (transfer !== null && previous !== undefined) {
+        if (transfer === null || previous === undefined) {
           at(start, () => {
-            setShown({
-              board: boardInFlight(step, previous, transfer.to),
-              flight: transfer,
-            });
-            flightProgress.setValue(0);
-            Animated.timing(flightProgress, {
-              toValue: 1,
-              duration: FLY_MS,
-              useNativeDriver: true,
-            }).start();
+            setShown({ board: step.board, flight: null });
+            if (step.clearedAt !== undefined) {
+              setCleared({ coord: step.clearedAt, id: ++pulseId.current });
+              celebrateColumn();
+            }
           });
+          cursor += LANDING_MS;
+          return;
         }
-        at(transfer === null ? start : start + FLY_MS, () =>
+        const duration =
+          flightMs + Math.min(385, (transfer.chips.length - 1) * 105);
+        const sourceCount =
+          previous.find(({ coord }) => coord.key() === transfer.from.key())
+            ?.chips?.length ?? transfer.chips.length;
+        const targetCount =
+          previous.find(({ coord }) => coord.key() === transfer.to.key())?.chips
+            ?.length ?? 0;
+        at(start, () => {
+          flightProgress.setValue(0);
+          setShown({
+            board: boardInFlight(step, previous, transfer.to),
+            flight: { ...transfer, sourceCount, targetCount },
+          });
+          Animated.timing(flightProgress, {
+            toValue: 1,
+            duration,
+            easing: (progress) => progress,
+            useNativeDriver: true,
+          }).start();
+        });
+        const pitches = [
+          'sort-chip-low',
+          'sort-chip-mid',
+          'sort-chip-high',
+        ] as const;
+        const clicks = Math.min(transfer.chips.length, 8);
+        for (let i = 0; i < clicks; i++) {
+          const chip =
+            clicks === 1
+              ? 0
+              : Math.round((i * (transfer.chips.length - 1)) / (clicks - 1));
+          const { end } = sortChipFlightWindow(chip, transfer.chips.length);
+          const pitch = pitches[Math.min(2, Math.floor((i * 3) / clicks))];
+          if (pitch !== undefined)
+            at(start + Math.round(end * duration), () =>
+              audioPlayer.playEffect(pitch),
+            );
+        }
+        at(start + duration, () =>
           setShown({ board: step.board, flight: null }),
         );
+        cursor += duration + pauseMs;
       });
-      timers.current.push(
-        setTimeout(() => {
-          game.resolutionDone();
-          setShown(null);
-          setView(game.view);
-          setMessage((m) => m.sort.instructions);
-          finish();
-        }, steps.length * FRAME_MS),
-      );
+      at(cursor, () => {
+        game.resolutionDone();
+        setShown(null);
+        setView(game.view);
+        setMessage((m) => m.sort.instructions);
+        finishWithReward();
+      });
+      return true;
     },
-    [finish, flightProgress, game, setMessage, triggerPlace, triggerReject],
+    [
+      audioPlayer,
+      clearTimers,
+      finish,
+      flightProgress,
+      game,
+      isSpanish,
+      reducedMotion,
+      showReward,
+      setMessage,
+      triggerPlace,
+      triggerReject,
+    ],
   );
 
-  const pan = usePanGesture({
-    runOnJS: true,
-    enabled: !view.isResolving && !view.isOver,
-    onActivate: () => {
-      setDraggingTray(true);
-      boardRef.current?.measureInWindow((x, y) => {
-        boardOrigin.current = { x, y };
-      });
-    },
-    onUpdate: ({ translationX, translationY }) => {
-      dragX.value = translationX;
-      dragY.value = translationY;
-    },
-    onDeactivate: ({ absoluteX, absoluteY, canceled }) => {
-      if (!canceled) drop.current({ x: absoluteX, y: absoluteY });
-    },
-    onFinalize: () => {
+  function startDrag() {
+    playPlacementHaptics('grab');
+    cancelReturn();
+    setDraggingTray(true);
+  }
+
+  function previewDrop(x: number, y: number) {
+    const candidate = resolveDrop.current({ x, y });
+    const key = candidate?.coord.key() ?? null;
+    if (key === hoverKey.current) return;
+    hoverKey.current = key;
+    setHover(candidate);
+  }
+
+  function finishDrag(x: number, y: number, canceled: boolean) {
+    hoverKey.current = null;
+    setHover(null);
+    const clear = () => {
       dragX.value = 0;
       dragY.value = 0;
       setDraggingTray(false);
-    },
-  });
+    };
+    const candidate = canceled ? null : resolveDrop.current({ x, y });
+    if (candidate?.open && place(candidate.coord)) {
+      clear();
+      return;
+    }
+    if (!canceled) {
+      triggerReject();
+      setMessage((m) => m.sort.dropOnBoard);
+    }
+    returnTo({ x: 0, y: 0 }, clear);
+  }
+
+  const dragActions = useRef({ startDrag, previewDrop, finishDrag });
+  useLayoutEffect(() => {
+    dragActions.current = { startDrag, previewDrop, finishDrag };
+  }, [startDrag, previewDrop, finishDrag]);
+  const notifyStart = useCallback(() => dragActions.current.startDrag(), []);
+  const notifyPreview = useCallback(
+    (x: number, y: number) => dragActions.current.previewDrop(x, y),
+    [],
+  );
+  const notifyFinish = useCallback(
+    (x: number, y: number, canceled: boolean) =>
+      dragActions.current.finishDrag(x, y, canceled),
+    [],
+  );
+  const sampledX = useSharedValue(0);
+  const sampledY = useSharedValue(0);
+  const canDrag = !view.isResolving && !view.isOver;
+  const pan = useMemo(
+    () =>
+      Gesture.Pan()
+        .minDistance(2)
+        .maxPointers(1)
+        .enabled(canDrag)
+        .onStart(() => {
+          sampledX.value = 0;
+          sampledY.value = 0;
+          scheduleOnRN(notifyStart);
+        })
+        .onUpdate(({ translationX, translationY }) => {
+          dragX.value = translationX;
+          dragY.value = translationY;
+          if (
+            Math.abs(translationX - sampledX.value) +
+              Math.abs(translationY - sampledY.value) >=
+            8
+          ) {
+            sampledX.value = translationX;
+            sampledY.value = translationY;
+            scheduleOnRN(notifyPreview, translationX, translationY);
+          }
+        })
+        .onEnd(({ translationX, translationY }, success) => {
+          scheduleOnRN(notifyFinish, translationX, translationY, !success);
+        }),
+    [
+      canDrag,
+      dragX,
+      dragY,
+      notifyFinish,
+      notifyPreview,
+      notifyStart,
+      sampledX,
+      sampledY,
+    ],
+  );
 
   const board = shown?.board ?? view.board;
   const flight = shown?.flight ?? null;
@@ -451,7 +662,7 @@ function SortGameView<TCoord extends ICoord>({
             />
           ) : undefined
         }
-        center={<ArcillaWordmark gameId={GAME_ID} title="SORT" compact />}
+        center={<ArcillaGameTitle gameId={GAME_ID} title="SORT" />}
         right={
           <ArcillaIconButton
             icon="⚙"
@@ -491,20 +702,22 @@ function SortGameView<TCoord extends ICoord>({
       {/* The board and, under it, the next stack (with its own tower room)
           share the measured space; the label keeps its pixel height. */}
       <Reanimated.View style={[styles.boardShell, boardMotionStyle]}>
+        <GameplayRewardNotice reward={reward} />
         <BoardArea
           extent={{
             ...boardExtent,
             height: boardExtent.height + SORT_TRAY_CELLS + headroomSpan,
           }}
-          reservedHeight={PORTRAIT_LAYOUT.labelHeight}
+          reservedHeight={PORTRAIT_LAYOUT.labelHeight + TRAY_GAP}
         >
-          {({ cellSize: size }) => {
+          {({ cellSize: size, height }, availableHeight) => {
             const boardWidth = boardExtent.width * size;
             const headroom = headroomSpan * size;
             const boardHeight = boardExtent.height * size;
             const playWidth = Math.max(boardWidth, size * 2);
             const boardLeft = (playWidth - boardWidth) / 2;
-            const trayLabelTop = boardHeight;
+            const spareHeight = Math.max(0, availableHeight - height);
+            const trayLabelTop = boardHeight + spareHeight + TRAY_GAP;
             const trayBoxTop = trayLabelTop + PORTRAIT_LAYOUT.labelHeight;
             const trayBoxHeight = size * 2 + headroom;
             const playHeight = trayBoxTop + trayBoxHeight;
@@ -512,8 +725,9 @@ function SortGameView<TCoord extends ICoord>({
               x: playWidth / 2,
               y: trayBoxTop + size + headroom,
             };
+            const origin = originFor(boardExtent, size);
             const projection = createProjection(
-              originFor(boardExtent, size),
+              { ...origin, y: origin.y + Math.round(spareHeight * 0.65) },
               size,
             );
             const cellSize = size * CELL_SCALE;
@@ -544,27 +758,37 @@ function SortGameView<TCoord extends ICoord>({
                 offset: { x: canvasBleed, y: canvasBleed },
               });
 
-            drop.current = (finger) => {
-              const origin = boardOrigin.current;
-              if (origin === null) return;
-              const coord = projection.coordAt({
-                x: finger.x - origin.x,
-                y: finger.y - origin.y,
-              });
-              const onBoard = board.some(
-                (cell) => cell.coord.key() === coord.key(),
+            resolveDrop.current = (delta) => {
+              const x = trayCenter.x + delta.x - boardLeft;
+              const y = trayCenter.y + delta.y - 4;
+              const coord = projection.coordAt({ x, y });
+              const cell = board.find(
+                (candidate) => candidate.coord.key() === coord.key(),
               );
-              if (!onBoard) {
-                triggerReject();
-                setMessage((m) => m.sort.dropOnBoard);
-                return;
-              }
-              place(coord);
+              return cell === undefined
+                ? null
+                : { coord, open: cell.chips === null };
             };
-            const dockWidth = Math.max(
-              size * 3.2,
-              Math.min(playWidth, size * 4),
-            );
+            const targetCells: readonly SkiaPolygonCell[] =
+              hover === null
+                ? canvasCells
+                : [
+                    ...canvasCells,
+                    {
+                      kind: 'tile',
+                      corners: projection
+                        .cornersOf(hover.coord, ARCILLA_GEOMETRY.tileScale)
+                        .map(({ x, y }) => ({
+                          x: x + boardLeft + canvasBleed,
+                          y: y + canvasBleed,
+                        })),
+                      color: hover.open ? '#E9C57199' : '#A9362F44',
+                      edgeColor: hover.open
+                        ? ARCILLA_COLORS.goldStar
+                        : '#993E3666',
+                      cutback: ARCILLA_GEOMETRY.cornerCutback,
+                    },
+                  ];
             return (
               <View style={{ width: playWidth, height: playHeight }}>
                 <View
@@ -572,9 +796,9 @@ function SortGameView<TCoord extends ICoord>({
                   style={[
                     styles.trayDock,
                     {
-                      left: (playWidth - dockWidth) / 2,
+                      left: 0,
                       top: trayLabelTop - 4,
-                      width: dockWidth,
+                      width: playWidth,
                       height: trayBoxHeight + PORTRAIT_LAYOUT.labelHeight + 8,
                     },
                   ]}
@@ -589,7 +813,7 @@ function SortGameView<TCoord extends ICoord>({
                   <SkiaPolygonCanvas
                     width={playWidth + canvasBleed * 2}
                     height={playHeight + canvasBleed * 2}
-                    cells={canvasCells}
+                    cells={targetCells}
                     floatingCells={floatingCells}
                     dragX={dragX}
                     dragY={dragY}
@@ -597,7 +821,6 @@ function SortGameView<TCoord extends ICoord>({
                   />
                 </View>
                 <View
-                  ref={boardRef}
                   testID="sort-board"
                   style={[
                     styles.cell,
@@ -642,6 +865,14 @@ function SortGameView<TCoord extends ICoord>({
                       />
                     ) : null,
                   )}
+                  {cleared !== null && (
+                    <BoardRewardPulse
+                      key={cleared.id}
+                      x={projection.centerOf(cleared.coord).x}
+                      y={projection.centerOf(cleared.coord).y}
+                      radius={cellSize * 0.64}
+                    />
+                  )}
                   {flight !== null && (
                     <FlyingChips
                       from={projection.centerOf(flight.from)}
@@ -649,6 +880,8 @@ function SortGameView<TCoord extends ICoord>({
                       size={cellSize}
                       cornersAt={cornersAt}
                       chips={flight.chips}
+                      sourceCount={flight.sourceCount}
+                      targetCount={flight.targetCount}
                       progress={flightProgress}
                     />
                   )}
@@ -740,6 +973,8 @@ function FlyingChips({
   chips,
   progress,
   cornersAt,
+  sourceCount,
+  targetCount,
 }: {
   from: BoardPoint;
   to: BoardPoint;
@@ -747,50 +982,61 @@ function FlyingChips({
   chips: readonly number[];
   progress: Animated.Value;
   cornersAt: StackCornersAt;
+  sourceCount: number;
+  targetCount: number;
 }) {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const headroom = chipTowerHeadroom(size);
-  const width = size * 2;
-  const height = size * 2 + headroom;
-  return (
-    <Animated.View
-      pointerEvents="none"
-      style={[
-        styles.cell,
-        {
-          left: from.x - size,
-          top: from.y - size - headroom,
-          width,
-          height,
-          transform: [
-            {
-              translateX: progress.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0, dx],
-              }),
-            },
-            {
-              translateY: progress.interpolate({
-                inputRange: [0, 0.5, 1],
-                outputRange: [0, dy / 2 - size * 0.6, dy],
-              }),
-            },
-          ],
-        },
-      ]}
-    >
-      <ChipStack
-        point={{ x: size, y: size + headroom }}
-        size={size}
-        chips={chips}
-        cornersAt={cornersAt}
-        showCount={false}
-        width={width}
-        height={height}
-      />
-    </Animated.View>
-  );
+  const sourceLayers = chipTowerLayers(sourceCount, size);
+  const targetLayers = chipTowerLayers(targetCount + chips.length, size);
+  const footprint = size * 2;
+  return chips.map((chip, index) => {
+    const fromY = from.y + (sourceLayers[sourceCount - 1 - index] ?? 0);
+    const toY = to.y + (targetLayers[targetCount + index] ?? 0);
+    const { start, end } = sortChipFlightWindow(index, chips.length);
+    const xDistance = to.x - from.x;
+    const yDistance = toY - fromY;
+    const mid = start + (end - start) * 0.5;
+    return (
+      <Animated.View
+        key={index}
+        pointerEvents="none"
+        style={[
+          styles.cell,
+          {
+            left: from.x - size,
+            top: fromY - size,
+            width: footprint,
+            height: footprint,
+            transform: [
+              {
+                translateX: progress.interpolate({
+                  inputRange: [start, mid, end],
+                  outputRange: [0, xDistance * 0.52, xDistance],
+                  extrapolate: 'clamp',
+                }),
+              },
+              {
+                translateY: progress.interpolate({
+                  inputRange: [start, mid, end],
+                  outputRange: [0, yDistance * 0.52 - size * 0.48, yDistance],
+                  extrapolate: 'clamp',
+                }),
+              },
+            ],
+          },
+        ]}
+      >
+        <ChipStack
+          point={{ x: size, y: size }}
+          size={size}
+          chips={[chip]}
+          cornersAt={cornersAt}
+          width={footprint}
+          height={footprint}
+          showCount={false}
+        />
+      </Animated.View>
+    );
+  });
 }
 
 const styles = StyleSheet.create({

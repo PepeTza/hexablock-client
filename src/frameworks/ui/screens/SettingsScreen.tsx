@@ -1,8 +1,10 @@
 import type { SettingsViewModel } from '@adapters/presentation/settings/settings-presenter';
 import type { Language } from '@domain/settings/language';
+import Slider from '@react-native-community/slider';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,6 +19,10 @@ import {
   ArcillaIconButton,
   ArcillaWordmark,
 } from '../components/ArcillaChrome';
+import {
+  readPlacementHaptics,
+  setPlacementHaptics,
+} from '../components/placement-haptics';
 import { useLanguage, useMessages } from '../i18n/LanguageContext';
 import type { RootStackParamList } from '../navigation/routes';
 import { useServices } from '../services/ServicesContext';
@@ -41,7 +47,27 @@ export function SettingsScreen({ navigation }: SettingsScreenProps = {}) {
   const [viewModel, setViewModel] = useState<SettingsViewModel>(() =>
     settings.load(),
   );
+  const [volumePreview, setVolumePreview] = useState<number | null>(null);
+  const [effectsPreview, setEffectsPreview] = useState<number | null>(null);
+  const effectsVolumeLabel =
+    language === 'es' ? 'Volumen de efectos' : 'Effects volume';
+  const audioPending = useRef(false);
+  const [savingAudio, setSavingAudio] = useState(false);
+  const volumeLabel = language === 'es' ? 'Volumen de música' : 'Music volume';
   const [error, setError] = useState<string | null>(null);
+
+  const [haptics, setHaptics] = useState<boolean>();
+  const hapticsLabel =
+    language === 'es' ? 'Vibración al colocar' : 'Placement vibration';
+  useEffect(() => {
+    let mounted = true;
+    void readPlacementHaptics().then((value) => {
+      if (mounted) setHaptics(value);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Built again when the language changes, so the marks and labels follow it.
   useEffect(() => {
@@ -55,17 +81,18 @@ export function SettingsScreen({ navigation }: SettingsScreenProps = {}) {
     [settings],
   );
 
-  const toggleSoundEffects = useCallback(async () => {
-    const failure = await settings.toggleSoundEffects();
-    setError(failure);
-    setViewModel(settings.load());
-  }, [settings]);
-
-  const toggleMusic = useCallback(async () => {
-    const failure = await settings.toggleMusic();
-    setError(failure);
-    setViewModel(settings.load());
-  }, [settings]);
+  async function updateAudio(action: () => Promise<string | null>) {
+    if (audioPending.current) return;
+    audioPending.current = true;
+    setSavingAudio(true);
+    try {
+      setError(await action());
+      setViewModel(settings.load());
+    } finally {
+      audioPending.current = false;
+      setSavingAudio(false);
+    }
+  }
 
   return (
     <View style={styles.root}>
@@ -80,28 +107,31 @@ export function SettingsScreen({ navigation }: SettingsScreenProps = {}) {
             />
           ) : undefined
         }
-        center={
-          <ArcillaWordmark
-            gameId="hexa-lines"
-            title={t.navigation.settings.toUpperCase()}
-            compact
-          />
-        }
+        center={<ArcillaWordmark gameId="hexa-lines" title="HexaHUB" compact />}
       />
 
       <ScrollView contentContainerStyle={styles.container}>
+        <Text accessibilityRole="header" style={styles.pageTitle}>
+          {t.navigation.settings}
+        </Text>
         <View style={styles.sectionCard}>
           <Text accessibilityRole="header" style={styles.title}>
             {viewModel.audioTitle}
           </Text>
           <View style={styles.toggleRow}>
+            <Text accessible={false} style={styles.toggleIcon}>
+              ♪
+            </Text>
             <Text style={styles.toggleLabel}>
               {viewModel.soundEffectsLabel}
             </Text>
             <Switch
               accessibilityLabel={viewModel.soundEffectsLabel}
               value={viewModel.soundEffectsEnabled}
-              onValueChange={() => void toggleSoundEffects()}
+              disabled={savingAudio}
+              onValueChange={() =>
+                void updateAudio(() => settings.toggleSoundEffects())
+              }
               trackColor={{
                 false: ARCILLA_COLORS.toggleOff,
                 true: ARCILLA_COLORS.toggleOn,
@@ -110,11 +140,17 @@ export function SettingsScreen({ navigation }: SettingsScreenProps = {}) {
             />
           </View>
           <View style={styles.toggleRow}>
+            <Text accessible={false} style={styles.toggleIcon}>
+              ♪
+            </Text>
             <Text style={styles.toggleLabel}>{viewModel.musicLabel}</Text>
             <Switch
               accessibilityLabel={viewModel.musicLabel}
               value={viewModel.musicEnabled}
-              onValueChange={() => void toggleMusic()}
+              disabled={savingAudio}
+              onValueChange={() =>
+                void updateAudio(() => settings.toggleMusic())
+              }
               trackColor={{
                 false: ARCILLA_COLORS.toggleOff,
                 true: ARCILLA_COLORS.toggleOn,
@@ -122,8 +158,119 @@ export function SettingsScreen({ navigation }: SettingsScreenProps = {}) {
               thumbColor={ARCILLA_COLORS.surfaceCream}
             />
           </View>
+          <View style={[styles.toggleRow, styles.volumeRow]}>
+            <View style={styles.volumeHeading}>
+              <Text style={styles.toggleLabel}>{volumeLabel}</Text>
+              <Text style={styles.volumeValue}>
+                {volumePreview ?? viewModel.musicVolume}%
+              </Text>
+            </View>
+            <View style={styles.sliderArea}>
+              <View pointerEvents="none" style={styles.sliderTrack}>
+                <View
+                  style={[
+                    styles.sliderFill,
+                    { width: `${volumePreview ?? viewModel.musicVolume}%` },
+                  ]}
+                />
+              </View>
+              <Slider
+                accessibilityLabel={volumeLabel}
+                style={styles.slider}
+                minimumValue={0}
+                maximumValue={100}
+                step={1}
+                value={viewModel.musicVolume}
+                disabled={savingAudio}
+                minimumTrackTintColor="transparent"
+                maximumTrackTintColor="transparent"
+                thumbTintColor={ARCILLA_COLORS.toggleOn}
+                tapToSeek
+                onValueChange={(value) => {
+                  setVolumePreview(value);
+                  settings.previewMusicVolume(value);
+                }}
+                onSlidingComplete={(value) => {
+                  void updateAudio(() =>
+                    settings.setMusicVolume(value),
+                  ).finally(() => {
+                    settings.previewMusicVolume(null);
+                    setVolumePreview(null);
+                  });
+                }}
+              />
+            </View>
+          </View>
+          <View style={[styles.toggleRow, styles.volumeRow]}>
+            <View style={styles.volumeHeading}>
+              <Text style={styles.toggleLabel}>{effectsVolumeLabel}</Text>
+              <Text style={styles.volumeValue}>
+                {effectsPreview ?? viewModel.effectsVolume}%
+              </Text>
+            </View>
+            <View style={styles.sliderArea}>
+              <View pointerEvents="none" style={styles.sliderTrack}>
+                <View
+                  style={[
+                    styles.sliderFill,
+                    { width: `${effectsPreview ?? viewModel.effectsVolume}%` },
+                  ]}
+                />
+              </View>
+              <Slider
+                accessibilityLabel={effectsVolumeLabel}
+                style={styles.slider}
+                minimumValue={0}
+                maximumValue={100}
+                step={1}
+                value={viewModel.effectsVolume}
+                disabled={savingAudio}
+                minimumTrackTintColor="transparent"
+                maximumTrackTintColor="transparent"
+                thumbTintColor={ARCILLA_COLORS.toggleOn}
+                tapToSeek
+                onValueChange={(value) => {
+                  setEffectsPreview(value);
+                }}
+                onSlidingComplete={(value) => {
+                  void updateAudio(() =>
+                    settings.setEffectsVolume(value),
+                  ).finally(() => {
+                    setEffectsPreview(null);
+                  });
+                }}
+              />
+            </View>
+          </View>
         </View>
 
+        {(Platform.OS === 'android' || Platform.OS === 'ios') && (
+          <View style={styles.sectionCard}>
+            <View style={styles.toggleRow}>
+              <Text style={styles.toggleLabel}>{hapticsLabel}</Text>
+              <Switch
+                accessibilityLabel={hapticsLabel}
+                disabled={haptics === undefined}
+                value={haptics ?? false}
+                onValueChange={(value) => {
+                  setHaptics(value);
+                  void setPlacementHaptics(value).catch(() =>
+                    setError(
+                      language === 'es'
+                        ? 'No se pudo guardar la vibración.'
+                        : 'Could not save vibration.',
+                    ),
+                  );
+                }}
+                trackColor={{
+                  false: ARCILLA_COLORS.toggleOff,
+                  true: ARCILLA_COLORS.toggleOn,
+                }}
+                thumbColor={ARCILLA_COLORS.surfaceCream}
+              />
+            </View>
+          </View>
+        )}
         <View style={styles.sectionCard}>
           <Text accessibilityRole="header" style={styles.title}>
             {viewModel.languageTitle}
@@ -186,6 +333,12 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
     gap: 14,
   },
+  pageTitle: {
+    color: ARCILLA_COLORS.contentPrimary,
+    fontSize: 36,
+    fontWeight: '900',
+    letterSpacing: -0.8,
+  },
   sectionCard: {
     backgroundColor: ARCILLA_COLORS.surfaceCream,
     borderColor: ARCILLA_COLORS.surfaceCreamBorder,
@@ -203,6 +356,30 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     marginBottom: 2,
   },
+  volumeRow: { flexDirection: 'column', alignItems: 'stretch' },
+  volumeHeading: { flexDirection: 'row', alignItems: 'center' },
+  sliderArea: { justifyContent: 'center' },
+  slider: { width: '100%', height: 44 },
+  sliderTrack: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    height: 8,
+    borderRadius: 4,
+    overflow: 'hidden',
+    backgroundColor: ARCILLA_COLORS.surfaceCreamBorder,
+  },
+  sliderFill: {
+    height: '100%',
+    borderRadius: 4,
+    backgroundColor: ARCILLA_COLORS.toggleOn,
+  },
+  volumeValue: {
+    minWidth: 44,
+    textAlign: 'center',
+    fontWeight: '800',
+    color: ARCILLA_COLORS.contentPrimary,
+  },
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -215,7 +392,17 @@ const styles = StyleSheet.create({
     borderColor: ARCILLA_COLORS.surfaceCreamBorder,
     backgroundColor: ARCILLA_COLORS.surfaceCreamWarm,
   },
+  toggleIcon: {
+    width: 32,
+    textAlign: 'center',
+    borderRadius: 8,
+    backgroundColor: ARCILLA_COLORS.surfaceCreamBorder,
+    color: ARCILLA_COLORS.contentPrimary,
+    fontSize: 22,
+    marginRight: 10,
+  },
   toggleLabel: {
+    flex: 1,
     fontSize: 16,
     fontWeight: '700',
     color: ARCILLA_COLORS.contentPrimary,

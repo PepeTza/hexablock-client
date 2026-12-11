@@ -3,14 +3,10 @@ import { MENU_VARIANTS } from '@adapters/presentation/main-menu/menu-variants';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
-
-import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
-import { useLanguage, useMessages } from '../i18n/LanguageContext';
+import { ArcillaLoading } from '../components/ArcillaLoading';
+import { useLanguage } from '../i18n/LanguageContext';
 import type { RootStackParamList } from '../navigation/routes';
 import { useServices } from '../services/ServicesContext';
-import { ARCILLA_CHROME_ARTWORK } from '../theme/arcilla-artwork';
-import { ARCILLA_COLORS } from '../theme/arcilla-theme';
 import { MainMenuView } from './MainMenuView';
 
 type HomeScreenProps = NativeStackScreenProps<RootStackParamList, 'Home'>;
@@ -28,7 +24,6 @@ type HomeScreenProps = NativeStackScreenProps<RootStackParamList, 'Home'>;
 export function HomeScreen({ navigation }: HomeScreenProps) {
   const { mainMenu, menuDemos } = useServices();
   const language = useLanguage();
-  const t = useMessages();
   const [viewModel, setViewModel] = useState<MainMenuViewModel | null>(null);
 
   useFocusEffect(
@@ -46,25 +41,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
     }, [mainMenu, language]),
   );
 
-  if (viewModel === null) {
-    return (
-      <View style={styles.loading}>
-        <ArcillaBackdrop gameId="hexa-lines" surface="menu" />
-        <View style={styles.loadingCard}>
-          <Image
-            source={ARCILLA_CHROME_ARTWORK.hexahubWordmark.source}
-            resizeMode="contain"
-            style={styles.loadingBrand}
-          />
-          <ActivityIndicator
-            accessibilityLabel={t.mainMenu.loading}
-            color={ARCILLA_COLORS.primaryPillStart}
-          />
-          <Text style={styles.loadingLabel}>{t.mainMenu.loading}</Text>
-        </View>
-      </View>
-    );
-  }
+  if (viewModel === null) return <ArcillaLoading animateEntrance={false} />;
 
   return (
     <MainMenuView
@@ -90,35 +67,3 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
     />
   );
 }
-
-const styles = StyleSheet.create({
-  loading: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    backgroundColor: ARCILLA_COLORS.surfaceCream,
-  },
-  loadingCard: {
-    backgroundColor: ARCILLA_COLORS.surfaceCream,
-    borderColor: ARCILLA_COLORS.surfaceCreamBorder,
-    borderWidth: 2,
-    borderBottomWidth: 5,
-    borderRadius: 26,
-    paddingHorizontal: 28,
-    paddingVertical: 24,
-    alignItems: 'center',
-    gap: 14,
-  },
-  loadingBrand: {
-    width: 196,
-    height: Math.round(
-      196 / ARCILLA_CHROME_ARTWORK.hexahubWordmark.aspectRatio,
-    ),
-  },
-  loadingLabel: {
-    color: ARCILLA_COLORS.contentSecondary,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-});

@@ -16,7 +16,7 @@ interface BoardAreaProps {
   /** Pixels the drawing keeps for text that does not scale (a label). */
   readonly reservedHeight?: number;
   /** Draws the board at the fitted size; called only once it fits. */
-  readonly children: (fit: BoardFit) => ReactNode;
+  readonly children: (fit: BoardFit, availableHeight: number) => ReactNode;
 }
 
 /**
@@ -31,14 +31,15 @@ export function BoardArea({
   children,
 }: BoardAreaProps) {
   const { area, onLayout } = useAvailableArea();
+  const availableHeight = Math.max(0, area.height - reservedHeight);
   const fit = fitBoard(
-    { width: area.width, height: area.height - reservedHeight },
+    { width: area.width, height: availableHeight },
     extent,
     PORTRAIT_LAYOUT,
   );
   return (
     <View style={styles.area} onLayout={onLayout}>
-      {fit !== null && children(fit)}
+      {fit !== null && children(fit, availableHeight)}
     </View>
   );
 }

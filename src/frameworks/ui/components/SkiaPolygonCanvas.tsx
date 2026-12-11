@@ -6,9 +6,15 @@ import {
   Skia,
   type SkPath,
 } from '@shopify/react-native-skia';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { StyleSheet } from 'react-native';
-import { type SharedValue, useDerivedValue } from 'react-native-reanimated';
+import {
+  Easing,
+  type SharedValue,
+  useDerivedValue,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 
 import {
   ARCILLA_COLORS,
@@ -284,7 +290,8 @@ export function expandPolygonPrimitives(
     ];
   }
 
-  const sideDepth = cell.sideDepth ?? radius * ARCILLA_GEOMETRY.tileSideDepth;
+  const sideDepth =
+    cell.sideDepth ?? radius * (ARCILLA_GEOMETRY.tileSideDepth + 0.045);
   const center = polygonCentroid(cell.corners);
   const primitives: PrimitiveShape[] = [];
   if (cell.sideColor !== undefined && sideDepth > 0) {
@@ -316,7 +323,7 @@ export function expandPolygonPrimitives(
       corners: offsetPolygon(
         scalePolygon(topCorners, 0.945, center),
         0,
-        radius * 0.025,
+        radius * 0.038,
       ),
       cutback,
     });
@@ -328,6 +335,12 @@ export function expandPolygonPrimitives(
     });
   }
   if (cell.symbol !== undefined && cell.markColor !== undefined) {
+    primitives.push({
+      color: cell.highlightColor ?? cell.color,
+      corners: offsetPolygon(cell.corners, 0, radius * 0.05),
+      cutback: 0,
+      symbol: cell.symbol,
+    });
     primitives.push({
       color: cell.markColor,
       corners: cell.corners,
@@ -386,10 +399,53 @@ export function buildOrderedPolygonLayers(
   return layers;
 }
 
+export interface RotatingTrayPiece {
+  readonly id: number;
+  readonly cells: readonly SkiaPolygonCell[];
+  readonly center: BoardPoint;
+  readonly rotation: number;
+  readonly reducedMotion: boolean;
+}
+
+function RotatingTrayGroup({
+  cells,
+  center,
+  rotation,
+  reducedMotion,
+}: RotatingTrayPiece) {
+  const radiansPerStep = Math.PI / 3;
+  const angle = useSharedValue(rotation * radiansPerStep);
+  const lastRotation = useRef(rotation);
+  const target = useRef(rotation * radiansPerStep);
+  useEffect(() => {
+    const step = ((rotation - lastRotation.current + 9) % 6) - 3;
+    lastRotation.current = rotation;
+    if (step === 0) return;
+    target.current += step * radiansPerStep;
+    angle.value = reducedMotion
+      ? target.current
+      : withTiming(target.current, {
+          duration: 185,
+          easing: Easing.out(Easing.cubic),
+        });
+  }, [angle, radiansPerStep, reducedMotion, rotation]);
+  const transform = useDerivedValue(() => [{ rotate: angle.value }]);
+  const layers = useMemo(() => buildPolygonLayers(cells), [cells]);
+
+  return (
+    <Group origin={center} transform={transform}>
+      {layers.map(({ path, color }, index) => (
+        <Path key={`${index}-${color}`} path={path} color={color} />
+      ))}
+    </Group>
+  );
+}
+
 export interface SkiaPolygonCanvasProps {
   readonly width: number;
   readonly height: number;
   readonly cells: readonly SkiaPolygonCell[];
+  readonly rotatingTrayPieces?: readonly RotatingTrayPiece[];
   readonly floatingCells?: readonly SkiaPolygonCell[];
   readonly dragX?: SharedValue<number>;
   readonly dragY?: SharedValue<number>;
@@ -399,10 +455,12 @@ export interface SkiaPolygonCanvasProps {
 
 function FloatingPolygonGroup({
   layers,
+  shadows,
   dragX,
   dragY,
 }: {
   readonly layers: readonly SkiaPolygonLayer[];
+  readonly shadows: readonly SkiaPolygonLayer[];
   readonly dragX: SharedValue<number>;
   readonly dragY: SharedValue<number>;
 }) {
@@ -412,13 +470,18 @@ function FloatingPolygonGroup({
   ]);
   return (
     <Group transform={transform}>
-      {layers.map((layer, index) => (
-        <Path
-          key={`${index}-${layer.color}`}
-          path={layer.path}
-          color={layer.color}
-        />
+      {shadows.map(({ path }, index) => (
+        <Path key={index} path={path} color="#38201855" />
       ))}
+      <Group transform={[{ translateY: -4 }]}>
+        {layers.map((layer, index) => (
+          <Path
+            key={`${index}-${layer.color}`}
+            path={layer.path}
+            color={layer.color}
+          />
+        ))}
+      </Group>
     </Group>
   );
 }
@@ -432,6 +495,7 @@ export function SkiaPolygonCanvas({
   width,
   height,
   cells,
+  rotatingTrayPieces = [],
   floatingCells = [],
   dragX,
   dragY,
@@ -452,6 +516,17 @@ export function SkiaPolygonCanvas({
     [floatingCells, preserveOrder],
   );
 
+  const shadows = useMemo(
+    () =>
+      buildPolygonLayers(
+        floatingCells.map(({ corners, cutback }) => ({
+          corners: offsetPolygon(corners, 0, 4),
+          cutback,
+          color: '#38201855',
+        })),
+      ),
+    [floatingCells],
+  );
   return (
     <Canvas pointerEvents="none" style={[styles.canvas, { width, height }]}>
       {layers.map((layer, index) => (
@@ -461,9 +536,13 @@ export function SkiaPolygonCanvas({
           color={layer.color}
         />
       ))}
+      {rotatingTrayPieces.map((piece) => (
+        <RotatingTrayGroup key={piece.id} {...piece} />
+      ))}
       {dragX !== undefined && dragY !== undefined ? (
         <FloatingPolygonGroup
           layers={floatingLayers}
+          shadows={shadows}
           dragX={dragX}
           dragY={dragY}
         />

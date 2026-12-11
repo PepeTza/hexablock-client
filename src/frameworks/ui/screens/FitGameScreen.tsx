@@ -1,3 +1,5 @@
+import { Image as TrayArtwork } from 'expo-image';
+import trayArtwork from '../../../../assets/arcilla/undulating-tray.png';
 import { extentOf, originFor } from '@adapters/presentation/board/board-layout';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import { useFocusEffect } from '@react-navigation/native';
@@ -15,35 +17,44 @@ import type { ICoord } from '@domain/engine/geometry/coord';
 import type { ICellRenderer } from '@adapters/presentation/board/cell-renderer';
 import type { PieceId } from '@domain/variants/hexa-fit/fit-state';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
+  Easing,
+  withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { playPlacementHaptics } from '../components/placement-haptics';
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
+import { ArcillaPressable } from '../components/ArcillaPressable';
 import {
   ArcillaHeader,
   ArcillaIconButton,
   ArcillaRestartButton,
   ArcillaStatPill,
-  ArcillaWordmark,
+  ArcillaGameTitle,
 } from '../components/ArcillaChrome';
 import { FitPieceTarget } from '../components/FitPieceTarget';
 import { GamePauseLayer } from '../components/GamePauseLayer';
 import {
   SkiaPolygonCanvas,
   type SkiaPolygonCell,
+  type RotatingTrayPiece,
 } from '../components/SkiaPolygonCanvas';
+import { useDragReturn } from '../components/use-drag-return';
+import { usePrefersReducedMotion } from '../components/use-prefers-reduced-motion';
 import { useBoardFeedbackMotion } from '../components/use-board-feedback-motion';
 import {
   useLanguage,
   useLocalizedText,
   useMessages,
 } from '../i18n/LanguageContext';
+import { fitTrayFootprint } from '../layout/fit-tray-footprint';
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
+import { useGameResultOverlay } from '../navigation/game-result-overlay-context';
 import type {
   GameScreen,
   GameScreenProps,
@@ -102,7 +113,7 @@ interface FitGameViewProps<TCoord extends ICoord> {
  */
 const FIT_TRAY = {
   height: 3.8,
-  pieceCenterY: 2,
+  pieceCenterY: 1.98,
   slotTop: 0.8,
   slotHeight: 2.8,
   minWidth: 7,
@@ -196,7 +207,7 @@ export function fitGameScreen<TCoord extends ICoord>({
                 />
               ) : undefined
             }
-            center={<ArcillaWordmark gameId={GAME_ID} title="FIT" compact />}
+            center={<ArcillaGameTitle gameId={GAME_ID} title="FIT" />}
             right={
               <ArcillaIconButton
                 icon="⚙"
@@ -250,12 +261,24 @@ function FitGameView<TCoord extends ICoord>({
   const { boardMotionStyle, triggerPlace, triggerReject } =
     useBoardFeedbackMotion();
   const pieceColor = (id: PieceId) => paletteColor(piecePalette, id);
+  const reducedMotion = usePrefersReducedMotion();
+  const [landing, setLanding] = useState<{ id: PieceId } | null>(null);
+  const landingY = useSharedValue(0);
   const [view, setView] = useState(() => game.view);
+  const landingStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: landingY.value }],
+  }));
+  useEffect(() => {
+    if (landing === null) return;
+    const timer = setTimeout(() => setLanding(null), 240);
+    return () => clearTimeout(timer);
+  }, [landing]);
   const [result, setResult] = useState<FinishGameOutput | null>(null);
+  const showResult = useGameResultOverlay();
   useFocusEffect(
     useCallback(() => {
-      if (result !== null) {
-        navigation.replace('GameResult', {
+      if (result !== null && landing === null) {
+        showResult({
           gameId: GAME_ID,
           // A proper name, never translated: Retry reuses it as the title.
           variantName: 'Hexa Fit',
@@ -263,7 +286,7 @@ function FitGameView<TCoord extends ICoord>({
           result,
         });
       }
-    }, [game.levelId, navigation, result]),
+    }, [game.levelId, landing, showResult, result]),
   );
   const [selected, setSelected] = useState<PieceId | null>(null);
   const [draggedPiece, setDraggedPiece] = useState<PieceId | null>(null);
@@ -271,6 +294,7 @@ function FitGameView<TCoord extends ICoord>({
   const previewKey = useRef<string | null>(null);
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
+  const { cancelReturn, returnTo } = useDragReturn(dragX, dragY, reducedMotion);
   const [message, setMessage] = useLocalizedText((m) => m.fit.instructions);
   const unit = createProjection({ x: 0, y: 0 }, 1);
   const figure = extentOf(
@@ -278,10 +302,6 @@ function FitGameView<TCoord extends ICoord>({
     PORTRAIT_LAYOUT.cellMargin,
   );
   const selectedPlacement = view.placed.find(({ id }) => id === selected);
-  const floatingNumberStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: dragX.value }, { translateY: dragY.value }],
-  }));
-
   function clearDrag() {
     previewKey.current = null;
     setPreview(null);
@@ -291,15 +311,30 @@ function FitGameView<TCoord extends ICoord>({
   function run(
     action: () => FitMoveRejectionReason | null | void,
     keepSelection = false,
+    placement?: PieceId,
+    returnOrigin?: BoardPoint,
   ) {
     const reason = action();
-    clearDrag();
     if (reason) {
+      setPreview(null);
+      if (returnOrigin) returnTo(returnOrigin, clearDrag);
+      else clearDrag();
       triggerReject();
       setMessage((m) => game.rejectionMessage(reason, m));
       return;
     }
-    triggerPlace();
+    clearDrag();
+    triggerPlace(placement !== undefined);
+    if (placement !== undefined && !reducedMotion) {
+      setLanding({ id: placement });
+      landingY.value = -7;
+      landingY.value = withTiming(0, {
+        duration: 155,
+        easing: Easing.out(Easing.cubic),
+      });
+    } else {
+      setLanding(null);
+    }
     setView(game.view);
     if (!keepSelection) setSelected(null);
     setMessage((m) =>
@@ -361,11 +396,11 @@ function FitGameView<TCoord extends ICoord>({
       if (fromBoard && point.y <= bottom && point.x >= 0 && point.x <= edge) {
         run(() => game.remove(id));
       } else {
-        clearDrag();
+        returnTo(origin, clearDrag);
       }
       return;
     }
-    run(() => game.place(id, projection.coordAt(point)));
+    run(() => game.place(id, projection.coordAt(point)), false, id, origin);
   }
 
   const highlighted = new Set(preview?.cells.map((cell) => cell.key()));
@@ -386,6 +421,8 @@ function FitGameView<TCoord extends ICoord>({
       cutback: ARCILLA_GEOMETRY.cornerCutback,
       highlightColor: emphasized ? ARCILLA_COLORS.goldStar : swatch.highlight,
       sideColor: swatch.side,
+      markColor: swatch.mark,
+      symbol: swatch.symbol,
       edgeColor: emphasized ? ARCILLA_COLORS.goldStar : undefined,
     };
   }
@@ -409,7 +446,7 @@ function FitGameView<TCoord extends ICoord>({
             />
           ) : undefined
         }
-        center={<ArcillaWordmark gameId={GAME_ID} title="FIT" compact />}
+        center={<ArcillaGameTitle gameId={GAME_ID} title="FIT" />}
         right={
           <ArcillaIconButton
             icon="⚙"
@@ -442,20 +479,25 @@ function FitGameView<TCoord extends ICoord>({
             height: figure.height + FIT_TRAY.height,
           }}
         >
-          {({ cellSize: size, contentWidth: edge, height }) => {
-            const trayTop = figure.height * size;
+          {(
+            { cellSize: size, contentWidth: edge, height },
+            availableHeight,
+          ) => {
+            const spareHeight = availableHeight - height;
+            const boardTop = Math.round(spareHeight * 0.65);
+            const trayTop = figure.height * size + spareHeight;
             const slotWidth = edge / game.pieceCount;
-            const pieceSize = size * 0.69;
+
             const layout: FitLayout<TCoord> = {
               projection: createProjection(
                 {
                   x: edge / 2 - figure.center.x * size,
-                  y: originFor(figure, size).y,
+                  y: boardTop + originFor(figure, size).y,
                 },
                 size,
               ),
               trayTop,
-              bottom: height,
+              bottom: availableHeight,
               edge,
             };
             const { projection } = layout;
@@ -465,23 +507,65 @@ function FitGameView<TCoord extends ICoord>({
               const origin = placement
                 ? projection.centerOf(placement.anchor)
                 : center;
-              return { coord, pieceId, center, placement, origin };
+              return { coord, pieceId, center, origin };
             });
-            const tray = view.tray.map(({ id, cells }) => {
-              const center = {
-                x: slotWidth * (id + 0.5),
+            const tray = view.tray.map(({ id, cells, baseCells, rotation }) => {
+              const vertices = baseCells.flatMap((cell) =>
+                unit.cornersOf(cell, ARCILLA_GEOMETRY.tileScale),
+              );
+              const footprint = fitTrayFootprint(
+                baseCells.map((cell) => unit.centerOf(cell)),
+                vertices,
+                ARCILLA_GEOMETRY.tileScale *
+                  (ARCILLA_GEOMETRY.tileSideDepth + 0.045),
+              );
+              const pivot = {
+                x: edge / 2 + (slotWidth * (id + 0.5) - edge / 2) * 0.92,
                 y: trayTop + size * FIT_TRAY.pieceCenterY,
               };
-              const trayProjection = createProjection(center, pieceSize);
+              const radius = Math.min(
+                slotWidth * 0.46 - 5,
+                pivot.y - trayTop - 7,
+                availableHeight - pivot.y - 7,
+              );
+              const pieceSize = Math.min(
+                size * 0.69,
+                Math.max(1, radius) / footprint.radius,
+              );
+              const baseProjection = createProjection(
+                {
+                  x: pivot.x - footprint.center.x * pieceSize,
+                  y: pivot.y - footprint.center.y * pieceSize,
+                },
+                pieceSize,
+              );
+              const angle = (rotation * Math.PI) / 3;
+              const cos = Math.cos(angle);
+              const sin = Math.sin(angle);
+              const center = {
+                x:
+                  pivot.x -
+                  (footprint.center.x * cos - footprint.center.y * sin) *
+                    pieceSize,
+                y:
+                  pivot.y -
+                  (footprint.center.x * sin + footprint.center.y * cos) *
+                    pieceSize,
+              };
               return {
                 id,
                 center,
                 cells,
-                trayProjection,
+                baseCells,
+                rotation,
+                pivot,
+                baseProjection,
+                trayProjection: createProjection(center, pieceSize),
               };
             });
             const canvasCells: SkiaPolygonCell[] = [];
             const floatingCells: SkiaPolygonCell[] = [];
+            const landingCells: SkiaPolygonCell[] = [];
             const addFloatingCell = (
               id: PieceId,
               point: BoardPoint,
@@ -505,6 +589,17 @@ function FitGameView<TCoord extends ICoord>({
               if (dragging) {
                 addFloatingCell(pieceId, center, origin, projection);
               }
+              const isLanding =
+                pieceId !== undefined && pieceId === landing?.id && !dragging;
+              if (isLanding) {
+                landingCells.push(
+                  tileCellForPiece(
+                    projection.cornersOf(coord, ARCILLA_GEOMETRY.tileScale),
+                    pieceId,
+                    true,
+                  ),
+                );
+              }
               if (highlighted.has(coord.key())) {
                 canvasCells.push({
                   corners: projection.cornersOf(
@@ -515,7 +610,7 @@ function FitGameView<TCoord extends ICoord>({
                   kind: 'flat',
                   cutback: ARCILLA_GEOMETRY.cornerCutback,
                 });
-              } else if (pieceId === undefined || dragging) {
+              } else if (pieceId === undefined || dragging || isLanding) {
                 canvasCells.push({
                   corners: projection.cornersOf(
                     coord,
@@ -537,46 +632,82 @@ function FitGameView<TCoord extends ICoord>({
                 );
               }
             }
-            for (const { id, center, cells, trayProjection } of tray) {
-              for (const cell of cells) {
-                if (id === draggedPiece) {
+            const rotatingTrayPieces: RotatingTrayPiece[] = [];
+            for (const {
+              id,
+              center,
+              cells,
+              baseCells,
+              rotation,
+              pivot,
+              baseProjection,
+              trayProjection,
+            } of tray) {
+              if (id === draggedPiece) {
+                for (const cell of cells) {
                   addFloatingCell(
                     id,
                     trayProjection.centerOf(cell),
                     center,
                     trayProjection,
                   );
-                } else {
-                  canvasCells.push(
+                }
+              } else {
+                rotatingTrayPieces.push({
+                  id,
+                  center: pivot,
+                  rotation,
+                  reducedMotion,
+                  cells: baseCells.map((cell) =>
                     tileCellForPiece(
-                      trayProjection.cornersOf(
+                      baseProjection.cornersOf(
                         cell,
                         ARCILLA_GEOMETRY.tileScale,
                       ),
                       id,
                       id === selected,
                     ),
-                  );
-                }
+                  ),
+                });
               }
             }
             return (
-              <View style={{ width: edge, height }}>
-                <View
+              <View style={{ width: edge, height: availableHeight }}>
+                <TrayArtwork
+                  source={trayArtwork}
+                  accessible={false}
                   pointerEvents="none"
-                  style={[styles.tray, { top: trayTop }]}
-                >
-                  <Text style={styles.trayLabel}>{t.fit.tray}</Text>
-                </View>
+                  contentFit="fill"
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    top: trayTop,
+                    bottom: 0,
+                  }}
+                />
                 <SkiaPolygonCanvas
                   width={edge}
-                  height={height}
+                  height={availableHeight}
                   cells={canvasCells}
+                  rotatingTrayPieces={rotatingTrayPieces}
                   floatingCells={floatingCells}
                   dragX={dragX}
                   dragY={dragY}
                 />
-                {board.map(({ coord, pieceId, center, placement, origin }) => (
+                {landingCells.length > 0 && (
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[StyleSheet.absoluteFill, landingStyle]}
+                  >
+                    <SkiaPolygonCanvas
+                      width={edge}
+                      height={availableHeight}
+                      cells={landingCells}
+                    />
+                  </Animated.View>
+                )}
+                {board.map(({ coord, pieceId, center, origin }) => (
                   <FitPieceTarget
                     key={coord.key()}
                     label={t.common.cell(coord.key())}
@@ -595,13 +726,15 @@ function FitGameView<TCoord extends ICoord>({
                     }}
                     onPress={() => {
                       if (selected !== null)
-                        run(() => game.place(selected, coord));
+                        run(() => game.place(selected, coord), false, selected);
                       else if (pieceId !== undefined) select(pieceId);
                     }}
                     dragOrigin={origin}
                     dragX={dragX}
                     dragY={dragY}
                     onDragStart={() => {
+                      playPlacementHaptics('grab');
+                      cancelReturn();
                       if (pieceId !== undefined) setDraggedPiece(pieceId);
                     }}
                     onDrag={
@@ -614,18 +747,10 @@ function FitGameView<TCoord extends ICoord>({
                         ? undefined
                         : (delta) => drop(layout, pieceId, origin, delta, true)
                     }
-                    onCancel={clearDrag}
-                  >
-                    {placement &&
-                      placement.id !== draggedPiece &&
-                      placement.anchor.key() === coord.key() && (
-                        <View pointerEvents="none" style={styles.boardNumber}>
-                          <Text accessible={false} style={styles.cellNumber}>
-                            {placement.id + 1}
-                          </Text>
-                        </View>
-                      )}
-                  </FitPieceTarget>
+                    onCancel={() => {
+                      if (draggedPiece === pieceId) returnTo(origin, clearDrag);
+                    }}
+                  />
                 ))}
                 {tray.map(({ id, center }) => (
                   <FitPieceTarget
@@ -639,40 +764,27 @@ function FitGameView<TCoord extends ICoord>({
                         top: trayTop + size * FIT_TRAY.slotTop,
                         width: slotWidth - 8,
                         height: size * FIT_TRAY.slotHeight,
-                        borderColor:
-                          selected === id
-                            ? ARCILLA_COLORS.goldStar
-                            : 'transparent',
                       },
                     ]}
-                    onPress={() => select(id)}
+                    onPress={() => {
+                      if (selected === id) run(() => game.rotate(id), true);
+                      else select(id);
+                    }}
                     dragOrigin={center}
                     dragX={dragX}
                     dragY={dragY}
-                    onDragStart={() => setDraggedPiece(id)}
+                    onDragStart={() => {
+                      playPlacementHaptics('grab');
+                      cancelReturn();
+                      setDraggedPiece(id);
+                    }}
                     onDrag={(delta) => dragTo(layout, id, center, delta)}
                     onDrop={(delta) => drop(layout, id, center, delta, false)}
-                    onCancel={clearDrag}
-                  >
-                    {id !== draggedPiece && (
-                      <View pointerEvents="none" style={styles.trayNumber}>
-                        <Text accessible={false} style={styles.cellNumber}>
-                          {id + 1}
-                        </Text>
-                      </View>
-                    )}
-                  </FitPieceTarget>
+                    onCancel={() => {
+                      if (draggedPiece === id) returnTo(center, clearDrag);
+                    }}
+                  />
                 ))}
-                {draggedPiece !== null && (
-                  <Animated.View
-                    pointerEvents="none"
-                    style={[styles.floatingNumber, floatingNumberStyle]}
-                  >
-                    <Text accessible={false} style={styles.cellNumber}>
-                      {draggedPiece + 1}
-                    </Text>
-                  </Animated.View>
-                )}
               </View>
             );
           }}
@@ -681,6 +793,7 @@ function FitGameView<TCoord extends ICoord>({
       <View style={styles.actions}>
         <Action
           label={t.fit.rotate}
+          icon="↻"
           disabled={selected === null}
           primary
           onPress={() => {
@@ -689,6 +802,7 @@ function FitGameView<TCoord extends ICoord>({
         />
         <Action
           label={t.fit.remove}
+          icon="−"
           disabled={selectedPlacement === undefined}
           onPress={() => {
             if (selectedPlacement !== undefined)
@@ -697,16 +811,19 @@ function FitGameView<TCoord extends ICoord>({
         />
         <Action
           label={t.common.cancel}
+          icon="×"
           disabled={selected === null}
           onPress={() => select(null)}
         />
         <Action
           label={t.common.undo}
+          icon="↶"
           disabled={!view.canUndo}
           onPress={() => run(() => game.undo())}
         />
         <Action
           label={t.common.redo}
+          icon="↷"
           disabled={!view.canRedo}
           onPress={() => run(() => game.redo())}
         />
@@ -766,31 +883,42 @@ function FitClockPill<TCoord extends ICoord>({
 
 function Action({
   label,
+  icon,
   disabled,
   primary = false,
   onPress,
 }: {
   readonly label: string;
+  readonly icon: string;
   readonly disabled: boolean;
   readonly primary?: boolean;
   readonly onPress: () => void;
 }) {
   return (
-    <Pressable
+    <ArcillaPressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
+      style={[
         styles.action,
         primary && styles.actionPrimary,
         disabled && styles.disabled,
-        pressed && !disabled && styles.actionPressed,
       ]}
     >
-      <Text style={[styles.actionLabel, primary && styles.actionPrimaryLabel]}>
+      <Text
+        accessible={false}
+        style={[styles.actionIcon, primary && styles.actionPrimaryLabel]}
+      >
+        {icon}
+      </Text>
+      <Text
+        numberOfLines={1}
+        style={[styles.actionLabel, primary && styles.actionPrimaryLabel]}
+      >
         {label}
       </Text>
-    </Pressable>
+    </ArcillaPressable>
   );
 }
 
@@ -815,65 +943,22 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
   },
-  tray: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: ARCILLA_COLORS.trayInset,
-    borderColor: ARCILLA_COLORS.trayRimBottom,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderRadius: ARCILLA_GEOMETRY.trayRadius,
-    paddingTop: 6,
-  },
-  trayLabel: {
-    textAlign: 'center',
-    color: ARCILLA_COLORS.contentInverse,
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-  },
-  slot: { position: 'absolute', borderWidth: 2, borderRadius: 12 },
-  cellNumber: {
-    color: ARCILLA_COLORS.contentInverse,
-    fontWeight: '800',
-    fontSize: 14,
-    textShadowColor: ARCILLA_COLORS.badgeDark,
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
-  },
-  boardNumber: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  trayNumber: {
-    position: 'absolute',
-    inset: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  floatingNumber: {
-    position: 'absolute',
-    left: -16,
-    top: -12,
-    width: 32,
-    height: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  slot: { position: 'absolute' },
   actions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    gap: 8,
-    marginVertical: 8,
-    paddingHorizontal: 12,
+    gap: 5,
+    marginVertical: 5,
+    paddingHorizontal: 8,
   },
   action: {
     minHeight: ARCILLA_GEOMETRY.minimumTouchTarget,
-    minWidth: 52,
+    minWidth: ARCILLA_GEOMETRY.minimumTouchTarget,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
     backgroundColor: ARCILLA_COLORS.controlFaceTop,
     borderColor: ARCILLA_COLORS.controlEdge,
     borderWidth: 1.5,
@@ -884,12 +969,17 @@ const styles = StyleSheet.create({
     backgroundColor: ARCILLA_COLORS.primaryPillStart,
     borderColor: ARCILLA_COLORS.cardDarkClayBorder,
   },
-  actionPressed: { transform: [{ translateY: 1 }] },
   disabled: { opacity: 0.43 },
+  actionIcon: {
+    color: ARCILLA_COLORS.contentPrimary,
+    fontSize: 19,
+    lineHeight: 20,
+    fontWeight: '900',
+  },
   actionLabel: {
     color: ARCILLA_COLORS.contentPrimary,
     fontWeight: '700',
-    fontSize: 13,
+    fontSize: 11,
   },
   actionPrimaryLabel: { color: ARCILLA_COLORS.contentInverse },
   footer: {

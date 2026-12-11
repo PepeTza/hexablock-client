@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { Image } from 'expo-image';
 import type {
   LeaderboardRow,
   LeaderboardTableOption,
@@ -14,6 +16,8 @@ import {
   View,
 } from 'react-native';
 
+import Animated, { FadeInDown } from 'react-native-reanimated';
+
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
 import {
   ArcillaButton,
@@ -21,7 +25,9 @@ import {
   ArcillaIconButton,
   ArcillaWordmark,
 } from '../components/ArcillaChrome';
+import { usePrefersReducedMotion } from '../components/use-prefers-reduced-motion';
 import { useLanguage, useMessages } from '../i18n/LanguageContext';
+import { ARCILLA_CHROME_ARTWORK } from '../theme/arcilla-artwork';
 import { arcillaCopy } from '../theme/arcilla-copy';
 import { ARCILLA_COLORS, ARCILLA_GEOMETRY } from '../theme/arcilla-theme';
 
@@ -78,8 +84,16 @@ export function LeaderboardView({
   onBack,
   onOpenSettings,
 }: LeaderboardViewProps) {
+  const [levelMenuGame, setLevelMenuGame] = useState<GameId | null>(null);
+  const levelMenuOpen = levelMenuGame === selectedGameId;
+  const levelOptions = tableOptions.filter(({ levelId }) => levelId !== null);
+  const selectedLevel = levelOptions.find(
+    ({ levelId }) => levelId === selectedLevelId,
+  );
   const t = useMessages();
-  const copy = arcillaCopy(useLanguage());
+  const reducedMotion = usePrefersReducedMotion();
+  const language = useLanguage();
+  const copy = arcillaCopy(language);
   const backdropId = selectedGameId || 'hexa-lines';
 
   return (
@@ -91,13 +105,7 @@ export function LeaderboardView({
             <ArcillaIconButton icon="‹" label={copy.back} onPress={onBack} />
           ) : undefined
         }
-        center={
-          <ArcillaWordmark
-            gameId={backdropId}
-            title={t.navigation.leaderboard.toUpperCase()}
-            compact
-          />
-        }
+        center={<ArcillaWordmark gameId={backdropId} title="HexaHUB" compact />}
         right={
           onOpenSettings ? (
             <ArcillaIconButton
@@ -110,9 +118,13 @@ export function LeaderboardView({
       />
 
       <ScrollView contentContainerStyle={styles.container}>
+        <Text accessibilityRole="header" style={styles.pageTitle}>
+          {t.navigation.leaderboard}
+        </Text>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
+          style={styles.chipScroll}
           contentContainerStyle={styles.chips}
         >
           {variants.map((variant) => {
@@ -135,31 +147,96 @@ export function LeaderboardView({
           })}
         </ScrollView>
 
-        {tableOptions.length > 1 && (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chips}
-          >
-            {tableOptions.map((option) => {
-              const active = option.levelId === selectedLevelId;
-              return (
+        {levelOptions.length > 0 && (
+          <>
+            <View style={styles.scopeRow}>
+              {tableOptions.find(({ levelId }) => levelId === null) && (
                 <Pressable
-                  key={option.levelId ?? 'global'}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  onPress={() => onSelectTable(option.levelId)}
-                  style={[styles.subChip, active && styles.chipActive]}
+                  accessibilityState={{ selected: selectedLevelId === null }}
+                  onPress={() => {
+                    setLevelMenuGame(null);
+                    onSelectTable(null);
+                  }}
+                  style={[
+                    styles.subChip,
+                    selectedLevelId === null && styles.chipActive,
+                  ]}
                 >
                   <Text
-                    style={[styles.chipLabel, active && styles.chipLabelActive]}
+                    style={[
+                      styles.chipLabel,
+                      selectedLevelId === null && styles.chipLabelActive,
+                    ]}
                   >
-                    {option.label}
+                    {
+                      tableOptions.find(({ levelId }) => levelId === null)
+                        ?.label
+                    }
                   </Text>
                 </Pressable>
-              );
-            })}
-          </ScrollView>
+              )}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{
+                  expanded: levelMenuOpen,
+                  selected: selectedLevel !== undefined,
+                }}
+                onPress={() =>
+                  setLevelMenuGame(levelMenuOpen ? null : selectedGameId)
+                }
+                style={[
+                  styles.subChip,
+                  selectedLevel !== undefined && styles.chipActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.chipLabel,
+                    selectedLevel !== undefined && styles.chipLabelActive,
+                  ]}
+                >
+                  {selectedLevel?.label ??
+                    (language === 'es' ? 'Por nivel' : 'By level')}{' '}
+                  {levelMenuOpen ? '⌃' : '⌄'}
+                </Text>
+              </Pressable>
+            </View>
+            {levelMenuOpen && (
+              <ScrollView
+                nestedScrollEnabled
+                style={styles.levelDropdown}
+                keyboardShouldPersistTaps="handled"
+              >
+                {levelOptions.map(({ levelId, label }) => (
+                  <Pressable
+                    key={levelId}
+                    accessibilityRole="button"
+                    accessibilityState={{
+                      selected: levelId === selectedLevelId,
+                    }}
+                    onPress={() => {
+                      setLevelMenuGame(null);
+                      onSelectTable(levelId);
+                    }}
+                    style={[
+                      styles.subChip,
+                      levelId === selectedLevelId && styles.chipActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipLabel,
+                        levelId === selectedLevelId && styles.chipLabelActive,
+                      ]}
+                    >
+                      {label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            )}
+          </>
         )}
 
         {loading || viewModel === null ? (
@@ -173,6 +250,14 @@ export function LeaderboardView({
           </View>
         ) : viewModel.kind === 'account-required' ? (
           <View style={styles.card}>
+            <View style={styles.guestEmblem}>
+              <Image
+                accessible={false}
+                source={ARCILLA_CHROME_ARTWORK.rankingEmblem.source}
+                contentFit="contain"
+                style={styles.guestEmblemImage}
+              />
+            </View>
             <Text style={styles.message}>{viewModel.message}</Text>
             <ArcillaButton
               label={viewModel.actionLabel}
@@ -202,10 +287,21 @@ export function LeaderboardView({
             ) : (
               <>
                 <View style={styles.podiumCard}>
+                  <Image
+                    accessible={false}
+                    source={ARCILLA_CHROME_ARTWORK.rankingEmblem.source}
+                    contentFit="contain"
+                    style={styles.podiumCrest}
+                  />
                   <Text style={styles.podiumTitle}>{copy.podium}</Text>
                   <View style={styles.podiumRow}>
                     {buildPodiumSlots(viewModel.rows).map(({ row, place }) => (
-                      <View
+                      <Animated.View
+                        entering={
+                          reducedMotion
+                            ? undefined
+                            : FadeInDown.duration(220).delay((place - 1) * 45)
+                        }
                         key={row.key}
                         style={[
                           styles.podiumSlot,
@@ -236,7 +332,7 @@ export function LeaderboardView({
                         >
                           {row.scoreLabel}
                         </Text>
-                      </View>
+                      </Animated.View>
                     ))}
                   </View>
                 </View>
@@ -285,6 +381,22 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
     gap: 12,
   },
+  pageTitle: {
+    color: ARCILLA_COLORS.contentPrimary,
+    fontSize: 32,
+    fontWeight: '900',
+    letterSpacing: -0.6,
+  },
+  podiumCrest: { alignSelf: 'center', width: 64, height: 64 },
+  scopeRow: { flexDirection: 'row', gap: 8 },
+  levelDropdown: {
+    maxHeight: 230,
+    flexGrow: 0,
+    backgroundColor: ARCILLA_COLORS.surfaceCream,
+    borderRadius: 16,
+    padding: 5,
+  },
+  chipScroll: { flexGrow: 0 },
   chips: {
     gap: 8,
     paddingVertical: 2,
@@ -337,6 +449,14 @@ const styles = StyleSheet.create({
     gap: 16,
     alignItems: 'center',
   },
+  guestEmblem: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderRadius: 16,
+    backgroundColor: ARCILLA_COLORS.cardDarkClay,
+  },
+  guestEmblemImage: { width: 66, height: 66 },
   message: {
     fontSize: 15,
     fontWeight: '600',
@@ -405,12 +525,12 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   podiumFirst: {
-    minHeight: 118,
+    minHeight: 144,
     backgroundColor: ARCILLA_COLORS.badgeDark,
     borderColor: ARCILLA_COLORS.goldStar,
   },
   podiumSecond: {
-    minHeight: 100,
+    minHeight: 110,
   },
   podiumThird: {
     minHeight: 92,

@@ -11,7 +11,8 @@ import { MENU_VARIANTS } from '@adapters/presentation/main-menu/menu-variants';
 import type { GameId } from '@domain/progress/player-progress';
 import { useIsFocused } from '@react-navigation/native';
 import { Canvas, Path, Skia } from '@shopify/react-native-skia';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { Image as AnimatedPreviewImage } from 'expo-image';
 import {
   Image,
   StyleSheet,
@@ -19,13 +20,14 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
@@ -36,6 +38,7 @@ import { VariantDemo } from '../components/VariantDemo';
 import { useLanguage, useMessages } from '../i18n/LanguageContext';
 import {
   ARCILLA_CHROME_ARTWORK,
+  type ArcillaVariantArtwork,
   arcillaVariantArtwork,
 } from '../theme/arcilla-artwork';
 import { arcillaCopy } from '../theme/arcilla-copy';
@@ -43,9 +46,11 @@ import {
   ARCILLA_COLORS,
   ARCILLA_GEOMETRY,
   ARCILLA_MOTION,
+  arcillaVariantTheme,
 } from '../theme/arcilla-theme';
 
 const DRAG_CAPTURE_DISTANCE = 10;
+const SWITCH_MS = 245;
 const TRANSITION_EASING = Easing.bezier(0.23, 1, 0.32, 1);
 
 function shortVariantName(name: string): string {
@@ -117,9 +122,11 @@ export function MainMenuView({
   const focused = useIsFocused();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [activeIndex, setActiveIndex] = useState(0);
-  const [webpReady, setWebpReady] = useState(false);
-  const [webpFailed, setWebpFailed] = useState(false);
+  const [previousGame, setPreviousGame] = useState<GameId | null>(null);
+  const [readyGame, setReadyGame] = useState<GameId | null>(null);
   const transition = useSharedValue(1);
+  const switchDirection = useSharedValue(1);
+  const outgoingOffset = useSharedValue(0);
   const dragOffsetX = useSharedValue(0);
 
   const count = viewModel.variants.length;
@@ -130,11 +137,6 @@ export function MainMenuView({
   const activeDemo =
     activeVariant === undefined ? undefined : demoFor(activeVariant.gameId);
 
-  useEffect(() => {
-    setWebpReady(false);
-    setWebpFailed(false);
-  }, [activeGameId]);
-
   const isLevelVariant = useMemo(() => {
     const entry = MENU_VARIANTS.find(
       (variant) => variant.gameId === activeGameId,
@@ -142,38 +144,62 @@ export function MainMenuView({
     return entry?.progressKind === 'levels';
   }, [activeGameId]);
 
-  const playVariantTransition = useCallback(() => {
-    dragOffsetX.value = 0;
-    if (reducedMotion) {
-      transition.value = 1;
+  useLayoutEffect(() => {
+    transition.value = previousGame === null ? 1 : 0;
+  }, [activeGameId, previousGame, transition]);
+
+  useLayoutEffect(() => {
+    if (previousGame === null || (!reducedMotion && readyGame !== activeGameId))
       return;
-    }
-    transition.value = 0;
     transition.value = withTiming(1, {
-      duration: ARCILLA_MOTION.placementMs,
+      duration: reducedMotion ? 0 : SWITCH_MS,
       easing: TRANSITION_EASING,
     });
-  }, [dragOffsetX, reducedMotion, transition]);
+    const timer = setTimeout(
+      () => setPreviousGame(null),
+      reducedMotion ? 0 : SWITCH_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [activeGameId, previousGame, readyGame, reducedMotion, transition]);
 
   const selectIndex = useCallback(
-    (nextIndex: number) => {
+    (nextIndex: number, direction?: CarouselStep) => {
       if (count <= 0) return;
       const normalized = ((nextIndex % count) + count) % count;
       if (normalized === safeIndex) return;
+      if (!reducedMotion && readyGame !== null) {
+        setPreviousGame(
+          readyGame === viewModel.variants[normalized]?.gameId
+            ? null
+            : readyGame,
+        );
+        switchDirection.value = direction ?? Math.sign(normalized - safeIndex);
+        outgoingOffset.value = dragOffsetX.value;
+      } else {
+        setPreviousGame(null);
+        transition.value = 1;
+      }
+      dragOffsetX.value = 0;
       setActiveIndex(normalized);
-      playVariantTransition();
     },
-    [count, playVariantTransition, safeIndex],
+    [
+      readyGame,
+      viewModel.variants,
+      count,
+      dragOffsetX,
+      outgoingOffset,
+      reducedMotion,
+      safeIndex,
+      switchDirection,
+      transition,
+    ],
   );
 
   const moveCarousel = useCallback(
     (step: CarouselStep) => {
-      const next = stepCarouselIndex(safeIndex, count, step);
-      if (next === safeIndex) return;
-      setActiveIndex(next);
-      playVariantTransition();
+      selectIndex(stepCarouselIndex(safeIndex, count, step), step);
     },
-    [count, playVariantTransition, safeIndex],
+    [count, safeIndex, selectIndex],
   );
 
   const settleDrag = useCallback(() => {
@@ -187,46 +213,48 @@ export function MainMenuView({
     });
   }, [dragOffsetX, reducedMotion]);
 
-  const pan = usePanGesture({
-    runOnJS: true,
-    activeOffsetX: [-DRAG_CAPTURE_DISTANCE, DRAG_CAPTURE_DISTANCE],
-    failOffsetY: [-DRAG_CAPTURE_DISTANCE, DRAG_CAPTURE_DISTANCE],
-    onUpdate: ({ translationX }) => {
-      if (!reducedMotion) {
-        dragOffsetX.value = translationX * 0.42;
-      }
+  const finishSwipe = useCallback(
+    (translationX: number, canceled: boolean) => {
+      const step = canceled ? 0 : resolveCarouselSwipe(translationX);
+      if (step === 0) settleDrag();
+      else moveCarousel(step);
     },
-    onDeactivate: ({ translationX, canceled }) => {
-      if (canceled) {
-        settleDrag();
-        return;
-      }
-      const step = resolveCarouselSwipe(translationX);
-      if (step !== 0) {
-        moveCarousel(step);
-      } else {
-        settleDrag();
-      }
-    },
-    onFinalize: () => {
-      settleDrag();
-    },
-  });
+    [moveCarousel, settleDrag],
+  );
+
+  const pan = Gesture.Pan()
+    .activeOffsetX([-6, 6])
+    .failOffsetY([-DRAG_CAPTURE_DISTANCE, DRAG_CAPTURE_DISTANCE])
+    .onUpdate(({ translationX }) => {
+      if (!reducedMotion) dragOffsetX.value = translationX * 0.42;
+    })
+    .onEnd(({ translationX }, success) => {
+      scheduleOnRN(finishSwipe, translationX, !success);
+    });
 
   const titleTransitionStyle = useAnimatedStyle(() => {
     if (reducedMotion) return {};
     return {
-      opacity: 0.55 + 0.45 * transition.value,
-      transform: [{ translateY: (1 - transition.value) * 5 }],
+      opacity: 0.4 + 0.6 * transition.value,
+      transform: [
+        { translateX: (1 - transition.value) * switchDirection.value * 20 },
+      ],
     };
   });
 
   const stageTransitionStyle = useAnimatedStyle(() => {
     if (reducedMotion) return {};
     return {
-      opacity: 0.65 + 0.35 * transition.value,
+      opacity:
+        previousGame !== null && readyGame !== activeGameId
+          ? 0
+          : transition.value,
       transform: [
-        { translateX: dragOffsetX.value },
+        {
+          translateX:
+            dragOffsetX.value +
+            (1 - transition.value) * switchDirection.value * 48,
+        },
         { scale: 0.96 + 0.04 * transition.value },
       ],
     };
@@ -242,6 +270,20 @@ export function MainMenuView({
     activeArtwork !== undefined
       ? Math.round(titleWidth / activeArtwork.menuTitle.aspectRatio)
       : 108;
+  const outgoingStyle = useAnimatedStyle(() => ({
+    opacity: readyGame !== activeGameId ? 1 : 1 - transition.value,
+    transform: [
+      {
+        translateX:
+          outgoingOffset.value - transition.value * switchDirection.value * 48,
+      },
+    ],
+  }));
+  const previewGames =
+    previousGame === null || previousGame === activeGameId
+      ? [activeGameId]
+      : [previousGame, activeGameId];
+
   const brandWidth = isNarrow ? 98 : 112;
   const brandHeight = Math.round(
     brandWidth / ARCILLA_CHROME_ARTWORK.hexahubWordmark.aspectRatio,
@@ -250,9 +292,16 @@ export function MainMenuView({
   const stageHeight = Math.min(Math.max(windowHeight * 0.36, 210), 328);
   const boardMaxWidth = Math.min(windowWidth * 0.79, 316);
   const boardMaxHeight = stageHeight * 0.9;
-  const previewSide = Math.round(Math.min(windowWidth * 0.86, stageHeight));
-  const playEmblemSize = isNarrow ? 60 : ARCILLA_GEOMETRY.playEmblemSize;
-  const playColumnWidth = isNarrow ? 68 : 82;
+  const previewSide = Math.round(
+    Math.min(windowWidth * 1.17, stageHeight * 1.32),
+  );
+  // The exported canvas includes transparent padding around the visible hexagon.
+  const playArtworkSize = isNarrow ? 90 : 105;
+  const playColumnWidth = isNarrow ? 94 : 110;
+  const dockRise = isNarrow ? 17 : 22;
+  const dockInset = isNarrow ? 4 : 8;
+  const playLeft = (windowWidth - playColumnWidth) / 2;
+  const dockWingWidth = Math.max(0, playLeft - dockInset);
 
   const { orbitPath, sparkPath } = useMemo(
     () => buildOrbitDecoration(stageWidth, stageHeight),
@@ -279,17 +328,18 @@ export function MainMenuView({
     return { width: boardMaxWidth, height: boardMaxWidth / ratio };
   }, [activeArtwork, boardMaxHeight, boardMaxWidth]);
 
-  const showAnimatedPreview =
-    activeArtwork !== undefined && focused && !reducedMotion && !webpFailed;
-  const showStaticFallback =
-    activeArtwork !== undefined && (!showAnimatedPreview || !webpReady);
-
+  const allowAnimatedPreview = focused && !reducedMotion;
   const playLabel = isLevelVariant ? copy.seeLevels : copy.play;
   const dockPaddingBottom = Math.max(insets.bottom, 6);
 
   return (
     <View style={styles.root}>
-      <ArcillaBackdrop gameId={activeGameId} surface="menu" />
+      <ArcillaBackdrop
+        gameId={activeGameId}
+        surface="menu"
+        previousGameId={previousGame ?? undefined}
+        transition={transition}
+      />
 
       <View
         style={[styles.topBar, { paddingTop: Math.max(insets.top + 8, 16) }]}
@@ -312,30 +362,38 @@ export function MainMenuView({
             accessibilityLabel={t.mainMenu.account}
             onPress={onOpenAccount}
             elevated
+            pressScale={0.92}
+            sinkDepth={2.5}
             style={styles.headerIconButton}
           >
-            <Canvas style={styles.accountCanvas}>
-              <Path
-                path={accountIconPath}
-                color={ARCILLA_COLORS.contentPrimary}
-                style="stroke"
-                strokeWidth={2.1}
-                strokeCap="round"
-              />
-            </Canvas>
+            <View style={styles.headerIconWell}>
+              <Canvas style={styles.accountCanvas}>
+                <Path
+                  path={accountIconPath}
+                  color={ARCILLA_COLORS.contentPrimary}
+                  style="stroke"
+                  strokeWidth={2.1}
+                  strokeCap="round"
+                />
+              </Canvas>
+            </View>
           </ArcillaPressable>
           <ArcillaPressable
             accessibilityRole="button"
             accessibilityLabel={t.mainMenu.settings}
             onPress={onOpenSettings}
             elevated
+            pressScale={0.92}
+            sinkDepth={2.5}
             style={styles.headerIconButton}
           >
-            <Image
-              source={ARCILLA_CHROME_ARTWORK.settingsIcon.source}
-              resizeMode="contain"
-              style={styles.settingsImage}
-            />
+            <View style={styles.headerIconWell}>
+              <Image
+                source={ARCILLA_CHROME_ARTWORK.settingsIcon.source}
+                resizeMode="contain"
+                style={styles.settingsImage}
+              />
+            </View>
           </ArcillaPressable>
         </View>
       </View>
@@ -389,73 +447,69 @@ export function MainMenuView({
                 />
               </Canvas>
 
-              <Animated.View style={[styles.artFrame, stageTransitionStyle]}>
-                {activeArtwork !== undefined ? (
-                  <View
-                    style={[
-                      styles.previewBox,
-                      { width: previewSide, height: previewSide },
-                    ]}
-                  >
-                    {showStaticFallback && (
-                      <Image
-                        source={activeArtwork.boardArt.source}
-                        resizeMode="contain"
-                        accessibilityLabel={activeVariant.name}
-                        style={{
-                          width: boardSize.width,
-                          height: boardSize.height,
-                        }}
+              {activeArtwork !== undefined ? (
+                previewGames.map((id) => {
+                  const artwork = arcillaVariantArtwork(id);
+                  if (artwork === undefined) return null;
+                  const incoming = id === activeGameId;
+                  return (
+                    <Animated.View
+                      key={id}
+                      pointerEvents="none"
+                      accessibilityElementsHidden={!incoming}
+                      importantForAccessibility={
+                        incoming ? 'auto' : 'no-hide-descendants'
+                      }
+                      style={[
+                        StyleSheet.absoluteFill,
+                        styles.artFrame,
+                        incoming ? stageTransitionStyle : outgoingStyle,
+                      ]}
+                    >
+                      <MenuBoardPreview
+                        artwork={artwork}
+                        label={incoming ? activeVariant.name : ''}
+                        side={previewSide}
+                        stillSize={boardSize}
+                        animated={allowAnimatedPreview}
+                        still={reducedMotion}
+                        onReady={incoming ? () => setReadyGame(id) : undefined}
                       />
-                    )}
-                    {showAnimatedPreview && (
-                      <Image
-                        key={activeGameId}
-                        source={activeArtwork.boardPreview.source}
-                        resizeMode="contain"
-                        accessibilityLabel={activeVariant.name}
-                        onLoad={() => setWebpReady(true)}
-                        onError={() => setWebpFailed(true)}
-                        style={[
-                          styles.animatedPreview,
-                          {
-                            width: previewSide,
-                            height: previewSide,
-                            opacity: webpReady ? 1 : 0,
-                          },
-                        ]}
+                    </Animated.View>
+                  );
+                })
+              ) : (
+                <Animated.View style={[styles.artFrame, stageTransitionStyle]}>
+                  {activeDemo !== undefined ? (
+                    <View
+                      style={{
+                        width: boardMaxWidth,
+                        height: boardMaxHeight,
+                      }}
+                      accessibilityLabel={t.mainMenu.demoPlaying(
+                        activeVariant.name,
+                      )}
+                    >
+                      <VariantDemo
+                        key={activeVariant.gameId}
+                        create={activeDemo}
                       />
-                    )}
-                  </View>
-                ) : activeDemo !== undefined ? (
-                  <View
-                    style={{
-                      width: boardMaxWidth,
-                      height: boardMaxHeight,
-                    }}
-                    accessibilityLabel={t.mainMenu.demoPlaying(
-                      activeVariant.name,
-                    )}
-                  >
-                    <VariantDemo
-                      key={activeVariant.gameId}
-                      create={activeDemo}
-                    />
-                  </View>
-                ) : (
-                  <View
-                    style={styles.demoPlaceholder}
-                    accessibilityLabel={t.mainMenu.demoPlaceholder(
-                      activeVariant.name,
-                    )}
-                  >
-                    <Text style={styles.demoHex}>⬡</Text>
-                    <Text style={styles.demoPlaceholderText}>
-                      {t.mainMenu.demoComingSoon}
-                    </Text>
-                  </View>
-                )}
-              </Animated.View>
+                    </View>
+                  ) : (
+                    <View
+                      style={styles.demoPlaceholder}
+                      accessibilityLabel={t.mainMenu.demoPlaceholder(
+                        activeVariant.name,
+                      )}
+                    >
+                      <Text style={styles.demoHex}>⬡</Text>
+                      <Text style={styles.demoPlaceholderText}>
+                        {t.mainMenu.demoComingSoon}
+                      </Text>
+                    </View>
+                  )}
+                </Animated.View>
+              )}
             </View>
           </GestureDetector>
 
@@ -500,13 +554,28 @@ export function MainMenuView({
                 styles.bottomDock,
                 {
                   height:
-                    ARCILLA_GEOMETRY.selectorDockHeight + dockPaddingBottom,
+                    ARCILLA_GEOMETRY.selectorDockHeight +
+                    dockPaddingBottom +
+                    dockRise,
                   paddingBottom: dockPaddingBottom,
-                  paddingHorizontal: isNarrow ? 4 : 8,
                 },
               ]}
             >
-              <View style={styles.dockGroup}>
+              <View
+                pointerEvents="none"
+                style={[styles.dockSurface, { top: dockRise }]}
+              />
+              <View
+                style={[
+                  styles.dockGroup,
+                  {
+                    left: dockInset,
+                    top: dockRise,
+                    bottom: dockPaddingBottom,
+                    width: dockWingWidth,
+                  },
+                ]}
+              >
                 {leftDockVariants.map((variant, localIndex) => (
                   <DockVariantTab
                     key={variant.gameId}
@@ -522,43 +591,15 @@ export function MainMenuView({
 
               <View
                 style={[
-                  styles.playColumn,
+                  styles.dockGroup,
                   {
-                    width: playColumnWidth,
-                    marginTop: isNarrow ? -30 : -36,
+                    right: dockInset,
+                    top: dockRise,
+                    bottom: dockPaddingBottom,
+                    width: dockWingWidth,
                   },
                 ]}
               >
-                <ArcillaPressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${playLabel}: ${activeVariant.name}`}
-                  onPress={() =>
-                    onSelectVariant(activeVariant.gameId, activeVariant.name)
-                  }
-                  elevated
-                  pressScale={0.96}
-                  sinkDepth={2}
-                  style={[
-                    styles.playButton,
-                    { width: playEmblemSize, height: playEmblemSize },
-                  ]}
-                >
-                  <Image
-                    source={ARCILLA_CHROME_ARTWORK.playEmblem.source}
-                    resizeMode="contain"
-                    style={{ width: playEmblemSize, height: playEmblemSize }}
-                  />
-                </ArcillaPressable>
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  style={styles.playCaption}
-                >
-                  {playLabel}
-                </Text>
-              </View>
-
-              <View style={styles.dockGroup}>
                 {rightDockVariants.map((variant, localIndex) => {
                   const index = splitAt + localIndex;
                   return (
@@ -574,6 +615,38 @@ export function MainMenuView({
                   );
                 })}
               </View>
+              <ArcillaPressable
+                accessibilityRole="button"
+                accessibilityLabel={`${playLabel}: ${activeVariant.name}`}
+                onPress={() =>
+                  onSelectVariant(activeVariant.gameId, activeVariant.name)
+                }
+                elevated
+                pressScale={0.96}
+                sinkDepth={2}
+                containerStyle={{
+                  position: 'absolute',
+                  top: 0,
+                  bottom: dockPaddingBottom,
+                  left: playLeft,
+                  width: playColumnWidth,
+                  zIndex: 1,
+                }}
+                style={styles.playButton}
+              >
+                <Image
+                  source={ARCILLA_CHROME_ARTWORK.playEmblem.source}
+                  resizeMode="contain"
+                  style={{ width: playArtworkSize, height: playArtworkSize }}
+                />
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={styles.playCaption}
+                >
+                  {playLabel}
+                </Text>
+              </ArcillaPressable>
             </View>
           </View>
         </View>
@@ -598,7 +671,7 @@ function DockVariantTab({
   readonly onPress: () => void;
 }) {
   const artwork = arcillaVariantArtwork(gameId);
-  const iconSize = compact ? 22 : 26;
+  const iconSize = compact ? 30 : 34;
   return (
     <ArcillaPressable
       accessibilityRole="tab"
@@ -612,6 +685,9 @@ function DockVariantTab({
         styles.dockTab,
         compact && styles.dockTabCompact,
         active && styles.dockTabActive,
+        active && {
+          backgroundColor: arcillaVariantTheme(gameId).menuBackgroundTop,
+        },
         active && compact && styles.dockTabActiveCompact,
       ]}
     >
@@ -634,6 +710,68 @@ function DockVariantTab({
         {variantName}
       </Text>
     </ArcillaPressable>
+  );
+}
+
+function MenuBoardPreview({
+  artwork,
+  label,
+  side,
+  stillSize,
+  animated,
+  still,
+  onReady,
+}: {
+  readonly artwork: ArcillaVariantArtwork;
+  readonly label: string;
+  readonly side: number;
+  readonly stillSize: { readonly width: number; readonly height: number };
+  readonly animated: boolean;
+  readonly still: boolean;
+  readonly onReady?: () => void;
+}) {
+  const blend = useSharedValue(0);
+  const liveStyle = useAnimatedStyle(() => ({ opacity: blend.value }));
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={label}
+      style={[styles.previewBox, { width: side, height: side }]}
+    >
+      {still && (
+        <Image
+          source={artwork.boardArt.source}
+          resizeMode="contain"
+          style={stillSize}
+        />
+      )}
+      {animated && (
+        <Animated.View
+          style={[{ width: side, height: side }, liveStyle]}
+          pointerEvents="none"
+        >
+          <AnimatedPreviewImage
+            source={artwork.boardPreview.source}
+            contentFit="contain"
+            autoplay
+            cachePolicy="disk"
+            onLoadStart={() => {
+              blend.value = 0;
+            }}
+            onDisplay={() => {
+              blend.value = withTiming(1, {
+                duration: 120,
+                easing: TRANSITION_EASING,
+              });
+              onReady?.();
+            }}
+            onError={onReady}
+            style={{ width: side, height: side }}
+          />
+        </Animated.View>
+      )}
+    </View>
   );
 }
 
@@ -671,13 +809,23 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
+  headerIconWell: {
+    width: 33,
+    height: 33,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: ARCILLA_COLORS.surfaceCreamWarm,
+    borderColor: ARCILLA_COLORS.surfaceCreamBorder,
+    borderWidth: 1,
+  },
   accountCanvas: {
     width: 24,
     height: 24,
   },
   settingsImage: {
-    width: 24,
-    height: 24,
+    width: 30,
+    height: 30,
   },
   body: {
     flex: 1,
@@ -699,9 +847,6 @@ const styles = StyleSheet.create({
   previewBox: {
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  animatedPreview: {
-    position: 'absolute',
   },
   demoPlaceholder: {
     alignItems: 'center',
@@ -785,14 +930,20 @@ const styles = StyleSheet.create({
   },
   bottomDock: {
     width: '100%',
-    backgroundColor: ARCILLA_COLORS.dockSurface,
-    borderTopWidth: 2,
-    borderTopColor: ARCILLA_COLORS.dockTopHighlight,
     flexDirection: 'row',
     alignItems: 'center',
   },
+  dockSurface: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: ARCILLA_COLORS.dockSurface,
+    borderTopWidth: 2,
+    borderTopColor: ARCILLA_COLORS.dockTopHighlight,
+  },
   dockGroup: {
-    flex: 1,
+    position: 'absolute',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-evenly',
@@ -816,7 +967,8 @@ const styles = StyleSheet.create({
     backgroundColor: ARCILLA_COLORS.dockTabActive,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: ARCILLA_COLORS.dockTabActiveBorder,
+    borderColor: ARCILLA_COLORS.goldStar,
+    borderBottomColor: ARCILLA_COLORS.dockTabActiveBorder,
     shadowColor: ARCILLA_COLORS.badgeDark,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.14,
@@ -838,14 +990,10 @@ const styles = StyleSheet.create({
   dockTabLabelActive: {
     fontWeight: '800',
   },
-  playColumn: {
+  playButton: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'flex-start',
-    gap: 3,
-  },
-  playButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   playCaption: {
     fontSize: 12,

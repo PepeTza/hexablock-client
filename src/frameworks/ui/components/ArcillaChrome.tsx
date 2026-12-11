@@ -1,13 +1,16 @@
+import { Image } from 'expo-image';
 import type { ReactNode } from 'react';
 import {
   StyleSheet,
   Text,
   type StyleProp,
   type ViewStyle,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { arcillaVariantArtwork } from '../theme/arcilla-artwork';
 import {
   ARCILLA_COLORS,
   ARCILLA_GEOMETRY,
@@ -81,6 +84,37 @@ export function ArcillaWordmark({
         </Text>
       </View>
     </View>
+  );
+}
+
+export function ArcillaGameTitle({
+  gameId,
+  title,
+  compact = false,
+}: {
+  readonly gameId: string;
+  readonly title: string;
+  readonly compact?: boolean;
+}) {
+  const artwork = arcillaVariantArtwork(gameId)?.gameTitle;
+  const { width } = useWindowDimensions();
+  const artworkWidth = Math.min(
+    compact ? 114 : 218,
+    Math.max(100, width - 148),
+  );
+  return artwork === undefined ? (
+    <ArcillaWordmark gameId={gameId} title={title} compact />
+  ) : (
+    <Image
+      source={artwork.source}
+      accessibilityRole="header"
+      accessibilityLabel={`Hexa ${title}`}
+      contentFit="contain"
+      style={{
+        width: artworkWidth,
+        height: artworkWidth / artwork.aspectRatio,
+      }}
+    />
   );
 }
 
@@ -230,6 +264,7 @@ export function ArcillaButton({
   accessibilityRole = 'button',
   accessibilityLabel,
   accessibilityState,
+  leading,
   trailing,
   style,
 }: {
@@ -245,6 +280,7 @@ export function ArcillaButton({
     readonly checked?: boolean;
     readonly selected?: boolean;
   };
+  readonly leading?: string;
   readonly trailing?: string;
   readonly style?: StyleProp<ViewStyle>;
 }) {
@@ -278,6 +314,14 @@ export function ArcillaButton({
         style,
       ]}
     >
+      {leading !== undefined && (
+        <Text
+          accessible={false}
+          style={[styles.buttonLabel, { color: textColor }]}
+        >
+          {leading}
+        </Text>
+      )}
       <Text style={[styles.buttonLabel, { color: textColor }]}>{label}</Text>
       {trailing !== undefined ? (
         <Text

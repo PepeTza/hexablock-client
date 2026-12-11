@@ -9,6 +9,7 @@ import {
 } from 'react-native-reanimated';
 
 import { ARCILLA_MOTION } from '../theme/arcilla-theme';
+import { playPlacementHaptics } from './placement-haptics';
 
 /**
  * Tactile motion feedback for game boards: subtle scale pulse on valid moves
@@ -19,15 +20,19 @@ export function useBoardFeedbackMotion() {
   const scale = useSharedValue(1);
   const offsetX = useSharedValue(0);
 
-  const triggerPlace = useCallback(() => {
-    if (reducedMotion) return;
-    const stepMs = Math.round(ARCILLA_MOTION.placementMs / 2);
-    const easing = Easing.out(Easing.cubic);
-    scale.value = withSequence(
-      withTiming(1.015, { duration: stepMs, easing }),
-      withTiming(1, { duration: stepMs, easing }),
-    );
-  }, [reducedMotion, scale]);
+  const triggerPlace = useCallback(
+    (haptic = true) => {
+      if (haptic) playPlacementHaptics();
+      if (reducedMotion) return;
+      const stepMs = Math.round(ARCILLA_MOTION.placementMs / 2);
+      const easing = Easing.out(Easing.cubic);
+      scale.value = withSequence(
+        withTiming(1.006, { duration: stepMs, easing }),
+        withTiming(1, { duration: stepMs, easing }),
+      );
+    },
+    [reducedMotion, scale],
+  );
 
   const triggerReject = useCallback(() => {
     if (reducedMotion) return;

@@ -1,5 +1,3 @@
-import type { ImageSourcePropType } from 'react-native';
-
 import boardArtFit from '../../../../assets/arcilla/board-art-fit.png';
 import boardArtLines from '../../../../assets/arcilla/board-art-lines.png';
 import boardArtMerge from '../../../../assets/arcilla/board-art-merge.png';
@@ -27,14 +25,14 @@ import tabSort from '../../../../assets/arcilla/tab-sort.png';
 
 /** One transparent image/animation export with its exact source pixel dimensions. */
 export interface ArcillaArtworkAsset {
-  readonly source: ImageSourcePropType;
+  readonly source: number;
   readonly width: number;
   readonly height: number;
   readonly aspectRatio: number;
 }
 
 function asset(
-  source: ImageSourcePropType,
+  source: number,
   width: number,
   height: number,
 ): ArcillaArtworkAsset {
@@ -63,28 +61,28 @@ const VARIANT_ARTWORK: Readonly<Record<string, ArcillaVariantArtwork>> = {
     menuTitle: asset(menuTitleLines, 858, 348),
     gameTitle: asset(gameTitleLines, 702, 306),
     boardArt: asset(boardArtLines, 320, 296),
-    boardPreview: asset(linesAlphaPreview, 360, 360),
+    boardPreview: asset(linesAlphaPreview, 720, 720),
     tabIcon: asset(tabLines, 132, 132),
   },
   'hexa-fit': {
     menuTitle: asset(menuTitleFit, 858, 348),
     gameTitle: asset(gameTitleFit, 702, 306),
     boardArt: asset(boardArtFit, 355, 258),
-    boardPreview: asset(fitAlphaPreview, 360, 360),
+    boardPreview: asset(fitAlphaPreview, 720, 720),
     tabIcon: asset(tabFit, 132, 132),
   },
   'hexa-sort': {
     menuTitle: asset(menuTitleSort, 858, 348),
     gameTitle: asset(gameTitleSort, 702, 306),
     boardArt: asset(boardArtSort, 430, 396),
-    boardPreview: asset(sortAlphaPreview, 360, 360),
+    boardPreview: asset(sortAlphaPreview, 720, 720),
     tabIcon: asset(tabSort, 132, 132),
   },
   'hexa-merge': {
     menuTitle: asset(menuTitleMerge, 858, 348),
     gameTitle: asset(gameTitleMerge, 702, 306),
     boardArt: asset(boardArtMerge, 445, 420),
-    boardPreview: asset(mergeAlphaPreview, 360, 360),
+    boardPreview: asset(mergeAlphaPreview, 720, 720),
     tabIcon: asset(tabMerge, 132, 132),
   },
 };

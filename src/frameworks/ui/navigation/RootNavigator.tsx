@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 
 import type { GameResultInput } from '@adapters/presentation/game-result/game-result-view-model';
+import { useReducedMotion } from 'react-native-reanimated';
 import { NavigationContainer } from '@react-navigation/native';
 import {
   createNativeStackNavigator,
@@ -14,6 +15,7 @@ import { LeaderboardScreen } from '../screens/LeaderboardScreen';
 import { LevelSelectionScreen } from '../screens/LevelSelectionScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { VariantScreen } from '../screens/VariantScreen';
+import { ARCILLA_COLORS } from '../theme/arcilla-theme';
 import type { RootStackParamList } from './routes';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -37,11 +39,15 @@ export function RootNavigator({
   initialResultParams,
   variantComponent = VariantScreen,
 }: RootNavigatorProps = {}) {
+  const reducedMotion = useReducedMotion();
   return (
     <NavigationContainer>
       <Stack.Navigator
         initialRouteName={initialRouteName}
-        screenOptions={{ headerShown: false }}
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: ARCILLA_COLORS.surfaceCream },
+        }}
       >
         <Stack.Screen name="Home" component={HomeScreen} />
         <Stack.Screen name="LevelSelection" component={LevelSelectionScreen} />
@@ -52,6 +58,10 @@ export function RootNavigator({
         <Stack.Screen
           name="GameResult"
           component={GameResultScreen}
+          options={{
+            animation: reducedMotion ? 'none' : 'fade',
+            animationDuration: 350,
+          }}
           initialParams={initialResultParams}
         />
       </Stack.Navigator>
