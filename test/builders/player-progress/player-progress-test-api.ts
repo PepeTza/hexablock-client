@@ -7,13 +7,16 @@ import {
 } from '@domain/progress/player-progress';
 
 import {
-  type LevelAt,
-  type LevelsOverrides,
+  type PlayerProgressOverrides,
   PlayerProgressMother,
+  type SavedLevel,
 } from './player-progress-mother';
 
 type Side = 'local' | 'remote';
-type SideData = { levels: readonly LevelAt[]; overrides: LevelsOverrides };
+type SideData = {
+  levels: readonly SavedLevel[];
+  overrides: PlayerProgressOverrides;
+};
 
 /** Something a test can be refused with: an error class such as `RangeError`. */
 type ErrorType = abstract new (...args: never[]) => Error;
@@ -33,18 +36,18 @@ export class PlayerProgressTestAPI {
   private error: unknown = null;
 
   // GIVEN
-  givenTheLocalProgress(levels: readonly LevelAt[], highScore = 0): this {
+  givenTheLocalProgress(levels: readonly SavedLevel[], highScore = 0): this {
     return this.withSide('local', levels, highScore);
   }
 
-  givenTheRemoteProgress(levels: readonly LevelAt[], highScore = 0): this {
+  givenTheRemoteProgress(levels: readonly SavedLevel[], highScore = 0): this {
     return this.withSide('remote', levels, highScore);
   }
 
   /** The progress of one side, `'local'` or `'remote'`. */
   givenTheProgressOn(
     side: Side,
-    levels: readonly LevelAt[],
+    levels: readonly SavedLevel[],
     highScore = 0,
   ): this {
     return this.withSide(side, levels, highScore);
@@ -82,19 +85,23 @@ export class PlayerProgressTestAPI {
     return this;
   }
 
-  thenTheHighScoreIs(score: number): this {
-    expect(this.result().highScore).toBe(score);
-    return this;
-  }
-
-  thenTheLevelIs(
-    levelId: string,
-    completed: boolean,
-    bestScore: number,
-    stars: number,
+  /** The whole progress: its variant, high score and exactly these levels. */
+  thenTheProgressIs(
+    gameId: GameId,
+    highScore: number,
+    levels: readonly SavedLevel[],
   ): this {
-    const expected: LevelProgressEntry = { completed, bestScore, stars };
-    expect(this.result().levels[levelId]).toEqual(expected);
+    const expected: PlayerProgress = {
+      gameId,
+      highScore,
+      levels: Object.fromEntries(
+        levels.map(({ id, ...entry }): [string, LevelProgressEntry] => [
+          id,
+          entry,
+        ]),
+      ),
+    };
+    expect(this.result()).toEqual(expected);
     return this;
   }
 
@@ -106,7 +113,7 @@ export class PlayerProgressTestAPI {
 
   private withSide(
     side: Side,
-    levels: readonly LevelAt[],
+    levels: readonly SavedLevel[],
     highScore: number,
   ): this {
     this.sides[side] = {

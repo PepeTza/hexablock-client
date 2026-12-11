@@ -19,15 +19,15 @@ describe('PlayerProgress', () => {
       const api = new PlayerProgressTestAPI()
         .givenTheLocalProgress(
           [
-            ['fit-01', true, 300, 2],
-            ['fit-02', false, 100, 0],
+            { id: 'fit-01', completed: true, bestScore: 300, stars: 2 },
+            { id: 'fit-02', completed: false, bestScore: 100, stars: 0 },
           ],
           500,
         )
         .givenTheRemoteProgress(
           [
-            ['fit-01', true, 250, 3],
-            ['fit-02', true, 180, 1],
+            { id: 'fit-01', completed: true, bestScore: 250, stars: 3 },
+            { id: 'fit-02', completed: true, bestScore: 180, stars: 1 },
           ],
           420,
         );
@@ -36,10 +36,10 @@ describe('PlayerProgress', () => {
       api.whenBothAreMerged(first);
 
       // Then
-      api
-        .thenTheHighScoreIs(500)
-        .thenTheLevelIs('fit-01', true, 300, 3)
-        .thenTheLevelIs('fit-02', true, 180, 1);
+      api.thenTheProgressIs('hexa-fit', 500, [
+        { id: 'fit-01', completed: true, bestScore: 300, stars: 3 },
+        { id: 'fit-02', completed: true, bestScore: 180, stars: 1 },
+      ]);
     },
   );
 
@@ -48,14 +48,16 @@ describe('PlayerProgress', () => {
     (side) => {
       // Given
       const api = new PlayerProgressTestAPI().givenTheProgressOn(side, [
-        ['fit-03', true, 220, 2],
+        { id: 'fit-03', completed: true, bestScore: 220, stars: 2 },
       ]);
 
       // When
       api.whenBothAreMerged();
 
       // Then
-      api.thenTheLevelIs('fit-03', true, 220, 2);
+      api.thenTheProgressIs('hexa-fit', 0, [
+        { id: 'fit-03', completed: true, bestScore: 220, stars: 2 },
+      ]);
     },
   );
 
