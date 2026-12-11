@@ -67,13 +67,16 @@ export class LevelBuilderTestAPI {
   /** Builds the level, then changes the decoded JSON it was built from. */
   whenTheInputChangesAfterTheLevelIsBuilt(): this {
     this.whenTheLevelIsBuilt();
-    const example = this.levelData().spec;
-    if (isRecord(example) && Array.isArray(example.example)) {
-      const entries: unknown[] = example.example;
-      const first: unknown = entries[0];
-      if (isRecord(first)) first.value = 2;
-      entries.push({ value: 3 });
+    const spec = this.levelData().spec;
+    const entries: unknown = isRecord(spec) ? spec.example : undefined;
+    const first: unknown = Array.isArray(entries) ? entries[0] : undefined;
+    if (!Array.isArray(entries) || !isRecord(first)) {
+      throw new Error(
+        'LevelBuilderTestAPI: the spec has no example entry to change',
+      );
     }
+    first.value = 2;
+    entries.push({ value: 3 });
     return this;
   }
 

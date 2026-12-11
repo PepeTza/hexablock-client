@@ -34,49 +34,45 @@ describe('LevelBuilder', () => {
     api.thenTheLevelKeepsTheOriginalSpec().thenTheLevelIsDeeplyFrozen();
   });
 
+  it.each([null, []] as const)(
+    'should_name_the_level_when_the_decoded_json_is_%p',
+    (json) => {
+      // Given
+      const api = new LevelBuilderTestAPI().givenTheDecodedJsonIs(json);
+
+      // When
+      api.whenTheLevelIsBuilt();
+
+      // Then
+      api.thenItIsRefusedWith(TypeError).thenTheRefusalNames('level');
+    },
+  );
+
   it.each([
-    ['level', (api: LevelBuilderTestAPI) => api.givenTheDecodedJsonIs(null)],
-    ['level', (api: LevelBuilderTestAPI) => api.givenTheDecodedJsonIs([])],
-    ['id', (api: LevelBuilderTestAPI) => api.givenTheField('id', ' ')],
-    ['gameId', (api: LevelBuilderTestAPI) => api.givenTheField('gameId', 4)],
-    ['order', (api: LevelBuilderTestAPI) => api.givenTheField('order', 0)],
-    ['order', (api: LevelBuilderTestAPI) => api.givenTheField('order', 1.5)],
-    [
-      'schemaVersion',
-      (api: LevelBuilderTestAPI) =>
-        api.givenTheField('schemaVersion', undefined),
-    ],
-    [
-      'schemaVersion',
-      (api: LevelBuilderTestAPI) => api.givenTheField('schemaVersion', '1'),
-    ],
-    [
-      'publishedAt',
-      (api: LevelBuilderTestAPI) =>
-        api.givenTheField('publishedAt', 'yesterday'),
-    ],
-    [
-      'publishedAt',
-      (api: LevelBuilderTestAPI) =>
-        api.givenTheField('publishedAt', '2026-02-30T12:00:00Z'),
-    ],
-    ['spec', (api: LevelBuilderTestAPI) => api.givenTheField('spec', [])],
-    ['spec', (api: LevelBuilderTestAPI) => api.givenTheField('spec', null)],
-    [
-      'spec.example[0].value',
-      (api: LevelBuilderTestAPI) =>
-        api.givenTheField('spec', { example: [{ value: NaN }] }),
-    ],
-  ])('should_name_the_invalid_field_when_%s_is_malformed', (field, given) => {
-    // Given
-    const api = given(new LevelBuilderTestAPI());
+    ['id', 'id', ' '],
+    ['gameId', 'gameId', 4],
+    ['order', 'order', 0],
+    ['order', 'order', 1.5],
+    ['schemaVersion', 'schemaVersion', undefined],
+    ['schemaVersion', 'schemaVersion', '1'],
+    ['publishedAt', 'publishedAt', 'yesterday'],
+    ['publishedAt', 'publishedAt', '2026-02-30T12:00:00Z'],
+    ['spec', 'spec', []],
+    ['spec', 'spec', null],
+    ['spec.example[0].value', 'spec', { example: [{ value: NaN }] }],
+  ] as const)(
+    'should_name_the_invalid_field_when_%s_is_malformed',
+    (fieldPath, field, value) => {
+      // Given
+      const api = new LevelBuilderTestAPI().givenTheField(field, value);
 
-    // When
-    api.whenTheLevelIsBuilt();
+      // When
+      api.whenTheLevelIsBuilt();
 
-    // Then
-    api.thenItIsRefusedWith(TypeError).thenTheRefusalNames(field);
-  });
+      // Then
+      api.thenItIsRefusedWith(TypeError).thenTheRefusalNames(fieldPath);
+    },
+  );
 
   it('should_name_the_nested_field_when_the_spec_contains_a_cycle', () => {
     // Given
