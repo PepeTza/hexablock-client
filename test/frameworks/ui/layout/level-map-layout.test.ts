@@ -28,7 +28,7 @@ describe('buildZigzagLevelMap', () => {
     expect(layout.segments).toEqual([]);
   });
 
-  it('should_alternate_horizontal_positions_and_advance_vertically_across_levels', () => {
+  it('should_alternate_horizontal_positions_and_climb_from_bottom_to_top_across_levels', () => {
     // Arrange
     const width = 380;
 
@@ -45,9 +45,14 @@ describe('buildZigzagLevelMap', () => {
     for (let i = 1; i < layout.nodes.length; i += 1) {
       const prev = layout.nodes[i - 1];
       const curr = layout.nodes[i];
-      expect(curr?.y).toBeGreaterThan(prev?.y ?? 0);
+      expect(curr?.y).toBeLessThan(prev?.y ?? 0);
       expect(curr?.x).toBeGreaterThanOrEqual(layout.nodeRadius);
       expect(curr?.x).toBeLessThanOrEqual(layout.width - layout.nodeRadius);
     }
+  });
+  it('fits ten levels in a 640 dp portrait map', () => {
+    const layout = buildZigzagLevelMap(10, 390);
+
+    expect(layout.height).toBeLessThanOrEqual(640);
   });
 });

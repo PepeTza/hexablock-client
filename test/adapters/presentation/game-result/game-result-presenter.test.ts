@@ -50,6 +50,24 @@ describe('GameResultPresenter', () => {
     });
   });
 
+  it('offers the next Fit level when replaying an already completed level', () => {
+    const presenter = new GameResultPresenter(englishTexts());
+
+    const result = presenter.present({
+      gameId: 'hexa-fit',
+      variantName: 'Hexa Fit',
+      levelId: 'fit-01',
+      result: createFinishOutput({
+        seed: null,
+        stars: 3,
+        nextLevelId: 'fit-02',
+        unlockedLevelId: null,
+      }),
+    });
+
+    expect(result.nextLevelId).toBe('fit-02');
+  });
+
   it('should_format_victory_with_stars_and_next_level_when_level_variant_is_won', () => {
     // Arrange
     const presenter = new GameResultPresenter(englishTexts());

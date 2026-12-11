@@ -23,6 +23,7 @@ export interface FinishGameOutput {
   readonly reason: FinishReason;
   readonly isNewRecord: boolean;
   readonly stars: number | null;
+  readonly nextLevelId?: string | null;
   readonly unlockedLevelId: string | null;
   /** `true` when local saving failed; the result screen is still shown (CU-07 A3). */
   readonly saveFailed: boolean;
@@ -111,6 +112,9 @@ export class FinishGameUseCase implements AsyncCommandService<
       isNewRecord: evaluation.isNewRecord,
       stars: evaluation.stars,
       unlockedLevelId: evaluation.unlockedLevelId,
+      ...(evaluation.nextLevelId === undefined
+        ? {}
+        : { nextLevelId: evaluation.nextLevelId }),
       saveFailed: progress !== null && !saved,
     });
   }

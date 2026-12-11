@@ -64,6 +64,7 @@ export interface SortTransferView<TCoord extends ICoord> {
 export interface SortStepView<TCoord extends ICoord> {
   readonly board: SortFrameView<TCoord>;
   readonly transfer: SortTransferView<TCoord> | null;
+  readonly clearedAt?: TCoord;
 }
 
 /**
@@ -178,10 +179,14 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
     }
     // Frame 0 is the placement; frame i + 1 is the board after event i.
     const steps = cascadeFrames(before, { cell, stack }, events).map(
-      (frame, index) => ({
-        board: toFrameView(frame),
-        transfer: index === 0 ? null : toTransferView(events[index - 1]),
-      }),
+      (frame, index) => {
+        const event = events[index - 1];
+        return {
+          board: toFrameView(frame),
+          transfer: toTransferView(event),
+          ...(event?.type === 'GoalCompleted' ? { clearedAt: event.at } : {}),
+        };
+      },
     );
     return { kind: 'placed', steps };
   }

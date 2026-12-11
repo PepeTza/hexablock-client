@@ -105,6 +105,7 @@ describe('SkiaPolygonCanvas Arcilla bevel and polygon helpers', () => {
       swatch.side,
       swatch.highlight,
       swatch.face,
+      swatch.highlight,
       swatch.mark,
     ]);
     expect(flatLayers).toHaveLength(4);
@@ -112,6 +113,7 @@ describe('SkiaPolygonCanvas Arcilla bevel and polygon helpers', () => {
       swatch.side,
       swatch.highlight,
       swatch.face,
+      swatch.highlight,
       swatch.mark,
     ]);
   });

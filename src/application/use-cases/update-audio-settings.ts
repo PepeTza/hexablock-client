@@ -34,7 +34,33 @@ export class UpdateAudioSettingsUseCase implements AsyncCommandService<
     const next: AudioSettings = {
       soundEffectsEnabled: command.soundEffectsEnabled,
       musicEnabled: command.musicEnabled,
+      ...(command.effectsVolume === undefined
+        ? {}
+        : { effectsVolume: command.effectsVolume }),
+      ...(command.musicVolume === undefined
+        ? {}
+        : { musicVolume: command.musicVolume }),
     };
+    if (
+      next.musicVolume !== undefined &&
+      (!Number.isInteger(next.musicVolume) ||
+        next.musicVolume < 0 ||
+        next.musicVolume > 100)
+    ) {
+      return Either.left(
+        new RangeError('Music volume must be an integer from 0 to 100'),
+      );
+    }
+    if (
+      next.effectsVolume !== undefined &&
+      (!Number.isInteger(next.effectsVolume) ||
+        next.effectsVolume < 0 ||
+        next.effectsVolume > 100)
+    ) {
+      return Either.left(
+        new RangeError('Effects volume must be an integer from 0 to 100'),
+      );
+    }
     await this.deps.settings.save(next);
     this.deps.audio.applySettings(next);
     const changed: AudioSettingsChanged = {

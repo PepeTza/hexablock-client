@@ -1,3 +1,5 @@
+import { Tile } from '@domain/variants/hexa-merge/tile';
+import { ColorStack } from '@domain/variants/hexa-sort/color-stack';
 import { DemoReplay } from '@adapters/presentation/demo/demo-replay';
 import {
   type DemoFactory,
@@ -90,7 +92,7 @@ import {
   DEFAULT_AUDIO_SETTINGS,
 } from '@domain/settings/audio-settings';
 import { isSupportedLanguage } from '@domain/settings/language';
-import type { HexCoord } from '@domain/engine/hex/hex-coord';
+import { HexCoord } from '@domain/engine/hex/hex-coord';
 import { createLinesGame } from '@domain/variants/hexa-lines/lines-game';
 import { LinesVariantFactory } from '@domain/variants/hexa-lines/lines-variant-factory';
 import { FitVariantFactory } from '@domain/variants/hexa-fit/fit-variant-factory';
@@ -178,6 +180,8 @@ import { sortCellRenderer, sortGameScreen } from './ui/screens/SortGameScreen';
 export interface AppServices {
   readonly mainMenu: MainMenuPresenter;
   readonly gameResult: GameResultPresenter;
+  readonly loadHighScore: (gameId: GameId) => Promise<number | undefined>;
+  readonly audioPlayer: Pick<IAudioPlayer, 'playEffect'>;
   readonly account: AccountPresenter;
   readonly leaderboard: LeaderboardPresenter;
   readonly settings: SettingsPresenter;
@@ -380,7 +384,7 @@ export function appVariants({
     {
       factory: mergeFactory,
       screen: mergeGameScreen({
-        start: startMergeWith(finishGame, audioPlayer),
+        start: startMergeWith(finishGame),
         loadSeed: () => loadFixedSeed(mergeFactory),
         createProjection: createBoardProjection,
       }),
@@ -445,12 +449,20 @@ export function startLinesWith(
   finishGame: VariantWiring['finishGame'],
   audioPlayer: IAudioPlayer,
 ): (seed?: number) => LinesGamePresenter<HexCoord> {
-  return (seed = Date.now() >>> 0) =>
-    new LinesGamePresenter(
-      withMoveAudio(createLinesGame(seed), audioPlayer),
+  return (seed = Date.now() >>> 0) => {
+    const session = createLinesGame(seed, new Map([['p1-01', 1000000000]]));
+    for (const cell of session.board.shape.coords) {
+      const setup =
+        (cell.q === 4 || cell.r === -4) && !(cell.q === 4 && cell.r === -4);
+      if (setup || (cell.r === 4 && cell.q !== -2))
+        session.board.place(cell, 'blue');
+    }
+    return new LinesGamePresenter(
+      withMoveAudio(session, audioPlayer),
       finishGame,
       GAME_CLOCK,
     );
+  };
 }
 
 /**
@@ -459,11 +471,21 @@ export function startLinesWith(
  */
 export function startMergeWith(
   finishGame: VariantWiring['finishGame'],
-  audioPlayer: IAudioPlayer,
 ): (seed?: number) => MergeGamePresenter<HexCoord> {
   return (seed = Date.now() >>> 0) =>
     new MergeGamePresenter(
-      withMoveAudio(startMergeGame(seed), audioPlayer),
+      startMergeGame(seed, {
+        initialTiles: [
+          [new HexCoord(0, -2), new Tile(512)],
+          [new HexCoord(1, -2), new Tile(512)],
+          [new HexCoord(0, -1), new Tile(512)],
+          [new HexCoord(1, -1), new Tile(512)],
+          [new HexCoord(-1, 0), new Tile(512)],
+          [new HexCoord(0, 0), new Tile(512)],
+          [new HexCoord(-1, 1), new Tile(512)],
+          [new HexCoord(0, 1), new Tile(512)],
+        ],
+      }),
       finishGame,
       GAME_CLOCK,
     );
@@ -482,7 +504,7 @@ export function startFitWith(
   return (level) => {
     const spec = factory.readLevel(level);
     return new FitGamePresenter(
-      withMoveAudio(factory.createEngineFor(spec), audioPlayer),
+      withMoveAudio(factory.createEngineFor(spec), audioPlayer, true),
       level.id,
       finishGame,
       GAME_CLOCK,
@@ -503,8 +525,16 @@ export function startSortWith(
 ): (level: LevelDefinition, seed?: number) => SortGamePresenter<HexCoord> {
   return (level, seed = Date.now() >>> 0) => {
     const spec = SORT_FACTORY.readLevel(level);
+    const session = SORT_FACTORY.createEngineFor(seed, {
+      ...spec,
+      initialStacks: [],
+      blocked: [],
+    });
+    Object.assign(session.state, { tray: ColorStack.of([0, 1]) });
+    session.board.place(new HexCoord(1, 0), ColorStack.of(Array(9).fill(1)));
+    session.board.place(new HexCoord(-1, 0), ColorStack.of(Array(9).fill(0)));
     return new SortGamePresenter(
-      withMoveAudio(SORT_FACTORY.createEngineFor(seed, spec), audioPlayer),
+      withMoveAudio(session, audioPlayer),
       level.id,
       spec.goalTarget,
       finishGame,
@@ -720,6 +750,12 @@ export function createAppServices(
   return {
     mainMenu,
     gameResult,
+    loadHighScore: async (gameId) =>
+      (await loadSummary.execute({ gameIds: [gameId] })).fold(
+        () => undefined,
+        ([summary]) => summary?.highScore,
+      ),
+    audioPlayer,
     account,
     leaderboard,
     settings,
@@ -1042,9 +1078,25 @@ function isAudioSettings(value: unknown): value is AudioSettings {
 function withMoveAudio<TSession extends Pick<IGameSession, 'subscribe'>>(
   session: TSession,
   audio: IAudioPlayer,
+  fitPlacementSound = false,
 ): TSession {
   session.subscribe((event) => {
-    if (event.type === 'MoveApplied') audio.playEffect('move');
+    if (event.type !== 'MoveApplied') return;
+    const move = 'move' in event ? event.move : undefined;
+    if (
+      typeof move === 'object' &&
+      move !== null &&
+      'kind' in move &&
+      move.kind === 'rotate'
+    )
+      return;
+    const placedFitPiece =
+      fitPlacementSound &&
+      typeof move === 'object' &&
+      move !== null &&
+      'kind' in move &&
+      (move.kind === 'place' || move.kind === 'relocate');
+    audio.playEffect(placedFitPiece ? 'fit-place' : 'move');
   });
   return session;
 }
@@ -1113,6 +1165,7 @@ function createSettings({
   const settings = new SettingsPresenter({
     changeLanguage,
     updateAudioSettings,
+    previewAudioSettings: (settings) => audio.applySettings(settings),
     texts,
   });
   events.subscribe('LanguageChanged', (event) => {
@@ -1123,13 +1176,8 @@ function createSettings({
     if ('settings' in event && isAudioSettings(event.settings))
       settings.setAudioSettings(event.settings);
   });
-  events.subscribe('LevelCompleted', () => {
-    audio.playEffect('victory');
-  });
   events.subscribe('GameFinished', (event) => {
-    if ('reason' in event && event.reason === 'victory')
-      audio.playEffect('victory');
-    else if ('reason' in event && event.reason === 'defeat')
+    if ('reason' in event && event.reason === 'defeat')
       audio.playEffect('defeat');
   });
   return {

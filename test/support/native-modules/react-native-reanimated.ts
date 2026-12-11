@@ -38,6 +38,16 @@ export function withDelay<T>(_delayMs: number, animation: T): T {
   return animation;
 }
 
+export class Keyframe {
+  duration(): this {
+    return this;
+  }
+
+  delay(): this {
+    return this;
+  }
+}
+
 export const Easing = {
   bezier: () => (value: number) => value,
   out: (fn: (value: number) => number) => fn,

@@ -1,3 +1,9 @@
+import comboPiano1 from '../../../assets/sounds/combo-piano-1.wav';
+import comboPiano2 from '../../../assets/sounds/combo-piano-2.wav';
+import comboPiano3 from '../../../assets/sounds/combo-piano-3.wav';
+import comboPiano4 from '../../../assets/sounds/combo-piano-4.wav';
+import comboPiano5 from '../../../assets/sounds/combo-piano-5.wav';
+import comboPiano6 from '../../../assets/sounds/combo-piano-6.wav';
 import type { AudioSource } from 'expo-audio';
 
 import type {
@@ -7,11 +13,21 @@ import type {
 import {
   type AudioSettings,
   DEFAULT_AUDIO_SETTINGS,
+  DEFAULT_MUSIC_VOLUME,
 } from '@domain/settings/audio-settings';
 
+import newRecordSound from '../../../assets/sounds/new-record.wav';
+import sortChipLowSound from '../../../assets/sounds/sort-chip-low.wav';
+import sortChipMidSound from '../../../assets/sounds/sort-chip-mid.wav';
+import sortChipHighSound from '../../../assets/sounds/sort-chip-high.wav';
+import fitPlaceSound from '../../../assets/sounds/bubble-fit.wav';
 import defeatSound from '../../../assets/sounds/defeat.wav';
-import moveSound from '../../../assets/sounds/move.wav';
+import mergePopSound from '../../../assets/sounds/bubble-merge.wav';
+import moveSound from '../../../assets/sounds/bubble-place.wav';
 import musicTrack from '../../../assets/sounds/music.wav';
+import starOneSound from '../../../assets/sounds/star-one.wav';
+import starTwoSound from '../../../assets/sounds/star-two.wav';
+import starThreeSound from '../../../assets/sounds/star-three.wav';
 import victorySound from '../../../assets/sounds/victory.wav';
 
 /** Minimal player handle used by `ExpoAudioPlayer`, injectable in tests. */
@@ -31,15 +47,26 @@ export type CreateNativeAudioPlayer = (
   source: AudioSource,
 ) => NativeAudioHandle;
 
-const MUSIC_VOLUME = 0.35;
-
-const EFFECT_SOURCES: Readonly<Record<AudioEffectCue, AudioSource>> = {
-  move: moveSound,
-  victory: victorySound,
-  defeat: defeatSound,
-};
-
-const EFFECT_CUES: readonly AudioEffectCue[] = ['move', 'victory', 'defeat'];
+const EFFECT_SOURCES = new Map<AudioEffectCue, AudioSource>([
+  ['move', moveSound],
+  ['victory', victorySound],
+  ['defeat', defeatSound],
+  ['star-one', starOneSound],
+  ['star-two', starTwoSound],
+  ['star-three', starThreeSound],
+  ['new-record', newRecordSound],
+  ['sort-chip-low', sortChipLowSound],
+  ['sort-chip-mid', sortChipMidSound],
+  ['sort-chip-high', sortChipHighSound],
+  ['fit-place', fitPlaceSound],
+  ['merge-pop', mergePopSound],
+  ['combo-piano-1', comboPiano1],
+  ['combo-piano-2', comboPiano2],
+  ['combo-piano-3', comboPiano3],
+  ['combo-piano-4', comboPiano4],
+  ['combo-piano-5', comboPiano5],
+  ['combo-piano-6', comboPiano6],
+]);
 
 async function loadExpoAudioFactory(): Promise<CreateNativeAudioPlayer | null> {
   try {
@@ -113,8 +140,8 @@ export class ExpoAudioPlayer implements IAudioPlayer {
     }
     try {
       this.musicPlayer = createPlayer(musicTrack);
-      for (const cue of EFFECT_CUES) {
-        this.effectPlayers.set(cue, createPlayer(EFFECT_SOURCES[cue]));
+      for (const [cue, source] of EFFECT_SOURCES) {
+        this.effectPlayers.set(cue, createPlayer(source));
       }
       if (this.disposed) {
         this.releaseHandles();
@@ -128,9 +155,11 @@ export class ExpoAudioPlayer implements IAudioPlayer {
   private syncPlayers(): void {
     if (this.musicPlayer !== null) {
       this.musicPlayer.loop = true;
-      this.musicPlayer.volume = MUSIC_VOLUME;
-      this.musicPlayer.muted = !this.settings.musicEnabled;
-      if (this.settings.musicEnabled) {
+      const volume = this.settings.musicVolume ?? DEFAULT_MUSIC_VOLUME;
+      const muted = !this.settings.musicEnabled;
+      if (this.musicPlayer.muted !== muted) this.musicPlayer.muted = muted;
+      this.musicPlayer.volume = volume / 100;
+      if (this.settings.musicEnabled && volume > 0) {
         if (!this.musicPlayer.playing) this.musicPlayer.play();
       } else if (this.musicPlayer.playing) {
         this.musicPlayer.pause();
@@ -138,13 +167,14 @@ export class ExpoAudioPlayer implements IAudioPlayer {
     }
     for (const player of this.effectPlayers.values()) {
       player.muted = !this.settings.soundEffectsEnabled;
+      if (this.settings.soundEffectsEnabled)
+        player.volume = (this.settings.effectsVolume ?? 100) / 100;
     }
   }
 
   private triggerCue(cue: AudioEffectCue): void {
     const player = this.effectPlayers.get(cue);
     if (player === undefined) return;
-    player.muted = false;
     void player
       .seekTo(0)
       .then(() => {

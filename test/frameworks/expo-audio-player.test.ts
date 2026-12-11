@@ -6,7 +6,13 @@ import { anAudioSettings } from '@test/builders/audio-test-builder';
 
 class FakeNativeAudioHandle implements NativeAudioHandle {
   loop = false;
-  muted = false;
+  protected isMuted = false;
+  get muted(): boolean {
+    return this.isMuted;
+  }
+  set muted(value: boolean) {
+    this.isMuted = value;
+  }
   volume = 1;
   playing = false;
   playCount = 0;
@@ -68,7 +74,7 @@ describe('ExpoAudioPlayer', () => {
     );
 
     // Assert
-    expect(created).toHaveLength(4);
+    expect(created).toHaveLength(19);
     expect(playedWhileOn).toBe(true);
     expect(music?.loop).toBe(true);
     expect(music?.muted).toBe(true);
@@ -77,6 +83,120 @@ describe('ExpoAudioPlayer', () => {
     expect(effects.every((each) => each.muted === false)).toBe(true);
     player.dispose();
     expect(created.every((each) => each.removed)).toBe(true);
+  });
+
+  it('changes the volume of the playing soundtrack without starting it over', async () => {
+    const created: FakeNativeAudioHandle[] = [];
+    const player = new ExpoAudioPlayer(() =>
+      Promise.resolve((source) => {
+        const handle = new FakeNativeAudioHandle(source);
+        created.push(handle);
+        return handle;
+      }),
+    );
+    player.applySettings(anAudioSettings({ musicEnabled: true }));
+    await flushMicrotasks();
+    const music = created[0];
+    const initialPlayCount = music?.playCount;
+
+    player.applySettings({
+      ...anAudioSettings({ musicEnabled: true }),
+      musicVolume: 25,
+    });
+    expect(music?.volume).toBe(0.25);
+    player.applySettings({
+      ...anAudioSettings({ musicEnabled: true }),
+      musicVolume: 65,
+    });
+    expect(music?.volume).toBe(0.65);
+    expect(music?.playing).toBe(true);
+    expect(music?.playCount).toBe(initialPlayCount);
+    player.dispose();
+  });
+
+  it('sets gain after unmuting because Android can restore the previous gain', async () => {
+    class AndroidHandle extends FakeNativeAudioHandle {
+      override get muted(): boolean {
+        return this.isMuted;
+      }
+      override set muted(value: boolean) {
+        this.isMuted = value;
+        this.volume = value ? 0 : 1;
+      }
+    }
+    const players: AndroidHandle[] = [];
+    const player = new ExpoAudioPlayer(() =>
+      Promise.resolve((source) => {
+        const handle = new AndroidHandle(source);
+        players.push(handle);
+        return handle;
+      }),
+    );
+    player.applySettings({
+      ...anAudioSettings({ musicEnabled: false }),
+      musicVolume: 0,
+    });
+    await flushMicrotasks();
+    player.applySettings({
+      ...anAudioSettings({ musicEnabled: true }),
+      musicVolume: 0,
+    });
+    expect(players[0]?.volume).toBe(0);
+    expect(players[0]?.playing).toBe(false);
+    player.dispose();
+  });
+
+  it('adjusts effects independently of the music volume', async () => {
+    const handles: FakeNativeAudioHandle[] = [];
+    const player = new ExpoAudioPlayer(() =>
+      Promise.resolve((source) => {
+        const handle = new FakeNativeAudioHandle(source);
+        handles.push(handle);
+        return handle;
+      }),
+    );
+    player.applySettings({
+      ...anAudioSettings(),
+      musicVolume: 35,
+      effectsVolume: 25,
+    });
+    await flushMicrotasks();
+    expect(handles[0]?.volume).toBe(0.35);
+    expect(handles.slice(1).every((handle) => handle.volume === 0.25)).toBe(
+      true,
+    );
+    player.applySettings({
+      ...anAudioSettings(),
+      musicVolume: 35,
+      effectsVolume: 0,
+    });
+    expect(handles[0]?.volume).toBe(0.35);
+    expect(handles.slice(1).every((handle) => handle.volume === 0)).toBe(true);
+    player.dispose();
+  });
+
+  it('plays the earned star tones in distinct players and respects effects mute', async () => {
+    const created: FakeNativeAudioHandle[] = [];
+    const player = new ExpoAudioPlayer(() =>
+      Promise.resolve((source) => {
+        const handle = new FakeNativeAudioHandle(source);
+        created.push(handle);
+        return handle;
+      }),
+    );
+    player.applySettings(anAudioSettings({ soundEffectsEnabled: true }));
+    await flushMicrotasks();
+    player.playEffect('star-one');
+    player.playEffect('star-two');
+    await flushMicrotasks();
+    expect(created.slice(4, 7).map((handle) => handle.playCount)).toEqual([
+      1, 1, 0,
+    ]);
+    player.applySettings(anAudioSettings({ soundEffectsEnabled: false }));
+    player.playEffect('star-three');
+    await flushMicrotasks();
+    expect(created[6]?.playCount).toBe(0);
+    player.dispose();
   });
 
   it('should_rewind_and_play_effect_when_sound_effects_are_enabled_and_skip_when_muted', async () => {
