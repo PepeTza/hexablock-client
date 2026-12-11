@@ -2573,6 +2573,12 @@ One entry per significant use. Copy the template.
 - **Lessons / limitations:**
   - Computing beveled polygon primitives through existing projection points preserves domain geometry independence while delivering 3D clay depth without extra rendering dependencies.
 
+### 2026-12-08 — Arcilla fidelity and Android preview playback
+
+- **Tool:** OpenAI Codex.
+- **Scope:** UI only. Diagnosed Android playback through before/after ADB frame comparison, integrated the SDK-compatible Expo Image decoder and retained the static reduced-motion fallback. Connected the approved gameplay title artwork, fitted the Fit board and tray to the available vertical area, and corrected and tested the ascending level map.
+- **Evidence:** Real playback through multiple turns in Expo Go on the Infinix X6855. Verified the pause-and-resume behavior for reduced motion in the same device. iPhone Safari remains unverified.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.

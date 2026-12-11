@@ -21,6 +21,10 @@ Use the images listed below together. Each menu sample uses the artwork from the
 
 ## Files
 
+- [Transparent menu animations](assets-candidates/transparent-previews/README.md)
+
+- [Visual acceptance and layout measurements](VISUAL-ACCEPTANCE.md) · [Transparent artwork manifest](assets-candidates/ARTWORK-MANIFEST.md)
+
 - [Loading screen](SCREENS/loading.png) · [Opening motion reference](assets-candidates/loading-entry.mp4)
 
 - [Gameplay overview](SCREENS/approved-gameplay.png) · [Lines](SCREENS/lines-board.png) · [Fit](SCREENS/fit-board.png) · [Sort](SCREENS/sort-board.png) · [Merge](SCREENS/merge-board.png)

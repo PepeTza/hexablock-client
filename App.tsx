@@ -5,14 +5,27 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { createAppServices } from './src/frameworks/composition-root';
+import { ArcillaLoading } from './src/frameworks/ui/components/ArcillaLoading';
+import { usePrefersReducedMotion } from './src/frameworks/ui/components/use-prefers-reduced-motion';
 import { LanguageProvider } from './src/frameworks/ui/i18n/LanguageContext';
 import { RootNavigator } from './src/frameworks/ui/navigation/RootNavigator';
 import { ServicesProvider } from './src/frameworks/ui/services/ServicesContext';
+
+const INTRO_DURATION_MS = 720;
 
 /** Application root. It wires dependencies and mounts navigation; it holds no game logic. */
 export default function App() {
   const [services] = useState(createAppServices);
   const [settingsReady, setSettingsReady] = useState(false);
+  const [introFinished, setIntroFinished] = useState(false);
+  const reducedMotion = usePrefersReducedMotion();
+  const showIntro = !settingsReady || (!introFinished && !reducedMotion);
+
+  useEffect(() => {
+    const timeout = setTimeout(() => setIntroFinished(true), INTRO_DURATION_MS);
+    return () => clearTimeout(timeout);
+  }, []);
+
   // Once, when the app opens: sends progress an earlier launch left queued
   // and loads language and audio settings before the first screen, so it never
   // flashes in another language or plays muted audio (RN-41, HU05, HU06).
@@ -28,12 +41,10 @@ export default function App() {
     <SafeAreaProvider>
       <GestureHandlerRootView style={styles.root}>
         <ServicesProvider services={services}>
-          {settingsReady ? (
-            <LanguageProvider>
-              <RootNavigator />
-            </LanguageProvider>
-          ) : null}
-          <StatusBar style="dark" />
+          <LanguageProvider>
+            {showIntro ? <ArcillaLoading /> : <RootNavigator />}
+          </LanguageProvider>
+          <StatusBar style={showIntro ? 'light' : 'dark'} />
         </ServicesProvider>
       </GestureHandlerRootView>
     </SafeAreaProvider>
