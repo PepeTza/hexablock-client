@@ -1,323 +1,415 @@
-import { Board } from '@domain/engine/board/board';
-import { BoardShape } from '@domain/engine/board/board-shape';
-import { GameEngine } from '@domain/engine/game/game-engine';
-import { Axis } from '@domain/engine/geometry/axis';
-import { HexCoord } from '@domain/engine/hex/hex-coord';
-import { FixedPieceSource } from '@domain/engine/pieces/fixed-piece-source';
-import { Piece } from '@domain/engine/pieces/piece';
-import type { IPieceSource } from '@domain/engine/pieces/piece-source';
-import {
-  PieceShape,
-  type PieceGeometry,
-} from '@domain/engine/pieces/piece-shape';
-import { Snapshot } from '@domain/engine/state/snapshot';
-import {
-  createLinesGame,
-  LinesGameRules,
-  type LinesGameState,
-  type PlacePieceMove,
-} from '@domain/variants/hexa-lines/lines-game';
-import { LinesScoringPolicy } from '@domain/variants/hexa-lines/lines-scoring-policy';
-import type { LineCleared } from '@domain/variants/hexa-lines/resolve-lines';
+import { LinesGameTestAPI } from '@test/builders/lines-game/lines-game-test-api';
+import { LinesPositionTestAPI } from '@test/builders/lines-game/lines-position-test-api';
+import { LinesScoringTestAPI } from '@test/builders/lines-game/lines-scoring-test-api';
+import { LinesVariantFactoryTestAPI } from '@test/builders/lines-game/lines-variant-factory-test-api';
 
-const MONOMINO_WEIGHTS = new Map([['p1-01', 1_000_000]]);
-const EDGE = [0, 1, 2, 3, 4].map((q) => new HexCoord(q, -4));
+describe('Hexa Lines game session', () => {
+  describe('starting a game', () => {
+    it('should_deal_a_full_tray_on_an_empty_board_when_a_game_starts', () => {
+      // Given
+      const api = new LinesGameTestAPI().givenTheSeed(0);
 
-describe('createLinesGame', () => {
-  it('should_deal_three_pieces_when_starting_with_an_injected_seed', () => {
-    // Arrange
-    const seed = 0;
+      // When
+      api.whenTheGameStarts();
 
-    // Act
-    const game = createLinesGame(seed);
-
-    // Assert
-    expect(game.seed).toBe(seed);
-    expect(game.state.tray).toHaveLength(3);
-    expect(game.state.tray.every((piece) => piece !== null)).toBe(true);
-    expect(game.board.shape.size).toBe(61);
-  });
-
-  it('should_refill_only_after_all_slots_are_used_in_any_order', () => {
-    // Arrange
-    const game = createLinesGame(42, MONOMINO_WEIGHTS);
-    const originalTray = game.state.tray;
-    const [firstPiece, middlePiece] = originalTray;
-    const nextDeal = game.state.source.fork().draw(3);
-
-    // Act
-    const first = game.applyMove({ slot: 2, anchor: new HexCoord(0, 0) });
-    const afterFirst = game.state.tray;
-    game.resolutionDone();
-    const second = game.applyMove({ slot: 0, anchor: new HexCoord(1, 0) });
-    const afterSecond = game.state.tray;
-    game.resolutionDone();
-    const third = game.applyMove({ slot: 1, anchor: new HexCoord(2, 0) });
-
-    // Assert
-    expect([first.kind, second.kind, third.kind]).toEqual([
-      'applied',
-      'applied',
-      'applied',
-    ]);
-    expect(afterFirst).toEqual([firstPiece, middlePiece, null]);
-    expect(afterSecond).toEqual([null, middlePiece, null]);
-    expect(originalTray.every((piece) => piece !== null)).toBe(true);
-    expect(game.state.tray).toEqual(nextDeal);
-    expect(game.state.moveCount).toBe(3);
-    expect(game.state.score).toBe(3);
-  });
-
-  it('should_keep_the_tray_and_board_when_placement_is_rejected', () => {
-    // Arrange
-    const game = createLinesGame(42, MONOMINO_WEIGHTS);
-    game.applyMove({ slot: 0, anchor: HexCoord.ORIGIN });
-    game.resolutionDone();
-    const before = game.state;
-    const boardBefore = game.board;
-
-    // Act
-    const usedSlot = game.applyMove({ slot: 0, anchor: new HexCoord(1, 0) });
-    const missingSlot = game.applyMove({ slot: 3, anchor: new HexCoord(1, 0) });
-    const overlap = game.applyMove({ slot: 1, anchor: HexCoord.ORIGIN });
-    const outside = game.applyMove({ slot: 1, anchor: new HexCoord(5, 0) });
-
-    // Assert
-    expect([usedSlot, missingSlot, overlap, outside]).toEqual([
-      { kind: 'rejected', reason: 'empty-slot' },
-      { kind: 'rejected', reason: 'empty-slot' },
-      { kind: 'rejected', reason: 'piece-does-not-fit' },
-      { kind: 'rejected', reason: 'piece-does-not-fit' },
-    ]);
-    expect(game.state).toBe(before);
-    expect(game.board).toBe(boardBefore);
-  });
-
-  it('should_place_the_spawned_rotation_when_the_whole_piece_fits', () => {
-    // Arrange
-    const game = createLinesGame(42, new Map([['p2-01', 10_000]]));
-    const edge = new HexCoord(0, -4);
-
-    // Act
-    const overhang = game.applyMove({ slot: 0, anchor: edge });
-    const edgeStayedEmpty = game.board.isEmpty(edge);
-    const placement = game.applyMove({ slot: 0, anchor: HexCoord.ORIGIN });
-
-    // Assert
-    expect(overhang).toEqual({
-      kind: 'rejected',
-      reason: 'piece-does-not-fit',
-    });
-    expect(edgeStayedEmpty).toBe(true);
-    expect(placement.kind).toBe('applied');
-    const occupied = game.board.shape.coords.filter(
-      (cell) => !game.board.isEmpty(cell),
-    );
-    expect(new Set(occupied.map((cell) => cell.key()))).toEqual(
-      new Set(['0,0', '1,-1']),
-    );
-    expect(game.state.score).toBe(2);
-  });
-
-  it('should_keep_the_deal_reproducible_when_a_refill_is_previewed', () => {
-    // Arrange
-    const plain = createLinesGame(42, MONOMINO_WEIGHTS);
-    const withPreview = createLinesGame(42, MONOMINO_WEIGHTS);
-    for (const game of [plain, withPreview]) {
-      game.applyMove({ slot: 0, anchor: new HexCoord(0, 0) });
-      game.resolutionDone();
-      game.applyMove({ slot: 2, anchor: new HexCoord(1, 0) });
-      game.resolutionDone();
-    }
-    const before = withPreview.state;
-    const finalMove = { slot: 1, anchor: new HexCoord(2, 0) };
-    const describeTray = (game: ReturnType<typeof createLinesGame>) =>
-      game.state.tray.map((piece) => [piece?.shape.id, piece?.rotation]);
-
-    // Act
-    const preview = withPreview.preview(finalMove);
-    const stateAfterPreview = withPreview.state;
-    plain.applyMove(finalMove);
-    withPreview.applyMove(finalMove);
-
-    // Assert
-    expect(preview.kind).toBe('applied');
-    expect(stateAfterPreview).toBe(before);
-    expect(describeTray(withPreview)).toEqual(describeTray(plain));
-    if (preview.kind === 'applied') {
-      expect(withPreview.state.tray).toEqual(preview.state.tray);
-    }
-  });
-
-  it('should_score_and_clear_a_full_row_when_a_tray_piece_completes_it', () => {
-    // Arrange
-    const game = createLinesGame(42, MONOMINO_WEIGHTS);
-
-    // Act
-    EDGE.forEach((anchor, index) => {
-      game.applyMove({ slot: index % 3, anchor });
-      game.resolutionDone();
+      // Then
+      api
+        .thenTheGameKeepsItsSeed(0)
+        .thenTheBoardHasCells(61)
+        .thenTheBoardIsEmpty()
+        .thenTheTrayIsFull(3);
     });
 
-    // Assert
-    expect(game.state.moveCount).toBe(5);
-    expect(game.state.score).toBe(15);
-    expect(game.state.streak).toBe(1);
-    expect(EDGE.every((cell) => game.board.isEmpty(cell))).toBe(true);
+    it('should_keep_the_configured_board_and_tray_size_when_the_tray_refills', () => {
+      // Given
+      const api = new LinesGameTestAPI()
+        .givenABoardOfRadius(1)
+        .givenATrayOf(2)
+        .givenPlacedPiecesAreColoured('red')
+        .givenOnlyMonominoesAreDealt();
+
+      // When
+      api.whenTheseAreTheNextPlacements([0, 0, 0], [1, 1, 0]);
+
+      // Then
+      api
+        .thenTheBoardHasCells(7)
+        .thenTheCellHoldsTheColour(0, 0, 'red')
+        .thenTheMovesPlayedAre(2)
+        .thenTheTrayIsFull(2);
+    });
+
+    it('should_use_the_explicit_figure_when_a_board_radius_is_also_supplied', () => {
+      // Given
+      const api = new LinesGameTestAPI()
+        .givenTheBoardFigure([
+          [0, 0],
+          [1, 0],
+        ])
+        .givenABoardOfRadius(4);
+
+      // When
+      api.whenTheGameStarts();
+
+      // Then
+      api.thenTheBoardIsTheFigure([
+        [0, 0],
+        [1, 0],
+      ]);
+    });
+
+    it('should_refuse_to_start_when_the_tray_cannot_hold_a_piece', () => {
+      // Given
+      const api = new LinesGameTestAPI().givenATrayOf(0);
+
+      // When
+      api.whenTheGameStarts();
+
+      // Then
+      api.thenTheStartIsRefusedWith(RangeError);
+    });
   });
-});
 
-it('should_finish_in_defeat_when_no_remaining_tray_piece_can_fit', () => {
-  // Arrange
-  const game = createLinesGame(42, new Map([['p5-01', 1_000_000]]));
+  describe('dealing pieces (D-07)', () => {
+    it('should_deal_every_rotation_and_larger_shapes_when_a_large_tray_is_dealt', () => {
+      // Given
+      const api = new LinesGameTestAPI().givenATrayOf(24);
 
-  // Act
-  for (let step = 0; step < 80; step++) {
-    const candidates = game.state.tray.flatMap((piece, slot) =>
-      piece === null
-        ? []
-        : game.board.shape.coords
-            .filter((anchor) =>
-              piece
-                .cellsAt(anchor)
-                .every(
-                  (cell) =>
-                    game.board.contains(cell) && game.board.isEmpty(cell),
-                ),
-            )
-            .map((anchor) => ({ slot, anchor })),
+      // When
+      api.whenTheGameStarts();
+
+      // Then
+      api.thenEveryRotationIsDealt().thenSomePieceIsLargerThanOneCell();
+    });
+
+    it('should_deal_only_the_favoured_shape_in_several_rotations_when_its_weight_dominates', () => {
+      // Given
+      const api = new LinesGameTestAPI()
+        .givenATrayOf(12)
+        .givenTheShapeWeights([['p2-01', 10_000]]);
+
+      // When
+      api.whenTheGameStarts();
+
+      // Then
+      api
+        .thenEveryDealtPieceIsTheShape('p2-01')
+        .thenTheShapeIsDealtInSeveralRotations();
+    });
+
+    it.each([
+      ['a_zero_weight', 'p2-01', 0],
+      ['an_unknown_shape', 'missing', 1],
+    ] as const)(
+      'should_refuse_to_start_when_the_shape_weights_have_%s',
+      (_case, shape, weight) => {
+        // Given
+        const api = new LinesGameTestAPI().givenTheShapeWeights([
+          [shape, weight],
+        ]);
+
+        // When
+        api.whenTheGameStarts();
+
+        // Then
+        api.thenTheStartIsRefusedWith(RangeError);
+      },
     );
-    const next = candidates[0];
-    if (next === undefined) break;
-    expect(game.applyMove(next).kind).toBe('applied');
-    game.resolutionDone();
-  }
-
-  // Assert
-  expect(game.state.moveCount).toBeGreaterThan(0);
-  expect(game.outcome).toBe('defeat');
-});
-
-it('should_keep_the_configured_board_and_tray_size_when_the_tray_refills', () => {
-  // Arrange
-  const game = createLinesGame(42, undefined, {
-    weights: MONOMINO_WEIGHTS,
-    boardRadius: 1,
-    traySize: 2,
-    placedColor: 'red',
-  });
-  const cellCount = game.board.shape.coords.length;
-  const initialTraySize = game.state.tray.length;
-
-  // Act
-  game.applyMove({ slot: 0, anchor: HexCoord.ORIGIN });
-  game.resolutionDone();
-  game.applyMove({ slot: 1, anchor: new HexCoord(1, 0) });
-  game.resolutionDone();
-
-  // Assert
-  expect(cellCount).toBe(7);
-  expect(initialTraySize).toBe(2);
-  expect(game.board.cellAt(HexCoord.ORIGIN)).toBe('red');
-  expect(game.state.moveCount).toBe(2);
-  expect(game.state.tray).toHaveLength(2);
-  expect(game.state.tray.every((piece) => piece !== null)).toBe(true);
-});
-
-it('should_use_the_explicit_figure_when_a_board_radius_is_also_supplied', () => {
-  // Arrange
-  const figure = BoardShape.of([HexCoord.ORIGIN, new HexCoord(1, 0)]);
-
-  // Act
-  const game = createLinesGame(42, undefined, {
-    boardShape: figure,
-    boardRadius: 4,
   });
 
-  // Assert
-  expect(game.board.shape.coords.map((coord) => coord.key())).toEqual([
-    '0,0',
-    '1,0',
-  ]);
+  describe('placing a piece (RN-02, RN-08)', () => {
+    it('should_refill_the_tray_only_when_every_slot_is_used_in_any_order', () => {
+      // Given
+      const api = new LinesGameTestAPI().givenOnlyMonominoesAreDealt();
+
+      // When
+      api.whenTheseAreTheNextPlacements([2, 0, 0], [0, 1, 0], [1, 2, 0]);
+
+      // Then
+      api
+        .thenTheTrayAfterEachPlacementWas(
+          ['piece', 'piece', 'empty'],
+          ['empty', 'piece', 'empty'],
+        )
+        .thenTheUnusedSlotsKeptTheirPieces()
+        .thenTheTrayIsTheNextDeal()
+        .thenTheMovesPlayedAre(3)
+        .thenTheScoreIs(3);
+    });
+
+    it.each([
+      [
+        'the_slot_was_already_used',
+        (api: LinesGameTestAPI) =>
+          api.givenOnlyMonominoesAreDealt().givenTheSlotWasPlayedAt(0, 0, 0),
+        [0, 1, 0],
+        'empty-slot',
+      ],
+      [
+        'the_slot_does_not_exist',
+        (api: LinesGameTestAPI) => api.givenOnlyMonominoesAreDealt(),
+        [3, 1, 0],
+        'empty-slot',
+      ],
+      [
+        'the_cell_is_taken',
+        (api: LinesGameTestAPI) =>
+          api.givenOnlyMonominoesAreDealt().givenTheSlotWasPlayedAt(0, 0, 0),
+        [1, 0, 0],
+        'piece-does-not-fit',
+      ],
+      [
+        'the_cell_is_outside_the_board',
+        (api: LinesGameTestAPI) => api.givenOnlyMonominoesAreDealt(),
+        [1, 5, 0],
+        'piece-does-not-fit',
+      ],
+      [
+        'the_piece_overhangs_the_edge',
+        (api: LinesGameTestAPI) => api.givenOnlyTheShapeIsDealt('p2-01'),
+        [0, 0, -4],
+        'piece-does-not-fit',
+      ],
+    ] as const)(
+      'should_keep_the_tray_and_board_when_%s',
+      (_case, given, [slot, q, r], reason) => {
+        // Given
+        const api = given(new LinesGameTestAPI());
+
+        // When
+        api.whenTheSlotIsPlayedAt(slot, q, r);
+
+        // Then
+        api.thenThePlacementIsRejectedBecause(reason).thenNothingChanged();
+      },
+    );
+
+    it('should_place_the_piece_in_its_dealt_rotation_when_the_whole_piece_fits', () => {
+      // Given
+      const api = new LinesGameTestAPI().givenOnlyTheShapeIsDealt('p2-01');
+
+      // When
+      api.whenTheSlotIsPlayedAt(0, 0, 0);
+
+      // Then
+      api
+        .thenThePlacementIsApplied()
+        .thenTheOccupiedCellsAre([
+          [0, 0],
+          [1, -1],
+        ])
+        .thenTheScoreIs(2);
+    });
+
+    it('should_keep_the_deal_reproducible_when_a_refill_is_previewed', () => {
+      // Given
+      const api = new LinesGameTestAPI()
+        .givenOnlyMonominoesAreDealt()
+        .givenTheSlotWasPlayedAt(0, 0, 0)
+        .givenTheSlotWasPlayedAt(2, 1, 0);
+
+      // When
+      api.whenThePlacementIsPreviewedBeforeBeingPlayed(1, 2, 0);
+
+      // Then
+      api
+        .thenThePreviewIsApplied()
+        .thenThePreviewLeftTheGameUntouched()
+        .thenTheRefillIsTheSameAsWithoutPreview();
+    });
+  });
+
+  describe('clearing lines (RN-09)', () => {
+    it.each(['Q', 'R', 'S'] as const)(
+      'should_clear_the_whole_line_when_a_piece_completes_it_along_axis_%s',
+      (axis) => {
+        // Given
+        const api = new LinesPositionTestAPI().givenTheLineRunsAlongAxis(axis);
+
+        // When
+        api.whenAPieceFillsTheGap();
+
+        // Then
+        api.thenTheLinesAreEmpty().thenOneEventNamesEachClearedCellOnce();
+      },
+    );
+
+    it('should_clear_shared_cells_once_when_three_lines_cross', () => {
+      // Given
+      const api = new LinesPositionTestAPI().givenThreeLinesCrossAtTheGap();
+
+      // When
+      api.whenAPieceFillsTheGap();
+
+      // Then: one cell placed, 3 lines at streak 1: 1 + 10 × 3².
+      api
+        .thenTheLinesAreEmpty()
+        .thenOneEventNamesEachClearedCellOnce(3)
+        .thenTheCellsOutsideTheLinesAreStillTaken()
+        .thenTheScoreIs(91);
+    });
+
+    it('should_grow_the_streak_when_consecutive_placements_clear_lines', () => {
+      // Given
+      const api = new LinesPositionTestAPI().givenAStreakOf(1);
+
+      // When
+      api.whenAPieceFillsTheGap();
+
+      // Then: streak 2 multiplies the line bonus by 1.5: 1 + 10 × 1.5.
+      api.thenTheStreakIs(2).thenTheScoreIs(16);
+    });
+  });
+
+  describe('end of the game', () => {
+    it('should_finish_in_defeat_when_no_tray_piece_fits', () => {
+      // Given
+      const api = new LinesGameTestAPI().givenOnlyTheShapeIsDealt('p5-01');
+
+      // When
+      api.whenPiecesArePlayedUntilNoneFits();
+
+      // Then
+      api.thenTheGameEndsInDefeat();
+    });
+  });
 });
 
-it('should_reject_the_configuration_when_the_tray_cannot_hold_a_piece', () => {
-  // Arrange & Act
-  const start = () => createLinesGame(42, MONOMINO_WEIGHTS, { traySize: 0 });
+describe.each(['hexagonal', 'two-cell line'] as const)(
+  'Hexa Lines clearing on a %s board',
+  (geometry) => {
+    let api: LinesPositionTestAPI;
 
-  // Assert
-  expect(start).toThrow('The Lines tray size must be a positive integer');
-});
+    beforeEach(() => {
+      api = new LinesPositionTestAPI(geometry);
+    });
 
-it('should_play_and_clear_a_line_when_using_a_non_hexagonal_board_and_geometry', () => {
-  // Arrange
-  const left = { column: 0, key: () => '0' };
-  const right = { column: 1, key: () => '1' };
-  const axis = new Axis('row');
-  const geometry: PieceGeometry<typeof left> = {
-    origin: left,
-    directions: [],
-    axes: [axis],
-    rotationSteps: 1,
-    neighbour: () => {
-      throw new RangeError('No directions');
+    it('should_empty_the_line_and_name_its_cells_when_a_piece_completes_it', () => {
+      // Given: the line is full but for its last cell.
+
+      // When
+      api.whenAPieceFillsTheGap();
+
+      // Then: one cell placed, one line at streak 1: 1 + 10.
+      api
+        .thenEveryPlacementIsApplied()
+        .thenTheLinesAreEmpty()
+        .thenOneEventNamesEachClearedCellOnce()
+        .thenTheStreakIs(1)
+        .thenTheScoreIs(11);
+    });
+
+    it('should_reset_the_streak_when_the_line_still_has_a_gap', () => {
+      // Given: the line is full but for its last cell.
+
+      // When
+      api.whenAPieceFillsTheGapAndAnotherIsPlayedOnTheLine();
+
+      // Then
+      api
+        .thenEveryPlacementIsApplied()
+        .thenTheSecondPieceStaysOnTheLine()
+        .thenOnlyTheFirstPlacementClearsALine()
+        .thenTheStreakIs(0)
+        .thenTheScoreIs(12);
+    });
+  },
+);
+
+describe('LinesScoringPolicy (D-08)', () => {
+  it.each([
+    { cellsPlaced: 4, linesCleared: 0, streak: 0, expected: 4 },
+    { cellsPlaced: 4, linesCleared: 1, streak: 1, expected: 14 },
+    { cellsPlaced: 4, linesCleared: 2, streak: 1, expected: 44 },
+    { cellsPlaced: 4, linesCleared: 1, streak: 3, expected: 24 },
+    { cellsPlaced: 4, linesCleared: 2, streak: 2, expected: 64 },
+    { cellsPlaced: 4, linesCleared: 1, streak: 6, expected: 39 },
+  ])(
+    'should_award_$expected_points_when_clearing_$linesCleared_lines_at_streak_$streak',
+    ({ cellsPlaced, linesCleared, streak, expected }) => {
+      // Given
+      const api = new LinesScoringTestAPI();
+
+      // When
+      api.whenAPlacementIsScored(cellsPlaced, linesCleared, streak);
+
+      // Then
+      api.thenThePointsAre(expected);
     },
-    neighbours: () => [],
-    line: (coord, _axis, isInside) =>
-      isInside(coord) ? [left, right].filter(isInside) : [],
-    ring: (centre, radius) => (radius === 0 ? [centre] : []),
-    translate: (_coord, _from, to) => to,
-    rotate: (coord) => coord,
-  };
-  const unit = Piece.of(PieceShape.of('unit', [left], geometry));
-  const source: IPieceSource<Piece<typeof left>> = new FixedPieceSource([
-    unit,
-    unit,
-    unit,
-    unit,
-  ]);
-  const board = new Board<string, typeof left>(
-    BoardShape.of([left, right]),
-    geometry,
   );
-  const state: LinesGameState<typeof left> = {
-    moveCount: 0,
-    score: 0,
-    streak: 0,
-    tray: source.draw(2),
-    source: Snapshot.of(source),
-  };
-  const game = GameEngine.start<
-    string,
-    typeof left,
-    PlacePieceMove<typeof left>,
-    LinesGameState<typeof left>,
-    LineCleared<typeof left>
-  >({
-    board,
-    state,
-    rules: new LinesGameRules(new LinesScoringPolicy(), 2, 'teal'),
-    seed: 7,
-  });
-  // Act
-  game.applyMove({ slot: 0, anchor: left });
-  game.resolutionDone();
-  const preview = game.preview({ slot: 1, anchor: right });
-  game.applyMove({ slot: 1, anchor: right });
-  game.resolutionDone();
 
-  // Assert
-  expect(preview.kind).toBe('applied');
-  if (preview.kind === 'applied') {
-    expect(preview.events[0]?.cells.map(({ column }) => column)).toEqual([
-      0, 1,
-    ]);
-  }
-  expect(game.board.isEmpty(left)).toBe(true);
-  expect(game.board.isEmpty(right)).toBe(true);
-  expect(game.state.moveCount).toBe(2);
-  expect(game.state.streak).toBe(1);
-  expect(game.state.score).toBe(12);
-  expect(game.state.tray).toHaveLength(2);
-  expect(game.state.tray.every((piece) => piece !== null)).toBe(true);
+  it('should_use_the_configured_points_when_the_policy_overrides_the_defaults', () => {
+    // Given
+    const api = new LinesScoringTestAPI().givenThePointsPerCellAndPerLine(
+      2,
+      12,
+    );
+
+    // When
+    api.whenAPlacementIsScored(4, 1, 2);
+
+    // Then
+    api.thenThePointsAre(26);
+  });
+});
+
+describe('LinesVariantFactory', () => {
+  it('should_create_a_seeded_session_when_the_factory_starts_a_game', () => {
+    // Given
+    const api = new LinesVariantFactoryTestAPI();
+
+    // When
+    api.whenTheFactoryStartsAGame();
+
+    // Then
+    api.thenItIsASeededEndlessVariant().thenASessionIsDealtAndListened();
+  });
+
+  it('should_refuse_to_start_when_no_seed_is_given', () => {
+    // Given
+    const api = new LinesVariantFactoryTestAPI().givenNoSeed();
+
+    // When
+    api.whenTheFactoryStartsAGame();
+
+    // Then
+    api.thenTheStartIsRefusedWith(RangeError);
+  });
+
+  it('should_record_a_new_high_score_when_the_score_beats_it', () => {
+    // Given
+    const api = new LinesVariantFactoryTestAPI().givenAHighScoreOf(256);
+
+    // When
+    api.whenAGameEndsWithAScoreOf(512);
+
+    // Then
+    api
+      .thenItIsANewRecord()
+      .thenTheHighScoreBecomes(512)
+      .thenTheScoreIsSubmitted()
+      .thenItEarnsNoStarsAndUnlocksNoLevel();
+  });
+
+  it('should_keep_the_progress_when_the_score_only_ties_it', () => {
+    // Given
+    const api = new LinesVariantFactoryTestAPI().givenAHighScoreOf(256);
+
+    // When
+    api.whenAGameEndsWithAScoreOf(256);
+
+    // Then
+    api.thenItIsNotANewRecord().thenTheProgressIsUnchanged();
+  });
+
+  it('should_submit_no_score_when_the_game_scores_nothing', () => {
+    // Given
+    const api = new LinesVariantFactoryTestAPI();
+
+    // When
+    api.whenAGameEndsWithAScoreOf(0);
+
+    // Then
+    api.thenNoScoreIsSubmitted();
+  });
 });
