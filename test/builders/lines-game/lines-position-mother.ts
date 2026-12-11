@@ -23,7 +23,7 @@ import { LinesScoringPolicy } from '@domain/variants/hexa-lines/lines-scoring-po
 import type { LineCleared } from '@domain/variants/hexa-lines/resolve-lines';
 
 import { MONOMINO } from './lines-game-mother';
-import { TwoCellCoord, TwoCellLineGeometry } from './two-cell-geometry';
+import { TwoCellCoord, TwoCellLineGeometry } from '../board/two-cell-geometry';
 
 export type LineGeometry = 'hexagonal' | 'two-cell line';
 export type HexAxisName = keyof typeof HexAxis;

@@ -8,9 +8,11 @@ export interface FinishedGameOverrides {
   readonly gameId?: GameId;
   readonly score?: number;
   readonly seed?: number | null;
+  /** The level played, for the level-based actors. */
+  readonly levelId?: string;
 }
 
-interface BuildData extends FinishedGameOverrides {
+interface BuildData extends Omit<FinishedGameOverrides, 'levelId'> {
   readonly gameId: GameId;
   readonly levelId: string | null;
   readonly reason: FinishReason;
