@@ -35,6 +35,9 @@ export class FitVariantFactoryTestAPI {
   } | null = null;
   private withoutPieces = false;
 
+  private created: FitVariantFactory | null = null;
+  private startedOrder: BundledOrder | null = null;
+
   private started: { level: LevelDefinition; game: FitGame } | null = null;
   private error: unknown = null;
   private evaluation: ProgressEvaluation | null = null;
@@ -67,7 +70,13 @@ export class FitVariantFactoryTestAPI {
   }
 
   // WHEN
+  whenTheFactoryIsCreated(): this {
+    this.created = this.factory();
+    return this;
+  }
+
   whenTheLevelStarts(order: BundledOrder): this {
+    this.startedOrder = order;
     const level = LevelBuilder.fromData(
       FitLevelMother.theBundledLevel(
         order,
@@ -140,7 +149,9 @@ export class FitVariantFactoryTestAPI {
 
   // THEN
   thenItIsALevelVariantWithoutSeed(): this {
-    const factory = this.factory();
+    const factory = this.created;
+    if (factory === null)
+      throw new Error('FitVariantFactoryTestAPI: no factory was created');
     expect(factory.gameId).toBe('hexa-fit');
     expect(factory.usesSeed).toBe(false);
     expect(factory.usesLevels).toBe(true);
@@ -178,7 +189,9 @@ export class FitVariantFactoryTestAPI {
   /** The refusal names the level and the path of its invalid field. */
   thenTheRefusalNamesTheLevelAndTheField(fieldPath: string): this {
     const message = this.error instanceof Error ? this.error.message : '';
-    expect(message).toContain(`level ${idOf(1)} is invalid`);
+    if (this.startedOrder === null)
+      throw new Error('FitVariantFactoryTestAPI: no level was started');
+    expect(message).toContain(`level ${idOf(this.startedOrder)} is invalid`);
     expect(message).toContain(`${fieldPath}: `);
     return this;
   }

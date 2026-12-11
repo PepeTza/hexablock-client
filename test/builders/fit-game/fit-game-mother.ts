@@ -169,6 +169,8 @@ export class FitGameMother {
         `FitGameMother: refused ${data.figure} or a piece other than single on the two-cell line`,
       );
     }
+    // The same wiring as `startFitGame` (fit-game.ts), on the two-cell line:
+    // keep both in step when the session start changes.
     const geometry = new TwoCellLineGeometry();
     const cells = geometry.cells.slice(0, size);
     const single = Piece.of(

@@ -30,8 +30,11 @@ export class TwoCellLineGeometry implements PieceGeometry<TwoCellCoord> {
     throw new RangeError('The two-cell line has no directions');
   }
 
-  neighbours(): TwoCellCoord[] {
-    return [];
+  /** The two cells touch: each is the other's only neighbour. */
+  neighbours(coord: TwoCellCoord): TwoCellCoord[] {
+    return this.cells.filter(
+      (cell) => Math.abs(cell.column - coord.column) === 1,
+    );
   }
 
   line(

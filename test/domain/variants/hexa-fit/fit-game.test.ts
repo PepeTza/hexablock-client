@@ -4,7 +4,7 @@ import { FitLevelValidatorTestAPI } from '@test/builders/fit-game/fit-level-vali
 import { FitScoringTestAPI } from '@test/builders/fit-game/fit-scoring-test-api';
 import { FitVariantFactoryTestAPI } from '@test/builders/fit-game/fit-variant-factory-test-api';
 
-describe('Hexa Fit', () => {
+describe('Hexa Fit session', () => {
   let api: FitGameTestAPI;
 
   beforeEach(() => {
@@ -207,18 +207,26 @@ describe('Hexa Fit', () => {
       .thenTheMovesPlayedAre(1);
   });
 
+  it('should_reject_the_preview_when_the_turned_piece_overhangs_the_figure', () => {
+    // Given
+    api.givenTheFigure('the pair footprint').givenTheTray('pair');
+
+    // When
+    api.whenPreviewing('first piece', 'first cell', 1);
+
+    // Then
+    api.thenThePreviewIsRejected().thenTheGameIsUntouched();
+  });
+
   it('should_keep_piece_and_move_count_when_the_rotation_overhangs_the_figure', () => {
     // Given
     api.givenTheFigure('the pair footprint').givenTheTray('pair');
 
     // When
-    api
-      .whenPreviewing('first piece', 'first cell', 1)
-      .whenPlacing('first piece', 'first cell', 1);
+    api.whenPlacing('first piece', 'first cell', 1);
 
     // Then
     api
-      .thenThePreviewIsRejected()
       .thenTheMoveIsRejectedBecause('outside-figure')
       .thenThePieceKeepsItsOrientation('first piece')
       .thenTheGameIsUntouched();
@@ -370,7 +378,7 @@ describe('Hexa Fit', () => {
     api.whenTheVictoryIsSummarizedAfter(12);
 
     // Then
-    api.thenTheSummaryIsAVictoryScoring(956);
+    api.thenTheSummaryIsAVictoryScoring(956, 3);
   });
 
   it('should_summarize_no_victory_when_the_figure_is_not_complete', () => {
@@ -399,7 +407,7 @@ describe('Hexa Fit', () => {
     api.whenTheGameIsQuitAfter(12);
 
     // Then
-    api.thenTheSummaryIsAVictoryScoring(976);
+    api.thenTheSummaryIsAVictoryScoring(976, 2);
   });
 
   it('should_keep_the_score_when_quitting_an_unfinished_level', () => {
@@ -413,7 +421,7 @@ describe('Hexa Fit', () => {
     api.whenTheGameIsQuitAfter(12);
 
     // Then
-    api.thenTheSummaryIsAQuitScoring(0);
+    api.thenTheSummaryIsAQuitScoring(0, 1);
   });
 });
 
@@ -722,6 +730,9 @@ describe('FitVariantFactory', () => {
   });
 
   it('should_be_a_level_based_variant_without_seed_when_created', () => {
+    // When
+    api.whenTheFactoryIsCreated();
+
     // Then
     api.thenItIsALevelVariantWithoutSeed();
   });
@@ -734,7 +745,7 @@ describe('FitVariantFactory', () => {
     api.thenTheGameIsTheLevel();
   });
 
-  it('should_reject_level_when_spec_is_invalid_or_missing', () => {
+  it('should_reject_the_level_when_it_has_no_pieces', () => {
     // Given
     api.givenTheLevelHasNoPieces();
 

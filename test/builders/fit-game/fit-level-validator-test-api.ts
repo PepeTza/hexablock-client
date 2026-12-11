@@ -147,7 +147,7 @@ export class FitLevelValidatorTestAPI {
   /** The validator gets the two-cell line, its own catalog and parser. */
   givenTheTwoCellLineGeometry(): this {
     this.onTheTwoCellLine = true;
-    return this.with({ figure: [0], pieces: ['single'] });
+    return this.with({ figure: [0, 1], pieces: ['single', 'single'] });
   }
 
   /** The spec is this value instead of a level's spec. */
@@ -171,9 +171,10 @@ export class FitLevelValidatorTestAPI {
           [PieceShape.of('single', [geometry.origin], geometry)],
           1,
         ),
-        (raw: unknown) => (raw === 0 ? geometry.origin : null),
+        (raw: unknown) =>
+          geometry.cells.find((cell) => cell.column === raw) ?? null,
       );
-      this.expectedCells = [geometry.origin.key()];
+      this.expectedCells = geometry.cells.map((cell) => cell.key());
       this.result = validator.validate(level);
     } else {
       this.expectedCells = hexKeys(spec.figure);
@@ -208,7 +209,10 @@ export class FitLevelValidatorTestAPI {
     return this;
   }
 
-  /** Valid, and the solution uses every piece once to cover every cell once. */
+  /**
+   * Valid, and the solution uses every piece once to cover every cell once,
+   * each piece anchored on one of the cells it covers.
+   */
   thenTheSolutionCoversTheFigure(): this {
     const result = this.validated();
     if (!result.valid)
@@ -219,6 +223,11 @@ export class FitLevelValidatorTestAPI {
     );
     expect([...indexes].sort()).toEqual([...Array(this.pieceCount).keys()]);
     expect([...covered].sort()).toEqual([...this.expectedCells].sort());
+    expect(
+      result.solution.every(({ anchor, cells }) =>
+        cells.some((cell) => cell.key() === anchor.key()),
+      ),
+    ).toBe(true);
     return this;
   }
 

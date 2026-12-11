@@ -332,13 +332,13 @@ export class FitGameTestAPI {
   }
 
   /** A won level, scored by its moves and its active play time (RN-18). */
-  thenTheSummaryIsAVictoryScoring(points: number): this {
-    return this.thenTheSummaryIs('victory', points);
+  thenTheSummaryIsAVictoryScoring(points: number, moves: number): this {
+    return this.thenTheSummaryIs('victory', points, moves);
   }
 
   /** A quit that keeps the progress as it was (CU-07 A1). */
-  thenTheSummaryIsAQuitScoring(points: number): this {
-    return this.thenTheSummaryIs('quit', points);
+  thenTheSummaryIsAQuitScoring(points: number, moves: number): this {
+    return this.thenTheSummaryIs('quit', points, moves);
   }
 
   thenThereIsNoVictorySummary(): this {
@@ -346,13 +346,17 @@ export class FitGameTestAPI {
     return this;
   }
 
-  private thenTheSummaryIs(reason: 'victory' | 'quit', score: number): this {
+  private thenTheSummaryIs(
+    reason: 'victory' | 'quit',
+    score: number,
+    moveCount: number,
+  ): this {
     expect(this.summary).toEqual({
       gameId: 'hexa-fit',
       levelId: LEVEL_ID,
       reason,
       score,
-      moveCount: this.table().moveCount,
+      moveCount,
       durationMs: this.durationMs,
       seed: null,
     });
@@ -381,6 +385,8 @@ export class FitGameTestAPI {
       figure: this.figure,
       pieces: this.pieces,
     });
+    // Both branches are the same call: TypeScript cannot infer the coordinate
+    // type from the union, so each branch narrows it first.
     const table =
       position.geometry === 'hexagonal' ? tableOn(position) : tableOn(position);
     this.trayBefore = table.pendingIds.length;
