@@ -82,31 +82,35 @@ describe('Hexa Lines game session', () => {
       api.thenEveryRotationIsDealt().thenSomePieceIsLargerThanOneCell();
     });
 
-    it('should_deal_only_the_favoured_shape_in_several_rotations_when_its_weight_dominates', () => {
+    it('should_deal_only_dominoes_in_several_rotations_when_the_domino_dominates_the_deal', () => {
       // Given
       const api = new LinesGameTestAPI()
         .givenATrayOf(12)
-        .givenTheShapeWeights([['p2-01', 10_000]]);
+        .givenTheDominoDominatesTheDeal();
 
       // When
       api.whenTheGameStarts();
 
       // Then
       api
-        .thenEveryDealtPieceIsTheShape('p2-01')
+        .thenEveryDealtPieceIsADomino()
         .thenTheShapeIsDealtInSeveralRotations();
     });
 
     it.each([
-      ['a_zero_weight', 'p2-01', 0],
-      ['an_unknown_shape', 'missing', 1],
+      [
+        'a_zero_weight',
+        (api: LinesGameTestAPI) => api.givenTheDominoWeighsZero(),
+      ],
+      [
+        'a_shape_outside_the_catalog',
+        (api: LinesGameTestAPI) => api.givenAShapeOutsideTheCatalogIsWeighted(),
+      ],
     ] as const)(
       'should_refuse_to_start_when_the_shape_weights_have_%s',
-      (_case, shape, weight) => {
+      (_case, given) => {
         // Given
-        const api = new LinesGameTestAPI().givenTheShapeWeights([
-          [shape, weight],
-        ]);
+        const api = given(new LinesGameTestAPI());
 
         // When
         api.whenTheGameStarts();
@@ -166,7 +170,7 @@ describe('Hexa Lines game session', () => {
       ],
       [
         'the_piece_overhangs_the_edge',
-        (api: LinesGameTestAPI) => api.givenOnlyTheShapeIsDealt('p2-01'),
+        (api: LinesGameTestAPI) => api.givenOnlyDominoesAreDealt(),
         [0, 0, -4],
         'piece-does-not-fit',
       ],
@@ -186,7 +190,7 @@ describe('Hexa Lines game session', () => {
 
     it('should_place_the_piece_in_its_dealt_rotation_when_the_whole_piece_fits', () => {
       // Given
-      const api = new LinesGameTestAPI().givenOnlyTheShapeIsDealt('p2-01');
+      const api = new LinesGameTestAPI().givenOnlyDominoesAreDealt();
 
       // When
       api.whenTheSlotIsPlayedAt(0, 0, 0);
@@ -229,8 +233,13 @@ describe('Hexa Lines game session', () => {
         // When
         api.whenAPieceFillsTheGap();
 
-        // Then
-        api.thenTheLinesAreEmpty().thenOneEventNamesEachClearedCellOnce();
+        // Then: one cell placed, one line at streak 1: 1 + 10.
+        api
+          .thenTheLinesAreEmpty()
+          .thenOneEventNamesEachClearedCellOnce()
+          .thenTheEventListsTheCellsInLineOrder()
+          .thenTheStreakIs(1)
+          .thenTheScoreIs(11);
       },
     );
 
@@ -264,7 +273,7 @@ describe('Hexa Lines game session', () => {
   describe('end of the game', () => {
     it('should_finish_in_defeat_when_no_tray_piece_fits', () => {
       // Given
-      const api = new LinesGameTestAPI().givenOnlyTheShapeIsDealt('p5-01');
+      const api = new LinesGameTestAPI().givenOnlyPentominoesAreDealt();
 
       // When
       api.whenPiecesArePlayedUntilNoneFits();
@@ -295,8 +304,19 @@ describe.each(['hexagonal', 'two-cell line'] as const)(
         .thenEveryPlacementIsApplied()
         .thenTheLinesAreEmpty()
         .thenOneEventNamesEachClearedCellOnce()
+        .thenTheEventListsTheCellsInLineOrder()
         .thenTheStreakIs(1)
         .thenTheScoreIs(11);
+    });
+
+    it('should_announce_the_clear_when_the_completing_piece_is_previewed', () => {
+      // Given: the line is full but for its last cell.
+
+      // When
+      api.whenAPieceFillingTheGapIsPreviewedThenPlayed();
+
+      // Then
+      api.thenThePreviewAnnouncedThePlay().thenTheLinesAreEmpty();
     });
 
     it('should_reset_the_streak_when_the_line_still_has_a_gap', () => {
