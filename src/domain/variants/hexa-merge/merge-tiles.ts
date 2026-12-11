@@ -49,10 +49,11 @@ export function mergeTiles<
 >(
   board: Board<TCell, TCoord>,
   direction: Direction,
+  onTravel?: (from: TCoord, to: TCoord, tile: TCell) => void,
 ): MergedTile<TCoord, TCell>[] {
   const merges: MergedTile<TCoord, TCell>[] = [];
   for (const ray of raysInDirection(board, direction)) {
-    merges.push(...mergeRay(board, ray));
+    merges.push(...mergeRay(board, ray, onTravel));
   }
   return merges;
 }
@@ -61,12 +62,13 @@ export function mergeTiles<
 function mergeRay<TCoord extends ICoord, TCell extends IMergeable<TCell>>(
   board: Board<TCell, TCoord>,
   ray: readonly TCoord[],
+  onTravel?: (from: TCoord, to: TCoord, tile: TCell) => void,
 ): MergedTile<TCoord, TCell>[] {
-  const tiles: TCell[] = [];
+  const tiles: { from: TCoord; tile: TCell }[] = [];
   for (const cell of ray) {
     const tile = board.cellAt(cell);
     if (tile !== undefined) {
-      tiles.push(tile);
+      tiles.push({ from: cell, tile });
       board.remove(cell);
     }
   }
@@ -79,13 +81,16 @@ function mergeRay<TCoord extends ICoord, TCell extends IMergeable<TCell>>(
       break;
     }
     const behind = tiles[index + 1];
-    if (behind !== undefined && front.canMergeWith(behind)) {
-      const merged = front.mergeWith(behind);
+    if (behind !== undefined && front.tile.canMergeWith(behind.tile)) {
+      const merged = front.tile.mergeWith(behind.tile);
       board.place(cell, merged);
       merges.push({ cell, tile: merged });
+      onTravel?.(front.from, cell, front.tile);
+      onTravel?.(behind.from, cell, behind.tile);
       index += 2;
     } else {
-      board.place(cell, front);
+      board.place(cell, front.tile);
+      onTravel?.(front.from, cell, front.tile);
       index += 1;
     }
   }

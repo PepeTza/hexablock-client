@@ -5,6 +5,7 @@ import type { AsyncCommandService } from '@application/use-cases/use-case';
 import {
   type AudioSettings,
   DEFAULT_AUDIO_SETTINGS,
+  DEFAULT_MUSIC_VOLUME,
 } from '@domain/settings/audio-settings';
 import { type Language, SUPPORTED_LANGUAGES } from '@domain/settings/language';
 
@@ -28,6 +29,8 @@ export interface SettingsViewModel {
   readonly soundEffectsEnabled: boolean;
   readonly musicLabel: string;
   readonly musicEnabled: boolean;
+  readonly musicVolume: number;
+  readonly effectsVolume: number;
 }
 
 /** Dependencies of `SettingsPresenter`, wired in the composition root. */
@@ -38,6 +41,7 @@ export interface SettingsPresenterDependencies {
     AudioSettings
   >;
   readonly texts: ITextSource;
+  readonly previewAudioSettings?: (settings: AudioSettings) => void;
   readonly initialAudioSettings?: AudioSettings;
 }
 
@@ -76,6 +80,8 @@ export class SettingsPresenter {
       soundEffectsEnabled: this.currentAudio.soundEffectsEnabled,
       musicLabel: settingsMessages.music,
       musicEnabled: this.currentAudio.musicEnabled,
+      musicVolume: this.currentAudio.musicVolume ?? DEFAULT_MUSIC_VOLUME,
+      effectsVolume: this.currentAudio.effectsVolume ?? 100,
     };
   }
 
@@ -102,6 +108,22 @@ export class SettingsPresenter {
       ...this.currentAudio,
       musicEnabled: !this.currentAudio.musicEnabled,
     });
+  }
+
+  previewMusicVolume(musicVolume: number | null): void {
+    this.deps.previewAudioSettings?.(
+      musicVolume === null
+        ? this.currentAudio
+        : { ...this.currentAudio, musicVolume },
+    );
+  }
+
+  setEffectsVolume(effectsVolume: number): Promise<string | null> {
+    return this.saveAudioSettings({ ...this.currentAudio, effectsVolume });
+  }
+
+  setMusicVolume(musicVolume: number): Promise<string | null> {
+    return this.saveAudioSettings({ ...this.currentAudio, musicVolume });
   }
 
   private async saveAudioSettings(next: AudioSettings): Promise<string | null> {

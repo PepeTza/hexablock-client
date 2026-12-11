@@ -1,3 +1,4 @@
+import type { BoardPoint } from '@adapters/presentation/board/board-projection';
 import {
   buildSortPlayAreaPolygons,
   chipColor,
@@ -10,18 +11,20 @@ import {
   buildOrderedPolygonLayers,
   buildPolygonLayers,
 } from '@frameworks/ui/components/SkiaPolygonCanvas';
+import {
+  ARCILLA_GEOMETRY,
+  arcillaTileAt,
+} from '@frameworks/ui/theme/arcilla-theme';
 import { BOARD_COLORS } from '@frameworks/ui/theme/board-colors';
-
 import { Skia } from '@shopify/react-native-skia';
 import { SquareCoord, SquareProjection } from '@test/builders/square-geometry';
-import type { BoardPoint } from '@adapters/presentation/board/board-projection';
 
 const projection = new SquareProjection({ x: 0, y: 0 }, 20);
 const cornersAt = (point: BoardPoint, scale?: number) =>
   projection.cornersAt(point, scale);
 
 describe('ColorStackCell polygons', () => {
-  it('should_emit_empty_cell_only_when_chips_are_null', () => {
+  it('should_emit_recessed_empty_cell_only_when_chips_are_null', () => {
     // Arrange
     const point = { x: 40, y: 50 };
 
@@ -29,35 +32,38 @@ describe('ColorStackCell polygons', () => {
     const cells = colorStackPolygons(point, 20, null, cornersAt);
 
     // Assert
-    expect(cells).toEqual([
-      { corners: cornersAt(point), color: BOARD_COLORS.emptyCell },
-    ]);
+    expect(cells).toHaveLength(1);
+    expect(cells[0]?.corners).toEqual(cornersAt(point));
+    expect(cells[0]?.color).toBe(BOARD_COLORS.emptyCell);
+    expect(cells[0]?.kind).toBe('recess');
   });
 
-  it('should_emit_base_then_edge_and_face_bottom_to_top_when_stack_has_chips', () => {
+  it('should_emit_recess_base_then_beveled_tiles_bottom_to_top_with_top_symbol_only', () => {
     // Arrange
     const point = { x: 40, y: 50 };
+    const topSwatch = arcillaTileAt(1);
 
     // Act
     const cells = colorStackPolygons(point, 20, [0, 1], cornersAt);
 
     // Assert
-    // base cell first, then bottom chip edge -> face, then top chip edge -> face.
-    expect(cells).toHaveLength(5);
-    expect(cells[0]).toEqual({
-      corners: cornersAt(point),
-      color: STACK_CELL_COLOR,
-    });
-    expect(cells[1]?.color).not.toBe(chipColor(0));
-    expect(cells[2]?.color).toBe(chipColor(0));
-    expect(cells[2]?.corners).toEqual(cornersAt(point, 0.9));
-    expect(cells[4]?.color).toBe(chipColor(1));
-    expect(cells[4]?.corners[0]?.y).toBeLessThan(41);
+    expect(cells).toHaveLength(3);
+    expect(cells[0]?.kind).toBe('recess');
+    expect(cells[0]?.color).toBe(STACK_CELL_COLOR);
+    expect(cells[1]?.kind).toBe('tile');
+    expect(cells[1]?.color).toBe(chipColor(0));
+    expect(cells[1]?.corners).toEqual(
+      cornersAt(point, ARCILLA_GEOMETRY.tileScale),
+    );
+    expect(cells[1]?.symbol).toBeUndefined();
+    expect(cells[2]?.kind).toBe('tile');
+    expect(cells[2]?.color).toBe(topSwatch.face);
+    expect(cells[2]?.symbol).toBe(topSwatch.symbol);
+    expect(cells[2]?.corners[0]?.y).toBeLessThan(41);
   });
 
   it('should_order_bases_before_stacks_and_shift_by_bleed_when_building_play_area', () => {
     // Arrange
-    // one empty cell and one stacked cell, plus one tray chip, with bleed offset.
     const emptyPoint = { x: 10, y: 20 };
     const filledPoint = { x: 30, y: 40 };
     const trayCenter = { x: 20, y: 80 };
@@ -78,26 +84,20 @@ describe('ColorStackCell polygons', () => {
     });
 
     // Assert
-    // 2 board bases -> 2 board stack primitives -> 1 tray base -> 2 tray stack primitives.
+    // 2 board bases -> 1 board tile -> 1 tray base -> 1 tray tile.
     expect(result.floatingCells).toEqual([]);
-    expect(result.cells).toHaveLength(7);
+    expect(result.cells).toHaveLength(5);
     expect(result.cells.map(({ corners }) => corners.length)).toEqual(
-      Array(7).fill(4),
+      Array(5).fill(4),
     );
-    expect(result.cells[0]).toEqual({
-      corners: cornersAt({ x: 60, y: 80 }),
-      color: BOARD_COLORS.emptyCell,
-    });
-    expect(result.cells[1]).toEqual({
-      corners: cornersAt({ x: 80, y: 100 }),
-      color: STACK_CELL_COLOR,
-    });
-    expect(result.cells[3]?.color).toBe(chipColor(0));
-    expect(result.cells[4]).toEqual({
-      corners: cornersAt({ x: 70, y: 140 }),
-      color: STACK_CELL_COLOR,
-    });
-    expect(result.cells[6]?.color).toBe(chipColor(1));
+    expect(result.cells[0]?.corners).toEqual(cornersAt({ x: 60, y: 80 }));
+    expect(result.cells[0]?.color).toBe(BOARD_COLORS.emptyCell);
+    expect(result.cells[1]?.corners).toEqual(cornersAt({ x: 80, y: 100 }));
+    expect(result.cells[1]?.color).toBe(STACK_CELL_COLOR);
+    expect(result.cells[2]?.color).toBe(chipColor(0));
+    expect(result.cells[3]?.corners).toEqual(cornersAt({ x: 70, y: 140 }));
+    expect(result.cells[3]?.color).toBe(STACK_CELL_COLOR);
+    expect(result.cells[4]?.color).toBe(chipColor(1));
   });
 
   it('should_move_tray_stack_to_floating_cells_when_dragging_tray', () => {
@@ -116,13 +116,12 @@ describe('ColorStackCell polygons', () => {
     });
 
     // Assert
-    // board base + tray base stay static; tray stack renders in floating layer (TILE_SCALE = 0.9).
     expect(result.cells).toHaveLength(2);
-    expect(result.floatingCells).toHaveLength(2);
-    expect(result.floatingCells[1]).toEqual({
-      corners: cornersAt({ x: 25, y: 90 }, 0.9),
-      color: chipColor(2),
-    });
+    expect(result.floatingCells).toHaveLength(1);
+    expect(result.floatingCells[0]?.corners).toEqual(
+      cornersAt({ x: 25, y: 90 }, ARCILLA_GEOMETRY.tileScale),
+    );
+    expect(result.floatingCells[0]?.color).toBe(chipColor(2));
   });
 
   it('should_align_count_label_with_top_chip_when_stack_grows', () => {
@@ -139,7 +138,7 @@ describe('ColorStackCell polygons', () => {
 
     // Assert
     expect(cells[cells.length - 1]?.corners).toEqual(
-      cornersAt({ x: 30, y: topY }, 0.9),
+      cornersAt({ x: 30, y: topY }, ARCILLA_GEOMETRY.tileScale),
     );
   });
 
@@ -173,7 +172,6 @@ describe('ColorStackCell polygons', () => {
 
   it('should_preserve_painter_draw_order_when_batching_square_polygons', () => {
     // Arrange
-    // two runs of `#111111` separated by `#222222`.
     const cells = [
       {
         corners: projection.cornersOf(new SquareCoord(0, 0)),

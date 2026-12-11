@@ -56,6 +56,31 @@ describe('SqliteSettingsStore', () => {
     expect(stored).toBeNull();
   });
 
+  it('restores zero music volume after reopening and preserves audio toggles', async () => {
+    const file = aTemporaryDatabaseFile();
+    try {
+      const before = new NodeSqliteDatabase(file.path);
+      const first = new SqliteAudioSettingsStore(new SqliteSchema(before));
+      const saved = {
+        soundEffectsEnabled: true,
+        musicEnabled: true,
+        musicVolume: 0,
+      };
+      await first.save(saved);
+      before.close();
+
+      const after = new NodeSqliteDatabase(file.path);
+      const second = new SqliteAudioSettingsStore(new SqliteSchema(after));
+      try {
+        expect(await second.load()).toEqual(saved);
+      } finally {
+        after.close();
+      }
+    } finally {
+      file.cleanUp();
+    }
+  });
+
   it('should_keep_sound_effects_and_music_toggles_when_the_database_is_opened_again', async () => {
     // Arrange
     const file = aTemporaryDatabaseFile();

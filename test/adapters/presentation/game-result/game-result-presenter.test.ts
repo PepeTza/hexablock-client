@@ -121,6 +121,22 @@ describe('GameResultPresenter', () => {
       api.thenTheNextLevelIs('fit-02');
     });
 
+    it('should_offer_the_next_level_when_replaying_a_completed_level', () => {
+      // Given
+      api
+        .givenTheGameWasWon()
+        .givenTheVariantName('Hexa Fit')
+        .givenTheLevel('hexa-fit', 'fit-01')
+        .givenStars(3)
+        .givenTheNextLevel('fit-02');
+
+      // When
+      api.whenTheResultIsPresented();
+
+      // Then
+      api.thenTheNextLevelIs('fit-02');
+    });
+
     it('should_offer_no_next_level_when_the_game_is_lost_even_if_one_was_unlocked', () => {
       // Given
       api.givenTheGameWasLost().givenTheUnlockedLevel('fit-02');

@@ -13,6 +13,8 @@ import type { SqliteSchema } from './sqlite-schema';
 const LANGUAGE_KEY = 'language';
 const SOUND_EFFECTS_KEY = 'sound_effects';
 const MUSIC_KEY = 'music';
+const MUSIC_VOLUME_KEY = 'music_volume';
+const EFFECTS_VOLUME_KEY = 'effects_volume';
 
 const UPSERT_SETTING_SQL = `INSERT INTO settings (key, value) VALUES (?, ?)
   ON CONFLICT (key) DO UPDATE SET value = excluded.value`;
@@ -51,8 +53,8 @@ export class SqliteSettingsStore implements ILanguageSettingStore {
   async loadAudioSettings(): Promise<AudioSettings | null> {
     const db = await this.schema.open();
     const rows = await db.all(
-      'SELECT key, value FROM settings WHERE key IN (?, ?)',
-      [SOUND_EFFECTS_KEY, MUSIC_KEY],
+      'SELECT key, value FROM settings WHERE key IN (?, ?, ?, ?)',
+      [SOUND_EFFECTS_KEY, MUSIC_KEY, MUSIC_VOLUME_KEY, EFFECTS_VOLUME_KEY],
     );
     if (rows.length === 0) return null;
     const byKey = new Map<string, string>();
@@ -61,7 +63,19 @@ export class SqliteSettingsStore implements ILanguageSettingStore {
     }
     const rawSoundEffects = byKey.get(SOUND_EFFECTS_KEY);
     const rawMusic = byKey.get(MUSIC_KEY);
+    const rawVolume = byKey.get(MUSIC_VOLUME_KEY);
+    const volume =
+      rawVolume === undefined || rawVolume.trim() === ''
+        ? NaN
+        : Number(rawVolume);
+    const effects = Number(byKey.get(EFFECTS_VOLUME_KEY) || NaN);
     return {
+      ...(Number.isInteger(effects) && effects >= 0 && effects <= 100
+        ? { effectsVolume: effects }
+        : {}),
+      ...(Number.isInteger(volume) && volume >= 0 && volume <= 100
+        ? { musicVolume: volume }
+        : {}),
       soundEffectsEnabled:
         rawSoundEffects === undefined
           ? DEFAULT_AUDIO_SETTINGS.soundEffectsEnabled
@@ -84,6 +98,18 @@ export class SqliteSettingsStore implements ILanguageSettingStore {
         MUSIC_KEY,
         settings.musicEnabled ? 'true' : 'false',
       ]);
+      if (settings.effectsVolume !== undefined) {
+        await tx.run(UPSERT_SETTING_SQL, [
+          EFFECTS_VOLUME_KEY,
+          String(settings.effectsVolume),
+        ]);
+      }
+      if (settings.musicVolume !== undefined) {
+        await tx.run(UPSERT_SETTING_SQL, [
+          MUSIC_VOLUME_KEY,
+          String(settings.musicVolume),
+        ]);
+      }
     });
   }
 }

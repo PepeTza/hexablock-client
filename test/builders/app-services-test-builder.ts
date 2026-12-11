@@ -62,7 +62,7 @@ export function aMergeGameIn(
   app: WiredApp,
   seed: number,
 ): MergeGamePresenter<HexCoord> {
-  return startMergeWith(app.wiring.finishGame, app.wiring.audioPlayer)(seed);
+  return startMergeWith(app.wiring.finishGame)(seed);
 }
 
 /** Builds `aWiredApp` with custom bundled Hexa Fit levels using an isolated factory. */

@@ -6,14 +6,38 @@ import {
   Skia,
   type SkPath,
 } from '@shopify/react-native-skia';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { StyleSheet } from 'react-native';
-import { type SharedValue, useDerivedValue } from 'react-native-reanimated';
+import {
+  Easing,
+  type SharedValue,
+  useDerivedValue,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 
-/** One cell polygon to draw on a Skia canvas (`#229`, D-21, D-24). */
+import {
+  ARCILLA_COLORS,
+  ARCILLA_GEOMETRY,
+  type TileSymbol,
+} from '../theme/arcilla-theme';
+
+export type SkiaPolygonKind = 'flat' | 'recess' | 'tile';
+
+/** One cell polygon to draw on a Skia canvas (`#229`, `#250`, Arcilla bevels). */
 export interface SkiaPolygonCell {
   readonly corners: readonly BoardPoint[];
   readonly color: string;
+  readonly kind?: SkiaPolygonKind;
+  readonly cutback?: number;
+  readonly sideColor?: string;
+  readonly sideDepth?: number;
+  readonly highlightColor?: string;
+  readonly edgeColor?: string;
+  readonly rimColor?: string;
+  readonly insetUpperColor?: string;
+  readonly markColor?: string;
+  readonly symbol?: TileSymbol;
 }
 
 interface SkiaPolygonLayer {
@@ -21,19 +45,310 @@ interface SkiaPolygonLayer {
   readonly path: SkPath;
 }
 
+interface PrimitiveShape {
+  readonly color: string;
+  readonly corners: readonly BoardPoint[];
+  readonly cutback: number;
+  readonly symbol?: TileSymbol;
+}
+
 type PolygonPathBuilder = ReturnType<typeof Skia.PathBuilder.Make>;
 
-function appendPolygon(
+/** Arithmetic centroid of a polygon's vertices. */
+export function polygonCentroid(corners: readonly BoardPoint[]): BoardPoint {
+  if (corners.length === 0) return { x: 0, y: 0 };
+  let sumX = 0;
+  let sumY = 0;
+  for (const { x, y } of corners) {
+    sumX += x;
+    sumY += y;
+  }
+  return { x: sumX / corners.length, y: sumY / corners.length };
+}
+
+/** Average radial distance from centroid to polygon corners. */
+export function polygonRadius(corners: readonly BoardPoint[]): number {
+  if (corners.length === 0) return 0;
+  const center = polygonCentroid(corners);
+  let total = 0;
+  for (const { x, y } of corners) {
+    total += Math.hypot(x - center.x, y - center.y);
+  }
+  return total / corners.length;
+}
+
+/** Scales any polygon radially around `center` without geometry assumptions. */
+export function scalePolygon(
+  corners: readonly BoardPoint[],
+  scale: number,
+  center: BoardPoint = polygonCentroid(corners),
+): readonly BoardPoint[] {
+  return corners.map(({ x, y }) => ({
+    x: center.x + (x - center.x) * scale,
+    y: center.y + (y - center.y) * scale,
+  }));
+}
+
+/** Translates every vertex of `corners` by `(dx, dy)`. */
+export function offsetPolygon(
+  corners: readonly BoardPoint[],
+  dx: number,
+  dy: number,
+): readonly BoardPoint[] {
+  return corners.map(({ x, y }) => ({ x: x + dx, y: y + dy }));
+}
+
+function lerpPoint(a: BoardPoint, b: BoardPoint, t: number): BoardPoint {
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+
+/** Appends a closed straight or corner-rounded polygon path for any N-gon. */
+export function appendRoundedPolygon(
   builder: PolygonPathBuilder,
   corners: readonly BoardPoint[],
+  cutback = 0,
 ): void {
-  const [first, ...rest] = corners;
-  if (first === undefined || corners.length < 3) return;
-  builder.moveTo(first.x, first.y);
-  for (const { x, y } of rest) {
-    builder.lineTo(x, y);
+  const count = corners.length;
+  const first = corners[0];
+  if (first === undefined || count < 3) return;
+  const t = Math.max(0, Math.min(0.35, cutback));
+  if (t === 0) {
+    builder.moveTo(first.x, first.y);
+    for (let i = 1; i < count; i += 1) {
+      const pt = corners[i];
+      if (pt !== undefined) builder.lineTo(pt.x, pt.y);
+    }
+    builder.close();
+    return;
+  }
+
+  const start = lerpPoint(corners[count - 1] ?? first, first, 1 - t);
+  builder.moveTo(start.x, start.y);
+  for (let i = 0; i < count; i += 1) {
+    const curr = corners[i];
+    const next = corners[(i + 1) % count];
+    if (curr === undefined || next === undefined) continue;
+    const afterCorner = lerpPoint(curr, next, t);
+    const beforeNext = lerpPoint(curr, next, 1 - t);
+    builder.quadTo(curr.x, curr.y, afterCorner.x, afterCorner.y);
+    builder.lineTo(beforeNext.x, beforeNext.y);
   }
   builder.close();
+}
+
+/** Appends an embossed geometric symbol scaled to the enclosing polygon. */
+export function appendSymbolPath(
+  builder: PolygonPathBuilder,
+  corners: readonly BoardPoint[],
+  symbol: TileSymbol,
+): void {
+  if (corners.length < 3) return;
+  const c = polygonCentroid(corners);
+  const r = polygonRadius(corners) * 0.4;
+  if (r <= 0.5) return;
+
+  switch (symbol) {
+    case 'spark': {
+      const w = r * 0.34;
+      builder.moveTo(c.x, c.y - r);
+      builder.quadTo(c.x + w * 0.35, c.y - w * 0.35, c.x + r, c.y);
+      builder.quadTo(c.x + w * 0.35, c.y + w * 0.35, c.x, c.y + r);
+      builder.quadTo(c.x - w * 0.35, c.y + w * 0.35, c.x - r, c.y);
+      builder.quadTo(c.x - w * 0.35, c.y - w * 0.35, c.x, c.y - r);
+      builder.close();
+      return;
+    }
+    case 'leaf': {
+      builder.moveTo(c.x, c.y - r * 0.95);
+      builder.quadTo(c.x + r * 0.95, c.y, c.x, c.y + r * 0.95);
+      builder.quadTo(c.x - r * 0.95, c.y, c.x, c.y - r * 0.95);
+      builder.close();
+      return;
+    }
+    case 'crescent': {
+      builder.moveTo(c.x + r * 0.38, c.y - r * 0.86);
+      builder.quadTo(c.x - r * 0.92, c.y, c.x + r * 0.38, c.y + r * 0.86);
+      builder.quadTo(c.x - r * 0.25, c.y, c.x + r * 0.38, c.y - r * 0.86);
+      builder.close();
+      return;
+    }
+    case 'diamond': {
+      builder.moveTo(c.x, c.y - r * 0.95);
+      builder.lineTo(c.x + r * 0.72, c.y);
+      builder.lineTo(c.x, c.y + r * 0.95);
+      builder.lineTo(c.x - r * 0.72, c.y);
+      builder.close();
+      return;
+    }
+    case 'ring': {
+      const outer = r * 0.84;
+      const inner = r * 0.42;
+      builder.moveTo(c.x, c.y - outer);
+      builder.quadTo(c.x + outer, c.y - outer, c.x + outer, c.y);
+      builder.quadTo(c.x + outer, c.y + outer, c.x, c.y + outer);
+      builder.quadTo(c.x - outer, c.y + outer, c.x - outer, c.y);
+      builder.quadTo(c.x - outer, c.y - outer, c.x, c.y - outer);
+      builder.close();
+      builder.moveTo(c.x, c.y - inner);
+      builder.quadTo(c.x - inner, c.y - inner, c.x - inner, c.y);
+      builder.quadTo(c.x - inner, c.y + inner, c.x, c.y + inner);
+      builder.quadTo(c.x + inner, c.y + inner, c.x + inner, c.y);
+      builder.quadTo(c.x + inner, c.y - inner, c.x, c.y - inner);
+      builder.close();
+      return;
+    }
+    case 'chevron': {
+      const h = r * 0.45;
+      builder.moveTo(c.x, c.y - r * 0.65);
+      builder.lineTo(c.x + r * 0.85, c.y + r * 0.2);
+      builder.lineTo(c.x + r * 0.55, c.y + r * 0.55);
+      builder.lineTo(c.x, c.y + h - r * 0.45);
+      builder.lineTo(c.x - r * 0.55, c.y + r * 0.55);
+      builder.lineTo(c.x - r * 0.85, c.y + r * 0.2);
+      builder.close();
+      return;
+    }
+    case 'cross': {
+      const arm = r * 0.28;
+      const len = r * 0.88;
+      builder.moveTo(c.x - arm, c.y - len);
+      builder.lineTo(c.x + arm, c.y - len);
+      builder.lineTo(c.x + arm, c.y - arm);
+      builder.lineTo(c.x + len, c.y - arm);
+      builder.lineTo(c.x + len, c.y + arm);
+      builder.lineTo(c.x + arm, c.y + arm);
+      builder.lineTo(c.x + arm, c.y + len);
+      builder.lineTo(c.x - arm, c.y + len);
+      builder.lineTo(c.x - arm, c.y + arm);
+      builder.lineTo(c.x - len, c.y + arm);
+      builder.lineTo(c.x - len, c.y - arm);
+      builder.lineTo(c.x - arm, c.y - arm);
+      builder.close();
+      return;
+    }
+    case 'dot': {
+      builder.addCircle(c.x, c.y, r * 0.58);
+    }
+  }
+}
+
+function appendPrimitive(
+  builder: PolygonPathBuilder,
+  primitive: PrimitiveShape,
+): void {
+  if (primitive.symbol !== undefined) {
+    appendSymbolPath(builder, primitive.corners, primitive.symbol);
+    return;
+  }
+  appendRoundedPolygon(builder, primitive.corners, primitive.cutback);
+}
+
+/** Expands one logical `SkiaPolygonCell` into sculpted paint primitives. */
+export function expandPolygonPrimitives(
+  cell: SkiaPolygonCell,
+): readonly PrimitiveShape[] {
+  const kind = cell.kind ?? 'flat';
+  const cutback =
+    cell.cutback ?? (kind === 'flat' ? 0 : ARCILLA_GEOMETRY.cornerCutback);
+
+  if (kind === 'flat') {
+    return [{ color: cell.color, corners: cell.corners, cutback }];
+  }
+
+  const radius = polygonRadius(cell.corners);
+  if (kind === 'recess') {
+    const center = polygonCentroid(cell.corners);
+    return [
+      {
+        color: cell.edgeColor ?? ARCILLA_COLORS.cellEdge,
+        corners: cell.corners,
+        cutback,
+      },
+      {
+        color: cell.rimColor ?? ARCILLA_COLORS.cellRim,
+        corners: scalePolygon(cell.corners, 0.945, center),
+        cutback,
+      },
+      {
+        color: cell.insetUpperColor ?? ARCILLA_COLORS.cellInsetUpper,
+        corners: offsetPolygon(
+          scalePolygon(cell.corners, 0.87, center),
+          0,
+          radius * 0.015,
+        ),
+        cutback,
+      },
+      {
+        color: cell.color,
+        corners: offsetPolygon(
+          scalePolygon(cell.corners, 0.825, center),
+          0,
+          radius * 0.045,
+        ),
+        cutback,
+      },
+    ];
+  }
+
+  const sideDepth =
+    cell.sideDepth ?? radius * (ARCILLA_GEOMETRY.tileSideDepth + 0.045);
+  const center = polygonCentroid(cell.corners);
+  const primitives: PrimitiveShape[] = [];
+  if (cell.sideColor !== undefined && sideDepth > 0) {
+    primitives.push({
+      color: cell.sideColor,
+      corners: offsetPolygon(cell.corners, 0, sideDepth),
+      cutback,
+    });
+  }
+  const topCorners =
+    cell.edgeColor !== undefined
+      ? scalePolygon(cell.corners, 0.91, center)
+      : cell.corners;
+  if (cell.edgeColor !== undefined) {
+    primitives.push({
+      color: cell.edgeColor,
+      corners: cell.corners,
+      cutback,
+    });
+  }
+  if (cell.highlightColor !== undefined) {
+    primitives.push({
+      color: cell.highlightColor,
+      corners: topCorners,
+      cutback,
+    });
+    primitives.push({
+      color: cell.color,
+      corners: offsetPolygon(
+        scalePolygon(topCorners, 0.945, center),
+        0,
+        radius * 0.038,
+      ),
+      cutback,
+    });
+  } else {
+    primitives.push({
+      color: cell.color,
+      corners: topCorners,
+      cutback,
+    });
+  }
+  if (cell.symbol !== undefined && cell.markColor !== undefined) {
+    primitives.push({
+      color: cell.highlightColor ?? cell.color,
+      corners: offsetPolygon(cell.corners, 0, radius * 0.05),
+      cutback: 0,
+      symbol: cell.symbol,
+    });
+    primitives.push({
+      color: cell.markColor,
+      corners: cell.corners,
+      cutback: 0,
+      symbol: cell.symbol,
+    });
+  }
+  return primitives;
 }
 
 export function buildPolygonLayers(
@@ -41,12 +356,14 @@ export function buildPolygonLayers(
 ): readonly SkiaPolygonLayer[] {
   const byColor = new Map<string, PolygonPathBuilder>();
   for (const cell of cells) {
-    let builder = byColor.get(cell.color);
-    if (builder === undefined) {
-      builder = Skia.PathBuilder.Make();
-      byColor.set(cell.color, builder);
+    for (const primitive of expandPolygonPrimitives(cell)) {
+      let builder = byColor.get(primitive.color);
+      if (builder === undefined) {
+        builder = Skia.PathBuilder.Make();
+        byColor.set(primitive.color, builder);
+      }
+      appendPrimitive(builder, primitive);
     }
-    appendPolygon(builder, cell.corners);
   }
   return Array.from(byColor.entries(), ([color, builder]) => ({
     color,
@@ -55,8 +372,8 @@ export function buildPolygonLayers(
 }
 
 /**
- * Batches only consecutive same-color cells so overlapping chip stacks (#249)
- * keep their exact painter draw order while still collapsing runs.
+ * Batches only consecutive same-color primitives so overlapping chip stacks
+ * (#249) keep their exact painter draw order while still collapsing runs.
  */
 export function buildOrderedPolygonLayers(
   cells: readonly SkiaPolygonCell[],
@@ -65,14 +382,16 @@ export function buildOrderedPolygonLayers(
   let currentColor: string | null = null;
   let builder: PolygonPathBuilder | null = null;
   for (const cell of cells) {
-    if (builder === null || cell.color !== currentColor) {
-      if (builder !== null && currentColor !== null) {
-        layers.push({ color: currentColor, path: builder.build() });
+    for (const primitive of expandPolygonPrimitives(cell)) {
+      if (builder === null || primitive.color !== currentColor) {
+        if (builder !== null && currentColor !== null) {
+          layers.push({ color: currentColor, path: builder.build() });
+        }
+        currentColor = primitive.color;
+        builder = Skia.PathBuilder.Make();
       }
-      currentColor = cell.color;
-      builder = Skia.PathBuilder.Make();
+      appendPrimitive(builder, primitive);
     }
-    appendPolygon(builder, cell.corners);
   }
   if (builder !== null && currentColor !== null) {
     layers.push({ color: currentColor, path: builder.build() });
@@ -80,10 +399,53 @@ export function buildOrderedPolygonLayers(
   return layers;
 }
 
+export interface RotatingTrayPiece {
+  readonly id: number;
+  readonly cells: readonly SkiaPolygonCell[];
+  readonly center: BoardPoint;
+  readonly rotation: number;
+  readonly reducedMotion: boolean;
+}
+
+function RotatingTrayGroup({
+  cells,
+  center,
+  rotation,
+  reducedMotion,
+}: RotatingTrayPiece) {
+  const radiansPerStep = Math.PI / 3;
+  const angle = useSharedValue(rotation * radiansPerStep);
+  const lastRotation = useRef(rotation);
+  const target = useRef(rotation * radiansPerStep);
+  useEffect(() => {
+    const step = ((rotation - lastRotation.current + 9) % 6) - 3;
+    lastRotation.current = rotation;
+    if (step === 0) return;
+    target.current += step * radiansPerStep;
+    angle.value = reducedMotion
+      ? target.current
+      : withTiming(target.current, {
+          duration: 185,
+          easing: Easing.out(Easing.cubic),
+        });
+  }, [angle, radiansPerStep, reducedMotion, rotation]);
+  const transform = useDerivedValue(() => [{ rotate: angle.value }]);
+  const layers = useMemo(() => buildPolygonLayers(cells), [cells]);
+
+  return (
+    <Group origin={center} transform={transform}>
+      {layers.map(({ path, color }, index) => (
+        <Path key={`${index}-${color}`} path={path} color={color} />
+      ))}
+    </Group>
+  );
+}
+
 export interface SkiaPolygonCanvasProps {
   readonly width: number;
   readonly height: number;
   readonly cells: readonly SkiaPolygonCell[];
+  readonly rotatingTrayPieces?: readonly RotatingTrayPiece[];
   readonly floatingCells?: readonly SkiaPolygonCell[];
   readonly dragX?: SharedValue<number>;
   readonly dragY?: SharedValue<number>;
@@ -93,10 +455,12 @@ export interface SkiaPolygonCanvasProps {
 
 function FloatingPolygonGroup({
   layers,
+  shadows,
   dragX,
   dragY,
 }: {
   readonly layers: readonly SkiaPolygonLayer[];
+  readonly shadows: readonly SkiaPolygonLayer[];
   readonly dragX: SharedValue<number>;
   readonly dragY: SharedValue<number>;
 }) {
@@ -106,26 +470,32 @@ function FloatingPolygonGroup({
   ]);
   return (
     <Group transform={transform}>
-      {layers.map((layer, index) => (
-        <Path
-          key={`${index}-${layer.color}`}
-          path={layer.path}
-          color={layer.color}
-        />
+      {shadows.map(({ path }, index) => (
+        <Path key={index} path={path} color="#38201855" />
       ))}
+      <Group transform={[{ translateY: -4 }]}>
+        {layers.map((layer, index) => (
+          <Path
+            key={`${index}-${layer.color}`}
+            path={layer.path}
+            color={layer.color}
+          />
+        ))}
+      </Group>
     </Group>
   );
 }
 
 /**
- * Shared Skia polygon renderer (`#229`, D-24): batches cells by fill color
- * into `SkPath` instances and optionally draws a floating piece translated on
- * the Reanimated UI thread so dragged pieces never clip inside the play area.
+ * Shared Skia polygon renderer (`#229`, `#250`, Arcilla bevels): batches
+ * geometry-defined polygons by fill color into `SkPath` instances and
+ * optionally draws a floating piece translated on the Reanimated UI thread.
  */
 export function SkiaPolygonCanvas({
   width,
   height,
   cells,
+  rotatingTrayPieces = [],
   floatingCells = [],
   dragX,
   dragY,
@@ -146,6 +516,17 @@ export function SkiaPolygonCanvas({
     [floatingCells, preserveOrder],
   );
 
+  const shadows = useMemo(
+    () =>
+      buildPolygonLayers(
+        floatingCells.map(({ corners, cutback }) => ({
+          corners: offsetPolygon(corners, 0, 4),
+          cutback,
+          color: '#38201855',
+        })),
+      ),
+    [floatingCells],
+  );
   // One flat style object: on the web Skia wraps the canvas in its own <div>,
   // which spreads `style` (an array would become keys '0', '1') and drops the
   // `pointerEvents` prop, so it is also set as a style (#230).
@@ -161,9 +542,13 @@ export function SkiaPolygonCanvas({
           color={layer.color}
         />
       ))}
+      {rotatingTrayPieces.map((piece) => (
+        <RotatingTrayGroup key={piece.id} {...piece} />
+      ))}
       {dragX !== undefined && dragY !== undefined ? (
         <FloatingPolygonGroup
           layers={floatingLayers}
+          shadows={shadows}
           dragX={dragX}
           dragY={dragY}
         />

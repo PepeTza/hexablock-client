@@ -98,6 +98,14 @@ describe('LinesGamePresenter', () => {
     });
     expect(placed).toBe(true);
     expect(presenter.view.board[0]?.occupied).toBe(true);
+    expect(presenter.placedSlot(left)).toBe(0);
+    expect(presenter.placedSlot(right)).toBeUndefined();
     expect(presenter.view.score).toBe(1);
+    expect(presenter.place(1, right)).toBe(true);
+    expect(presenter.lastClear).toBe(1);
+    expect(presenter.view.streak).toBe(1);
+    expect(presenter.view.score).toBe(12);
+    expect(presenter.placedSlot(left)).toBeUndefined();
+    expect(presenter.placedSlot(right)).toBeUndefined();
   });
 });

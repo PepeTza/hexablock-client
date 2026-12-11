@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "HexaBlock Suite",
+    "name": "HexaHUB",
     "slug": "hexablock-suite",
     "version": "0.0.0",
     "orientation": "portrait",
@@ -11,6 +11,7 @@
     },
     "android": {
       "package": "com.hexablock.suite",
+      "permissions": ["android.permission.VIBRATE"],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -19,6 +20,12 @@
       },
       "predictiveBackGestureEnabled": false
     },
-    "plugins": ["expo-secure-store", "expo-sqlite", "expo-asset", "expo-audio"]
+    "plugins": [
+      "expo-secure-store",
+      "expo-sqlite",
+      "expo-asset",
+      "expo-audio",
+      "expo-image"
+    ]
   }
 }
