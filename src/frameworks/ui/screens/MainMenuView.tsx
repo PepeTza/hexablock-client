@@ -826,6 +826,7 @@ const styles = StyleSheet.create({
   accountCanvas: {
     width: 24,
     height: 24,
+    pointerEvents: 'none',
   },
   settingsImage: {
     width: 30,

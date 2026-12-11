@@ -429,26 +429,24 @@ function DefeatEmblem() {
 
 function ResultLaurel({ mirrored = false }: { readonly mirrored?: boolean }) {
   return (
-    <Canvas
+    <View
       pointerEvents="none"
-      style={StyleSheet.flatten([
-        styles.laurel,
-        mirrored && styles.laurelMirrored,
-        { pointerEvents: 'none' },
-      ])}
+      style={mirrored ? styles.laurelMirrored : undefined}
     >
-      <Path
-        path="M28 68 Q6 55 9 27 Q10 15 18 7"
-        color="#F3B75E"
-        style="stroke"
-        strokeWidth={1.6}
-        strokeCap="round"
-      />
-      <Path
-        path="M15 16 Q14 7 22 3 Q23 12 15 16Z M10 28 Q2 21 7 13 Q14 19 10 28Z M10 39 Q1 35 2 26 Q11 29 10 39Z M13 51 Q3 50 2 41 Q11 43 13 51Z M19 60 Q9 61 5 53 Q14 52 19 60Z M27 68 Q17 71 12 64 Q22 62 27 68Z M11 31 Q12 21 21 19 Q21 28 11 31Z M13 44 Q14 34 23 32 Q24 40 13 44Z M18 56 Q19 46 27 44 Q27 53 18 56Z"
-        color="#F4B961"
-      />
-    </Canvas>
+      <Canvas pointerEvents="none" style={styles.laurel}>
+        <Path
+          path="M28 68 Q6 55 9 27 Q10 15 18 7"
+          color="#F3B75E"
+          style="stroke"
+          strokeWidth={1.6}
+          strokeCap="round"
+        />
+        <Path
+          path="M15 16 Q14 7 22 3 Q23 12 15 16Z M10 28 Q2 21 7 13 Q14 19 10 28Z M10 39 Q1 35 2 26 Q11 29 10 39Z M13 51 Q3 50 2 41 Q11 43 13 51Z M19 60 Q9 61 5 53 Q14 52 19 60Z M27 68 Q17 71 12 64 Q22 62 27 68Z M11 31 Q12 21 21 19 Q21 28 11 31Z M13 44 Q14 34 23 32 Q24 40 13 44Z M18 56 Q19 46 27 44 Q27 53 18 56Z"
+          color="#F4B961"
+        />
+      </Canvas>
+    </View>
   );
 }
 
@@ -497,7 +495,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
   },
-  defeatArt: { width: 160, height: 114 },
+  defeatArt: { width: 160, height: 114, pointerEvents: 'none' },
   primaryAction: { minHeight: 54 },
   menuAction: {
     backgroundColor: '#723E2B',
@@ -524,9 +522,9 @@ const styles = StyleSheet.create({
     gap: 5,
     alignItems: 'center',
   },
-  laurel: { width: 32, height: 74 },
+  laurel: { width: 32, height: 74, pointerEvents: 'none' },
   laurelMirrored: { transform: [{ scaleX: -1 }] },
-  starArt: { width: 193, height: 86 },
+  starArt: { width: 193, height: 86, pointerEvents: 'none' },
   starsCaption: {
     fontSize: 14,
     fontWeight: '700',

@@ -123,7 +123,12 @@ describe('GameResultPresenter', () => {
 
     it('should_offer_the_next_level_when_replaying_a_completed_level', () => {
       // Given
-      api.givenTheGameWasWon().givenStars(3).givenTheNextLevel('fit-02');
+      api
+        .givenTheGameWasWon()
+        .givenTheVariantName('Hexa Fit')
+        .givenTheLevel('hexa-fit', 'fit-01')
+        .givenStars(3)
+        .givenTheNextLevel('fit-02');
 
       // When
       api.whenTheResultIsPresented();

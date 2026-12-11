@@ -57,6 +57,10 @@ export class GameResultTestAPI {
     return this.with({ nextLevelId: levelId });
   }
 
+  givenTheLevel(gameId: GameResultOverrides['gameId'], levelId: string): this {
+    return this.with({ gameId, levelId });
+  }
+
   givenSavingFailed(): this {
     return this.with({ saveFailed: true });
   }
