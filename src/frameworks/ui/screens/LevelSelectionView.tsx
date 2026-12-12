@@ -61,6 +61,7 @@ function nodeCorners(cx: number, cy: number, radius: number) {
 
 interface LevelSelectionViewProps {
   readonly gameId?: string;
+  readonly sessionOnly?: boolean;
   readonly title: string;
   readonly showStars: boolean;
   readonly maxStars?: number;
@@ -76,6 +77,7 @@ interface LevelSelectionViewProps {
  * stone nodes.
  */
 export function LevelSelectionView({
+  sessionOnly,
   gameId = 'hexa-fit',
   title,
   showStars,
@@ -86,7 +88,8 @@ export function LevelSelectionView({
   onOpenSettings,
 }: LevelSelectionViewProps) {
   const t = useMessages();
-  const copy = arcillaCopy(useLanguage());
+  const language = useLanguage();
+  const copy = arcillaCopy(language);
   const theme = arcillaVariantTheme(gameId);
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
@@ -225,7 +228,7 @@ export function LevelSelectionView({
         right={
           onOpenSettings ? (
             <ArcillaIconButton
-              icon="⚙"
+              icon="settings"
               label={t.navigation.settings}
               onPress={onOpenSettings}
             />
@@ -251,6 +254,13 @@ export function LevelSelectionView({
         )}
       </View>
 
+      {sessionOnly && (
+        <Text accessibilityRole="alert" style={styles.storageNotice}>
+          {language === 'es'
+            ? 'El progreso solo se guarda hasta cerrar o recargar esta pestaña.'
+            : 'Progress lasts until you close or reload this tab.'}
+        </Text>
+      )}
       <View style={styles.legendRow}>
         <LegendChip
           color={ARCILLA_COLORS.nodeCompletedStart}
@@ -460,6 +470,12 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   summaryPill: { flex: 1 },
+  storageNotice: {
+    textAlign: 'center',
+    color: ARCILLA_COLORS.contentPrimary,
+    fontWeight: '600',
+    paddingHorizontal: 12,
+  },
   legendRow: {
     flexDirection: 'row',
     justifyContent: 'center',

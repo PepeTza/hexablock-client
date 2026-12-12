@@ -1,5 +1,5 @@
 import type { LevelSelection } from '@application/use-cases/load-levels';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -44,7 +44,8 @@ export function LevelSelectionScreen({
 }: LevelSelectionScreenProps) {
   const t = useMessages();
   const copy = arcillaCopy(useLanguage());
-  const { loadLevels, onContentRefreshed } = useServices();
+  const focused = useIsFocused();
+  const { loadLevels, onContentRefreshed, sessionOnlyProgress } = useServices();
   const { gameId, name, showStars } = route.params;
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
 
@@ -102,13 +103,16 @@ export function LevelSelectionScreen({
       }
       right={
         <ArcillaIconButton
-          icon="⚙"
+          icon="settings"
           label={t.navigation.settings}
           onPress={() => navigation.navigate('Settings')}
         />
       }
     />
   );
+
+  // Release hidden WebGL surfaces and recreate them when the map regains focus.
+  if (process.env.EXPO_OS === 'web' && !focused) return null;
 
   if (state.kind === 'loading') {
     return (
@@ -156,6 +160,7 @@ export function LevelSelectionScreen({
       gameId={gameId}
       title={name}
       showStars={showStars}
+      sessionOnly={sessionOnlyProgress?.() ?? false}
       selection={state.selection}
       onSelectLevel={(levelId) =>
         navigation.navigate('Variant', { gameId, name, levelId })

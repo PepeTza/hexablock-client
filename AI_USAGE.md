@@ -2654,3 +2654,6 @@ To be completed at the end of the project.
 - **Approximate percentage of AI-assisted code:**
 - **Cases where the AI was wrong or suboptimal, and how they were detected:**
 - **Impact on productivity and quality:**
+
+### 2026-12-12 — Web gameplay compatibility (Codex)
+Assisted with Merge labels, map lifecycle and fallback for unavailable browser storage. Verified with Jest, TypeScript, ESLint and local Playwright Chromium/WebKit runs. Safari on device remains pending.

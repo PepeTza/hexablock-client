@@ -25,6 +25,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
+  useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
   withTiming,
@@ -48,7 +49,10 @@ import {
   ArcillaGameTitle,
 } from '../components/ArcillaChrome';
 import { playPlacementHaptics } from '../components/placement-haptics';
-import { GamePauseLayer } from '../components/GamePauseLayer';
+import {
+  GameHeaderActions,
+  GamePauseLayer,
+} from '../components/GamePauseLayer';
 import {
   buildOrderedPolygonLayers,
   SkiaPolygonCanvas,
@@ -168,7 +172,7 @@ export function mergeGameScreen<TCoord extends ICoord>({
             center={<ArcillaGameTitle gameId={GAME_ID} title="MERGE" />}
             right={
               <ArcillaIconButton
-                icon="⚙"
+                icon="settings"
                 label={t.navigation.settings}
                 onPress={() => navigation.navigate('Settings')}
               />
@@ -414,11 +418,7 @@ function MergeGameView<TCoord extends ICoord>({
         }
         center={<ArcillaGameTitle gameId={GAME_ID} title="MERGE" />}
         right={
-          <ArcillaIconButton
-            icon="⚙"
-            label={t.navigation.settings}
-            onPress={() => navigation.navigate('Settings')}
-          />
+          <GameHeaderActions controls={game.controls} navigation={navigation} />
         }
       />
       <View style={styles.hudRow}>
@@ -445,7 +445,7 @@ function MergeGameView<TCoord extends ICoord>({
         }
         style={[styles.targetNotice, !view.targetReached && styles.hidden]}
       >
-        {t.merge.targetReached}
+        {view.targetReached ? t.merge.targetReached : ' '}
       </Text>
       <GameplayRewardNotice reward={reward} />
       <Animated.View style={[styles.boardShell, boardMotionStyle]}>
@@ -497,6 +497,18 @@ function MergeGameView<TCoord extends ICoord>({
                       />
                     ))}
                   </Canvas>
+                  {process.env.EXPO_OS === 'web' &&
+                    tiles.map(({ from, to, value }) => (
+                      <WebTileLabel
+                        key={from.key()}
+                        projection={projection}
+                        from={from}
+                        to={to}
+                        size={size}
+                        value={value}
+                        progress={travelProgress}
+                      />
+                    ))}
                   {merged.map((coord) => {
                     const { x, y } = projection.centerOf(coord);
                     return (
@@ -579,6 +591,75 @@ function MergeTileFace<TCoord extends ICoord>({
     },
   ]);
   const fontSize = Math.max(12, Math.round(size * tileFontFactor(value)));
+  return (
+    <Group transform={transform}>
+      {layers.map(({ path, color }, index) => (
+        <SkiaPath key={index} path={path} color={color} />
+      ))}
+      {process.env.EXPO_OS !== 'web' && (
+        <NativeTileLabel
+          x={start.x}
+          y={start.y}
+          fontSize={fontSize}
+          value={value}
+        />
+      )}
+    </Group>
+  );
+}
+
+// CanvasKit cannot match system fonts on the web. Move the browser text
+// with the same shared progress as its polygon.
+function WebTileLabel<TCoord extends ICoord>({
+  projection,
+  from,
+  to,
+  size,
+  value,
+  progress,
+}: MergeTileProps<TCoord>) {
+  const start = projection.centerOf(from);
+  const end = projection.centerOf(to);
+  const motion = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: (end.x - start.x) * progress.value },
+      { translateY: (end.y - start.y) * progress.value },
+    ],
+  }));
+  return (
+    <Animated.Text
+      style={[
+        {
+          position: 'absolute',
+          pointerEvents: 'none',
+          textAlign: 'center',
+          fontWeight: 'bold',
+          color: arcillaMergeSwatch(value).text,
+          left: start.x - size,
+          top: start.y - size,
+          width: 2 * size,
+          lineHeight: 2 * size,
+          fontSize: Math.max(12, Math.round(size * tileFontFactor(value))),
+        },
+        motion,
+      ]}
+    >
+      {value}
+    </Animated.Text>
+  );
+}
+
+function NativeTileLabel({
+  x,
+  y,
+  fontSize,
+  value,
+}: {
+  x: number;
+  y: number;
+  fontSize: number;
+  value: number;
+}) {
   const font = useMemo(
     () => matchFont({ fontFamily: 'sans-serif', fontSize, fontWeight: 'bold' }),
     [fontSize],
@@ -586,18 +667,13 @@ function MergeTileFace<TCoord extends ICoord>({
   const label = String(value);
   const labelBounds = font.measureText(label);
   return (
-    <Group transform={transform}>
-      {layers.map(({ path, color }, index) => (
-        <SkiaPath key={index} path={path} color={color} />
-      ))}
-      <SkiaText
-        text={label}
-        font={font}
-        color={swatch.text}
-        x={start.x - labelBounds.x - labelBounds.width / 2}
-        y={start.y - labelBounds.y - labelBounds.height / 2}
-      />
-    </Group>
+    <SkiaText
+      text={label}
+      font={font}
+      color={arcillaMergeSwatch(value).text}
+      x={x - labelBounds.x - labelBounds.width / 2}
+      y={y - labelBounds.y - labelBounds.height / 2}
+    />
   );
 }
 

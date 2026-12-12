@@ -156,6 +156,7 @@ import { ExpoAudioPlayer } from './audio/expo-audio-player';
 import { ExpoCryptoIdGenerator } from './ids/expo-crypto-id-generator';
 import { ReactNativeAppActivity } from './lifecycle/react-native-app-activity';
 import { ExpoDeviceLanguage } from './localization/expo-device-language';
+import { createLevelStorage } from './storage/level-storage';
 import { ExpoSqliteDatabase } from './storage/expo-sqlite-database';
 import { SecureStoreAuthSessionStore } from './storage/secure-store-auth-session-store';
 import { TimeoutDelay } from './timers/timeout-delay';
@@ -195,6 +196,7 @@ export interface AppServices {
    * to both enabled) and applies them to `IAudioPlayer` (HU05, CU-09 A1).
    */
   readonly loadAudioSettings: () => Promise<void>;
+  readonly sessionOnlyProgress?: () => boolean;
   readonly loadLevels?: AsyncCommandService<LoadLevelsInput, LevelSelection>;
   /** The game screen of each registered variant, by `gameId` (#241). */
   readonly gameScreens: Pick<GameScreenRegistry, 'screenFor'>;
@@ -520,16 +522,23 @@ export function createAppServices(
 ): AppServices {
   // One database file for progress and the score outbox, migrated once.
   const schema = new SqliteSchema(deps.database ?? new ExpoSqliteDatabase());
-  const progress = deps.progress ?? new SqliteProgressRepository(schema);
+
   // Bundled levels first, then the ones downloaded by the content refresh.
   // The bundled ones come from the variant registrations, below.
   const bundledLevels = new Map<GameId, readonly LevelDefinition[]>();
   const levelStore = new SqliteLevelStore(schema);
+  const storage = createLevelStorage(
+    () => schema.open(),
+    new SqliteProgressRepository(schema),
+    levelStore,
+    process.env.EXPO_OS === 'web',
+  );
+  const progress = deps.progress ?? storage.progress;
   const levels = new CombinedLevelRepository<LevelDefinition>(
     deps.levels ?? {
       findByGame: (gameId) => Promise.resolve(bundledLevels.get(gameId) ?? []),
     },
-    levelStore,
+    storage.levels,
   );
   // Games start from the last downloaded seed configuration (CU-01 step 4).
   const seedConfigStore = new SqliteSeedConfigStore(schema);
@@ -730,6 +739,7 @@ export function createAppServices(
     loadLanguage,
     loadAudioSettings,
     loadLevels,
+    sessionOnlyProgress: storage.sessionOnly,
     gameScreens,
     menuDemos,
     watchBackground: (game) =>

@@ -37,7 +37,10 @@ import {
   ArcillaGameTitle,
 } from '../components/ArcillaChrome';
 import { FitPieceTarget } from '../components/FitPieceTarget';
-import { GamePauseLayer } from '../components/GamePauseLayer';
+import {
+  GameHeaderActions,
+  GamePauseLayer,
+} from '../components/GamePauseLayer';
 import {
   SkiaPolygonCanvas,
   type SkiaPolygonCell,
@@ -210,7 +213,7 @@ export function fitGameScreen<TCoord extends ICoord>({
             center={<ArcillaGameTitle gameId={GAME_ID} title="FIT" />}
             right={
               <ArcillaIconButton
-                icon="⚙"
+                icon="settings"
                 label={t.navigation.settings}
                 onPress={() => navigation.navigate('Settings')}
               />
@@ -448,11 +451,7 @@ function FitGameView<TCoord extends ICoord>({
         }
         center={<ArcillaGameTitle gameId={GAME_ID} title="FIT" />}
         right={
-          <ArcillaIconButton
-            icon="⚙"
-            label={t.navigation.settings}
-            onPress={() => navigation.navigate('Settings')}
-          />
+          <GameHeaderActions controls={game.controls} navigation={navigation} />
         }
       />
       <View style={styles.hudRow}>

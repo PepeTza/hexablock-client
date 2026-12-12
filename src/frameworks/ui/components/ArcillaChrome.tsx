@@ -10,6 +10,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+// Game-icons.net, CC BY 3.0. Credits and modifications in assets/arcilla/header-icons.txt.
+import pauseIcon from '../../../../assets/arcilla/header-pause.png';
+import settingsIcon from '../../../../assets/arcilla/header-settings.png';
 import { arcillaVariantArtwork } from '../theme/arcilla-artwork';
 import {
   ARCILLA_COLORS,
@@ -39,9 +42,17 @@ export function ArcillaIconButton({
       elevated
       style={styles.iconButton}
     >
-      <Text accessible={false} style={styles.iconButtonGlyph}>
-        {icon}
-      </Text>
+      {icon === 'pause' || icon === 'settings' ? (
+        <Image
+          accessible={false}
+          source={icon === 'pause' ? pauseIcon : settingsIcon}
+          style={styles.actionIcon}
+        />
+      ) : (
+        <Text accessible={false} style={styles.iconButtonGlyph}>
+          {icon}
+        </Text>
+      )}
     </ArcillaPressable>
   );
 }
@@ -100,7 +111,7 @@ export function ArcillaGameTitle({
   const { width } = useWindowDimensions();
   const artworkWidth = Math.min(
     compact ? 114 : 218,
-    Math.max(100, width - 148),
+    Math.max(0, width - 2 * (14 + 96 + 4)),
   );
   return artwork === undefined ? (
     <ArcillaWordmark gameId={gameId} title={title} compact />
@@ -394,6 +405,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  actionIcon: { width: 22, height: 22 },
   iconButtonGlyph: {
     fontSize: 19,
     fontWeight: '700',

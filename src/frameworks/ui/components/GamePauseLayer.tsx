@@ -1,63 +1,66 @@
 import type { GameSessionControls } from '@adapters/presentation/game-session/game-session-controls';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useMessages } from '../i18n/LanguageContext';
 import type { GameScreenProps } from '../navigation/game-screen-registry';
 import { useServices } from '../services/ServicesContext';
 import { ARCILLA_COLORS, ARCILLA_GEOMETRY } from '../theme/arcilla-theme';
 
+import { ArcillaIconButton } from './ArcillaChrome';
+
+function usePauseStatus(controls: GameSessionControls) {
+  const subscribe = useCallback(
+    (listener: () => void) => controls.onPauseChange(listener),
+    [controls],
+  );
+  return useSyncExternalStore(subscribe, () => {
+    if (controls.isFinished) return 'finished';
+    return controls.isPaused ? 'paused' : 'playing';
+  });
+}
+
 interface GamePauseLayerProps extends GameScreenProps {
   readonly controls: GameSessionControls;
 }
 
-/**
- * Humble View of the pause menu, the same for every game screen (CU-06): a
- * compact Arcilla pause button while the game is in progress (or controlled via
- * the screen's header), and the warm clay modal menu while paused.
- */
+export function GameHeaderActions({
+  controls,
+  navigation,
+}: Pick<GamePauseLayerProps, 'controls' | 'navigation'>) {
+  const t = useMessages();
+  const status = usePauseStatus(controls);
+  return (
+    <View style={styles.actions}>
+      {status === 'playing' && (
+        <ArcillaIconButton
+          icon="pause"
+          label={t.pause.pause}
+          onPress={() => controls.pause()}
+        />
+      )}
+      <ArcillaIconButton
+        icon="settings"
+        label={t.navigation.settings}
+        onPress={() => navigation.navigate('Settings')}
+      />
+    </View>
+  );
+}
+
 export function GamePauseLayer({
   controls,
   navigation,
   route,
 }: GamePauseLayerProps) {
   const t = useMessages();
-  const insets = useSafeAreaInsets();
   const { watchBackground } = useServices();
-  const [paused, setPaused] = useState(controls.isPaused);
-  const [finished, setFinished] = useState(controls.isFinished);
+  const status = usePauseStatus(controls);
   const [quitting, setQuitting] = useState(false);
 
-  useEffect(
-    () =>
-      controls.onPauseChange(() => {
-        setPaused(controls.isPaused);
-        setFinished(controls.isFinished);
-      }),
-    [controls],
-  );
   useEffect(() => watchBackground(controls), [controls, watchBackground]);
 
-  if (finished) return null;
-  if (!paused) {
-    return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t.pause.pause}
-        onPress={() => controls.pause()}
-        style={({ pressed }) => [
-          styles.pauseButton,
-          { top: Math.max(insets.top + 6, 14) },
-          pressed && styles.buttonPressed,
-        ]}
-      >
-        <Text accessible={false} style={styles.pauseGlyph}>
-          ⏸
-        </Text>
-      </Pressable>
-    );
-  }
+  if (status !== 'paused') return null;
 
   function quit() {
     setQuitting(true);
@@ -113,25 +116,7 @@ export function GamePauseLayer({
 }
 
 const styles = StyleSheet.create({
-  pauseButton: {
-    position: 'absolute',
-    right: 66,
-    width: ARCILLA_GEOMETRY.minimumTouchTarget,
-    height: ARCILLA_GEOMETRY.minimumTouchTarget,
-    borderRadius: 15,
-    backgroundColor: ARCILLA_COLORS.controlFaceTop,
-    borderWidth: 1.5,
-    borderBottomWidth: 3.5,
-    borderColor: ARCILLA_COLORS.controlEdge,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 5,
-  },
-  pauseGlyph: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: ARCILLA_COLORS.contentPrimary,
-  },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   overlay: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',

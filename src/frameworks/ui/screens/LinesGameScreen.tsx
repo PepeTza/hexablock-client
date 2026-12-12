@@ -42,7 +42,10 @@ import {
   ArcillaStatPill,
   ArcillaGameTitle,
 } from '../components/ArcillaChrome';
-import { GamePauseLayer } from '../components/GamePauseLayer';
+import {
+  GameHeaderActions,
+  GamePauseLayer,
+} from '../components/GamePauseLayer';
 import {
   SkiaPolygonCanvas,
   type SkiaPolygonCell,
@@ -302,7 +305,7 @@ export function linesGameScreen<TCoord extends ICoord>({
             center={<ArcillaGameTitle gameId={GAME_ID} title="LINES" />}
             right={
               <ArcillaIconButton
-                icon="⚙"
+                icon="settings"
                 label={t.navigation.settings}
                 onPress={() => navigation.navigate('Settings')}
               />
@@ -651,11 +654,7 @@ function LinesGameView<TCoord extends ICoord>({
         }
         center={<ArcillaGameTitle gameId={GAME_ID} title="LINES" />}
         right={
-          <ArcillaIconButton
-            icon="⚙"
-            label={t.navigation.settings}
-            onPress={() => navigation.navigate('Settings')}
-          />
+          <GameHeaderActions controls={game.controls} navigation={navigation} />
         }
       />
       <View style={styles.hudRow}>

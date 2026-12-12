@@ -59,7 +59,10 @@ import {
   chipTowerTopY,
   StackCountLabel,
 } from '../components/ColorStackCell';
-import { GamePauseLayer } from '../components/GamePauseLayer';
+import {
+  GameHeaderActions,
+  GamePauseLayer,
+} from '../components/GamePauseLayer';
 import {
   SkiaPolygonCanvas,
   type SkiaPolygonCell,
@@ -249,7 +252,7 @@ export function sortGameScreen<TCoord extends ICoord>({
             center={<ArcillaGameTitle gameId={GAME_ID} title="SORT" />}
             right={
               <ArcillaIconButton
-                icon="⚙"
+                icon="settings"
                 label={t.navigation.settings}
                 onPress={() => navigation.navigate('Settings')}
               />
@@ -691,11 +694,7 @@ function SortGameView<TCoord extends ICoord>({
         }
         center={<ArcillaGameTitle gameId={GAME_ID} title="SORT" />}
         right={
-          <ArcillaIconButton
-            icon="⚙"
-            label={t.navigation.settings}
-            onPress={() => navigation.navigate('Settings')}
-          />
+          <GameHeaderActions controls={game.controls} navigation={navigation} />
         }
       />
       <View style={styles.hudContainer}>
