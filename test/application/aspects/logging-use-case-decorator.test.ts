@@ -48,6 +48,23 @@ describe('LoggingCommandServiceDecorator', () => {
       });
     });
 
+    it('should_log_only_the_described_output_when_the_description_has_no_input', async () => {
+      // Given
+      api
+        .givenTheServiceSucceeds()
+        .givenTheServiceTakesMs(40)
+        .givenTheDecoratorDescribesOnlyTheStatus();
+
+      // When
+      await api.whenItRunsAs(mode);
+
+      // Then
+      api.thenItLoggedSuccessesWith({
+        durationMs: 40,
+        output: { status: 'playing' },
+      });
+    });
+
     it('should_log_no_trace_of_the_password_or_the_token_when_the_service_succeeds_without_a_description', async () => {
       // Given
       api.givenTheCommandHasAPassword().givenTheServiceAnswersWithAToken();
@@ -81,7 +98,7 @@ describe('LoggingCommandServiceDecorator', () => {
 
       // Then
       api
-        .thenTheFailureReachesTheCaller('level missing')
+        .thenTheFailureReachesTheCaller()
         .thenItLoggedAFailureWith({ durationMs: 4, error: 'level missing' });
     });
 
@@ -114,13 +131,11 @@ describe('LoggingCommandServiceDecorator', () => {
       await api.whenItRunsAs(mode);
 
       // Then
-      api
-        .thenTheThrownErrorReachesTheCaller('raw failure')
-        .thenItLoggedAFailureWith({
-          durationMs: 8,
-          error: 'Error: raw failure',
-          input: { gameId: 'hexa-lines', move: 'place-a' },
-        });
+      api.thenTheThrownErrorReachesTheCaller().thenItLoggedAFailureWith({
+        durationMs: 8,
+        error: 'Error: raw failure',
+        input: { gameId: 'hexa-lines', move: 'place-a' },
+      });
     });
   });
 

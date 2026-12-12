@@ -9,7 +9,7 @@ import type { FakeClock } from './fake-clock';
 /** What the wrapped service does when it runs. */
 export type Script<TResult> =
   | { readonly kind: 'returns'; readonly value: TResult }
-  | { readonly kind: 'fails'; readonly message: string }
+  | { readonly kind: 'fails'; readonly error: Error }
   | { readonly kind: 'throws'; readonly thrown: unknown };
 
 /** How long a run takes: it moves the clock forward, if the test gave one. */
@@ -27,7 +27,7 @@ function play<TResult>(
     throw script.thrown;
   }
   if (script.kind === 'fails') {
-    return Either.left(new Error(script.message));
+    return Either.left(script.error);
   }
   return Either.right(script.value);
 }

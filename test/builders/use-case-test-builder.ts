@@ -7,7 +7,6 @@ import type {
 } from '@application/ports/level-repository';
 import type { ILogger } from '@application/ports/logger';
 import type { IProgressRepository } from '@application/ports/progress-repository';
-import type { ISessionProvider } from '@application/ports/session-provider';
 import type { IProgressSyncQueue } from '@application/ports/progress-sync-queue';
 import type { IScoreSubmissionQueue } from '@application/ports/score-submission-queue';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
@@ -67,14 +66,6 @@ export class FakeLevelRepository implements ILevelRepository {
       this.levelsByGame.get(gameId)?.find((level) => level.id === levelId) ??
       null;
     return Promise.resolve(found);
-  }
-}
-
-export class FakeSessionProvider implements ISessionProvider {
-  constructor(private readonly active: boolean = false) {}
-
-  hasActiveSession(): Promise<boolean> {
-    return Promise.resolve(this.active);
   }
 }
 

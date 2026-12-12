@@ -30,55 +30,70 @@ export interface LoggedResult {
   readonly token?: string;
 }
 
+type ServiceEnd = 'succeeds' | 'answers-with-a-token' | 'fails' | 'throws';
+type Description = 'none' | 'move-and-status' | 'status-only';
+
 const A_MOVE: LoggedCommand = { gameId: 'hexa-lines', move: 'place-a' };
 const A_PASSWORD = 'hunter2';
 const A_TOKEN = 'tok-123';
 
-/** Logs the move of the command and the status of the result, nothing else. */
-const DESCRIPTION: CommandLogDescription<LoggedCommand, LoggedResult> = {
-  input: (command) => ({ gameId: command.gameId, move: command.move }),
-  output: (result) => ({ status: result.status }),
+const DESCRIPTIONS: Readonly<
+  Record<
+    Description,
+    CommandLogDescription<LoggedCommand, LoggedResult> | undefined
+  >
+> = {
+  none: undefined,
+  'move-and-status': {
+    input: (command) => ({ gameId: command.gameId, move: command.move }),
+    output: (result) => ({ status: result.status }),
+  },
+  'status-only': {
+    output: (result) => ({ status: result.status }),
+  },
 };
 
 /**
- * Testing API: the logging aspect. `given` scripts what the wrapped service
- * does and how long it takes, which commands arrive and whether the decorator
- * has a description; `when` runs every command through one sync or async
- * decorator; `then` checks what the caller got and what was logged.
+ * Testing API: the logging aspect. `given` records how the wrapped service
+ * ends and how long it takes, which moves arrive, whether they carry a
+ * password and what the decorator describes; `when` builds the service and
+ * runs every move through one sync or async decorator; `then` checks what the
+ * caller got and what was logged.
  */
 export class LoggingTestAPI {
+  private serviceEnd: ServiceEnd = 'succeeds';
+  private failureMessage = '';
+  private takesMs = 0;
+  private moves: readonly LoggedCommand[] = [A_MOVE];
+  private withPassword = false;
+  private description: Description = 'none';
+  private readonly logger = new RecordingLogger();
   private script: Script<LoggedResult> = {
     kind: 'returns',
     value: { status: 'playing' },
   };
-  private takesMs = 0;
-  private commands: readonly LoggedCommand[] = [A_MOVE];
-  private description:
-    CommandLogDescription<LoggedCommand, LoggedResult> | undefined;
-  private readonly logger = new RecordingLogger();
   private outcomes: Either<Error, LoggedResult>[] = [];
   private thrown: unknown;
 
   givenTheServiceSucceeds(): this {
-    this.script = { kind: 'returns', value: { status: 'playing' } };
+    this.serviceEnd = 'succeeds';
     return this;
   }
 
   givenTheServiceAnswersWithAToken(): this {
-    this.script = {
-      kind: 'returns',
-      value: { status: 'logged-in', token: A_TOKEN },
-    };
+    this.serviceEnd = 'answers-with-a-token';
     return this;
   }
 
   givenTheServiceFails(message: string): this {
-    this.script = { kind: 'fails', message };
+    this.serviceEnd = 'fails';
+    this.failureMessage = message;
     return this;
   }
 
   givenTheServiceThrows(message: string): this {
-    this.script = { kind: 'throws', thrown: new Error(message) };
+    this.serviceEnd = 'throws';
+    this.failureMessage = message;
     return this;
   }
 
@@ -88,22 +103,29 @@ export class LoggingTestAPI {
   }
 
   givenTheCommandHasAPassword(): this {
-    this.commands = [{ ...A_MOVE, password: A_PASSWORD }];
+    this.withPassword = true;
     return this;
   }
 
   givenTheMoves(...moves: readonly LoggedCommand[]): this {
-    this.commands = moves;
+    this.moves = moves;
     return this;
   }
 
   givenTheDecoratorDescribesTheMoveAndTheStatus(): this {
-    this.description = DESCRIPTION;
+    this.description = 'move-and-status';
+    return this;
+  }
+
+  givenTheDecoratorDescribesOnlyTheStatus(): this {
+    this.description = 'status-only';
     return this;
   }
 
   async whenItRunsAs(mode: RunMode): Promise<this> {
+    this.script = this.scriptOfTheService();
     const time = { clock: new FakeClock(), takesMs: this.takesMs };
+    const description = DESCRIPTIONS[this.description];
     const decorated =
       mode === 'sync'
         ? new LoggingCommandServiceDecorator(
@@ -114,7 +136,7 @@ export class LoggingTestAPI {
             ),
             this.logger,
             time.clock,
-            this.description,
+            description,
           )
         : new AsyncLoggingCommandServiceDecorator(
             USE_CASE_NAME,
@@ -124,10 +146,13 @@ export class LoggingTestAPI {
             ),
             this.logger,
             time.clock,
-            this.description,
+            description,
           );
     try {
-      for (const command of this.commands) {
+      for (const move of this.moves) {
+        const command = this.withPassword
+          ? { ...move, password: A_PASSWORD }
+          : move;
         this.outcomes.push(await decorated.execute(command));
       }
     } catch (error) {
@@ -137,31 +162,33 @@ export class LoggingTestAPI {
   }
 
   thenTheResultIsUnchanged(): this {
-    if (this.script.kind !== 'returns') {
+    const script = this.script;
+    if (script.kind !== 'returns') {
       throw new Error('LoggingTestAPI: the service did not succeed');
     }
-    const value = this.script.value;
     expect(
       this.outcomes.map((outcome) => outcome.isRight() && outcome.value),
-    ).toEqual(this.commands.map(() => value));
+    ).toEqual(this.moves.map(() => script.value));
     return this;
   }
 
-  thenTheFailureReachesTheCaller(message: string): this {
-    expect(
-      this.outcomes.map((outcome) =>
-        outcome.fold(
-          (error) => error.message,
-          () => null,
-        ),
-      ),
-    ).toEqual([message]);
+  thenTheFailureReachesTheCaller(): this {
+    const script = this.script;
+    if (script.kind !== 'fails') {
+      throw new Error('LoggingTestAPI: the service did not fail');
+    }
+    expect(this.outcomes).toHaveLength(1);
+    expect(this.outcomes[0]?.isLeft()).toBe(true);
+    expect(this.outcomes[0]?.value).toBe(script.error);
     return this;
   }
 
-  thenTheThrownErrorReachesTheCaller(message: string): this {
-    expect(this.thrown).toBeInstanceOf(Error);
-    expect(this.thrown).toHaveProperty('message', message);
+  thenTheThrownErrorReachesTheCaller(): this {
+    const script = this.script;
+    if (script.kind !== 'throws') {
+      throw new Error('LoggingTestAPI: the service did not throw');
+    }
+    expect(this.thrown).toBe(script.thrown);
     return this;
   }
 
@@ -194,5 +221,21 @@ export class LoggingTestAPI {
     expect(logged).not.toContain('password');
     expect(logged).not.toContain(A_TOKEN);
     return this;
+  }
+
+  private scriptOfTheService(): Script<LoggedResult> {
+    switch (this.serviceEnd) {
+      case 'succeeds':
+        return { kind: 'returns', value: { status: 'playing' } };
+      case 'answers-with-a-token':
+        return {
+          kind: 'returns',
+          value: { status: 'logged-in', token: A_TOKEN },
+        };
+      case 'fails':
+        return { kind: 'fails', error: new Error(this.failureMessage) };
+      case 'throws':
+        return { kind: 'throws', thrown: new Error(this.failureMessage) };
+    }
   }
 }

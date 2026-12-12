@@ -25,7 +25,8 @@ interface EarlierQuery {
  */
 export class CachingTestAPI {
   private earlier: EarlierQuery | null = null;
-  private firstRunEnds: RunEnd = 'cacheable';
+  private firstAnswerRejected = false;
+  private firstRunFails = false;
   private clearedSince = false;
   private cachesEveryAnswer = false;
   private useCase = new SequenceCommandService([]);
@@ -37,12 +38,12 @@ export class CachingTestAPI {
   }
 
   givenTheFirstAnswerIsRejectedByThePolicy(): this {
-    this.firstRunEnds = 'not-cacheable';
+    this.firstAnswerRejected = true;
     return this;
   }
 
   givenTheFirstRunFails(): this {
-    this.firstRunEnds = 'fails';
+    this.firstRunFails = true;
     return this;
   }
 
@@ -58,7 +59,7 @@ export class CachingTestAPI {
 
   async whenTheQueryRuns(query: string): Promise<this> {
     const clock = new FakeClock();
-    this.useCase = new SequenceCommandService([this.firstRunEnds]);
+    this.useCase = new SequenceCommandService([this.firstRunEnd()]);
     const cache = new AsyncCachingCommandServiceDecorator<string, CachedAnswer>(
       this.useCase,
       clock,
@@ -91,5 +92,10 @@ export class CachingTestAPI {
       ),
     ).toBe(run);
     return this;
+  }
+
+  private firstRunEnd(): RunEnd {
+    if (this.firstRunFails) return 'fails';
+    return this.firstAnswerRejected ? 'not-cacheable' : 'cacheable';
   }
 }

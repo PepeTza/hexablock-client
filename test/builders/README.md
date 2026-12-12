@@ -55,8 +55,9 @@ level, in order), `FakeClock`, and `ScriptedCommandService` /
 `ScriptedAsyncCommandService` (a wrapped service that returns, fails or
 throws, and can take time on a `FakeClock`).
 
-`test/application/use-cases/use-case.test.ts` is the one test without a
-Testing API: it is a type test. Its `@ts-expect-error` guards that a
+`test/application/use-cases/use-case.test.ts` is the one deliberate
+exception: it is a type test, so it keeps `new`, `expect` and Arrange /
+Act / Assert comments. Its `@ts-expect-error` guards that a
 `CommandService` takes only two generics (D-23), and `npm run typecheck`,
 not Jest, is what checks it.
 
