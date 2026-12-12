@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { LoginUseCase } from '@application/use-cases/login';
 import { createHexFitLevelValidator } from '@domain/variants/hexa-fit/hex-fit-level-validator';
 import type { ComponentProps } from 'react';
@@ -28,6 +34,7 @@ function renderPanel(
   request = vi.fn<typeof fetch>(),
   sortLevelEditorFor?: ComponentProps<typeof App>['sortLevelEditorFor'],
   fitLevelEditorFor?: ComponentProps<typeof App>['fitLevelEditorFor'],
+  sessions = new MemorySessionStore(),
 ) {
   render(
     <App
@@ -37,10 +44,11 @@ function renderPanel(
         new LoginUseCase(
           new HttpAuthService(apiBaseUrl, request),
           ['admin'],
-          new MemorySessionStore(),
+          sessions,
           { publish: () => undefined },
         )
       }
+      signOut={() => sessions.clear()}
     />,
   );
   return request;
@@ -214,5 +222,24 @@ describe('App', () => {
     // Assert
     expect(screen.queryByText(/cells/)).toBeNull();
     expect(screen.getByLabelText<HTMLInputElement>('Password').value).toBe('');
+  });
+
+  it('should_clear_the_saved_session_when_the_admin_signs_out', async () => {
+    // Arrange
+    const sessions = new MemorySessionStore();
+    renderPanel(
+      vi.fn<typeof fetch>().mockResolvedValue(loginResponse('admin')),
+      undefined,
+      undefined,
+      sessions,
+    );
+    submit();
+    const signOut = await screen.findByRole('button', { name: 'Sign out' });
+
+    // Act
+    fireEvent.click(signOut);
+
+    // Assert
+    await waitFor(async () => expect(await sessions.load()).toBeNull());
   });
 });

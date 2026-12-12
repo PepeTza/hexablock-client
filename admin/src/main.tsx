@@ -56,7 +56,7 @@ function withAspects<TCommand, TResult>(
   );
 }
 
-/** Where the login saves the admin session. */
+/** Where the login saves the admin session; sign-out clears it. */
 const sessions = new MemorySessionStore();
 // Nothing logged: the credentials and the session hold secrets.
 const login = withAspects(
@@ -83,6 +83,7 @@ createRoot(root).render(
   <StrictMode>
     <App
       login={login}
+      signOut={() => sessions.clear()}
       seedSettingsFor={({ accessToken }) => {
         const repository = new HttpSeedConfigRepository(apiUrl, accessToken);
         return {
