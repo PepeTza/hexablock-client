@@ -113,9 +113,10 @@ export function App({
               className="btn-secondary"
               onClick={() => {
                 // The screen leaves the session first, so a failing store
-                // never keeps the admin signed in.
+                // never keeps the admin signed in nor leaves an unhandled
+                // rejection.
                 setSession(null);
-                void signOut();
+                void signOut().catch(() => undefined);
               }}
             >
               Sign out
