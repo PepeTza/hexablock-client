@@ -26,8 +26,8 @@ export class ApplyMoveTestAPI {
   private output: ApplyMoveOutput | undefined;
   private colourOutput: ApplyMoveOutput | undefined;
 
+  /** Names the starting condition; the board is empty unless a given says so. */
   givenAnEmptyBoard(): this {
-    this.cellTaken = false;
     return this;
   }
 
@@ -42,24 +42,12 @@ export class ApplyMoveTestAPI {
   }
 
   whenANumberIsPlaced(value: number): this {
-    this.placedValue = value;
-    const game = GameSessionMother.aNumberGame({ radius: this.radius });
-    if (this.cellTaken) {
-      game.applyMove({ cell: THE_CELL, value: A_TAKEN_CELL_VALUE });
-      game.resolutionDone();
-    }
-    this.output = this.unwrap(
-      new ApplyMoveUseCase<PlaceNumber>().execute({
-        gameId: 'a-number-game',
-        engine: game,
-        move: { cell: THE_CELL, value },
-      }),
-    );
+    this.playANumber(value);
     return this;
   }
 
   whenANumberGameAndAColourGameEachPlayAMove(value: number): this {
-    this.whenANumberIsPlaced(value);
+    this.playANumber(value);
     this.colourOutput = this.unwrap(
       new ApplyMoveUseCase<PlaceColour>().execute({
         gameId: 'a-colour-game',
@@ -116,6 +104,22 @@ export class ApplyMoveTestAPI {
   thenTheColourGameScores(score: number): this {
     expect(this.colourOutput?.state.score).toBe(score);
     return this;
+  }
+
+  private playANumber(value: number): void {
+    this.placedValue = value;
+    const game = GameSessionMother.aNumberGame({ radius: this.radius });
+    if (this.cellTaken) {
+      game.applyMove({ cell: THE_CELL, value: A_TAKEN_CELL_VALUE });
+      game.resolutionDone();
+    }
+    this.output = this.unwrap(
+      new ApplyMoveUseCase<PlaceNumber>().execute({
+        gameId: 'a-number-game',
+        engine: game,
+        move: { cell: THE_CELL, value },
+      }),
+    );
   }
 
   private state(): GameState {

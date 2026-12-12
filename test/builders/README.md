@@ -34,7 +34,7 @@ Every test is built from three levels, each with one responsibility:
 | [`finish-game/`](./finish-game/) | `FinishGameTestAPI` (Fit, Lines and Sort decided by their real progress model) | `FinishedGameMother` | `test/application/use-cases/finish-game.test.ts`, `fit-game/` |
 | [`fit-game/`](./fit-game/) | `FitGameTestAPI`, `FitScoringTestAPI`, `FitLevelValidatorTestAPI`, `FitVariantFactoryTestAPI` | `FitGameMother` (both geometries), `FitLevelMother` | `test/domain/variants/hexa-fit/fit-game.test.ts` |
 | [`game-commands/`](./game-commands/) | `ApplyMoveTestAPI`, `MoveHistoryTestAPI` (undo and redo) | `GameSessionMother` from `game-session/` | `test/application/use-cases/apply-move.test.ts`, `undo-move.test.ts`, `redo-move.test.ts` |
-| [`game-session/`](./game-session/) | `GameSessionTestAPI`, `DealingGameTestAPI`, `GameRulesTestAPI`, `PlayClockTestAPI` | `GameSessionMother` (test variants in `test-variants.ts`) | `test/domain/engine/game/*.test.ts`, `test/domain/engine/pieces/piece-source.test.ts` |
+| [`game-session/`](./game-session/) | `GameSessionTestAPI`, `DealingGameTestAPI`, `GameRulesTestAPI`, `PlayClockTestAPI` | `GameSessionMother` (test variants in `test-variants.ts`) | `test/domain/engine/game/*.test.ts`, `test/domain/engine/pieces/piece-source.test.ts`, `game-commands/`, `pause-on-background/` |
 | [`game-result/`](./game-result/) | `GameResultTestAPI` | `GameResultMother` | `test/adapters/presentation/game-result/game-result-presenter.test.ts` |
 | [`hex-geometry/`](./hex-geometry/) | `HexGeometryTestAPI` | `HexGeometryMother` | `test/domain/engine/hex/hex-geometry.test.ts` |
 | [`level-builder/`](./level-builder/) | `LevelBuilderTestAPI` | `LevelDataMother` | `test/domain/content/level-builder.test.ts`, `fit-game/` |
@@ -44,7 +44,7 @@ Every test is built from three levels, each with one responsibility:
 | [`pause-on-background/`](./pause-on-background/) | `PauseOnBackgroundTestAPI` | `GameSessionMother` from `game-session/` | `test/application/use-cases/pause-on-background.test.ts` |
 | [`piece-catalog/`](./piece-catalog/) | `PieceCatalogTestAPI` | `PieceCatalogMother` | `test/domain/engine/pieces/piece-catalog.test.ts`, `test/domain/engine/hex/hex-piece-catalog.test.ts` |
 | [`piece-source/`](./piece-source/) | `PieceSourceTestAPI` | `PieceSourceMother` | `test/domain/engine/pieces/piece-source.test.ts` |
-| [`player-progress/`](./player-progress/) | `PlayerProgressTestAPI` | `PlayerProgressMother` | `test/domain/progress/player-progress.test.ts`, `finish-game/`, `merge-game/`, `lines-game/`, `fit-game/` |
+| [`player-progress/`](./player-progress/) | `PlayerProgressTestAPI` | `PlayerProgressMother` | `test/domain/progress/player-progress.test.ts`, `finish-game/`, `merge-game/`, `lines-game/`, `fit-game/`, `start-game/` |
 | [`retry/`](./retry/) | `RetryTestAPI` (fakes `DrainingCommandService`, `RecordingDelay`) | — | `test/application/aspects/retry-decorator.test.ts` |
 | [`sort-game/`](./sort-game/) | `SortGameTestAPI`, `SortCascadeTestAPI`, `SortScoringTestAPI`, `SortLevelValidatorTestAPI`, `SortProgressTestAPI`, `SortVariantFactoryTestAPI` | `SortGameMother` (both geometries), `SortBoardMother`, `ColorStackMother`, `SortLevelMother` | `test/domain/variants/hexa-sort/sort-game.test.ts`, `ColorStackMother` also via `hexa-sort-test-builder.ts` |
 | [`start-game/`](./start-game/) | `StartGameTestAPI` (fake `RecordingVariantFactory`) | `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/start-game.test.ts` |
@@ -80,3 +80,8 @@ adapters migration moves them to `sort-game/` and
 with `sort-game/`. `sort-variant-factory-test-builder.ts` only re-exports
 the Sort level that `load-level.test.ts` and `composition-root.test.ts`
 still read; it goes away with the application and frameworks migration.
+
+`game-session-test-builder.ts` stays only for `aPaintSession`, `paint` and
+`RecordingFinishGame` (presenter and frameworks tests), and re-exports
+`FakeAppActivity` from `fakes/` for `composition-root.test.ts`; those
+migrations remove it.

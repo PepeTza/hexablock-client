@@ -116,7 +116,7 @@ export class StartGameTestAPI {
   }
 
   thenItStartsWithoutASeed(): this {
-    return this.thenItStartsWithTheSeedValue(null);
+    return this.expectSeed(null);
   }
 
   thenItStartsWithoutALevel(): this {
@@ -148,7 +148,7 @@ export class StartGameTestAPI {
     return this;
   }
 
-  private thenItStartsWithTheSeedValue(seed: number | null): this {
+  private expectSeed(seed: number | null): this {
     expect(this.started().seed).toBe(seed);
     expect(this.gamesStarted().map((start) => start.seed)).toEqual([seed]);
     return this;

@@ -20,8 +20,8 @@ export class PauseOnBackgroundTestAPI {
   private readonly activity = new FakeAppActivity();
   private game: NumberGame | undefined;
 
+  /** Names the starting condition: every scenario plays a game in progress. */
   givenAGameInProgress(): this {
-    this.wentToTheBackground = false;
     return this;
   }
 

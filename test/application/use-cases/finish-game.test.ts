@@ -188,8 +188,8 @@ describe('FinishGameUseCase', () => {
     });
   });
 
-  describe('a Hexa Fit level is won (real progress model)', () => {
-    it('should_save_three_stars_and_unlock_the_next_level_when_a_fit_level_is_won_at_the_three_star_score', async () => {
+  describe('a Hexa Fit level is won', () => {
+    it('should_save_three_stars_and_unlock_the_next_level_when_the_fit_score_reaches_three_stars', async () => {
       // Given
       const api = new FinishGameTestAPI().givenAFitLevelWasWonWithAScoreOf(800);
 
@@ -205,7 +205,7 @@ describe('FinishGameUseCase', () => {
     });
   });
 
-  describe('a Hexa Lines game ends (real progress model)', () => {
+  describe('a Hexa Lines game ends', () => {
     it('should_save_the_new_high_score_when_a_lines_game_beats_it', async () => {
       // Given
       const api = new FinishGameTestAPI()
