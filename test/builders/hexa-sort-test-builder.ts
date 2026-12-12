@@ -7,20 +7,14 @@ import {
   type SortGameViewModel,
 } from '@adapters/presentation/hexa-sort/sort-game-presenter';
 import { BoardShape } from '@domain/engine/board/board-shape';
-import type { MoveResult } from '@domain/engine/game/session-states';
 import type { IBoardGeometry } from '@domain/engine/geometry/board-geometry';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import { HexCoord } from '@domain/engine/hex/hex-coord';
 import { HexGeometry } from '@domain/engine/hex/hex-geometry';
-import type { GameOutcome } from '@domain/engine/events/domain-event';
 import type { FinishedGameSummary } from '@domain/progress/progress-model';
 import type { ColorStack } from '@domain/variants/hexa-sort/color-stack';
 import { createHexSortGame } from '@domain/variants/hexa-sort/hex-sort-game';
-import {
-  createSortGame,
-  summarizeSortGame,
-  type SortGameState,
-} from '@domain/variants/hexa-sort/sort-game';
+import { createSortGame } from '@domain/variants/hexa-sort/sort-game';
 import { DEFAULT_CLEAR_AT } from '@domain/variants/hexa-sort/sort-rules';
 import type { SortTrayConfig } from '@domain/variants/hexa-sort/sort-stack-source';
 import { LineSquareGeometry, SquareCoord } from './square-geometry';
@@ -98,77 +92,10 @@ export class HexaSortScenario<TCoord extends ICoord> {
   }
 }
 
-type HexSortSession = ReturnType<typeof createHexSortGame>;
-
-/** Testing API handle for a hexagonal Hexa Sort session (domain level). */
-export class SortGameScenario {
-  constructor(
-    private readonly game: HexSortSession,
-    private readonly deal: TrayDeal,
-  ) {}
-
-  /** The first stack the tray dealt, the one the first move places. */
-  get firstTray(): ColorStack {
-    return this.deal.first;
-  }
-
-  /** The stack the tray deals after the first one. */
-  get nextTray(): ColorStack {
-    return this.deal.second;
-  }
-
-  get colors(): number {
-    return this.deal.colors;
-  }
-
-  /** The lowest stack the tray can deal (the level's `minHeight`). */
-  get minTrayHeight(): number {
-    return this.deal.minHeight;
-  }
-
-  get state(): SortGameState {
-    return this.game.state;
-  }
-
-  get status(): string {
-    return this.game.status;
-  }
-
-  get outcome(): GameOutcome | null {
-    return this.game.outcome;
-  }
-
-  get boardSize(): number {
-    return this.game.board.shape.size;
-  }
-
-  /** The chips on `cell`, bottom to top, or `undefined` when it is empty. */
-  stackOn(cell: HexCoord): readonly number[] | undefined {
-    return this.game.board.cellAt(cell)?.chips;
-  }
-
-  isEmpty(cell: HexCoord): boolean {
-    return this.game.board.isEmpty(cell);
-  }
-
-  whenPlacing(cell: HexCoord): MoveResult {
-    return this.game.applyMove({ cell });
-  }
-
-  whenTheCascadeWasShown(): void {
-    this.game.resolutionDone();
-  }
-
-  whenSummarizing(levelId: string, durationMs: number) {
-    return summarizeSortGame(this.game, levelId, durationMs);
-  }
-}
-
 /**
  * Builder (Testing API, Clean Architecture Ch. 28 & Khorikov Ch. 3): sets up
  * a Hexa Sort game in ubiquitous language, hiding the setup, the seeded tray
- * and the finish-game stub. `build()` plays it behind its presenter,
- * `buildGame()` as the domain session.
+ * and the finish-game stub. `build()` plays it behind its presenter.
  */
 export class HexaSortTestBuilder {
   private seed = 7;
@@ -318,20 +245,6 @@ export class HexaSortTestBuilder {
       }),
       stub.calls,
     );
-  }
-
-  /** The domain session itself, on a hexagonal board of the given radius. */
-  buildGame(): SortGameScenario {
-    const seed = this.resolvedSeed();
-    const deal = this.dealOf(seed);
-    const game = createHexSortGame(seed, {
-      radius: this.radius,
-      blocked: this.blocked,
-      initialStacks: this.stacksFor(deal),
-      tray: this.tray,
-      goalTarget: this.goalTarget,
-    });
-    return new SortGameScenario(game, deal);
   }
 
   private stacksFor(deal: TrayDeal) {
