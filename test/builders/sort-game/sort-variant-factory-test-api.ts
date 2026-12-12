@@ -16,6 +16,18 @@ type SortGame = ReturnType<SortVariantFactory['createEngine']>;
 const SEED = 7;
 
 /**
+ * What `A_SORT_SPEC` puts on the board, written out on purpose instead of
+ * read from the spec, so a broken reading cannot pass by reading nothing.
+ */
+const THE_LEVEL_STACKS = [
+  { cell: new HexCoord(0, -2), chips: [0, 0, 1] },
+  { cell: new HexCoord(0, 2), chips: [1, 1] },
+];
+const THE_LEVEL_BLOCKED_CELL = new HexCoord(0, 0);
+/** The 19 cells of the hexagon of radius 2, but the blocked one. */
+const THE_LEVEL_FREE_CELLS = 18;
+
+/**
  * Testing API: Hexa Sort's Abstract Factory (CU-01, CU-07, RN-25). `given`
  * records the bundled levels or a broken level; `when` creates the factory
  * with them and starts a level (with or without a seed, or a level with no
@@ -27,7 +39,7 @@ export class SortVariantFactoryTestAPI {
   private withoutGoals = false;
 
   private created: SortVariantFactory | null = null;
-  private started: { level: LevelDefinition; game: SortGame } | null = null;
+  private started: SortGame | null = null;
   private error: unknown = null;
   private unlocked: { readonly id: string | null } | null = null;
 
@@ -37,7 +49,7 @@ export class SortVariantFactoryTestAPI {
     return this;
   }
 
-  givenTheLevelAsksForNoGoals(): this {
+  givenALevelWithZeroGoals(): this {
     this.withoutGoals = true;
     return this;
   }
@@ -89,19 +101,18 @@ export class SortVariantFactoryTestAPI {
     return this;
   }
 
-  /** The level's stacks and blocked cells on a board of radius 2. */
+  /** The board of `A_SORT_SPEC`, written out: its stacks and blocked cell. */
   thenTheGameIsTheLevel(): this {
     if (this.started === null)
       throw new Error(
         `SortVariantFactoryTestAPI: no level started (${String(this.error)})`,
       );
-    const { level, game } = this.started;
-    const blocked = cellsOf(level.spec.blocked);
-    for (const cell of blocked) expect(game.board.contains(cell)).toBe(false);
-    for (const { cell, chips } of stacksOf(level.spec.initialStacks)) {
-      expect(game.board.cellAt(cell)?.chips).toEqual(chips);
+    const { board } = this.started;
+    for (const { cell, chips } of THE_LEVEL_STACKS) {
+      expect(board.cellAt(cell)?.chips).toEqual(chips);
     }
-    expect(game.board.shape.size).toBe(19 - blocked.length);
+    expect(board.contains(THE_LEVEL_BLOCKED_CELL)).toBe(false);
+    expect(board.shape.size).toBe(THE_LEVEL_FREE_CELLS);
     return this;
   }
 
@@ -145,10 +156,7 @@ export class SortVariantFactoryTestAPI {
 
   private start(level: LevelDefinition, seed: number | null): this {
     try {
-      this.started = {
-        level,
-        game: this.factory().createEngine({ seed, level }),
-      };
+      this.started = this.factory().createEngine({ seed, level });
     } catch (error) {
       this.error = error;
     }
@@ -187,24 +195,4 @@ function idOf(order: BundledOrder): string {
   if (typeof id !== 'string')
     throw new Error('SortVariantFactoryTestAPI: a bundled level has no id');
   return id;
-}
-
-function cellsOf(value: unknown): HexCoord[] {
-  return (Array.isArray(value) ? value : []).flatMap((cell: unknown) =>
-    isRecord(cell) && typeof cell.q === 'number' && typeof cell.r === 'number'
-      ? [new HexCoord(cell.q, cell.r)]
-      : [],
-  );
-}
-
-function stacksOf(value: unknown): { cell: HexCoord; chips: unknown }[] {
-  return (Array.isArray(value) ? value : []).flatMap((stack: unknown) => {
-    if (!isRecord(stack)) return [];
-    const [cell] = cellsOf([stack.cell]);
-    return cell === undefined ? [] : [{ cell, chips: stack.chips }];
-  });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

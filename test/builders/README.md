@@ -56,4 +56,6 @@ then, do not add new flat files.
 `square-geometry.ts` for the presenter, UI and Merge line tests: the
 adapters migration moves them to `sort-game/` and
 `board/square-grid-geometry.ts`, then deletes both. Write new Sort tests
-with `sort-game/`.
+with `sort-game/`. `sort-variant-factory-test-builder.ts` only re-exports
+the Sort level that `load-level.test.ts` and `composition-root.test.ts`
+still read; it goes away with the application and frameworks migration.
