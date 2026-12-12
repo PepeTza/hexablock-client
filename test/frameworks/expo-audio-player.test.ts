@@ -49,6 +49,47 @@ function flushMicrotasks(): Promise<void> {
 }
 
 describe('ExpoAudioPlayer', () => {
+  it('warms only gameplay cues and reuses delayed effects at the current volume', async () => {
+    const created: FakeNativeAudioHandle[] = [];
+    const player = new ExpoAudioPlayer(() =>
+      Promise.resolve((source) => {
+        const handle = new FakeNativeAudioHandle(source);
+        created.push(handle);
+        return handle;
+      }),
+    );
+    player.applySettings(
+      anAudioSettings({ soundEffectsEnabled: true, effectsVolume: 25 }),
+    );
+    await flushMicrotasks();
+    expect(created).toHaveLength(7);
+    player.playEffect('victory');
+    await flushMicrotasks();
+    expect(created).toHaveLength(8);
+    expect(created[7]?.volume).toBe(0.25);
+    player.playEffect('victory');
+    await flushMicrotasks();
+    expect(created[7]?.playCount).toBe(2);
+    for (const cue of [
+      'defeat',
+      'new-record',
+      'star-one',
+      'star-two',
+      'star-three',
+      'combo-piano-1',
+      'combo-piano-2',
+      'combo-piano-3',
+      'combo-piano-4',
+      'combo-piano-5',
+      'combo-piano-6',
+    ] as const)
+      player.playEffect(cue);
+    await flushMicrotasks();
+    expect(created).toHaveLength(19);
+    player.dispose();
+    expect(created.every((handle) => handle.removed)).toBe(true);
+  });
+
   it('should_loop_music_and_mute_or_pause_according_to_settings', async () => {
     // Arrange
     const created: FakeNativeAudioHandle[] = [];
@@ -66,7 +107,7 @@ describe('ExpoAudioPlayer', () => {
     );
     await flushMicrotasks();
     const music = created[0];
-    const effects = created.slice(1);
+    expect(created).toHaveLength(1);
     const playedWhileOn = music?.playing;
 
     player.applySettings(
@@ -74,7 +115,8 @@ describe('ExpoAudioPlayer', () => {
     );
 
     // Assert
-    expect(created).toHaveLength(19);
+    const effects = created.slice(1);
+    expect(effects).toHaveLength(6);
     expect(playedWhileOn).toBe(true);
     expect(music?.loop).toBe(true);
     expect(music?.muted).toBe(true);
@@ -189,13 +231,12 @@ describe('ExpoAudioPlayer', () => {
     player.playEffect('star-one');
     player.playEffect('star-two');
     await flushMicrotasks();
-    expect(created.slice(4, 7).map((handle) => handle.playCount)).toEqual([
-      1, 1, 0,
-    ]);
+    expect(created.slice(7).map((handle) => handle.playCount)).toEqual([1, 1]);
     player.applySettings(anAudioSettings({ soundEffectsEnabled: false }));
     player.playEffect('star-three');
     await flushMicrotasks();
-    expect(created[6]?.playCount).toBe(0);
+    expect(created).toHaveLength(9);
+    expect(created.slice(7).map((handle) => handle.playCount)).toEqual([1, 1]);
     player.dispose();
   });
 

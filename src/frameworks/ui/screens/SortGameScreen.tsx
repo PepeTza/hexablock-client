@@ -27,7 +27,13 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, {
   useAnimatedStyle,
@@ -53,6 +59,7 @@ import {
 } from '../components/ArcillaChrome';
 import {
   buildSortPlayAreaPolygons,
+  sortCanvasOffset,
   ChipStack,
   type StackCornersAt,
   chipColor,
@@ -318,6 +325,7 @@ function SortGameView<TCoord extends ICoord>({
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(GAME_ID);
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
   const reducedMotion = usePrefersReducedMotion();
   const { boardMotionStyle, triggerPlace, triggerReject } =
     useBoardFeedbackMotion();
@@ -770,7 +778,11 @@ function SortGameView<TCoord extends ICoord>({
               .sort((a, b) => a.center.y - b.center.y);
             // Bleed around the play area prevents clipping the dragged tower
             // when crossing the top row or edges of the board.
-            const canvasBleed = cellSize * 2 + headroom;
+            const bleed = sortCanvasOffset(
+              windowWidth,
+              playWidth,
+              cellSize * 2 + headroom,
+            );
             const { cells: canvasCells, floatingCells } =
               buildSortPlayAreaPolygons({
                 boardCells: cellsTopToBottom.map(({ chips, center }) => ({
@@ -782,7 +794,7 @@ function SortGameView<TCoord extends ICoord>({
                 cellSize,
                 draggingTray,
                 cornersAt,
-                offset: { x: canvasBleed, y: canvasBleed },
+                offset: bleed,
               });
 
             resolveDrop.current = (delta) => {
@@ -806,8 +818,8 @@ function SortGameView<TCoord extends ICoord>({
                       corners: projection
                         .cornersOf(hover.coord, ARCILLA_GEOMETRY.tileScale)
                         .map(({ x, y }) => ({
-                          x: x + boardLeft + canvasBleed,
-                          y: y + canvasBleed,
+                          x: x + boardLeft + bleed.x,
+                          y: y + bleed.y,
                         })),
                       color: hover.open ? '#E9C57199' : '#A9362F44',
                       edgeColor: hover.open
@@ -832,14 +844,11 @@ function SortGameView<TCoord extends ICoord>({
                 />
                 <View
                   pointerEvents="none"
-                  style={[
-                    styles.cell,
-                    { left: -canvasBleed, top: -canvasBleed },
-                  ]}
+                  style={[styles.cell, { left: -bleed.x, top: -bleed.y }]}
                 >
                   <SkiaPolygonCanvas
-                    width={playWidth + canvasBleed * 2}
-                    height={playHeight + canvasBleed * 2}
+                    width={playWidth + bleed.x * 2}
+                    height={playHeight + bleed.y * 2}
                     cells={targetCells}
                     floatingCells={floatingCells}
                     dragX={dragX}

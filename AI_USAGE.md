@@ -2687,3 +2687,6 @@ Assisted with Merge labels, map lifecycle and fallback for unavailable browser s
 
 ### 2026-12-12 — Arcilla performance phase 1 (Codex)
 Codex derived 720 px previews and lossless front frames from the existing WebPs, converted audio to MP3, implemented progressive loading and updated web startup and tests. An initial preload fetched CanvasKit twice in WebKit. Local request tracing caught this and verified the corrected single fetch. WebKit on Windows reported storage errors. Safari and native playback still require device testing.
+
+### 2026-12-12 — Android profiling and optimizations (Codex)
+Codex measured Android frame and memory counters, staged native audio effects, combined level map drawing and bounded the Sort canvas. Expo Go initialized seven players instead of nineteen. Lower graphics memory did not establish fewer late frames. Tested on Android 16 and local Chromium/WebKit. The installed APK predates these follow-up changes.

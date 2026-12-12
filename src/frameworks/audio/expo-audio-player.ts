@@ -30,6 +30,7 @@ import starTwoSound from '../../../assets/sounds/star-two.mp3';
 import starThreeSound from '../../../assets/sounds/star-three.mp3';
 import victorySound from '../../../assets/sounds/victory.mp3';
 
+import { initialCues } from './initial-cues';
 import { createWebEffects } from './web-effects';
 
 /** Minimal player handle used by `ExpoAudioPlayer`, injectable in tests. */
@@ -90,6 +91,7 @@ export class ExpoAudioPlayer implements IAudioPlayer {
   private disposed = false;
   private initPromise: Promise<void> | null = null;
   private readonly webEffects = createWebEffects(EFFECT_SOURCES);
+  private effectFactory: CreateNativeAudioPlayer | null = null;
   private musicPlayer: NativeAudioHandle | null = null;
   private readonly effectPlayers = new Map<AudioEffectCue, NativeAudioHandle>();
 
@@ -150,11 +152,7 @@ export class ExpoAudioPlayer implements IAudioPlayer {
     }
     try {
       this.musicPlayer = createPlayer(musicTrack);
-      if (this.webEffects === null) {
-        for (const [cue, source] of EFFECT_SOURCES) {
-          this.effectPlayers.set(cue, createPlayer(source));
-        }
-      }
+      if (this.webEffects === null) this.effectFactory = createPlayer;
       if (this.disposed) {
         this.releaseHandles();
       }
@@ -177,6 +175,9 @@ export class ExpoAudioPlayer implements IAudioPlayer {
         this.musicPlayer.pause();
       }
     }
+    if (this.effectsAudible && this.effectFactory) {
+      for (const cue of initialCues) this.effectFor(cue);
+    }
     for (const player of this.effectPlayers.values()) {
       const muted = !this.settings.soundEffectsEnabled;
       if (player.muted !== muted) player.muted = muted;
@@ -192,8 +193,23 @@ export class ExpoAudioPlayer implements IAudioPlayer {
     );
   }
 
+  private effectFor(cue: AudioEffectCue): NativeAudioHandle | undefined {
+    const existing = this.effectPlayers.get(cue);
+    if (existing || !this.effectFactory) return existing;
+    const source = EFFECT_SOURCES.get(cue);
+    if (source === undefined) return undefined;
+    try {
+      const player = this.effectFactory(source);
+      this.effectPlayers.set(cue, player);
+      return player;
+    } catch {
+      // A failed effect must not interrupt music or other effects.
+      return undefined;
+    }
+  }
+
   private triggerCue(cue: AudioEffectCue): void {
-    const player = this.effectPlayers.get(cue);
+    const player = this.effectFor(cue);
     if (player === undefined) return;
     void player
       .seekTo(0)
@@ -207,6 +223,7 @@ export class ExpoAudioPlayer implements IAudioPlayer {
   }
 
   private releaseHandles(): void {
+    this.effectFactory = null;
     this.musicPlayer?.remove();
     this.musicPlayer = null;
     for (const player of this.effectPlayers.values()) {

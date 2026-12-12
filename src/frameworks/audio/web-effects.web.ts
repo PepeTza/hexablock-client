@@ -4,14 +4,7 @@ import type { AudioEffectCue } from '@application/ports/audio-player';
 
 import type { WebEffects } from './web-effects';
 
-const initialCues: AudioEffectCue[] = [
-  'move',
-  'fit-place',
-  'merge-pop',
-  'sort-chip-low',
-  'sort-chip-mid',
-  'sort-chip-high',
-];
+import { initialCues } from './initial-cues';
 
 const unlockEvents = [
   'pointerdown',

@@ -1,6 +1,7 @@
 import type { BoardPoint } from '@adapters/presentation/board/board-projection';
 import {
   buildSortPlayAreaPolygons,
+  sortCanvasOffset,
   chipColor,
   chipStackPolygons,
   chipTowerTopY,
@@ -220,4 +221,9 @@ describe('ColorStackCell polygons', () => {
       '#111111',
     ]);
   });
+});
+
+it('keeps tower height and trims invisible horizontal margins on phones', () => {
+  expect(sortCanvasOffset(360, 320, 90)).toEqual({ x: 32, y: 90 });
+  expect(sortCanvasOffset(1024, 480, 90)).toEqual({ x: 90, y: 90 });
 });

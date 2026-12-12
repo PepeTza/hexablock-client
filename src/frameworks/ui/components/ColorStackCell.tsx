@@ -111,6 +111,16 @@ export interface SortPlayAreaPolygons {
   readonly floatingCells: readonly SkiaPolygonCell[];
 }
 
+/** The centred board only needs the visible side margins plus room for feedback motion. */
+export function sortCanvasOffset(
+  windowWidth: number,
+  playWidth: number,
+  bleed: number,
+): BoardPoint {
+  const visibleMargin = Math.max(0, (windowWidth - playWidth) / 2);
+  return { x: Math.min(bleed, Math.ceil(visibleMargin) + 12), y: bleed };
+}
+
 /**
  * Composes every polygon for Hexa Sort's board and tray in painter's
  * order: all board cell bases first, then board stacks (in caller order),

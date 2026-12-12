@@ -31,7 +31,7 @@ import {
   ArcillaWordmark,
 } from '../components/ArcillaChrome';
 import {
-  SkiaPolygonCanvas,
+  buildPolygonLayers,
   type SkiaPolygonCell,
 } from '../components/SkiaPolygonCanvas';
 import { useLanguage, useMessages } from '../i18n/LanguageContext';
@@ -194,6 +194,9 @@ export function LevelSelectionView({
     selection.levels,
   ]);
 
+  // Draw the path and tiles on one surface, in that order.
+  const nodeLayers = useMemo(() => buildPolygonLayers(nodeCells), [nodeCells]);
+
   const summary = showStars
     ? t.levels.starsEarned(selection.totalStars)
     : t.levels.levelsCompleted(
@@ -317,21 +320,10 @@ export function LevelSelectionView({
                 strokeWidth={8}
                 strokeCap="round"
               />
+              {nodeLayers.map(({ path, color }, index) => (
+                <Path key={index} path={path} color={color} />
+              ))}
             </Canvas>
-
-            <View
-              pointerEvents="none"
-              style={[
-                styles.pathLayer,
-                { width: mapLayout.width, height: mapLayout.height },
-              ]}
-            >
-              <SkiaPolygonCanvas
-                width={mapLayout.width}
-                height={mapLayout.height}
-                cells={nodeCells}
-              />
-            </View>
 
             {selection.levels.map((item, index) => {
               const coord = mapLayout.nodes[index];
