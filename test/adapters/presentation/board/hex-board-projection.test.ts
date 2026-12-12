@@ -1,92 +1,97 @@
-import { BoardShape } from '@domain/engine/board/board-shape';
-import { HexCoord } from '@domain/engine/hex/hex-coord';
-import { HexGeometry } from '@domain/engine/hex/hex-geometry';
-
-import { HexBoardProjection } from '@adapters/presentation/board/hex-board-projection';
+import { HexBoardProjectionTestAPI } from '@test/builders/board-drawing/hex-board-projection-test-api';
 
 describe('HexBoardProjection', () => {
+  let api: HexBoardProjectionTestAPI;
+
+  beforeEach(() => {
+    api = new HexBoardProjectionTestAPI();
+  });
+
   it('should_return_pointy_top_vertices_when_projecting_a_cell', () => {
-    // Arrange
-    const projection = new HexBoardProjection({ x: 10, y: 20 }, 8);
-    const coord = new HexCoord(1, 2);
-    const center = projection.centerOf(coord);
+    // Given (D-21)
+    api.givenTheOriginAt(10, 20).givenACellSizeOf(8);
 
-    // Act
-    const corners = projection.cornersOf(coord);
-    const scaled = projection.cornersOf(coord, 0.5);
+    // When
+    api.whenTheCornersOfTheCellAreProjected(1, 2);
 
-    // Assert
-    expect(corners).toHaveLength(6);
-    expect(scaled[2]?.y).toBeCloseTo(center.y + 4);
-    const halfWidth = 4 * Math.sqrt(3);
-    const offsets = [
-      [halfWidth, -4],
-      [halfWidth, 4],
-      [0, 8],
-      [-halfWidth, 4],
-      [-halfWidth, -4],
-      [0, -8],
-    ];
-    corners.forEach(({ x, y }, index) => {
-      const [dx = 0, dy = 0] = offsets[index] ?? [];
-      expect(x - center.x).toBeCloseTo(dx);
-      expect(y - center.y).toBeCloseTo(dy);
-    });
+    // Then
+    api.thenTheCornersArePointyTop();
+  });
+
+  it('should_shrink_a_cells_corners_when_a_scale_is_given', () => {
+    // Given
+    api.givenTheOriginAt(10, 20).givenACellSizeOf(8);
+
+    // When
+    api.whenTheCornersOfTheCellAreProjected(1, 2, 0.5);
+
+    // Then: half the cell size.
+    api.thenTheBottomCornerIsBelowTheCentreBy(4).thenEveryCornerIsAt(4);
   });
 
   it('should_scale_vertices_when_projecting_around_a_custom_center', () => {
-    // Arrange
-    const projection = new HexBoardProjection({ x: 10, y: 20 }, 12);
-    const center = { x: 3, y: -7 };
+    // Given
+    api.givenTheOriginAt(10, 20).givenACellSizeOf(12);
 
-    // Act
-    const corners = projection.cornersAt(center, 0.5);
+    // When
+    api.whenCornersAreProjectedAround(3, -7, 0.5);
 
-    // Assert
-    expect(corners).toHaveLength(6);
-    expect(corners[2]?.x).toBeCloseTo(3);
-    expect(corners[2]?.y).toBeCloseTo(-1);
-    for (const corner of corners) {
-      expect(Math.hypot(corner.x - center.x, corner.y - center.y)).toBeCloseTo(
-        6,
-      );
-    }
+    // Then
+    api.thenTheBottomCornerIsBelowTheCentreBy(6).thenEveryCornerIsAt(6);
   });
 
   it('should_round_trip_when_projecting_all_61_board_cells', () => {
-    // Arrange
-    const shape = BoardShape.ofRadius(new HexGeometry(), 4);
-    const projection = new HexBoardProjection({ x: 143, y: 185 }, 26);
+    // Given
+    api.givenTheOriginAt(143, 185).givenACellSizeOf(26);
 
-    // Act
-    const roundTrips = shape.coords.map((coord) =>
-      projection.coordAt(projection.centerOf(coord)),
-    );
+    // When
+    api.whenEveryCellOfABoardOfRadiusIsReadBack(4);
 
-    // Assert
-    expect(roundTrips).toEqual(shape.coords);
-    expect(roundTrips).toHaveLength(61);
+    // Then
+    api.thenEveryCellIsFoundAgain(61);
   });
 
   it('should_choose_the_adjacent_cell_when_the_pointer_is_past_the_boundary', () => {
-    // Arrange
-    const projection = new HexBoardProjection({ x: 0, y: 0 }, 20);
+    // Given
+    api.givenACellSizeOf(20);
 
-    // Act
-    const coord = projection.coordAt({ x: 19, y: 0 });
+    // When
+    api.whenThePointerIsAt(19, 0);
 
-    // Assert
-    expect(coord).toEqual(new HexCoord(1, 0));
+    // Then
+    api.thenThePointerIsOnTheCell(1, 0);
+  });
+
+  it('should_find_the_cell_when_the_pointer_is_near_its_lower_edge', () => {
+    // Given: the row is the coordinate the pointer is least sure of.
+    api.givenACellSizeOf(20);
+
+    // When
+    api.whenThePointerIsAt(44, 45);
+
+    // Then
+    api.thenThePointerIsOnTheCell(1, 1);
+  });
+
+  it('should_find_the_cell_when_the_pointer_is_near_its_west_edge', () => {
+    // Given: the column is the coordinate the pointer is least sure of.
+    api.givenACellSizeOf(20);
+
+    // When
+    api.whenThePointerIsAt(35, 31);
+
+    // Then
+    api.thenThePointerIsOnTheCell(1, 1);
   });
 
   it('should_reject_a_non_positive_cell_size_when_constructed', () => {
-    // Arrange
-    const origin = { x: 0, y: 0 };
+    // Given
+    api.givenACellSizeOf(0);
 
-    // Act
-    const construct = () => new HexBoardProjection(origin, 0);
+    // When
+    api.whenTheProjectionIsBuilt();
 
-    // Assert
-    expect(construct).toThrow(RangeError);
+    // Then
+    api.thenItIsRefusedWith(RangeError);
   });
 });

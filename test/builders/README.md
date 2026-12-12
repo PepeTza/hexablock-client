@@ -29,8 +29,10 @@ Every test is built from three levels, each with one responsibility:
 | [`auth-session/`](./auth-session/) | `WebAuthSessionTestAPI` | `AuthSessionMother` | `test/frameworks/web-auth-session-store.test.ts`, `account/`, `leaderboard/`, `score-submission/`, `progress-sync/`, `outbox-queues/`, `http-api/` |
 | [`authorization/`](./authorization/) | `AuthorizationTestAPI` (fake `RecordingCommandService`) | — | `test/application/aspects/authorization-decorator.test.ts` |
 | [`board/`](./board/) | `BoardTestAPI` | `BoardMother` (3D cube geometry in `cube-geometry.ts`; two-cell line geometry shared by Lines and Fit in `two-cell-geometry.ts`; 3 x 3 square grid for Sort in `square-grid-geometry.ts`) | `test/domain/engine/board/board.test.ts` |
+| [`board-drawing/`](./board-drawing/) | `BoardLayoutTestAPI`, `ChipTowerTestAPI`, `HexBoardProjectionTestAPI`, `HexSwipeTestAPI` (helpers only the UI calls; see below) | `ScreenMother` | `test/adapters/presentation/board/*.test.ts`, `test/adapters/presentation/hexa-merge/hex-swipe-direction.test.ts` |
 | [`caching/`](./caching/) | `CachingTestAPI` (fake `SequenceCommandService`) | — | `test/application/aspects/caching-decorator.test.ts` |
 | [`coalescing/`](./coalescing/) | `CoalescingTestAPI` (fake `GatedCommandService`) | — | `test/application/aspects/coalescing-decorator.test.ts` |
+| [`demo-replay/`](./demo-replay/) | `DemoReplayTestAPI` (and `playThrough`, which plays a whole demo) | `GameSessionMother` from `game-session/` | `test/adapters/presentation/demo/demo-replay.test.ts` |
 | [`content-refresh/`](./content-refresh/) | `RefreshContentTestAPI` (fakes `ScriptedLevelCatalogApi`, `ScriptedSeedConfigApi`, `InMemorySeedConfigStore`, `ListValidator` in `content-servers.ts`) | `LevelDataMother` from `level-builder/` | `test/application/use-cases/refresh-content.test.ts` |
 | [`either/`](./either/) | `EitherTestAPI` | — | `test/application/common/either.test.ts` |
 | [`event-bus/`](./event-bus/) | `EventBusTestAPI` | — | `test/adapters/events/in-memory-event-bus.test.ts` |
@@ -38,7 +40,7 @@ Every test is built from three levels, each with one responsibility:
 | [`finish-game/`](./finish-game/) | `FinishGameTestAPI` (Fit, Lines and Sort decided by their real progress model) | `FinishedGameMother` | `test/application/use-cases/finish-game.test.ts`, `fit-game/`, `outbox-queues/` |
 | [`fit-game/`](./fit-game/) | `FitGameTestAPI`, `FitScoringTestAPI`, `FitLevelValidatorTestAPI`, `FitVariantFactoryTestAPI` | `FitGameMother` (both geometries), `FitLevelMother` | `test/domain/variants/hexa-fit/fit-game.test.ts` |
 | [`game-commands/`](./game-commands/) | `ApplyMoveTestAPI`, `MoveHistoryTestAPI` (undo and redo) | `GameSessionMother` from `game-session/` | `test/application/use-cases/apply-move.test.ts`, `undo-move.test.ts`, `redo-move.test.ts` |
-| [`game-session/`](./game-session/) | `GameSessionTestAPI`, `DealingGameTestAPI`, `GameRulesTestAPI`, `PlayClockTestAPI` | `GameSessionMother` (test variants in `test-variants.ts`) | `test/domain/engine/game/*.test.ts`, `test/domain/engine/pieces/piece-source.test.ts`, `game-commands/`, `pause-on-background/` |
+| [`game-session/`](./game-session/) | `GameSessionTestAPI`, `DealingGameTestAPI`, `GameRulesTestAPI`, `PlayClockTestAPI` | `GameSessionMother` (test variants in `test-variants.ts`) | `test/domain/engine/game/*.test.ts`, `test/domain/engine/pieces/piece-source.test.ts`, `game-commands/`, `pause-on-background/`, `demo-replay/`, `session-controls/` |
 | [`game-result/`](./game-result/) | `GameResultTestAPI` | `GameResultMother` | `test/adapters/presentation/game-result/game-result-presenter.test.ts` |
 | [`hex-geometry/`](./hex-geometry/) | `HexGeometryTestAPI` | `HexGeometryMother` | `test/domain/engine/hex/hex-geometry.test.ts` |
 | [`http-api/`](./http-api/) | `HttpAdapterTestAPI` (base) and `AuthHttpTestAPI`, `LeaderboardHttpTestAPI`, `LevelCatalogHttpTestAPI`, `ProgressHttpTestAPI`, `ScoreHttpTestAPI`, `SeedConfigHttpTestAPI` (fake `RecordingHttpServer` instead of `fetch`) | `AuthSessionMother`, `LeaderboardTableMother`, `LevelDataMother`, `PlayerProgressMother`, `PendingScoreMother` | `test/adapters/http/*.test.ts` |
@@ -61,6 +63,7 @@ Every test is built from three levels, each with one responsibility:
 | [`retry/`](./retry/) | `RetryTestAPI` (fakes `DrainingCommandService`, `RecordingDelay`) | — | `test/application/aspects/retry-decorator.test.ts` |
 | [`score-submission/`](./score-submission/) | `SubmitPendingScoresTestAPI` (the outbox is the in-memory `InMemoryPendingScoreStore` adapter of `src/`) | `PendingScoreMother` | `test/application/use-cases/submit-pending-scores.test.ts`, `account/`, `http-api/`, `local-database/` |
 | [`seed-settings/`](./seed-settings/) | `LoadFixedSeedTestAPI`, `SaveSeedConfigTestAPI`, `LoadSeedConfigsTestAPI` (fake `InMemoryAdminSeedConfigRepository`) | `SeedVariantMother` | `test/application/use-cases/load-fixed-seed.test.ts`, `seed-settings.test.ts` |
+| [`session-controls/`](./session-controls/) | `GameSessionControlsTestAPI` (fake `RecordingFinishGame`) | `GameSessionMother` from `game-session/` | `test/adapters/presentation/game-session/game-session-controls.test.ts` |
 | [`sort-game/`](./sort-game/) | `SortGameTestAPI`, `SortCascadeTestAPI`, `SortScoringTestAPI`, `SortLevelValidatorTestAPI`, `SortProgressTestAPI`, `SortVariantFactoryTestAPI` | `SortGameMother` (both geometries), `SortBoardMother`, `ColorStackMother`, `SortLevelMother` | `test/domain/variants/hexa-sort/sort-game.test.ts`, `ColorStackMother` also via `hexa-sort-test-builder.ts` |
 | [`start-game/`](./start-game/) | `StartGameTestAPI` (fake `RecordingVariantFactory`) | `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/start-game.test.ts` |
 | [`unexpected-error/`](./unexpected-error/) | `UnexpectedErrorTestAPI` | — | `test/application/common/unexpected-error.test.ts` |
@@ -73,7 +76,7 @@ state a `given` records into the stored session.
 Shared fakes in [`fakes/`](./fakes/): `InMemoryProgressRepository` (it can
 hold progress saved before the test, and fail loading, saving or erasing),
 `InMemoryLevelRepository` (summaries or whole levels), `InMemoryLevelStore`,
-`InMemorySeedConfigRepository`, `FakeAppActivity`,
+`InMemorySeedConfigRepository`, `FakeAppActivity`, `RecordingFinishGame`,
 `InMemoryAuthSessionStore`, `InMemoryPendingProgressSyncs`,
 `InMemoryScoreServer` and `InMemoryProgressServer` (they answer only the
 account's token; the progress server merges like the real one and can hold
@@ -96,6 +99,12 @@ exception: it is a type test, so it keeps `new`, `expect` and Arrange /
 Act / Assert comments. Its `@ts-expect-error` guards that a
 `CommandService` takes only two generics (D-23), and `npm run typecheck`,
 not Jest, is what checks it.
+
+The presentation helpers that only the UI calls (`fitBoard`,
+`chipTowerLayers`, `HexBoardProjection`, `resolveHexSwipeDirection`) are
+another exception: no presenter goes through them and UI components have
+no tests, so each keeps its own three-level suite in `board-drawing/`
+instead of being tested through a presenter.
 
 The SQLite adapter suites check a refusal by the text of its message
 (`thenItFailsNaming` in `local-database/`): the adapters throw plain
@@ -125,10 +134,11 @@ the frameworks migration removes both.
 `language-test-builder.ts` stay for the presenter and frameworks tests;
 write new use case tests with `audio-settings/` and `language/`.
 
-`game-session-test-builder.ts` stays only for `aPaintSession`, `paint` and
-`RecordingFinishGame` (presenter and frameworks tests), and re-exports
-`FakeAppActivity` from `fakes/` for `composition-root.test.ts`; those
-migrations remove it.
+`game-session-test-builder.ts` only re-exports `FakeClock`,
+`FakeAppActivity` and `RecordingFinishGame` from `fakes/` for the presenter
+and `composition-root.test.ts` tests, and `demo-test-builder.ts` only
+re-exports `playThrough` from `demo-replay/` for the latter; those
+migrations remove both.
 
 `auth-test-builder.ts`, `logout-test-builder.ts`, `score-test-builder.ts`
 and `progress-sync-test-builder.ts` keep only what the presenter, adapter
