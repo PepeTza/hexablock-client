@@ -1,6 +1,5 @@
 import { InMemoryPendingScoreStore } from '@adapters/persistence/in-memory-pending-score-store';
 import type { Either } from '@application/common/either';
-import type { PendingScore } from '@application/ports/pending-score-store';
 import type { ScoreSubmissionResult } from '@application/ports/score-api';
 import {
   type SubmitPendingScoresReport,
@@ -15,9 +14,7 @@ import {
 import { InMemoryAuthSessionStore } from '../fakes/in-memory-auth-session-store';
 import { InMemoryScoreServer } from '../fakes/in-memory-score-server';
 import { RecordingLogger } from '../fakes/recording-logger';
-import { PendingScoreMother } from './pending-score-mother';
-
-type Owner = 'player' | 'another-account';
+import { type Owner, PendingScoreMother } from './pending-score-mother';
 
 /**
  * Testing API: the outbox sends the queued scores (CU-13). `given` records
@@ -84,7 +81,9 @@ export class SubmitPendingScoresTestAPI {
   /** The queued scores of these owners are still waiting, in order. */
   async thenTheOutboxHolds(...owners: Owner[]): Promise<this> {
     this.theReport();
-    expect(await this.pending.list()).toEqual(owners.map(scoreOf));
+    expect(await this.pending.list()).toEqual(
+      owners.map((owner) => PendingScoreMother.ownedBy(owner)),
+    );
     return this;
   }
 
@@ -118,7 +117,8 @@ export class SubmitPendingScoresTestAPI {
 
   private async theUseCase(): Promise<SubmitPendingScoresUseCase> {
     if (this.useCase !== undefined) return this.useCase;
-    for (const owner of this.owners) await this.pending.add(scoreOf(owner));
+    for (const owner of this.owners)
+      await this.pending.add(PendingScoreMother.ownedBy(owner));
     const account = AuthSessionMother.aPlayer();
     this.server = new InMemoryScoreServer(account.accessToken, this.answers);
     this.useCase = new SubmitPendingScoresUseCase({
@@ -153,10 +153,4 @@ export class SubmitPendingScoresTestAPI {
     }
     return this.server;
   }
-}
-
-function scoreOf(owner: Owner): PendingScore {
-  return owner === 'player'
-    ? PendingScoreMother.aScoreOfThePlayer()
-    : PendingScoreMother.aScoreOfAnotherAccount();
 }

@@ -26,7 +26,7 @@ Every test is built from three levels, each with one responsibility:
 | --- | --- | --- | --- |
 | [`account/`](./account/) | `LoginTestAPI`, `RegisterUserTestAPI`, `LogoutTestAPI` (fake `RecordingAuthServer`; logout runs the real score submission and progress sync against the server fakes) | `AuthSessionMother` from `auth-session/`, `PendingScoreMother` from `score-submission/`, `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/login.test.ts`, `register-user.test.ts`, `logout.test.ts` |
 | [`audio-settings/`](./audio-settings/) | `LoadAudioSettingsTestAPI`, `UpdateAudioSettingsTestAPI` (fakes `InMemoryAudioSettingsStore`, `RecordingAudioPlayer` in `audio-fakes.ts`) | — | `test/application/use-cases/load-audio-settings.test.ts`, `update-audio-settings.test.ts` |
-| [`auth-session/`](./auth-session/) | `WebAuthSessionTestAPI` (`NOW`, the moment account tests happen at; `storedSessionFor` in `session-state.ts`) | `AuthSessionMother` | `test/frameworks/web-auth-session-store.test.ts`, `account/`, `leaderboard/`, `score-submission/`, `progress-sync/` |
+| [`auth-session/`](./auth-session/) | `WebAuthSessionTestAPI` | `AuthSessionMother` | `test/frameworks/web-auth-session-store.test.ts`, `account/`, `leaderboard/`, `score-submission/`, `progress-sync/` |
 | [`authorization/`](./authorization/) | `AuthorizationTestAPI` (fake `RecordingCommandService`) | — | `test/application/aspects/authorization-decorator.test.ts` |
 | [`board/`](./board/) | `BoardTestAPI` | `BoardMother` (3D cube geometry in `cube-geometry.ts`; two-cell line geometry shared by Lines and Fit in `two-cell-geometry.ts`; 3 x 3 square grid for Sort in `square-grid-geometry.ts`) | `test/domain/engine/board/board.test.ts` |
 | [`caching/`](./caching/) | `CachingTestAPI` (fake `SequenceCommandService`) | — | `test/application/aspects/caching-decorator.test.ts` |
@@ -53,7 +53,7 @@ Every test is built from three levels, each with one responsibility:
 | [`piece-source/`](./piece-source/) | `PieceSourceTestAPI` | `PieceSourceMother` | `test/domain/engine/pieces/piece-source.test.ts` |
 | [`player-progress/`](./player-progress/) | `PlayerProgressTestAPI` | `PlayerProgressMother` | `test/domain/progress/player-progress.test.ts`, `finish-game/`, `merge-game/`, `lines-game/`, `fit-game/`, `start-game/`, `level-selection/`, `progress-summary/` |
 | [`progress-summary/`](./progress-summary/) | `LoadProgressSummaryTestAPI` | `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/load-progress-summary.test.ts` |
-| [`progress-sync/`](./progress-sync/) | `SyncProgressTestAPI`, `PullProgressTestAPI` (fake `RecordingSync`) | `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/sync-progress.test.ts`, `pull-progress.test.ts` |
+| [`progress-sync/`](./progress-sync/) | `SyncProgressTestAPI`, `PullProgressTestAPI` (fake `RecordingSync`) | `PlayerProgressMother` from `player-progress/`, `AuthSessionMother` from `auth-session/` | `test/application/use-cases/sync-progress.test.ts`, `pull-progress.test.ts` |
 | [`retry/`](./retry/) | `RetryTestAPI` (fakes `DrainingCommandService`, `RecordingDelay`) | — | `test/application/aspects/retry-decorator.test.ts` |
 | [`score-submission/`](./score-submission/) | `SubmitPendingScoresTestAPI` (the outbox is the in-memory `InMemoryPendingScoreStore` adapter of `src/`) | `PendingScoreMother` | `test/application/use-cases/submit-pending-scores.test.ts`, `account/` |
 | [`seed-settings/`](./seed-settings/) | `LoadFixedSeedTestAPI`, `SaveSeedConfigTestAPI`, `LoadSeedConfigsTestAPI` (fake `InMemoryAdminSeedConfigRepository`) | `SeedVariantMother` | `test/application/use-cases/load-fixed-seed.test.ts`, `seed-settings.test.ts` |
@@ -61,6 +61,10 @@ Every test is built from three levels, each with one responsibility:
 | [`start-game/`](./start-game/) | `StartGameTestAPI` (fake `RecordingVariantFactory`) | `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/start-game.test.ts` |
 | [`unexpected-error/`](./unexpected-error/) | `UnexpectedErrorTestAPI` | — | `test/application/common/unexpected-error.test.ts` |
 | [`variant-registry/`](./variant-registry/) | `VariantRegistryTestAPI` | `VariantFactoryMother` | `test/domain/engine/game/variant-factory.test.ts` |
+
+`auth-session/` also holds `NOW`, the moment every account test happens
+at, and `storedSessionFor` (`session-state.ts`), which turns the session
+state a `given` records into the stored session.
 
 Shared fakes in [`fakes/`](./fakes/): `InMemoryProgressRepository` (it can
 hold progress saved before the test, and fail loading, saving or erasing),
@@ -109,10 +113,11 @@ write new use case tests with `audio-settings/` and `language/`.
 `FakeAppActivity` from `fakes/` for `composition-root.test.ts`; those
 migrations remove it.
 
-`auth-test-builder.ts`, `logout-test-builder.ts`,
-`leaderboard-test-builder.ts`, `score-test-builder.ts`,
-`progress-sync-test-builder.ts` and `progress-test-builder.ts` keep only
-what the presenter, adapter and `composition-root.test.ts` tests read;
-`auth-test-builder.ts` re-exports `NOW` from `auth-session/`. Write new
+`auth-test-builder.ts`, `logout-test-builder.ts` and
+`progress-sync-test-builder.ts` keep only what the presenter, adapter and
+`composition-root.test.ts` tests read; `auth-test-builder.ts` re-exports
+`NOW` from `auth-session/`. `leaderboard-test-builder.ts`,
+`score-test-builder.ts` and `progress-test-builder.ts` are kept as they
+are: those tests read all of them. Write new
 account, leaderboard, score and sync tests with `account/`, `leaderboard/`,
 `score-submission/` and `progress-sync/`.

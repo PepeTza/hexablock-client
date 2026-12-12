@@ -5,15 +5,10 @@ import type { PendingScore } from '@application/ports/pending-score-store';
 import type { ScoreSubmissionResult } from '@application/ports/score-api';
 import { LogoutUseCase } from '@application/use-cases/logout';
 import { SubmitPendingScoresUseCase } from '@application/use-cases/submit-pending-scores';
-import { SyncProgressUseCase } from '@application/use-cases/sync-progress';
 
 import { aSession, FakeAuthSessionStore, NOW } from './auth-test-builder';
-import {
-  FakePendingProgressSyncStore,
-  FakeProgressApi,
-} from './progress-sync-test-builder';
 import { aPendingScore, FakeScoreApi } from './score-test-builder';
-import { FakeLogger, FakeProgressRepository } from './use-case-test-builder';
+import { FakeLogger } from './use-case-test-builder';
 
 /**
  * Builder: a phone where an account is about to log out (CU-11, RN-42), as
@@ -48,43 +43,25 @@ export class LogoutScenarioBuilder {
     const sessions = new FakeAuthSessionStore(this.session);
     const scores = new InMemoryPendingScoreStore();
     for (const score of this.scores) await scores.add(score);
-    const syncs = new FakePendingProgressSyncStore();
-    const progress = new FakeProgressRepository([]);
     const scoreApi = new FakeScoreApi([
       this.online
         ? 'accepted'
         : ('retry-later' satisfies ScoreSubmissionResult),
     ]);
-    const progressApi = new FakeProgressApi();
-    if (!this.online)
-      progressApi.pushAnswer = () => ({ status: 'retry-later' });
-    const clock = { now: () => NOW };
-    const logger = new FakeLogger();
-    const sendQueued = [
-      new SubmitPendingScoresUseCase({
-        pending: scores,
-        api: scoreApi,
-        sessions,
-        clock,
-        logger,
-      }),
-      new SyncProgressUseCase({
-        pending: syncs,
-        progress,
-        api: progressApi,
-        sessions,
-        clock,
-        logger,
-      }),
-    ];
     const logout = new LogoutUseCase({
       sessions,
-      sendQueued,
-      localData: this.failingErase
-        ? [scores, syncs, new FailingErase()]
-        : [scores, syncs, progress],
+      sendQueued: [
+        new SubmitPendingScoresUseCase({
+          pending: scores,
+          api: scoreApi,
+          sessions,
+          clock: { now: () => NOW },
+          logger: new FakeLogger(),
+        }),
+      ],
+      localData: this.failingErase ? [scores, new FailingErase()] : [scores],
     });
-    return { logout, sessions, scores, syncs, progress, scoreApi, progressApi };
+    return { logout, sessions, scores };
   }
 }
 

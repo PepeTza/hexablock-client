@@ -26,9 +26,11 @@ import {
   PlayerProgressMother,
   type SavedLevel,
 } from '../player-progress/player-progress-mother';
+import {
+  ANOTHER_ACCOUNT_ID,
+  type Owner,
+} from '../score-submission/pending-score-mother';
 import { RecordingSync } from './recording-sync';
-
-type Owner = 'player' | 'another-account';
 
 /** One variant waiting in the sync outbox, and whose it is. */
 export interface QueuedEntry {
@@ -40,8 +42,6 @@ export interface QueuedEntry {
 type Progress =
   | { readonly gameId: 'hexa-lines'; readonly highScore: number }
   | { readonly gameId: 'hexa-fit'; readonly levels: readonly SavedLevel[] };
-
-const ANOTHER_ACCOUNT = 'user-2';
 
 /**
  * Shared part of the progress sync scenarios (CU-11, CU-12): the progress on
@@ -278,7 +278,9 @@ function progressOf(progress: Progress): PlayerProgress {
 function entryOf({ owner, gameId }: QueuedEntry) {
   return {
     userId:
-      owner === 'player' ? AuthSessionMother.aPlayer().userId : ANOTHER_ACCOUNT,
+      owner === 'player'
+        ? AuthSessionMother.aPlayer().userId
+        : ANOTHER_ACCOUNT_ID,
     gameId,
   };
 }

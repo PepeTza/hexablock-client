@@ -2,6 +2,12 @@ import type { PendingScore } from '@application/ports/pending-score-store';
 
 import { AuthSessionMother, NOW } from '../auth-session/auth-session-mother';
 
+/** Whose a queued item is: the logged-in player's or another account's. */
+export type Owner = 'player' | 'another-account';
+
+/** The account the tests leave data of on the same phone. */
+export const ANOTHER_ACCOUNT_ID = 'user-2';
+
 interface BuildData {
   readonly sessionId: string;
   readonly userId: string;
@@ -25,8 +31,14 @@ export class PendingScoreMother {
   static aScoreOfAnotherAccount(): PendingScore {
     return PendingScoreMother.build({
       sessionId: 'other-score',
-      userId: 'user-2',
+      userId: ANOTHER_ACCOUNT_ID,
     });
+  }
+
+  static ownedBy(owner: Owner): PendingScore {
+    return owner === 'player'
+      ? PendingScoreMother.aScoreOfThePlayer()
+      : PendingScoreMother.aScoreOfAnotherAccount();
   }
 
   private static build(data: BuildData): PendingScore {

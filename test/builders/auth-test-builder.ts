@@ -43,7 +43,6 @@ export class FakeAuthService implements IAuthService, IAccountRegistration {
       status: 'authenticated',
       session: aSession(),
     },
-    private readonly registerResult: RegisterResult = loginResult,
   ) {}
 
   login(): Promise<LoginResult> {
@@ -51,7 +50,7 @@ export class FakeAuthService implements IAuthService, IAccountRegistration {
   }
 
   register(): Promise<RegisterResult> {
-    return Promise.resolve(this.registerResult);
+    return Promise.resolve(this.loginResult);
   }
 }
 

@@ -78,6 +78,11 @@ abstract class AccountFormTestAPI<TName extends string> {
   }
 
   thenTheServerAnswerIsForwarded(): this {
+    if (this.refusal === null) {
+      throw new Error(
+        `${this.constructor.name}: give the server's refusal in a given…() first`,
+      );
+    }
     expect(this.theResult()).toEqual({ status: this.refusal });
     return this;
   }

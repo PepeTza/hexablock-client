@@ -1,7 +1,7 @@
 import type { LeaderboardTable } from '@application/ports/leaderboard-api';
 import type { GameId } from '@domain/progress/player-progress';
 
-import { NOW } from '../auth-session/auth-session-mother';
+import { AuthSessionMother, NOW } from '../auth-session/auth-session-mother';
 
 interface BuildData {
   readonly gameId: GameId;
@@ -35,7 +35,7 @@ export class LeaderboardTableMother {
         { rank: 1, username: 'ana', score: 15230, achievedAt: NOW - 3600_000 },
         {
           rank: 2,
-          username: 'test_player',
+          username: AuthSessionMother.aPlayer().username,
           score: 8120,
           achievedAt: NOW - 1800_000,
         },
