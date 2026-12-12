@@ -3,16 +3,25 @@ import type { ScoreSubmissionResult } from '@application/ports/score-api';
 
 import { AuthSessionMother } from '../auth-session/auth-session-mother';
 import { PendingScoreMother } from '../score-submission/pending-score-mother';
-import { BASE_URL, HttpAdapterTestAPI } from './http-adapter-test-api';
+import {
+  BASE_URL,
+  type ContractAnswer,
+  HttpAdapterTestAPI,
+} from './http-adapter-test-api';
 
 /**
- * Testing API: `HttpScoreApi` (`POST /scores`). `when` sends the player's
- * queued score of `PendingScoreMother` with the player's token.
+ * Testing API: `HttpScoreApi` (`POST /scores`). The server answers only with
+ * a status; `when` sends the player's queued score of `PendingScoreMother`
+ * with the player's token.
  */
 export class ScoreHttpTestAPI extends HttpAdapterTestAPI<ScoreSubmissionResult> {
+  constructor() {
+    super({ kind: 'status', status: 201 });
+  }
+
   whenTheScoreIsSent(): Promise<this> {
-    return this.call(() =>
-      new HttpScoreApi(BASE_URL, this.server.request).submit(
+    return this.call((request) =>
+      new HttpScoreApi(BASE_URL, request).submit(
         PendingScoreMother.aScoreOfThePlayer(),
         AuthSessionMother.aPlayer().accessToken,
       ),
@@ -37,5 +46,9 @@ export class ScoreHttpTestAPI extends HttpAdapterTestAPI<ScoreSubmissionResult> 
   thenTheAnswerIs(result: ScoreSubmissionResult): this {
     expect(this.theResult()).toBe(result);
     return this;
+  }
+
+  protected contractOf(answer: never): ContractAnswer {
+    return answer;
   }
 }

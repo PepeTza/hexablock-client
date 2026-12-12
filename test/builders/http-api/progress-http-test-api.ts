@@ -10,7 +10,12 @@ import {
   PlayerProgressMother,
   type SavedLevel,
 } from '../player-progress/player-progress-mother';
-import { BASE_URL, HttpAdapterTestAPI } from './http-adapter-test-api';
+import {
+  BASE_URL,
+  type ContractAnswer,
+  HttpAdapterTestAPI,
+  type Request,
+} from './http-adapter-test-api';
 
 /** A level as the progress contract writes it: completed levels only, `null` for no stars. */
 export interface ContractLevel {
@@ -19,19 +24,37 @@ export interface ContractLevel {
   readonly stars: number | null;
 }
 
+type ProgressAnswer =
+  | { readonly merges: readonly ContractLevel[] }
+  | { readonly holds: readonly ContractLevel[] }
+  | 'another-game'
+  | 'unreadable-answer'
+  | 'unreadable-list';
+
 const GAME = 'hexa-sort';
+
+/** The server's high score in its answers; these tests read only the levels. */
+const SERVER_BEST_SCORE = 0;
+
+/** When the server last changed the progress; the adapter ignores it. */
+const SERVER_UPDATED_AT = '2026-11-29T10:00:00Z';
 
 /**
  * Testing API: `HttpProgressApi` (`PUT /progress/{gameId}`, `GET /progress`)
- * for Hexa Sort progress. `given` sets what the server answers in the
- * contract's shape; `when` pushes the phone's progress, built by
- * `PlayerProgressMother`, or pulls the account's; `then` checks the request
- * and the progress the adapter turned the answer into.
+ * for Hexa Sort progress. `given` records what the server answers; `when`
+ * pushes the phone's progress, built by `PlayerProgressMother`, or pulls the
+ * account's; `then` checks the request and the progress the adapter turned
+ * the answer into.
  */
 export class ProgressHttpTestAPI extends HttpAdapterTestAPI<
-  ProgressPushResult | ProgressPullResult
+  ProgressPushResult | ProgressPullResult,
+  ProgressAnswer
 > {
   private highScore = 0;
+
+  constructor() {
+    super({ kind: 'sends', answer: { merges: [] } });
+  }
 
   givenTheHighScoreOnThePhone(highScore: number): this {
     this.highScore = highScore;
@@ -39,35 +62,28 @@ export class ProgressHttpTestAPI extends HttpAdapterTestAPI<
   }
 
   givenTheServerMerges(...levels: ContractLevel[]): this {
-    this.server.answering(200, progressContract(GAME, levels));
-    return this;
+    return this.givenTheServerSends({ merges: levels });
   }
 
   givenTheServerMergesAnotherGame(): this {
-    this.server.answering(200, progressContract('hexa-fit', []));
-    return this;
+    return this.givenTheServerSends('another-game');
   }
 
   givenAnUnreadableAnswer(): this {
-    this.server.answering(200, { gameId: GAME, levels: 'none' });
-    return this;
+    return this.givenTheServerSends('unreadable-answer');
   }
 
   givenTheAccountProgressOnTheServer(...levels: ContractLevel[]): this {
-    this.server.answering(200, { progress: [progressContract(GAME, levels)] });
-    return this;
+    return this.givenTheServerSends({ holds: levels });
   }
 
   givenAnUnreadableProgressList(): this {
-    this.server.answering(200, {
-      progress: [{ gameId: GAME, levels: 'none' }],
-    });
-    return this;
+    return this.givenTheServerSends('unreadable-list');
   }
 
   whenThePhonePushes(...levels: SavedLevel[]): Promise<this> {
-    return this.call(() =>
-      this.adapter().push(
+    return this.call((request) =>
+      this.adapter(request).push(
         PlayerProgressMother.withTheLevels(levels, {
           gameId: GAME,
           highScore: this.highScore,
@@ -78,7 +94,7 @@ export class ProgressHttpTestAPI extends HttpAdapterTestAPI<
   }
 
   whenTheAccountProgressIsPulled(): Promise<this> {
-    return this.call(() => this.adapter().pull(this.token()));
+    return this.call((request) => this.adapter(request).pull(this.token()));
   }
 
   thenTheMergedProgressIs(...levels: SavedLevel[]): this {
@@ -102,8 +118,26 @@ export class ProgressHttpTestAPI extends HttpAdapterTestAPI<
     return this;
   }
 
-  private adapter(): HttpProgressApi {
-    return new HttpProgressApi(BASE_URL, this.server.request);
+  protected contractOf(answer: ProgressAnswer): ContractAnswer {
+    if (answer === 'another-game')
+      return { status: 200, body: progressContract('hexa-fit', []) };
+    if (answer === 'unreadable-answer')
+      return { status: 200, body: { gameId: GAME, levels: 'none' } };
+    if (answer === 'unreadable-list')
+      return {
+        status: 200,
+        body: { progress: [{ gameId: GAME, levels: 'none' }] },
+      };
+    if ('holds' in answer)
+      return {
+        status: 200,
+        body: { progress: [progressContract(GAME, answer.holds)] },
+      };
+    return { status: 200, body: progressContract(GAME, answer.merges) };
+  }
+
+  private adapter(request: Request): HttpProgressApi {
+    return new HttpProgressApi(BASE_URL, request);
   }
 
   private token(): string {
@@ -116,5 +150,10 @@ function sortProgress(levels: readonly SavedLevel[]): PlayerProgress {
 }
 
 function progressContract(gameId: string, levels: readonly ContractLevel[]) {
-  return { gameId, bestScore: 0, levels, updatedAt: '2026-11-29T10:00:00Z' };
+  return {
+    gameId,
+    bestScore: SERVER_BEST_SCORE,
+    levels,
+    updatedAt: SERVER_UPDATED_AT,
+  };
 }

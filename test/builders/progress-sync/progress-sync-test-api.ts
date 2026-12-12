@@ -22,6 +22,7 @@ import {
 } from '../fakes/in-memory-progress-server';
 import { InMemoryProgressRepository } from '../fakes/in-memory-progress-repository';
 import { RecordingLogger } from '../fakes/recording-logger';
+import { RecordingSync } from '../fakes/recording-sync';
 import {
   PlayerProgressMother,
   type SavedLevel,
@@ -30,7 +31,6 @@ import {
   ANOTHER_ACCOUNT_ID,
   type Owner,
 } from '../score-submission/pending-score-mother';
-import { RecordingSync } from '../fakes/recording-sync';
 
 /** One variant waiting in the sync outbox, and whose it is. */
 export interface QueuedEntry {
