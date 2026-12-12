@@ -38,7 +38,7 @@ Every test is built from three levels, each with one responsibility:
 | [`piece-catalog/`](./piece-catalog/) | `PieceCatalogTestAPI` | `PieceCatalogMother` | `test/domain/engine/pieces/piece-catalog.test.ts`, `test/domain/engine/hex/hex-piece-catalog.test.ts` |
 | [`piece-source/`](./piece-source/) | `PieceSourceTestAPI` | `PieceSourceMother` | `test/domain/engine/pieces/piece-source.test.ts` |
 | [`player-progress/`](./player-progress/) | `PlayerProgressTestAPI` | `PlayerProgressMother` | `test/domain/progress/player-progress.test.ts`, `finish-game/`, `merge-game/`, `lines-game/`, `fit-game/` |
-| [`sort-game/`](./sort-game/) | `SortGameTestAPI`, `SortCascadeTestAPI`, `SortScoringTestAPI` | `SortGameMother` (both geometries), `SortBoardMother`, `ColorStackMother` | `test/domain/variants/hexa-sort/sort-game.test.ts`, `ColorStackMother` also via `hexa-sort-test-builder.ts` |
+| [`sort-game/`](./sort-game/) | `SortGameTestAPI`, `SortCascadeTestAPI`, `SortScoringTestAPI`, `SortLevelValidatorTestAPI`, `SortProgressTestAPI`, `SortVariantFactoryTestAPI` | `SortGameMother` (both geometries), `SortBoardMother`, `ColorStackMother`, `SortLevelMother` | `test/domain/variants/hexa-sort/sort-game.test.ts`, `ColorStackMother` also via `hexa-sort-test-builder.ts` |
 | [`variant-registry/`](./variant-registry/) | `VariantRegistryTestAPI` | `VariantFactoryMother` | `test/domain/engine/game/variant-factory.test.ts` |
 
 Shared fakes in [`fakes/`](./fakes/): `InMemoryProgressRepository`,

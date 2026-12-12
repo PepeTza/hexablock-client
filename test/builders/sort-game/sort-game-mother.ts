@@ -98,6 +98,8 @@ const DEFAULT_TRAY: SortTrayConfig = {
 /** Far above any test game, so only the tests about the end reach it. */
 const UNREACHABLE_GOALS = 99;
 const SEEDS_TO_SEARCH = 1000;
+/** The radius the level spec v1 fixes (19 cells). */
+const LEVEL_RADIUS = 2;
 
 const HEX_CELLS: Readonly<Record<SortCell, readonly [number, number]>> = {
   centre: [0, 0],
@@ -120,7 +122,7 @@ const SQUARE_CELLS: Partial<Record<SortCell, readonly [number, number]>> = {
 /**
  * Object Mother (test data): Hexa Sort sessions, the aggregate of the
  * variant. `aSortGame` is the neutral actor: an empty hexagonal board of
- * radius 2, seed 11, a tray of 2 to 5 chips in up to 2 of 4 colours, and a
+ * the default radius (2, from `createHexSortGame`), seed 11, a tray of 2 to 5 chips in up to 2 of 4 colours, and a
  * goal target no test reaches by accident. `build` is the only assembler: it
  * reads the tray the seed deals, builds the stacks around it and starts the
  * session (through `createHexSortGame`, or `createSortGame` on the square
@@ -140,11 +142,15 @@ export class SortGameMother {
     const goalTarget = data.goalTarget ?? UNREACHABLE_GOALS;
 
     if ((data.geometry ?? 'hexagonal') === 'hexagonal') {
-      const radius = data.radius ?? 2;
       const cells = namedCells(HEX_CELLS, ([q, r]) => new HexCoord(q, r));
-      const board = BoardShape.ofRadius(new HexGeometry(), radius).coords;
+      const board = BoardShape.ofRadius(
+        new HexGeometry(),
+        data.radius ?? LEVEL_RADIUS,
+      ).coords;
+      // The radius goes only when the test gives one, so the neutral actor
+      // plays `createHexSortGame`'s own default board.
       const game = createHexSortGame(seed, {
-        radius,
+        ...(data.radius === undefined ? {} : { radius: data.radius }),
         blocked: (data.blocked ?? []).map((name) => cellOf(cells, name)),
         initialStacks: stacksOf(data, deal, cells, board),
         tray,
