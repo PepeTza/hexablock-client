@@ -1,5 +1,4 @@
 import { HttpAuthService } from '@adapters/http/http-auth-service';
-import type { IClock } from '@application/ports/logger';
 import type {
   AuthSession,
   Credentials,
@@ -7,67 +6,59 @@ import type {
 } from '@application/ports/auth-service';
 
 import { AuthSessionMother, NOW } from '../auth-session/auth-session-mother';
-import { BASE_URL, HttpAdapterTestAPI } from './http-adapter-test-api';
+import {
+  BASE_URL,
+  type ContractAnswer,
+  HttpAdapterTestAPI,
+  type Request,
+} from './http-adapter-test-api';
 
 const CREDENTIALS: Credentials = {
   username: 'test_player',
   password: 'synthetic-password',
 };
 
+type AccountAnswer =
+  'the-session' | 'an-expired-token' | 'an-unknown-role' | 'no-session-fields';
+
 /**
  * Testing API: `HttpAuthService`, the log-in and register endpoints
- * (`POST /auth/login`, `POST /auth/register`). The server answers with the
- * session of `AuthSessionMother.aPlayer()` unless told otherwise; the clock
- * stands at `NOW`.
+ * (`POST /auth/login`, `POST /auth/register`). The account answers carry the
+ * session of `AuthSessionMother`; when one is sent, the clock stands at
+ * `NOW` so its expiry is checked.
  */
-export class AuthHttpTestAPI extends HttpAdapterTestAPI<RegisterResult> {
-  /** Set only when the answer carries a token whose expiry is checked. */
-  private clock: IClock | undefined;
+export class AuthHttpTestAPI extends HttpAdapterTestAPI<
+  RegisterResult,
+  AccountAnswer
+> {
+  constructor() {
+    super({ kind: 'status', status: 200 });
+  }
 
   givenTheServerAcceptsTheAccount(): this {
-    this.server.answering(200, sessionAnswer(AuthSessionMother.aPlayer()));
-    this.clock = { now: () => NOW };
-    return this;
+    return this.givenTheServerSends('the-session');
   }
 
   /** The token the server sends expired at the moment it arrived. */
   givenTheServerSendsAnExpiredToken(): this {
-    this.server.answering(
-      200,
-      sessionAnswer(AuthSessionMother.anExpiredPlayer()),
-    );
-    this.clock = { now: () => NOW };
-    return this;
+    return this.givenTheServerSends('an-expired-token');
   }
 
   /** The account's role is one the app does not know. */
   givenAnAccountWithAnUnknownRole(): this {
-    this.server.answering(200, {
-      ...sessionAnswer(AuthSessionMother.aPlayer()),
-      user: {
-        id: AuthSessionMother.aPlayer().userId,
-        username: AuthSessionMother.aPlayer().username,
-        role: 'moderator',
-      },
-    });
-    this.clock = { now: () => NOW };
-    return this;
+    return this.givenTheServerSends('an-unknown-role');
   }
 
   givenAnAnswerWithoutTheSessionFields(): this {
-    this.server.answering(201, {
-      accessToken: AuthSessionMother.aPlayer().accessToken,
-      user: { id: AuthSessionMother.aPlayer().userId },
-    });
-    return this;
+    return this.givenTheServerSends('no-session-fields');
   }
 
   whenThePlayerLogsIn(): Promise<this> {
-    return this.call(() => this.adapter().login(CREDENTIALS));
+    return this.call((request) => this.adapter(request).login(CREDENTIALS));
   }
 
   whenThePlayerRegisters(): Promise<this> {
-    return this.call(() => this.adapter().register(CREDENTIALS));
+    return this.call((request) => this.adapter(request).register(CREDENTIALS));
   }
 
   thenThePlayerSessionIsReturned(): this {
@@ -85,12 +76,40 @@ export class AuthHttpTestAPI extends HttpAdapterTestAPI<RegisterResult> {
     return this;
   }
 
-  private adapter(): HttpAuthService {
+  protected contractOf(answer: AccountAnswer): ContractAnswer {
+    const player = AuthSessionMother.aPlayer();
+    if (answer === 'an-expired-token')
+      return {
+        status: 200,
+        body: sessionAnswer(AuthSessionMother.anExpiredPlayer()),
+      };
+    if (answer === 'an-unknown-role')
+      return {
+        status: 200,
+        body: {
+          ...sessionAnswer(player),
+          user: {
+            id: player.userId,
+            username: player.username,
+            role: 'moderator',
+          },
+        },
+      };
+    if (answer === 'no-session-fields')
+      return {
+        status: 201,
+        body: { accessToken: player.accessToken, user: { id: player.userId } },
+      };
+    return { status: 200, body: sessionAnswer(player) };
+  }
+
+  /** The clock matters only when a session is sent; otherwise the adapter's own. */
+  private adapter(request: Request): HttpAuthService {
     return new HttpAuthService(
       BASE_URL,
-      this.server.request,
+      request,
       undefined,
-      this.clock,
+      this.theAnswerSent() === null ? undefined : { now: () => NOW },
     );
   }
 }

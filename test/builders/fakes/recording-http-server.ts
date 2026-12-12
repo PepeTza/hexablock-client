@@ -47,10 +47,6 @@ export class RecordingHttpServer {
     this.behaviour = { kind: 'never-answers' };
   }
 
-  waitsForever(): boolean {
-    return this.behaviour.kind === 'never-answers';
-  }
-
   /** The function the adapter uses instead of `fetch`. */
   readonly request = (url: string, init?: RequestInit): Promise<Response> => {
     this.received.push({ url, init });

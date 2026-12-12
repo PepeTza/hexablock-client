@@ -3,34 +3,41 @@ import type { LevelDownload } from '@application/ports/level-catalog-api';
 import type { GameId } from '@domain/progress/player-progress';
 
 import { LevelDataMother } from '../level-builder/level-data-mother';
-import { BASE_URL, HttpAdapterTestAPI } from './http-adapter-test-api';
+import {
+  BASE_URL,
+  type ContractAnswer,
+  HttpAdapterTestAPI,
+} from './http-adapter-test-api';
+
+/** A level of this order, or an answer without the level list. */
+type CatalogAnswer = { readonly levelOfOrder: number } | 'no-level-list';
 
 /**
  * Testing API: `HttpLevelCatalogApi` (`GET /levels/{gameId}?after=`). The
  * levels the server sends are `LevelDataMother` levels of the given order.
  */
-export class LevelCatalogHttpTestAPI extends HttpAdapterTestAPI<LevelDownload> {
+export class LevelCatalogHttpTestAPI extends HttpAdapterTestAPI<
+  LevelDownload,
+  CatalogAnswer
+> {
+  constructor() {
+    super({ kind: 'status', status: 200 });
+  }
+
   givenTheServerSendsTheLevel(order: number): this {
-    this.server.answering(200, {
-      levels: [LevelDataMother.aLevelData({ order })],
-    });
-    return this;
+    return this.givenTheServerSends({ levelOfOrder: order });
   }
 
   givenAnAnswerWithoutALevelList(): this {
-    this.server.answering(200, { items: [] });
-    return this;
+    return this.givenTheServerSends('no-level-list');
   }
 
   whenTheLevelsAfterAreFetched(
     after: number,
     gameId: GameId = 'hexa-sort',
   ): Promise<this> {
-    return this.call(() =>
-      new HttpLevelCatalogApi(BASE_URL, this.server.request).fetchAfter(
-        gameId,
-        after,
-      ),
+    return this.call((request) =>
+      new HttpLevelCatalogApi(BASE_URL, request).fetchAfter(gameId, after),
     );
   }
 
@@ -45,5 +52,15 @@ export class LevelCatalogHttpTestAPI extends HttpAdapterTestAPI<LevelDownload> {
   thenItIsUnavailable(): this {
     expect(this.theResult()).toEqual({ status: 'unavailable' });
     return this;
+  }
+
+  protected contractOf(answer: CatalogAnswer): ContractAnswer {
+    if (answer === 'no-level-list') return { status: 200, body: { items: [] } };
+    return {
+      status: 200,
+      body: {
+        levels: [LevelDataMother.aLevelData({ order: answer.levelOfOrder })],
+      },
+    };
   }
 }

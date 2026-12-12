@@ -8,7 +8,11 @@ import type { GameId } from '@domain/progress/player-progress';
 
 import { AuthSessionMother } from '../auth-session/auth-session-mother';
 import { LeaderboardTableMother } from '../leaderboard/leaderboard-table-mother';
-import { BASE_URL, HttpAdapterTestAPI } from './http-adapter-test-api';
+import {
+  BASE_URL,
+  type ContractAnswer,
+  HttpAdapterTestAPI,
+} from './http-adapter-test-api';
 
 type TableAnswer =
   | 'with-the-player'
@@ -18,32 +22,34 @@ type TableAnswer =
 
 /**
  * Testing API: `HttpLeaderboardApi` (`GET /leaderboard/{gameId}?levelId=`).
- * The server sends the table of `LeaderboardTableMother` for the query, as
- * the contract writes it (dates as ISO text).
+ * The server sends the table of `LeaderboardTableMother` for the query
+ * opened, as the contract writes it (dates as ISO text).
  */
-export class LeaderboardHttpTestAPI extends HttpAdapterTestAPI<LeaderboardFetchResult> {
-  private answer: TableAnswer = 'with-the-player';
+export class LeaderboardHttpTestAPI extends HttpAdapterTestAPI<
+  LeaderboardFetchResult,
+  TableAnswer
+> {
   private query: LeaderboardQuery | undefined;
 
+  constructor() {
+    super({ kind: 'sends', answer: 'with-the-player' });
+  }
+
   givenTheServerSendsTheTable(): this {
-    this.answer = 'with-the-player';
-    return this;
+    return this.givenTheServerSends('with-the-player');
   }
 
   /** The player has no score in this table (CU-14 A3). */
   givenTheServerSendsATableWithoutThePlayer(): this {
-    this.answer = 'without-the-player';
-    return this;
+    return this.givenTheServerSends('without-the-player');
   }
 
   givenATableWithAnUnreadablePlayerRow(): this {
-    this.answer = 'unreadable-player-row';
-    return this;
+    return this.givenTheServerSends('unreadable-player-row');
   }
 
   givenATableWithAnUnreadableDate(): this {
-    this.answer = 'unreadable-date';
-    return this;
+    return this.givenTheServerSends('unreadable-date');
   }
 
   whenThePlayerOpens(
@@ -52,10 +58,8 @@ export class LeaderboardHttpTestAPI extends HttpAdapterTestAPI<LeaderboardFetchR
   ): Promise<this> {
     const query = { gameId, levelId };
     this.query = query;
-    if (!this.scripted)
-      this.server.answering(200, contractOf(this.tableFor(query), this.answer));
-    return this.call(() =>
-      new HttpLeaderboardApi(BASE_URL, this.server.request).fetch(
+    return this.call((request) =>
+      new HttpLeaderboardApi(BASE_URL, request).fetch(
         query,
         AuthSessionMother.aPlayer().accessToken,
       ),
@@ -65,7 +69,7 @@ export class LeaderboardHttpTestAPI extends HttpAdapterTestAPI<LeaderboardFetchR
   thenTheTableIsReturned(): this {
     expect(this.theResult()).toEqual({
       status: 'ok',
-      table: this.tableFor(this.theQuery()),
+      table: tableFor(this.theQuery()),
     });
     return this;
   }
@@ -73,7 +77,7 @@ export class LeaderboardHttpTestAPI extends HttpAdapterTestAPI<LeaderboardFetchR
   thenTheTableHasNoRowOfThePlayer(): this {
     expect(this.theResult()).toEqual({
       status: 'ok',
-      table: { ...this.tableFor(this.theQuery()), me: null },
+      table: { ...tableFor(this.theQuery()), me: null },
     });
     return this;
   }
@@ -85,14 +89,28 @@ export class LeaderboardHttpTestAPI extends HttpAdapterTestAPI<LeaderboardFetchR
     return this;
   }
 
-  private tableFor({ gameId, levelId }: LeaderboardQuery): LeaderboardTable {
-    return levelId === null
-      ? LeaderboardTableMother.aGlobalTable(gameId)
-      : LeaderboardTableMother.aLevelTable(gameId, levelId);
+  /** The table of the query being opened, as the contract writes it. */
+  protected contractOf(answer: TableAnswer): ContractAnswer {
+    const table = tableFor(this.theQuery());
+    return {
+      status: 200,
+      body: {
+        gameId: table.gameId,
+        levelId: table.levelId,
+        entries: table.entries.map((entry) => ({
+          ...entry,
+          achievedAt: new Date(entry.achievedAt).toISOString(),
+        })),
+        me: meOf(table, answer),
+        generatedAt:
+          answer === 'unreadable-date'
+            ? 'not-a-date'
+            : new Date(table.generatedAt).toISOString(),
+      },
+    };
   }
 
   private theQuery(): LeaderboardQuery {
-    this.theResult();
     if (this.query === undefined) {
       throw new Error('LeaderboardHttpTestAPI: call whenThePlayerOpens()');
     }
@@ -100,20 +118,10 @@ export class LeaderboardHttpTestAPI extends HttpAdapterTestAPI<LeaderboardFetchR
   }
 }
 
-function contractOf(table: LeaderboardTable, answer: TableAnswer) {
-  return {
-    gameId: table.gameId,
-    levelId: table.levelId,
-    entries: table.entries.map((entry) => ({
-      ...entry,
-      achievedAt: new Date(entry.achievedAt).toISOString(),
-    })),
-    me: meOf(table, answer),
-    generatedAt:
-      answer === 'unreadable-date'
-        ? 'not-a-date'
-        : new Date(table.generatedAt).toISOString(),
-  };
+function tableFor({ gameId, levelId }: LeaderboardQuery): LeaderboardTable {
+  return levelId === null
+    ? LeaderboardTableMother.aGlobalTable(gameId)
+    : LeaderboardTableMother.aLevelTable(gameId, levelId);
 }
 
 function meOf(table: LeaderboardTable, answer: TableAnswer): unknown {
