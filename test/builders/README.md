@@ -26,36 +26,39 @@ Every test is built from three levels, each with one responsibility:
 | --- | --- | --- | --- |
 | [`account/`](./account/) | `LoginTestAPI`, `RegisterUserTestAPI`, `LogoutTestAPI` (fake `RecordingAuthServer`; logout runs the real score submission and progress sync against the server fakes) | `AuthSessionMother` from `auth-session/`, `PendingScoreMother` from `score-submission/`, `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/login.test.ts`, `register-user.test.ts`, `logout.test.ts` |
 | [`audio-settings/`](./audio-settings/) | `LoadAudioSettingsTestAPI`, `UpdateAudioSettingsTestAPI` (fakes `InMemoryAudioSettingsStore`, `RecordingAudioPlayer` in `audio-fakes.ts`) | — | `test/application/use-cases/load-audio-settings.test.ts`, `update-audio-settings.test.ts` |
-| [`auth-session/`](./auth-session/) | `WebAuthSessionTestAPI` | `AuthSessionMother` | `test/frameworks/web-auth-session-store.test.ts`, `account/`, `leaderboard/`, `score-submission/`, `progress-sync/` |
+| [`auth-session/`](./auth-session/) | `WebAuthSessionTestAPI` | `AuthSessionMother` | `test/frameworks/web-auth-session-store.test.ts`, `account/`, `leaderboard/`, `score-submission/`, `progress-sync/`, `outbox-queues/`, `http-api/` |
 | [`authorization/`](./authorization/) | `AuthorizationTestAPI` (fake `RecordingCommandService`) | — | `test/application/aspects/authorization-decorator.test.ts` |
 | [`board/`](./board/) | `BoardTestAPI` | `BoardMother` (3D cube geometry in `cube-geometry.ts`; two-cell line geometry shared by Lines and Fit in `two-cell-geometry.ts`; 3 x 3 square grid for Sort in `square-grid-geometry.ts`) | `test/domain/engine/board/board.test.ts` |
 | [`caching/`](./caching/) | `CachingTestAPI` (fake `SequenceCommandService`) | — | `test/application/aspects/caching-decorator.test.ts` |
 | [`coalescing/`](./coalescing/) | `CoalescingTestAPI` (fake `GatedCommandService`) | — | `test/application/aspects/coalescing-decorator.test.ts` |
 | [`content-refresh/`](./content-refresh/) | `RefreshContentTestAPI` (fakes `ScriptedLevelCatalogApi`, `ScriptedSeedConfigApi`, `InMemorySeedConfigStore`, `ListValidator` in `content-servers.ts`) | `LevelDataMother` from `level-builder/` | `test/application/use-cases/refresh-content.test.ts` |
 | [`either/`](./either/) | `EitherTestAPI` | — | `test/application/common/either.test.ts` |
+| [`event-bus/`](./event-bus/) | `EventBusTestAPI` | — | `test/adapters/events/in-memory-event-bus.test.ts` |
 | [`exception-handling/`](./exception-handling/) | `ExceptionHandlingTestAPI` | — | `test/application/aspects/exception-handling-decorator.test.ts` |
-| [`finish-game/`](./finish-game/) | `FinishGameTestAPI` (Fit, Lines and Sort decided by their real progress model) | `FinishedGameMother` | `test/application/use-cases/finish-game.test.ts`, `fit-game/` |
+| [`finish-game/`](./finish-game/) | `FinishGameTestAPI` (Fit, Lines and Sort decided by their real progress model) | `FinishedGameMother` | `test/application/use-cases/finish-game.test.ts`, `fit-game/`, `outbox-queues/` |
 | [`fit-game/`](./fit-game/) | `FitGameTestAPI`, `FitScoringTestAPI`, `FitLevelValidatorTestAPI`, `FitVariantFactoryTestAPI` | `FitGameMother` (both geometries), `FitLevelMother` | `test/domain/variants/hexa-fit/fit-game.test.ts` |
 | [`game-commands/`](./game-commands/) | `ApplyMoveTestAPI`, `MoveHistoryTestAPI` (undo and redo) | `GameSessionMother` from `game-session/` | `test/application/use-cases/apply-move.test.ts`, `undo-move.test.ts`, `redo-move.test.ts` |
 | [`game-session/`](./game-session/) | `GameSessionTestAPI`, `DealingGameTestAPI`, `GameRulesTestAPI`, `PlayClockTestAPI` | `GameSessionMother` (test variants in `test-variants.ts`) | `test/domain/engine/game/*.test.ts`, `test/domain/engine/pieces/piece-source.test.ts`, `game-commands/`, `pause-on-background/` |
 | [`game-result/`](./game-result/) | `GameResultTestAPI` | `GameResultMother` | `test/adapters/presentation/game-result/game-result-presenter.test.ts` |
 | [`hex-geometry/`](./hex-geometry/) | `HexGeometryTestAPI` | `HexGeometryMother` | `test/domain/engine/hex/hex-geometry.test.ts` |
+| [`http-api/`](./http-api/) | `HttpAdapterTestAPI` (base) and `AuthHttpTestAPI`, `LeaderboardHttpTestAPI`, `LevelCatalogHttpTestAPI`, `ProgressHttpTestAPI`, `ScoreHttpTestAPI`, `SeedConfigHttpTestAPI` (fake `RecordingHttpServer` instead of `fetch`) | `AuthSessionMother`, `LeaderboardTableMother`, `LevelDataMother`, `PlayerProgressMother`, `PendingScoreMother` | `test/adapters/http/*.test.ts` |
 | [`language/`](./language/) | `LoadLanguageTestAPI`, `ChangeLanguageTestAPI` (fakes `FixedDeviceLanguage`, `InMemoryLanguageSettingStore` in `language-fakes.ts`) | — | `test/application/use-cases/load-language.test.ts`, `change-language.test.ts` |
-| [`leaderboard/`](./leaderboard/) | `GetLeaderboardTestAPI` (fake `InMemoryLeaderboardServer`) | `LeaderboardTableMother` | `test/application/use-cases/get-leaderboard.test.ts` |
-| [`level-builder/`](./level-builder/) | `LevelBuilderTestAPI` | `LevelDataMother` | `test/domain/content/level-builder.test.ts`, `fit-game/`, `level-selection/`, `content-refresh/` |
+| [`leaderboard/`](./leaderboard/) | `GetLeaderboardTestAPI` (fake `InMemoryLeaderboardServer`) | `LeaderboardTableMother` | `test/application/use-cases/get-leaderboard.test.ts`, `http-api/` |
+| [`level-builder/`](./level-builder/) | `LevelBuilderTestAPI` | `LevelDataMother` | `test/domain/content/level-builder.test.ts`, `fit-game/`, `level-selection/`, `content-refresh/`, `http-api/` |
 | [`level-publishing/`](./level-publishing/) | `CreateLevelTestAPI` (fake `RecordingLevelPublisher`) | — | `test/application/use-cases/create-level.test.ts` |
 | [`level-selection/`](./level-selection/) | `LoadLevelTestAPI`, `LoadLevelsTestAPI` | `LevelDataMother` from `level-builder/`, `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/load-level.test.ts`, `load-levels.test.ts` |
 | [`lines-game/`](./lines-game/) | `LinesGameTestAPI`, `LinesPositionTestAPI`, `LinesScoringTestAPI`, `LinesVariantFactoryTestAPI` | `LinesGameMother`, `LinesPositionMother` (two-cell line geometry from `board/`) | `test/domain/variants/hexa-lines/lines-game.test.ts` |
 | [`logging/`](./logging/) | `LoggingTestAPI` | — | `test/application/aspects/logging-use-case-decorator.test.ts` |
 | [`merge-game/`](./merge-game/) | `MergeGameTestAPI`, `MergeLineTestAPI`, `MergeVariantFactoryTestAPI` | `MergeGameMother`, `MergeLineMother` | `test/domain/variants/hexa-merge/hexa-merge-game.test.ts` |
+| [`outbox-queues/`](./outbox-queues/) | `ScoreSubmissionQueueTestAPI`, `ProgressSyncQueueTestAPI` | `FinishedGameMother` from `finish-game/` | `test/adapters/queue/*.test.ts` |
 | [`pause-on-background/`](./pause-on-background/) | `PauseOnBackgroundTestAPI` | `GameSessionMother` from `game-session/` | `test/application/use-cases/pause-on-background.test.ts` |
 | [`piece-catalog/`](./piece-catalog/) | `PieceCatalogTestAPI` | `PieceCatalogMother` | `test/domain/engine/pieces/piece-catalog.test.ts`, `test/domain/engine/hex/hex-piece-catalog.test.ts` |
 | [`piece-source/`](./piece-source/) | `PieceSourceTestAPI` | `PieceSourceMother` | `test/domain/engine/pieces/piece-source.test.ts` |
-| [`player-progress/`](./player-progress/) | `PlayerProgressTestAPI` | `PlayerProgressMother` | `test/domain/progress/player-progress.test.ts`, `finish-game/`, `merge-game/`, `lines-game/`, `fit-game/`, `start-game/`, `level-selection/`, `progress-summary/` |
+| [`player-progress/`](./player-progress/) | `PlayerProgressTestAPI` | `PlayerProgressMother` | `test/domain/progress/player-progress.test.ts`, `finish-game/`, `merge-game/`, `lines-game/`, `fit-game/`, `start-game/`, `level-selection/`, `progress-summary/`, `http-api/` |
 | [`progress-summary/`](./progress-summary/) | `LoadProgressSummaryTestAPI` | `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/load-progress-summary.test.ts` |
-| [`progress-sync/`](./progress-sync/) | `SyncProgressTestAPI`, `PullProgressTestAPI` (fake `RecordingSync`) | `PlayerProgressMother` from `player-progress/`, `AuthSessionMother` from `auth-session/` | `test/application/use-cases/sync-progress.test.ts`, `pull-progress.test.ts` |
+| [`progress-sync/`](./progress-sync/) | `SyncProgressTestAPI`, `PullProgressTestAPI` (`RecordingSync` from `fakes/`) | `PlayerProgressMother` from `player-progress/`, `AuthSessionMother` from `auth-session/` | `test/application/use-cases/sync-progress.test.ts`, `pull-progress.test.ts` |
 | [`retry/`](./retry/) | `RetryTestAPI` (fakes `DrainingCommandService`, `RecordingDelay`) | — | `test/application/aspects/retry-decorator.test.ts` |
-| [`score-submission/`](./score-submission/) | `SubmitPendingScoresTestAPI` (the outbox is the in-memory `InMemoryPendingScoreStore` adapter of `src/`) | `PendingScoreMother` | `test/application/use-cases/submit-pending-scores.test.ts`, `account/` |
+| [`score-submission/`](./score-submission/) | `SubmitPendingScoresTestAPI` (the outbox is the in-memory `InMemoryPendingScoreStore` adapter of `src/`) | `PendingScoreMother` | `test/application/use-cases/submit-pending-scores.test.ts`, `account/`, `http-api/` |
 | [`seed-settings/`](./seed-settings/) | `LoadFixedSeedTestAPI`, `SaveSeedConfigTestAPI`, `LoadSeedConfigsTestAPI` (fake `InMemoryAdminSeedConfigRepository`) | `SeedVariantMother` | `test/application/use-cases/load-fixed-seed.test.ts`, `seed-settings.test.ts` |
 | [`sort-game/`](./sort-game/) | `SortGameTestAPI`, `SortCascadeTestAPI`, `SortScoringTestAPI`, `SortLevelValidatorTestAPI`, `SortProgressTestAPI`, `SortVariantFactoryTestAPI` | `SortGameMother` (both geometries), `SortBoardMother`, `ColorStackMother`, `SortLevelMother` | `test/domain/variants/hexa-sort/sort-game.test.ts`, `ColorStackMother` also via `hexa-sort-test-builder.ts` |
 | [`start-game/`](./start-game/) | `StartGameTestAPI` (fake `RecordingVariantFactory`) | `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/start-game.test.ts` |
@@ -73,7 +76,10 @@ hold progress saved before the test, and fail loading, saving or erasing),
 `InMemoryAuthSessionStore`, `InMemoryPendingProgressSyncs`,
 `InMemoryScoreServer` and `InMemoryProgressServer` (they answer only the
 account's token; the progress server merges like the real one and can hold
-pushes),
+pushes), `RecordingHttpServer` (the API seen through `fetch`: it answers,
+fails the network or never answers, and keeps every request, because what
+the client sends is the contract the HTTP adapter tests protect),
+`SequentialIdGenerator`, `RecordingSubmission`, `RecordingSync`,
 `InMemoryProgressSyncQueue`, `InMemoryScoreSubmissionQueue`,
 `FixedSessionProvider`, `RecordingEventBus`, `RecordingLogger` (every
 level, in order), `FakeClock`, and `ScriptedCommandService` /
@@ -113,11 +119,11 @@ write new use case tests with `audio-settings/` and `language/`.
 `FakeAppActivity` from `fakes/` for `composition-root.test.ts`; those
 migrations remove it.
 
-`auth-test-builder.ts`, `logout-test-builder.ts` and
-`progress-sync-test-builder.ts` keep only what the presenter, adapter and
-`composition-root.test.ts` tests read; `auth-test-builder.ts` re-exports
-`NOW` from `auth-session/`. `leaderboard-test-builder.ts`,
-`score-test-builder.ts` and `progress-test-builder.ts` are kept as they
-are: those tests read all of them. Write new
+`auth-test-builder.ts`, `logout-test-builder.ts`, `score-test-builder.ts`
+and `progress-sync-test-builder.ts` keep only what the presenter, adapter
+and `composition-root.test.ts` tests read; `auth-test-builder.ts`
+re-exports `NOW` from `auth-session/`. `leaderboard-test-builder.ts` and
+`progress-test-builder.ts` are kept as they are: those tests read all of
+them. Write new
 account, leaderboard, score and sync tests with `account/`, `leaderboard/`,
 `score-submission/` and `progress-sync/`.
