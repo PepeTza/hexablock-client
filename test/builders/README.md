@@ -24,6 +24,7 @@ Every test is built from three levels, each with one responsibility:
 
 | Folder | Testing API | Mothers | Used by |
 | --- | --- | --- | --- |
+| [`audio-settings/`](./audio-settings/) | `LoadAudioSettingsTestAPI`, `UpdateAudioSettingsTestAPI` (fakes `InMemoryAudioSettingsStore`, `RecordingAudioPlayer` in `audio-fakes.ts`) | — | `test/application/use-cases/load-audio-settings.test.ts`, `update-audio-settings.test.ts` |
 | [`auth-session/`](./auth-session/) | `WebAuthSessionTestAPI` | `AuthSessionMother` | `test/frameworks/web-auth-session-store.test.ts` |
 | [`authorization/`](./authorization/) | `AuthorizationTestAPI` (fake `RecordingCommandService`) | — | `test/application/aspects/authorization-decorator.test.ts` |
 | [`board/`](./board/) | `BoardTestAPI` | `BoardMother` (3D cube geometry in `cube-geometry.ts`; two-cell line geometry shared by Lines and Fit in `two-cell-geometry.ts`; 3 x 3 square grid for Sort in `square-grid-geometry.ts`) | `test/domain/engine/board/board.test.ts` |
@@ -38,6 +39,7 @@ Every test is built from three levels, each with one responsibility:
 | [`game-session/`](./game-session/) | `GameSessionTestAPI`, `DealingGameTestAPI`, `GameRulesTestAPI`, `PlayClockTestAPI` | `GameSessionMother` (test variants in `test-variants.ts`) | `test/domain/engine/game/*.test.ts`, `test/domain/engine/pieces/piece-source.test.ts`, `game-commands/`, `pause-on-background/` |
 | [`game-result/`](./game-result/) | `GameResultTestAPI` | `GameResultMother` | `test/adapters/presentation/game-result/game-result-presenter.test.ts` |
 | [`hex-geometry/`](./hex-geometry/) | `HexGeometryTestAPI` | `HexGeometryMother` | `test/domain/engine/hex/hex-geometry.test.ts` |
+| [`language/`](./language/) | `LoadLanguageTestAPI`, `ChangeLanguageTestAPI` (fakes `FixedDeviceLanguage`, `InMemoryLanguageSettingStore` in `language-fakes.ts`) | — | `test/application/use-cases/load-language.test.ts`, `change-language.test.ts` |
 | [`level-builder/`](./level-builder/) | `LevelBuilderTestAPI` | `LevelDataMother` | `test/domain/content/level-builder.test.ts`, `fit-game/`, `level-selection/`, `content-refresh/` |
 | [`level-publishing/`](./level-publishing/) | `CreateLevelTestAPI` (fake `RecordingLevelPublisher`) | — | `test/application/use-cases/create-level.test.ts` |
 | [`level-selection/`](./level-selection/) | `LoadLevelTestAPI`, `LoadLevelsTestAPI` | `LevelDataMother` from `level-builder/`, `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/load-level.test.ts`, `load-levels.test.ts` |
@@ -50,6 +52,7 @@ Every test is built from three levels, each with one responsibility:
 | [`player-progress/`](./player-progress/) | `PlayerProgressTestAPI` | `PlayerProgressMother` | `test/domain/progress/player-progress.test.ts`, `finish-game/`, `merge-game/`, `lines-game/`, `fit-game/`, `start-game/`, `level-selection/`, `progress-summary/` |
 | [`progress-summary/`](./progress-summary/) | `LoadProgressSummaryTestAPI` | `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/load-progress-summary.test.ts` |
 | [`retry/`](./retry/) | `RetryTestAPI` (fakes `DrainingCommandService`, `RecordingDelay`) | — | `test/application/aspects/retry-decorator.test.ts` |
+| [`seed-settings/`](./seed-settings/) | `LoadFixedSeedTestAPI`, `SaveSeedConfigTestAPI`, `LoadSeedConfigsTestAPI` (fake `InMemoryAdminSeedConfigRepository`) | `SeedVariantMother` | `test/application/use-cases/load-fixed-seed.test.ts`, `seed-settings.test.ts` |
 | [`sort-game/`](./sort-game/) | `SortGameTestAPI`, `SortCascadeTestAPI`, `SortScoringTestAPI`, `SortLevelValidatorTestAPI`, `SortProgressTestAPI`, `SortVariantFactoryTestAPI` | `SortGameMother` (both geometries), `SortBoardMother`, `ColorStackMother`, `SortLevelMother` | `test/domain/variants/hexa-sort/sort-game.test.ts`, `ColorStackMother` also via `hexa-sort-test-builder.ts` |
 | [`start-game/`](./start-game/) | `StartGameTestAPI` (fake `RecordingVariantFactory`) | `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/start-game.test.ts` |
 | [`unexpected-error/`](./unexpected-error/) | `UnexpectedErrorTestAPI` | — | `test/application/common/unexpected-error.test.ts` |
@@ -88,6 +91,10 @@ with the frameworks migration. `content-test-builder.ts` keeps only the
 level data and fakes that the adapters and `composition-root.test.ts`
 read; those migrations remove it, and `combined-level-repository.test.ts`
 moves from its `FakeLevelStore` to `InMemoryLevelStore` from `fakes/`.
+`seed-settings-test-builder.ts` keeps only the seed variant and fake of
+`composition-root.test.ts`. `audio-test-builder.ts` and
+`language-test-builder.ts` stay for the presenter and frameworks tests;
+write new use case tests with `audio-settings/` and `language/`.
 
 `game-session-test-builder.ts` stays only for `aPaintSession`, `paint` and
 `RecordingFinishGame` (presenter and frameworks tests), and re-exports
