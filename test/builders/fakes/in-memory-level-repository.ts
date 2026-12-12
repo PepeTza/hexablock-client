@@ -5,28 +5,31 @@ import type {
 import type { GameId } from '@domain/progress/player-progress';
 
 /**
- * Fake: the published levels, kept in memory. A level can be found by id
- * without being in its variant's list, as when the list is out of date.
+ * Fake: the published levels, kept in memory: summaries by default, or whole
+ * levels with their spec. A level can be found by id without being in its
+ * variant's list, as when the list is out of date.
  */
-export class InMemoryLevelRepository implements ILevelRepository {
-  private readonly listed: ILevelSummary[] = [];
-  private readonly unlisted: ILevelSummary[] = [];
+export class InMemoryLevelRepository<
+  TLevel extends ILevelSummary = ILevelSummary,
+> implements ILevelRepository<TLevel> {
+  private readonly listed: TLevel[] = [];
+  private readonly unlisted: TLevel[] = [];
 
-  add(level: ILevelSummary): void {
+  add(level: TLevel): void {
     this.listed.push(level);
   }
 
-  addOutsideTheList(level: ILevelSummary): void {
+  addOutsideTheList(level: TLevel): void {
     this.unlisted.push(level);
   }
 
-  findByGame(gameId: GameId): Promise<readonly ILevelSummary[]> {
+  findByGame(gameId: GameId): Promise<readonly TLevel[]> {
     return Promise.resolve(
       this.listed.filter((level) => level.gameId === gameId),
     );
   }
 
-  findById(gameId: GameId, levelId: string): Promise<ILevelSummary | null> {
+  findById(gameId: GameId, levelId: string): Promise<TLevel | null> {
     const found = [...this.listed, ...this.unlisted].find(
       (level) => level.gameId === gameId && level.id === levelId,
     );
