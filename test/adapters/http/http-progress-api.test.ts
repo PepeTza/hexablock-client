@@ -1,101 +1,154 @@
-import { HttpProgressApi } from '@adapters/http/http-progress-api';
-import { aFitProgress } from '@test/builders/progress-test-builder';
-
-/** A fake `fetch` that records each request and answers with `reply`. */
-function aServer(reply: () => Response) {
-  const requests: { url: string; init?: RequestInit }[] = [];
-  const request = (url: string, init?: RequestInit) => {
-    requests.push({ url, init });
-    return Promise.resolve(reply());
-  };
-  return {
-    requests,
-    api: new HttpProgressApi('https://api.test/v1/', request),
-  };
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
+import { ProgressHttpTestAPI } from '@test/builders/http-api/progress-http-test-api';
 
 describe('HttpProgressApi', () => {
-  it('should_send_the_contract_body_when_pushing_progress', async () => {
-    // Arrange: one completed Sort level (0 = no stars) and one started level.
-    const sort = aFitProgress({
-      gameId: 'hexa-sort',
-      levels: {
-        'sort-01': { completed: true, bestScore: 300, stars: 0 },
-        'sort-02': { completed: false, bestScore: 0, stars: 0 },
-      },
+  let api: ProgressHttpTestAPI;
+
+  beforeEach(() => {
+    api = new ProgressHttpTestAPI();
+  });
+
+  describe('push', () => {
+    it('should_send_the_contract_body_when_pushing_progress', async () => {
+      // Given (CU-12): one completed Sort level (0 = no stars) and one started.
+      api.givenTheHighScoreOnThePhone(120).givenTheServerMerges();
+
+      // When
+      await api.whenThePhonePushes(
+        { id: 'sort-01', completed: true, bestScore: 300, stars: 0 },
+        { id: 'sort-02', completed: false, bestScore: 0, stars: 0 },
+      );
+
+      // Then
+      api
+        .thenTheRequestWas('PUT', 'progress/hexa-sort')
+        .thenTheTokenWasSent()
+        .thenTheBodySentWas({
+          gameId: 'hexa-sort',
+          bestScore: 120,
+          levels: [{ levelId: 'sort-01', bestScore: 300, stars: null }],
+        });
     });
-    const { api, requests } = aServer(() =>
-      json({ gameId: 'hexa-sort', bestScore: 0, levels: [] }),
-    );
 
-    // Act
-    await api.push(sort, 'token-1');
+    it('should_turn_the_answer_into_domain_progress_when_the_server_merges', async () => {
+      // Given (RN-36)
+      api.givenTheServerMerges({
+        levelId: 'sort-01',
+        bestScore: 450,
+        stars: null,
+      });
 
-    // Assert
-    expect(requests[0]?.url).toBe('https://api.test/v1/progress/hexa-sort');
-    expect(requests[0]?.init?.method).toBe('PUT');
-    const body = requests[0]?.init?.body;
-    expect(typeof body === 'string' ? JSON.parse(body) : body).toEqual({
-      gameId: 'hexa-sort',
-      bestScore: 0,
-      levels: [{ levelId: 'sort-01', bestScore: 300, stars: null }],
+      // When
+      await api.whenThePhonePushes();
+
+      // Then
+      api.thenTheMergedProgressIs({
+        id: 'sort-01',
+        completed: true,
+        bestScore: 450,
+        stars: 0,
+      });
+    });
+
+    it('should_retry_later_when_the_answer_is_malformed', async () => {
+      // Given
+      api.givenAnUnreadableAnswer();
+
+      // When
+      await api.whenThePhonePushes();
+
+      // Then
+      api.thenTheAnswerIs('retry-later');
+    });
+
+    it('should_retry_later_when_the_answer_is_for_another_game', async () => {
+      // Given
+      api.givenTheServerMergesAnotherGame();
+
+      // When
+      await api.whenThePhonePushes();
+
+      // Then
+      api.thenTheAnswerIs('retry-later');
+    });
+
+    it('should_report_invalid_when_the_server_answers_400', async () => {
+      // Given
+      api.givenTheServerAnswers(400);
+
+      // When
+      await api.whenThePhonePushes();
+
+      // Then
+      api.thenTheAnswerIs('invalid');
+    });
+
+    it('should_report_unauthorized_when_the_server_answers_401', async () => {
+      // Given (CU-11 A5)
+      api.givenTheServerAnswers(401);
+
+      // When
+      await api.whenThePhonePushes();
+
+      // Then
+      api.thenTheAnswerIs('unauthorized');
+    });
+
+    it('should_retry_later_when_the_network_fails', async () => {
+      // Given (CU-12 A1)
+      api.givenTheNetworkFails();
+
+      // When
+      await api.whenThePhonePushes();
+
+      // Then
+      api.thenTheAnswerIs('retry-later');
     });
   });
 
-  it('should_turn_the_answer_into_domain_progress_when_the_server_merges', async () => {
-    // Arrange
-    const { api } = aServer(() =>
-      json({
-        gameId: 'hexa-sort',
-        bestScore: 0,
-        levels: [{ levelId: 'sort-01', bestScore: 450, stars: null }],
-        updatedAt: '2026-11-29T10:00:00Z',
-      }),
-    );
+  describe('pull', () => {
+    it('should_turn_the_account_progress_into_domain_progress_when_the_server_answers', async () => {
+      // Given (CU-11 step 3)
+      api.givenTheAccountProgressOnTheServer({
+        levelId: 'sort-01',
+        bestScore: 450,
+        stars: 2,
+      });
 
-    // Act
-    const result = await api.push(
-      aFitProgress({ gameId: 'hexa-sort', levels: {} }),
-      'token-1',
-    );
+      // When
+      await api.whenTheAccountProgressIsPulled();
 
-    // Assert
-    expect(result).toEqual({
-      status: 'merged',
-      progress: {
-        gameId: 'hexa-sort',
-        highScore: 0,
-        levels: { 'sort-01': { completed: true, bestScore: 450, stars: 0 } },
-      },
+      // Then
+      api
+        .thenTheRequestWas('GET', 'progress')
+        .thenTheTokenWasSent()
+        .thenThePulledProgressIs({
+          id: 'sort-01',
+          completed: true,
+          bestScore: 450,
+          stars: 2,
+        });
     });
-  });
 
-  it('should_retry_later_when_the_answer_is_malformed', async () => {
-    // Arrange
-    const { api } = aServer(() => json({ gameId: 'hexa-fit', levels: 'none' }));
+    it('should_report_unauthorized_when_the_server_answers_401', async () => {
+      // Given
+      api.givenTheServerAnswers(401);
 
-    // Act
-    const result = await api.push(aFitProgress(), 'token-1');
+      // When
+      await api.whenTheAccountProgressIsPulled();
 
-    // Assert
-    expect(result).toEqual({ status: 'retry-later' });
-  });
+      // Then
+      api.thenTheAnswerIs('unauthorized');
+    });
 
-  it('should_report_invalid_when_the_server_answers_400', async () => {
-    // Arrange
-    const { api } = aServer(() => json({ error: 'unknown level' }, 400));
+    it('should_retry_later_when_one_progress_cannot_be_read', async () => {
+      // Given
+      api.givenAnUnreadableProgressList();
 
-    // Act
-    const result = await api.push(aFitProgress(), 'token-1');
+      // When
+      await api.whenTheAccountProgressIsPulled();
 
-    // Assert
-    expect(result).toEqual({ status: 'invalid' });
+      // Then
+      api.thenTheAnswerIs('retry-later');
+    });
   });
 });
