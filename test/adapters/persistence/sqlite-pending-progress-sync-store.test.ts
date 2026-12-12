@@ -1,51 +1,58 @@
-import { SqlitePendingProgressSyncStore } from '@adapters/persistence/sqlite-pending-progress-sync-store';
-import { anInMemorySchema } from '@test/builders/node-sqlite-database';
+import { PendingProgressSyncStoreTestAPI } from '@test/builders/local-database/outbox-store-test-apis';
 
 describe('SqlitePendingProgressSyncStore', () => {
+  let api: PendingProgressSyncStoreTestAPI;
+
+  beforeEach(() => {
+    api = new PendingProgressSyncStoreTestAPI();
+  });
+
   it('should_keep_one_entry_when_the_same_game_is_queued_twice', async () => {
-    // Arrange
-    const store = new SqlitePendingProgressSyncStore(anInMemorySchema().schema);
-    const lines = { userId: 'user-1', gameId: 'hexa-lines' };
-    const fit = { userId: 'user-1', gameId: 'hexa-fit' };
+    // Given (CU-12): nothing queued yet.
 
-    // Act
-    await store.add(lines);
-    await store.add(fit);
-    await store.add(lines);
+    // When
+    await api.whenThePlayerQueues('hexa-lines', 'hexa-fit', 'hexa-lines');
 
-    // Assert
-    expect(await store.list()).toEqual([lines, fit]);
+    // Then
+    api.thenThePlayersOutboxHolds('hexa-lines', 'hexa-fit');
   });
 
   it('should_remove_only_that_entry_when_it_is_synced', async () => {
-    // Arrange
-    const store = new SqlitePendingProgressSyncStore(anInMemorySchema().schema);
-    const mine = { userId: 'user-1', gameId: 'hexa-lines' };
-    const other = { userId: 'user-2', gameId: 'hexa-lines' };
-    await store.add(mine);
-    await store.add(other);
+    // Given: the same variant waits for two accounts.
+    api
+      .givenThePlayerQueued('hexa-lines')
+      .givenAnotherAccountQueued('hexa-lines');
 
-    // Act
-    await store.remove(mine);
+    // When
+    await api.whenThePlayersVariantIsSynced('hexa-lines');
 
-    // Assert
-    expect(await store.list()).toEqual([other]);
+    // Then
+    api.thenOnlyTheOtherAccountsEntryIsLeft('hexa-lines');
   });
 
-  it('should_erase_and_count_only_that_accounts_entries_when_the_account_logs_out', async () => {
-    // Arrange
-    const store = new SqlitePendingProgressSyncStore(anInMemorySchema().schema);
-    await store.add({ userId: 'user-1', gameId: 'hexa-lines' });
-    await store.add({ userId: 'user-1', gameId: 'hexa-fit' });
-    const other = { userId: 'user-2', gameId: 'hexa-lines' };
-    await store.add(other);
-    const unsentBefore = await store.countUnsent('user-1');
+  it('should_count_only_that_accounts_entries_when_its_unsent_syncs_are_counted', async () => {
+    // Given (RN-42)
+    api
+      .givenThePlayerQueued('hexa-lines', 'hexa-fit')
+      .givenAnotherAccountQueued('hexa-lines');
 
-    // Act
-    await store.erase('user-1');
+    // When
+    await api.whenThePlayersUnsentSyncsAreCounted();
 
-    // Assert
-    expect(unsentBefore).toBe(2);
-    expect(await store.list()).toEqual([other]);
+    // Then
+    api.thenTheUnsentCountIs(2);
+  });
+
+  it('should_erase_only_that_accounts_entries_when_the_account_logs_out', async () => {
+    // Given (RN-42)
+    api
+      .givenThePlayerQueued('hexa-lines', 'hexa-fit')
+      .givenAnotherAccountQueued('hexa-lines');
+
+    // When
+    await api.whenThePlayerLogsOut();
+
+    // Then
+    api.thenOnlyTheOtherAccountsEntryIsLeft('hexa-lines');
   });
 });

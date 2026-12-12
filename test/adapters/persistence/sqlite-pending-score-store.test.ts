@@ -1,127 +1,99 @@
-import { SqlitePendingScoreStore } from '@adapters/persistence/sqlite-pending-score-store';
-import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
-import {
-  anInMemorySchema,
-  aTemporaryDatabaseFile,
-  NodeSqliteDatabase,
-} from '@test/builders/node-sqlite-database';
-import { aPendingScore } from '@test/builders/score-test-builder';
+import { PendingScoreStoreTestAPI } from '@test/builders/local-database/outbox-store-test-apis';
 
 describe('SqlitePendingScoreStore', () => {
+  let api: PendingScoreStoreTestAPI;
+
+  beforeEach(() => {
+    api = new PendingScoreStoreTestAPI();
+  });
+
   it('should_list_the_scores_in_the_order_they_were_added', async () => {
-    // Arrange
-    const store = new SqlitePendingScoreStore(anInMemorySchema().schema);
-    const first = aPendingScore({ sessionId: 'z-first' });
-    const second = aPendingScore({ sessionId: 'a-second', score: 300 });
+    // Given (CU-13): ids that sort the other way round.
 
-    // Act
-    await store.add(first);
-    await store.add(second);
-    const listed = await store.list();
+    // When
+    await api.whenThePlayerQueues('z-first', 'a-second');
 
-    // Assert
-    expect(listed).toEqual([first, second]);
+    // Then
+    api.thenTheOutboxHolds('z-first', 'a-second');
   });
 
   it('should_keep_the_pending_scores_when_the_database_is_opened_again', async () => {
-    // Arrange
-    const file = aTemporaryDatabaseFile();
-    try {
-      const before = new NodeSqliteDatabase(file.path);
-      await new SqlitePendingScoreStore(new SqliteSchema(before)).add(
-        aPendingScore(),
-      );
-      before.close();
+    // Given
+    api.givenThePlayerQueued('score-1').givenTheAppIsClosedAndOpenedAgain();
 
-      // Act
-      const after = new NodeSqliteDatabase(file.path);
-      const listed = await new SqlitePendingScoreStore(
-        new SqliteSchema(after),
-      ).list();
-      after.close();
+    // When
+    await api.whenTheAppReadsTheOutbox();
 
-      // Assert
-      expect(listed).toEqual([aPendingScore()]);
-    } finally {
-      file.cleanUp();
-    }
+    // Then
+    api.thenTheOutboxHolds('score-1');
   });
 
   it('should_remove_only_that_score_when_one_is_sent', async () => {
-    // Arrange
-    const store = new SqlitePendingScoreStore(anInMemorySchema().schema);
-    const sent = aPendingScore({ sessionId: 'sent' });
-    const waiting = aPendingScore({ sessionId: 'waiting' });
-    await store.add(sent);
-    await store.add(waiting);
+    // Given
+    api.givenThePlayerQueued('sent', 'waiting');
 
-    // Act
-    await store.remove('sent');
+    // When
+    await api.whenTheScoreIsSent('sent');
 
-    // Assert
-    expect(await store.list()).toEqual([waiting]);
+    // Then
+    api.thenTheOutboxHolds('waiting');
   });
 
   it('should_keep_no_level_and_no_seed_when_the_game_has_none', async () => {
-    // Arrange
-    const store = new SqlitePendingScoreStore(anInMemorySchema().schema);
-    const withLevel = aPendingScore({
-      sessionId: 'fit',
-      gameId: 'hexa-fit',
-      levelId: 'fit-01',
-      seed: null,
-    });
-    const withSeed = aPendingScore({ sessionId: 'lines', levelId: null });
+    // Given: nothing queued yet.
 
-    // Act
-    await store.add(withLevel);
-    await store.add(withSeed);
+    // When
+    await api.whenAScoreOfALevelAndOneOfAnEndlessGameAreQueued();
 
-    // Assert
-    expect(await store.list()).toEqual([withLevel, withSeed]);
+    // Then
+    api.thenTheOutboxHolds('level-score', 'score-1');
   });
 
   it('should_keep_one_score_when_the_same_session_id_is_added_twice', async () => {
-    // Arrange
-    const store = new SqlitePendingScoreStore(anInMemorySchema().schema);
-    const first = aPendingScore({ score: 1200 });
+    // Given
+    api.givenThePlayerQueued('score-1');
 
-    // Act
-    await store.add(first);
-    await store.add(aPendingScore({ score: 999 }));
+    // When
+    await api.whenTheSameSessionIsQueuedWithAnotherScore();
 
-    // Assert
-    expect(await store.list()).toEqual([first]);
+    // Then
+    api.thenTheOutboxHolds('score-1');
   });
 
   it('should_refuse_a_score_with_decimals_when_it_is_queued', async () => {
-    // Arrange
-    const store = new SqlitePendingScoreStore(anInMemorySchema().schema);
-    await store.add(aPendingScore({ sessionId: 'whole' }));
+    // Given
+    api.givenThePlayerQueued('whole');
 
-    // Act
-    const adding = store.add(aPendingScore({ sessionId: 'bad', score: 10.5 }));
+    // When
+    await api.whenAScoreWithDecimalsIsQueued();
 
-    // Assert: refused, and the queue still reads.
-    await expect(adding).rejects.toThrow('score');
-    expect(await store.list()).toEqual([aPendingScore({ sessionId: 'whole' })]);
+    // Then: refused, and the outbox still reads.
+    api.thenItFailsNaming('score').thenTheOutboxHolds('whole');
   });
 
-  it('should_erase_and_count_only_that_accounts_scores_when_the_account_logs_out', async () => {
-    // Arrange
-    const store = new SqlitePendingScoreStore(anInMemorySchema().schema);
-    await store.add(aPendingScore({ sessionId: 'mine-1' }));
-    await store.add(aPendingScore({ sessionId: 'mine-2' }));
-    const other = aPendingScore({ sessionId: 'other', userId: 'user-2' });
-    await store.add(other);
-    const unsentBefore = await store.countUnsent('user-1');
+  it('should_count_only_that_accounts_scores_when_its_unsent_scores_are_counted', async () => {
+    // Given (RN-42)
+    api
+      .givenThePlayerQueued('mine-1', 'mine-2')
+      .givenAnotherAccountLeftAScore();
 
-    // Act
-    await store.erase('user-1');
+    // When
+    await api.whenThePlayersUnsentScoresAreCounted();
 
-    // Assert
-    expect(unsentBefore).toBe(2);
-    expect(await store.countUnsent('user-1')).toBe(0);
-    expect(await store.list()).toEqual([other]);
+    // Then
+    api.thenTheUnsentCountIs(2);
+  });
+
+  it('should_erase_only_that_accounts_scores_when_the_account_logs_out', async () => {
+    // Given (RN-42)
+    api
+      .givenThePlayerQueued('mine-1', 'mine-2')
+      .givenAnotherAccountLeftAScore();
+
+    // When
+    await api.whenThePlayerLogsOut();
+
+    // Then
+    api.thenOnlyTheOtherAccountsScoreIsLeft();
   });
 });
