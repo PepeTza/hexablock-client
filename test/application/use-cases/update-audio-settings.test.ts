@@ -1,56 +1,76 @@
-import { UpdateAudioSettingsUseCase } from '@application/use-cases/update-audio-settings';
-import { FakeEventBus } from '@test/builders/auth-test-builder';
-import {
-  anAudioSettings,
-  FakeAudioPlayer,
-  FakeAudioSettingsStore,
-} from '@test/builders/audio-test-builder';
+import { UpdateAudioSettingsTestAPI } from '@test/builders/audio-settings/audio-settings-test-api';
 
 describe('UpdateAudioSettingsUseCase', () => {
-  it('should_save_apply_and_announce_audio_settings_when_updated', async () => {
-    // Arrange
-    const settings = new FakeAudioSettingsStore(anAudioSettings());
-    const audio = new FakeAudioPlayer();
-    const events = new FakeEventBus();
-    const next = anAudioSettings({
-      soundEffectsEnabled: true,
-      musicEnabled: false,
-    });
+  let api: UpdateAudioSettingsTestAPI;
 
-    // Act
-    const outcome = await new UpdateAudioSettingsUseCase({
-      settings,
-      audio,
-      events,
-    }).execute(next);
-
-    // Assert
-    expect(outcome.isRight() && outcome.value).toEqual(next);
-    expect(settings.stored).toEqual(next);
-    expect(audio.applied).toEqual([next]);
-    expect(events.published).toEqual([
-      { type: 'AudioSettingsChanged', settings: next },
-    ]);
+  beforeEach(() => {
+    api = new UpdateAudioSettingsTestAPI();
   });
 
-  it('should_not_apply_or_announce_when_saving_fails', async () => {
-    // Arrange
-    const initial = anAudioSettings();
-    const settings = new FakeAudioSettingsStore(initial, { failOnSave: true });
-    const audio = new FakeAudioPlayer();
-    const events = new FakeEventBus();
+  it('should_save_apply_and_announce_the_settings_when_the_player_changes_them', async () => {
+    // Given (CU-09 step 3, HU05)
+    api.givenTheDefaultSettingsAreStored();
 
-    // Act
-    const action = new UpdateAudioSettingsUseCase({
-      settings,
-      audio,
-      events,
-    }).execute(anAudioSettings({ soundEffectsEnabled: false }));
+    // When
+    await api.whenThePlayerTurnsOffTheSoundEffectsAndTheMusic();
 
-    // Assert
-    await expect(action).rejects.toThrow('disk full');
-    expect(settings.stored).toEqual(initial);
-    expect(audio.applied).toEqual([]);
-    expect(events.published).toEqual([]);
+    // Then
+    api.thenTheChangeIsSavedAppliedAndAnnounced();
   });
+
+  it('should_neither_apply_nor_announce_the_change_when_saving_fails', async () => {
+    // Given
+    api.givenSavingFails();
+
+    // When
+    await api.whenThePlayerTurnsOffTheSoundEffectsAndTheMusic();
+
+    // Then
+    api.thenItFailsWith('disk full').thenNothingChanges();
+  });
+
+  it.each([
+    [0, 100],
+    [100, 0],
+  ])(
+    'should_save_the_volumes_as_given_when_music_is_%s_and_effects_%s',
+    async (music, effects) => {
+      // Given (RF-18): both ends of the range are allowed.
+      api.givenTheDefaultSettingsAreStored();
+
+      // When
+      await api.whenThePlayerSetsTheVolumes(music, effects);
+
+      // Then
+      api.thenTheChangeIsSavedAppliedAndAnnounced();
+    },
+  );
+
+  it.each([-1, 50.5, 101])(
+    'should_refuse_the_music_volume_when_it_is_%s',
+    async (volume) => {
+      // Given
+      api.givenTheDefaultSettingsAreStored();
+
+      // When
+      await api.whenThePlayerSetsTheMusicVolumeTo(volume);
+
+      // Then
+      api.thenTheVolumeIsRefused().thenNothingChanges();
+    },
+  );
+
+  it.each([-1, 50.5, 101])(
+    'should_refuse_the_effects_volume_when_it_is_%s',
+    async (volume) => {
+      // Given
+      api.givenTheDefaultSettingsAreStored();
+
+      // When
+      await api.whenThePlayerSetsTheEffectsVolumeTo(volume);
+
+      // Then
+      api.thenTheVolumeIsRefused().thenNothingChanges();
+    },
+  );
 });

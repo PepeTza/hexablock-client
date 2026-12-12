@@ -1,45 +1,31 @@
-import { LoadAudioSettingsUseCase } from '@application/use-cases/load-audio-settings';
-import { DEFAULT_AUDIO_SETTINGS } from '@domain/settings/audio-settings';
-import {
-  anAudioSettings,
-  FakeAudioPlayer,
-  FakeAudioSettingsStore,
-} from '@test/builders/audio-test-builder';
+import { LoadAudioSettingsTestAPI } from '@test/builders/audio-settings/audio-settings-test-api';
 
 describe('LoadAudioSettingsUseCase', () => {
-  it('should_apply_default_audio_settings_when_nothing_was_stored', async () => {
-    // Arrange
-    const settings = new FakeAudioSettingsStore(null);
-    const audio = new FakeAudioPlayer();
+  let api: LoadAudioSettingsTestAPI;
 
-    // Act
-    const outcome = await new LoadAudioSettingsUseCase({
-      settings,
-      audio,
-    }).execute();
-
-    // Assert
-    expect(outcome.isRight() && outcome.value).toEqual(DEFAULT_AUDIO_SETTINGS);
-    expect(audio.applied).toEqual([DEFAULT_AUDIO_SETTINGS]);
+  beforeEach(() => {
+    api = new LoadAudioSettingsTestAPI();
   });
 
-  it('should_apply_stored_audio_settings_when_previously_saved', async () => {
-    // Arrange
-    const saved = anAudioSettings({
-      soundEffectsEnabled: false,
-      musicEnabled: true,
-    });
-    const settings = new FakeAudioSettingsStore(saved);
-    const audio = new FakeAudioPlayer();
+  it('should_apply_the_default_audio_settings_when_nothing_was_stored', async () => {
+    // Given (CU-09 A1)
+    api.givenNothingWasStored();
 
-    // Act
-    const outcome = await new LoadAudioSettingsUseCase({
-      settings,
-      audio,
-    }).execute();
+    // When
+    await api.whenTheAudioSettingsAreLoaded();
 
-    // Assert
-    expect(outcome.isRight() && outcome.value).toEqual(saved);
-    expect(audio.applied).toEqual([saved]);
+    // Then
+    api.thenTheDefaultSettingsAreApplied();
+  });
+
+  it('should_apply_the_stored_audio_settings_when_the_player_saved_some', async () => {
+    // Given
+    api.givenThePlayerTurnedOffTheSoundEffects();
+
+    // When
+    await api.whenTheAudioSettingsAreLoaded();
+
+    // Then
+    api.thenTheStoredSettingsAreApplied();
   });
 });
