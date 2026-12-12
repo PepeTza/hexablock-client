@@ -1,66 +1,53 @@
-import { PauseOnBackgroundUseCase } from '@application/use-cases/pause-on-background';
-import {
-  aPaintSession,
-  FakeAppActivity,
-} from '@test/builders/game-session-test-builder';
+import { PauseOnBackgroundTestAPI } from '@test/builders/pause-on-background/pause-on-background-test-api';
 
 describe('PauseOnBackgroundUseCase', () => {
+  let api: PauseOnBackgroundTestAPI;
+
+  beforeEach(() => {
+    api = new PauseOnBackgroundTestAPI();
+  });
+
   it('should_pause_the_game_when_the_app_goes_to_the_background', () => {
-    // Arrange
-    const activity = new FakeAppActivity();
-    const session = aPaintSession();
-    new PauseOnBackgroundUseCase(activity).execute(session);
+    // Given (CU-06 step 1, RN-07)
+    api.givenAGameInProgress();
 
-    // Act
-    activity.goTo('background');
+    // When
+    api.whenTheAppGoesToThe('background');
 
-    // Assert (CU-06 step 1, RN-07)
-    expect(session.status).toBe('paused');
+    // Then
+    api.thenTheGameIsPaused();
   });
 
   it('should_keep_the_game_paused_when_the_app_comes_back', () => {
-    // Arrange
-    const activity = new FakeAppActivity();
-    const session = aPaintSession();
-    new PauseOnBackgroundUseCase(activity).execute(session);
-    activity.goTo('background');
+    // Given (CU-06 A3: never resumes on its own)
+    api.givenTheAppAlreadyWentToTheBackground();
 
-    // Act
-    activity.goTo('foreground');
+    // When
+    api.whenTheAppGoesToThe('foreground');
 
-    // Assert (CU-06 A3: never resumes on its own)
-    expect(session.status).toBe('paused');
+    // Then
+    api.thenTheGameIsPaused();
   });
 
   it('should_keep_playing_when_the_app_only_comes_to_the_foreground', () => {
-    // Arrange
-    const activity = new FakeAppActivity();
-    const session = aPaintSession();
-    new PauseOnBackgroundUseCase(activity).execute(session);
+    // Given
+    api.givenAGameInProgress();
 
-    // Act
-    activity.goTo('foreground');
+    // When
+    api.whenTheAppGoesToThe('foreground');
 
-    // Assert
-    expect(session.status).toBe('playing');
+    // Then
+    api.thenTheGameKeepsPlaying();
   });
 
-  it('should_leave_the_game_alone_when_it_stopped_watching', () => {
-    // Arrange
-    const activity = new FakeAppActivity();
-    const session = aPaintSession();
-    const outcome = new PauseOnBackgroundUseCase(activity).execute(session);
-    outcome.fold(
-      () => undefined,
-      (stopWatching) => stopWatching(),
-    );
+  it('should_leave_the_game_alone_when_it_stopped_watching_the_app', () => {
+    // Given
+    api.givenTheGameStoppedWatchingTheApp();
 
-    // Act
-    activity.goTo('background');
+    // When
+    api.whenTheAppGoesToThe('background');
 
-    // Assert
-    expect(outcome.isRight()).toBe(true);
-    expect(session.status).toBe('playing');
-    expect(activity.watchers).toBe(0);
+    // Then
+    api.thenTheGameKeepsPlaying().thenNothingWatchesTheApp();
   });
 });

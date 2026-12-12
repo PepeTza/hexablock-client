@@ -188,6 +188,51 @@ describe('FinishGameUseCase', () => {
     });
   });
 
+  describe('a Hexa Fit level is won (real progress model)', () => {
+    it('should_save_three_stars_and_unlock_the_next_level_when_a_fit_level_is_won_at_the_three_star_score', async () => {
+      // Given
+      const api = new FinishGameTestAPI().givenAFitLevelWasWonWithAScoreOf(800);
+
+      // When
+      await api.whenTheGameFinishes();
+
+      // Then
+      api
+        .thenTheResultShowsStars(3)
+        .thenTheNextLevelIsUnlocked()
+        .thenTheLevelIsSavedAsCompletedWithStars(3)
+        .thenTheResultIsMarkedSaved();
+    });
+  });
+
+  describe('a Hexa Lines game ends (real progress model)', () => {
+    it('should_save_the_new_high_score_when_a_lines_game_beats_it', async () => {
+      // Given
+      const api = new FinishGameTestAPI()
+        .givenTheSavedHighScoreIs(51)
+        .givenALinesGameEndedWithAScoreOf(52);
+
+      // When
+      await api.whenTheGameFinishes();
+
+      // Then
+      api.thenItIsANewRecord().thenTheNewHighScoreIsSaved();
+    });
+
+    it('should_save_nothing_when_a_lines_game_does_not_beat_the_high_score', async () => {
+      // Given
+      const api = new FinishGameTestAPI()
+        .givenTheSavedHighScoreIs(52)
+        .givenALinesGameEndedWithAScoreOf(51);
+
+      // When
+      await api.whenTheGameFinishes();
+
+      // Then
+      api.thenItIsNotANewRecord().thenNothingIsSaved();
+    });
+  });
+
   describe('a step fails but the result is still shown (CU-07 A3)', () => {
     it('should_still_return_the_result_marked_unsaved_when_saving_fails', async () => {
       // Given

@@ -1,317 +1,143 @@
-import type { SeedConfig } from '@domain/content/seed-config';
-import {
-  type IGameSession,
-  type IVariantFactory,
-  VariantFactoryRegistry,
-  type VariantStartContext,
-} from '@domain/engine/game/variant-factory';
-import type { GameId, PlayerProgress } from '@domain/progress/player-progress';
-import type { IProgressModel } from '@domain/progress/progress-model';
-
-import type { Either } from '@application/common/either';
-import type {
-  ILevelRepository,
-  ILevelSummary,
-} from '@application/ports/level-repository';
-import type { IProgressRepository } from '@application/ports/progress-repository';
-import type {
-  ISeedConfigRepository,
-  ISeedGenerator,
-} from '@application/ports/seed-config-repository';
-import { StartGameUseCase } from '@application/use-cases/start-game';
-
-function expectRight<T>(outcome: Either<Error, T>): T {
-  if (outcome.isLeft()) {
-    throw outcome.value;
-  }
-  return outcome.value;
-}
-
-function createFakeSession(seed: number | null): IGameSession {
-  return {
-    seed,
-    state: { score: 0, moveCount: 0 },
-    status: 'playing',
-    outcome: null,
-    subscribe: () => () => undefined,
-    applyMove: () => ({ kind: 'rejected', reason: 'stub' }),
-    pause: () => undefined,
-    resume: () => undefined,
-    resolutionDone: () => undefined,
-  };
-}
-
-function createFakeFactory(
-  gameId: GameId,
-  options: { usesSeed: boolean; usesLevels: boolean },
-  received: VariantStartContext[],
-): IVariantFactory {
-  const progressModel: IProgressModel = {
-    evaluate: () => ({
-      progress: null,
-      isNewRecord: false,
-      stars: null,
-      unlockedLevelId: null,
-      shouldSubmitScore: false,
-    }),
-  };
-  return {
-    gameId,
-    usesSeed: options.usesSeed,
-    usesLevels: options.usesLevels,
-    createEngine: (context) => {
-      received.push(context);
-      return createFakeSession(context.seed);
-    },
-    createProgressModel: () => progressModel,
-  };
-}
-
-function createHarness(
-  options: {
-    levels?: readonly ILevelSummary[];
-    /** What `findByGame` lists; defaults to `levels`. */
-    listedLevels?: readonly ILevelSummary[];
-    progress?: ReadonlyMap<GameId, PlayerProgress>;
-    seedConfigs?: ReadonlyMap<string, SeedConfig>;
-    generatedSeed?: number;
-  } = {},
-) {
-  const received: VariantStartContext[] = [];
-  const factories = new VariantFactoryRegistry();
-  factories.register(
-    'hexa-lines',
-    createFakeFactory(
-      'hexa-lines',
-      { usesSeed: true, usesLevels: false },
-      received,
-    ),
-  );
-  factories.register(
-    'hexa-fit',
-    createFakeFactory(
-      'hexa-fit',
-      { usesSeed: false, usesLevels: true },
-      received,
-    ),
-  );
-  factories.register(
-    'hexa-sort',
-    createFakeFactory(
-      'hexa-sort',
-      { usesSeed: true, usesLevels: true },
-      received,
-    ),
-  );
-
-  const levelsList = options.levels ?? [];
-  const listedLevels = options.listedLevels ?? levelsList;
-  const levels: ILevelRepository = {
-    findByGame: (gameId) =>
-      Promise.resolve(listedLevels.filter((level) => level.gameId === gameId)),
-    findById: (gameId, levelId) =>
-      Promise.resolve(
-        levelsList.find(
-          (level) => level.gameId === gameId && level.id === levelId,
-        ) ?? null,
-      ),
-  };
-
-  const progressMap = options.progress ?? new Map<GameId, PlayerProgress>();
-  const progress: IProgressRepository = {
-    findByGame: (gameId) => Promise.resolve(progressMap.get(gameId) ?? null),
-    save: () => Promise.resolve(),
-  };
-
-  const seedMap = options.seedConfigs ?? new Map<string, SeedConfig>();
-  const seedConfigs: ISeedConfigRepository = {
-    findSeedConfig: (gameId, levelId) =>
-      Promise.resolve(
-        seedMap.get(levelId ? `${gameId}:${levelId}` : gameId) ?? null,
-      ),
-  };
-
-  const seedGenerator: ISeedGenerator = {
-    generate: () => options.generatedSeed ?? 9999,
-  };
-
-  const useCase = new StartGameUseCase({
-    factories,
-    levels,
-    progress,
-    seedConfigs,
-    seedGenerator,
-  });
-
-  return { useCase, received };
-}
+import { StartGameTestAPI } from '@test/builders/start-game/start-game-test-api';
 
 describe('StartGameUseCase', () => {
-  it('should_start_engine_with_fixed_seed_when_seed_config_is_fixed', async () => {
-    // Arrange
-    const { useCase, received } = createHarness({
-      seedConfigs: new Map([['hexa-lines', { mode: 'fixed', value: 1234 }]]),
-    });
+  let api: StartGameTestAPI;
 
-    // Act
-    const result = expectRight(await useCase.execute({ gameId: 'hexa-lines' }));
-
-    // Assert
-    expect(result.seed).toBe(1234);
-    expect(result.levelId).toBeNull();
-    expect(result.engine.seed).toBe(1234);
-    expect(received[0]?.seed).toBe(1234);
+  beforeEach(() => {
+    api = new StartGameTestAPI();
   });
 
-  it('should_generate_random_seed_when_seed_config_is_random_or_missing', async () => {
-    // Arrange
-    const withRandomConfig = createHarness({
-      seedConfigs: new Map([['hexa-lines', { mode: 'random' }]]),
-      generatedSeed: 777,
+  describe('the seed', () => {
+    it('should_start_with_the_fixed_seed_and_no_level_when_the_variant_has_a_fixed_seed', async () => {
+      // Given
+      api.givenTheVariantHasAFixedSeed(1234);
+
+      // When
+      await api.whenTheVariantStarts('hexa-lines');
+
+      // Then
+      api.thenItStartsWithTheSeed(1234).thenItStartsWithoutALevel();
     });
-    const withoutConfig = createHarness({ generatedSeed: 888 });
 
-    // Act
-    const fromRandom = expectRight(
-      await withRandomConfig.useCase.execute({ gameId: 'hexa-lines' }),
-    );
-    const fromFallback = expectRight(
-      await withoutConfig.useCase.execute({ gameId: 'hexa-lines' }),
-    );
+    it('should_start_with_a_drawn_seed_when_the_seed_config_is_random', async () => {
+      // Given
+      api.givenTheSeedConfigIsRandom().givenTheGeneratorDrawsTheSeed(777);
 
-    // Assert
-    expect(fromRandom.seed).toBe(777);
-    expect(fromFallback.seed).toBe(888);
+      // When
+      await api.whenTheVariantStarts('hexa-lines');
+
+      // Then
+      api.thenItStartsWithTheSeed(777);
+    });
+
+    it('should_start_with_a_drawn_seed_when_the_variant_has_no_seed_config', async () => {
+      // Given
+      api.givenTheGeneratorDrawsTheSeed(888);
+
+      // When
+      await api.whenTheVariantStarts('hexa-lines');
+
+      // Then
+      api.thenItStartsWithTheSeed(888);
+    });
+
+    it('should_start_without_a_seed_when_the_variant_uses_none', async () => {
+      // Given
+      api.givenTheLevelsOf('hexa-fit', 1);
+
+      // When
+      await api.whenTheLevelStarts('hexa-fit', 'fit-01');
+
+      // Then
+      api.thenItStartsWithoutASeed().thenItStartsTheLevel('fit-01');
+    });
   });
 
-  it('should_start_engine_with_null_seed_when_variant_uses_no_seed', async () => {
-    // Arrange
-    const level1: ILevelSummary = {
-      id: 'fit-01',
-      gameId: 'hexa-fit',
-      order: 1,
-    };
-    const { useCase, received } = createHarness({ levels: [level1] });
+  describe('the level', () => {
+    it('should_start_the_level_with_its_fixed_seed_when_the_previous_level_was_completed', async () => {
+      // Given
+      api
+        .givenTheLevelsOf('hexa-sort', 2)
+        .givenTheLevelWasCompleted('hexa-sort', 'sort-01')
+        .givenTheLevelHasAFixedSeed('sort-02', 55);
 
-    // Act
-    const result = expectRight(
-      await useCase.execute({ gameId: 'hexa-fit', levelId: 'fit-01' }),
-    );
+      // When
+      await api.whenTheLevelStarts('hexa-sort', 'sort-02');
 
-    // Assert
-    expect(result.seed).toBeNull();
-    expect(result.levelId).toBe('fit-01');
-    expect(received[0]?.level).toEqual(level1);
+      // Then
+      api.thenItStartsTheLevel('sort-02').thenItStartsWithTheSeed(55);
+    });
   });
 
-  it('should_load_unlocked_level_when_variant_uses_levels', async () => {
-    // Arrange
-    const levels: ILevelSummary[] = [
-      { id: 'sort-02', gameId: 'hexa-sort', order: 2 },
-      { id: 'sort-01', gameId: 'hexa-sort', order: 1 },
-    ];
-    const progress = new Map<GameId, PlayerProgress>([
-      [
-        'hexa-sort',
-        {
-          gameId: 'hexa-sort',
-          highScore: 0,
-          levels: {
-            'sort-01': { completed: true, bestScore: 100, stars: 0 },
-          },
-        },
-      ],
-    ]);
-    const { useCase } = createHarness({
-      levels,
-      progress,
-      seedConfigs: new Map([
-        ['hexa-sort:sort-02', { mode: 'fixed', value: 55 }],
-      ]),
+  describe('a refused start', () => {
+    it('should_refuse_and_start_nothing_when_no_factory_is_registered_for_the_variant', async () => {
+      // Given
+      api.givenNoFactoryIsRegisteredFor('hexa-lines');
+
+      // When
+      await api.whenTheVariantStarts('hexa-lines');
+
+      // Then
+      api.thenItIsRefused().thenNoGameIsStarted();
     });
 
-    // Act
-    const result = expectRight(
-      await useCase.execute({ gameId: 'hexa-sort', levelId: 'sort-02' }),
-    );
+    it('should_refuse_and_start_nothing_when_a_variant_with_levels_gets_no_level', async () => {
+      // Given
+      api.givenTheLevelsOf('hexa-fit', 2);
 
-    // Assert
-    expect(result.levelId).toBe('sort-02');
-    expect(result.seed).toBe(55);
-  });
+      // When
+      await api.whenTheVariantStarts('hexa-fit');
 
-  it('should_return_either_left_when_variant_factory_is_missing', async () => {
-    // Arrange
-    const { useCase } = createHarness();
-
-    // Act
-    const outcome = await useCase.execute({ gameId: 'unknown-variant' });
-
-    // Assert
-    expect(outcome.isLeft()).toBe(true);
-    expect(
-      outcome.fold(
-        (err) => err.message,
-        () => '',
-      ),
-    ).toBe('No variant factory registered for unknown-variant');
-  });
-
-  it('should_return_either_left_when_level_is_missing_or_locked', async () => {
-    // Arrange
-    const levels: ILevelSummary[] = [
-      { id: 'fit-01', gameId: 'hexa-fit', order: 1 },
-      { id: 'fit-02', gameId: 'hexa-fit', order: 2 },
-    ];
-    const { useCase } = createHarness({ levels });
-
-    // Act
-    const missingId = await useCase.execute({ gameId: 'hexa-fit' });
-    const unknownLevel = await useCase.execute({
-      gameId: 'hexa-fit',
-      levelId: 'fit-99',
-    });
-    const lockedLevel = await useCase.execute({
-      gameId: 'hexa-fit',
-      levelId: 'fit-02',
+      // Then
+      api.thenItIsRefused().thenNoGameIsStarted();
     });
 
-    // Assert
-    for (const outcome of [missingId, unknownLevel, lockedLevel]) {
-      expect(outcome.isLeft()).toBe(true);
-      if (outcome.isLeft()) {
-        expect(outcome.value).toBeInstanceOf(RangeError);
-      }
-    }
-  });
+    it('should_refuse_and_start_nothing_when_the_level_does_not_exist', async () => {
+      // Given
+      api.givenTheLevelsOf('hexa-fit', 2);
 
-  it('should_return_either_left_as_not_found_when_level_list_does_not_include_it', async () => {
-    // Arrange
-    const first: ILevelSummary = { id: 'fit-01', gameId: 'hexa-fit', order: 1 };
-    const orphan: ILevelSummary = {
-      id: 'fit-07',
-      gameId: 'hexa-fit',
-      order: 7,
-    };
-    const { useCase, received } = createHarness({
-      levels: [first, orphan],
-      listedLevels: [first],
+      // When
+      await api.whenTheLevelStarts('hexa-fit', 'fit-99');
+
+      // Then
+      api.thenItIsRefused().thenNoGameIsStarted();
     });
 
-    // Act
-    const outcome = await useCase.execute({
-      gameId: 'hexa-fit',
-      levelId: 'fit-07',
+    it('should_refuse_and_start_nothing_when_the_previous_level_was_not_completed', async () => {
+      // Given
+      api.givenTheLevelsOf('hexa-fit', 2);
+
+      // When
+      await api.whenTheLevelStarts('hexa-fit', 'fit-02');
+
+      // Then
+      api.thenItIsRefused().thenNoGameIsStarted();
     });
 
-    // Assert
-    expect(outcome.isLeft()).toBe(true);
-    expect(
-      outcome.fold(
-        (err) => err.message,
-        () => '',
-      ),
-    ).toBe('Level fit-07 was not found for hexa-fit');
-    expect(received).toEqual([]);
+    it('should_refuse_and_start_nothing_when_the_previous_level_was_played_but_left_unfinished', async () => {
+      // Given
+      api
+        .givenTheLevelsOf('hexa-fit', 2)
+        .givenTheLevelWasLeftUnfinished('hexa-fit', 'fit-01');
+
+      // When
+      await api.whenTheLevelStarts('hexa-fit', 'fit-02');
+
+      // Then
+      api.thenItIsRefused().thenNoGameIsStarted();
+    });
+
+    it('should_refuse_and_start_nothing_when_the_level_is_missing_from_its_variant_list', async () => {
+      // Given
+      api
+        .givenTheLevelsOf('hexa-fit', 1)
+        .givenALevelMissingFromTheListOf('hexa-fit', 7);
+
+      // When
+      await api.whenTheLevelStarts('hexa-fit', 'fit-07');
+
+      // Then
+      api.thenItIsRefused().thenNoGameIsStarted();
+    });
   });
 });
