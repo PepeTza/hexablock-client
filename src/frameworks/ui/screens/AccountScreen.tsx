@@ -69,6 +69,13 @@ export function AccountScreen({ navigation }: AccountScreenProps = {}) {
     // The language is a dependency: the headline is rebuilt in it (HU06).
   }, [account, language]);
 
+  // The messages below were built in the previous language, so they are
+  // cleared instead of left behind (HU06); the player can ask again.
+  useEffect(() => {
+    setFeedback(NO_FEEDBACK);
+    setLogoutWarning(null);
+  }, [language]);
+
   const submit = useCallback(
     async (action: 'login' | 'register') => {
       if (pending.current) return;
