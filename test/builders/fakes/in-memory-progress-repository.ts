@@ -1,17 +1,28 @@
 import type { IProgressRepository } from '@application/ports/progress-repository';
 import type { GameId, PlayerProgress } from '@domain/progress/player-progress';
 
-/** Fake: the local progress store, kept in memory. It can be told to fail saving. */
+/**
+ * Fake: the local progress store, kept in memory. It can start with progress
+ * saved before the test, and be told to fail saving.
+ */
 export class InMemoryProgressRepository implements IProgressRepository {
+  private readonly held = new Map<GameId, PlayerProgress>();
   private readonly byGame = new Map<GameId, PlayerProgress>();
   private saveError: Error | null = null;
+
+  /** Progress that was already saved before the test: `saved()` leaves it out. */
+  holding(progress: PlayerProgress): void {
+    this.held.set(progress.gameId, progress);
+  }
 
   failSavingWith(error: Error): void {
     this.saveError = error;
   }
 
   findByGame(gameId: GameId): Promise<PlayerProgress | null> {
-    return Promise.resolve(this.byGame.get(gameId) ?? null);
+    return Promise.resolve(
+      this.byGame.get(gameId) ?? this.held.get(gameId) ?? null,
+    );
   }
 
   save(progress: PlayerProgress): Promise<void> {
@@ -20,7 +31,7 @@ export class InMemoryProgressRepository implements IProgressRepository {
     return Promise.resolve();
   }
 
-  /** Every progress saved so far, one per variant. */
+  /** Every progress saved during the test, one per variant. */
   saved(): readonly PlayerProgress[] {
     return [...this.byGame.values()];
   }

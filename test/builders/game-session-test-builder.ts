@@ -1,8 +1,4 @@
 import { Either } from '@application/common/either';
-import type {
-  AppActivity,
-  IAppActivity,
-} from '@application/ports/app-activity';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import { Board } from '@domain/engine/board/board';
 import { BoardShape } from '@domain/engine/board/board-shape';
@@ -102,23 +98,7 @@ export function paint(session: PaintSession, cell: HexCoord): void {
 
 export { FakeClock } from './fakes/fake-clock';
 
-/** Fake of `IAppActivity`: the test sends the app to the background and back. */
-export class FakeAppActivity implements IAppActivity {
-  private readonly listeners = new Set<(activity: AppActivity) => void>();
-
-  subscribe(listener: (activity: AppActivity) => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-
-  goTo(activity: AppActivity): void {
-    this.listeners.forEach((listener) => listener(activity));
-  }
-
-  get watchers(): number {
-    return this.listeners.size;
-  }
-}
+export { FakeAppActivity } from './fakes/fake-app-activity';
 
 /** Records every game it is asked to finish (CU-07) and answers with success. */
 export class RecordingFinishGame {

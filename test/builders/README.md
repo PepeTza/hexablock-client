@@ -31,8 +31,9 @@ Every test is built from three levels, each with one responsibility:
 | [`coalescing/`](./coalescing/) | `CoalescingTestAPI` (fake `GatedCommandService`) | — | `test/application/aspects/coalescing-decorator.test.ts` |
 | [`either/`](./either/) | `EitherTestAPI` | — | `test/application/common/either.test.ts` |
 | [`exception-handling/`](./exception-handling/) | `ExceptionHandlingTestAPI` | — | `test/application/aspects/exception-handling-decorator.test.ts` |
-| [`finish-game/`](./finish-game/) | `FinishGameTestAPI` | `FinishedGameMother` | `test/application/use-cases/finish-game.test.ts`, `fit-game/` |
+| [`finish-game/`](./finish-game/) | `FinishGameTestAPI` (Fit, Lines and Sort decided by their real progress model) | `FinishedGameMother` | `test/application/use-cases/finish-game.test.ts`, `fit-game/` |
 | [`fit-game/`](./fit-game/) | `FitGameTestAPI`, `FitScoringTestAPI`, `FitLevelValidatorTestAPI`, `FitVariantFactoryTestAPI` | `FitGameMother` (both geometries), `FitLevelMother` | `test/domain/variants/hexa-fit/fit-game.test.ts` |
+| [`game-commands/`](./game-commands/) | `ApplyMoveTestAPI`, `MoveHistoryTestAPI` (undo and redo) | `GameSessionMother` from `game-session/` | `test/application/use-cases/apply-move.test.ts`, `undo-move.test.ts`, `redo-move.test.ts` |
 | [`game-session/`](./game-session/) | `GameSessionTestAPI`, `DealingGameTestAPI`, `GameRulesTestAPI`, `PlayClockTestAPI` | `GameSessionMother` (test variants in `test-variants.ts`) | `test/domain/engine/game/*.test.ts`, `test/domain/engine/pieces/piece-source.test.ts` |
 | [`game-result/`](./game-result/) | `GameResultTestAPI` | `GameResultMother` | `test/adapters/presentation/game-result/game-result-presenter.test.ts` |
 | [`hex-geometry/`](./hex-geometry/) | `HexGeometryTestAPI` | `HexGeometryMother` | `test/domain/engine/hex/hex-geometry.test.ts` |
@@ -40,15 +41,19 @@ Every test is built from three levels, each with one responsibility:
 | [`lines-game/`](./lines-game/) | `LinesGameTestAPI`, `LinesPositionTestAPI`, `LinesScoringTestAPI`, `LinesVariantFactoryTestAPI` | `LinesGameMother`, `LinesPositionMother` (two-cell line geometry from `board/`) | `test/domain/variants/hexa-lines/lines-game.test.ts` |
 | [`logging/`](./logging/) | `LoggingTestAPI` | — | `test/application/aspects/logging-use-case-decorator.test.ts` |
 | [`merge-game/`](./merge-game/) | `MergeGameTestAPI`, `MergeLineTestAPI`, `MergeVariantFactoryTestAPI` | `MergeGameMother`, `MergeLineMother` | `test/domain/variants/hexa-merge/hexa-merge-game.test.ts` |
+| [`pause-on-background/`](./pause-on-background/) | `PauseOnBackgroundTestAPI` | `GameSessionMother` from `game-session/` | `test/application/use-cases/pause-on-background.test.ts` |
 | [`piece-catalog/`](./piece-catalog/) | `PieceCatalogTestAPI` | `PieceCatalogMother` | `test/domain/engine/pieces/piece-catalog.test.ts`, `test/domain/engine/hex/hex-piece-catalog.test.ts` |
 | [`piece-source/`](./piece-source/) | `PieceSourceTestAPI` | `PieceSourceMother` | `test/domain/engine/pieces/piece-source.test.ts` |
 | [`player-progress/`](./player-progress/) | `PlayerProgressTestAPI` | `PlayerProgressMother` | `test/domain/progress/player-progress.test.ts`, `finish-game/`, `merge-game/`, `lines-game/`, `fit-game/` |
 | [`retry/`](./retry/) | `RetryTestAPI` (fakes `DrainingCommandService`, `RecordingDelay`) | — | `test/application/aspects/retry-decorator.test.ts` |
 | [`sort-game/`](./sort-game/) | `SortGameTestAPI`, `SortCascadeTestAPI`, `SortScoringTestAPI`, `SortLevelValidatorTestAPI`, `SortProgressTestAPI`, `SortVariantFactoryTestAPI` | `SortGameMother` (both geometries), `SortBoardMother`, `ColorStackMother`, `SortLevelMother` | `test/domain/variants/hexa-sort/sort-game.test.ts`, `ColorStackMother` also via `hexa-sort-test-builder.ts` |
+| [`start-game/`](./start-game/) | `StartGameTestAPI` (fake `RecordingVariantFactory`) | `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/start-game.test.ts` |
 | [`unexpected-error/`](./unexpected-error/) | `UnexpectedErrorTestAPI` | — | `test/application/common/unexpected-error.test.ts` |
 | [`variant-registry/`](./variant-registry/) | `VariantRegistryTestAPI` | `VariantFactoryMother` | `test/domain/engine/game/variant-factory.test.ts` |
 
-Shared fakes in [`fakes/`](./fakes/): `InMemoryProgressRepository`,
+Shared fakes in [`fakes/`](./fakes/): `InMemoryProgressRepository` (it can
+hold progress saved before the test), `InMemoryLevelRepository`,
+`InMemorySeedConfigRepository`, `FakeAppActivity`,
 `InMemoryProgressSyncQueue`, `InMemoryScoreSubmissionQueue`,
 `FixedSessionProvider`, `RecordingEventBus`, `RecordingLogger` (every
 level, in order), `FakeClock`, and `ScriptedCommandService` /

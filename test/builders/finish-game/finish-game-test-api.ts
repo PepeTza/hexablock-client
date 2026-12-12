@@ -8,6 +8,8 @@ import type {
   IProgressModel,
   ProgressEvaluation,
 } from '@domain/progress/progress-model';
+import { FitProgressModel } from '@domain/variants/hexa-fit/fit-progress-model';
+import { LinesVariantFactory } from '@domain/variants/hexa-lines/lines-variant-factory';
 import { SortProgressModel } from '@domain/variants/hexa-sort/sort-progress-model';
 
 import {
@@ -27,7 +29,10 @@ import { FinishedGameMother } from './finished-game-mother';
 type GameKind =
   'aFinishedGame' | 'aQuit' | 'aLevelVictory' | 'aSortVictory' | 'aSortDefeat';
 
-/** What the variant's progress model decides; Hexa Sort uses its real model. */
+/** The variants whose real progress model decides, instead of the scripted one. */
+type RealModel = 'fit' | 'lines' | 'sort' | null;
+
+/** What the scripted progress model decides, for the other games. */
 type ProgressChange =
   | { readonly kind: 'improves' }
   | { readonly kind: 'unchanged' }
@@ -35,13 +40,20 @@ type ProgressChange =
 
 const NEXT_FIT_LEVEL = 'fit-02';
 const NEXT_SORT_LEVEL = 'sort-02';
+/** The star scores of the Fit level that is played, and the level it unlocks. */
+const FIT_LEVEL_REWARDS = {
+  twoStars: 650,
+  threeStars: 800,
+  nextLevelId: NEXT_FIT_LEVEL,
+};
 const PORT_FAILURE = new Error('unavailable');
 
 /**
- * Testing API: finishing a game (CU-07). `given` only records conditions;
- * `when` builds the finished game with the Mother, wires the fakes and runs
- * `FinishGameUseCase`; `then` holds the assertions, on the final state of the
- * fakes and on the result.
+ * Testing API: finishing a game (CU-07). Fit, Lines and Sort games can be
+ * decided by their real progress model; the rest by a scripted one. `given`
+ * only records conditions; `when` builds the finished game with the Mother,
+ * wires the fakes and runs `FinishGameUseCase`; `then` holds the assertions,
+ * on the final state of the fakes and on the result.
  */
 export class FinishGameTestAPI {
   private readonly progress = new InMemoryProgressRepository();
@@ -53,6 +65,9 @@ export class FinishGameTestAPI {
 
   private gameKind: GameKind = 'aFinishedGame';
   private change: ProgressChange = { kind: 'improves' };
+  private realModel: RealModel = null;
+  private score: number | undefined;
+  private savedHighScore: number | null = null;
   private loggedIn = false;
   /** What the scenario expects the result to say, recorded by the givens. */
   private expectedNewRecord = true;
@@ -84,14 +99,36 @@ export class FinishGameTestAPI {
     return this;
   }
 
+  givenAFitLevelWasWonWithAScoreOf(score: number): this {
+    this.gameKind = 'aLevelVictory';
+    this.realModel = 'fit';
+    this.score = score;
+    this.expectedNextLevel = NEXT_FIT_LEVEL;
+    return this;
+  }
+
+  givenALinesGameEndedWithAScoreOf(score: number): this {
+    this.gameKind = 'aFinishedGame';
+    this.realModel = 'lines';
+    this.score = score;
+    return this;
+  }
+
+  givenTheSavedHighScoreIs(highScore: number): this {
+    this.savedHighScore = highScore;
+    return this;
+  }
+
   givenASortLevelWasWon(): this {
     this.gameKind = 'aSortVictory';
+    this.realModel = 'sort';
     this.expectedNextLevel = NEXT_SORT_LEVEL;
     return this;
   }
 
   givenASortLevelWasLost(): this {
     this.gameKind = 'aSortDefeat';
+    this.realModel = 'sort';
     this.expectedNewRecord = false;
     return this;
   }
@@ -124,8 +161,18 @@ export class FinishGameTestAPI {
 
   // WHEN
   async whenTheGameFinishes(): Promise<this> {
-    const game = FinishedGameMother[this.gameKind]();
+    const game = FinishedGameMother[this.gameKind](
+      this.score === undefined ? {} : { score: this.score },
+    );
     this.finishedGame = game;
+    if (this.savedHighScore !== null) {
+      this.progress.holding(
+        PlayerProgressMother.aPlayerProgress({
+          gameId: game.gameId,
+          highScore: this.savedHighScore,
+        }),
+      );
+    }
     this.sessions.setActive(this.loggedIn);
     if (this.savingFails) this.progress.failSavingWith(PORT_FAILURE);
     if (this.sessionCheckFails) this.sessions.failWith(PORT_FAILURE);
@@ -159,6 +206,11 @@ export class FinishGameTestAPI {
 
   thenItIsANewRecord(): this {
     expect(this.output().isNewRecord).toBe(true);
+    return this;
+  }
+
+  thenItIsNotANewRecord(): this {
+    expect(this.output().isNewRecord).toBe(false);
     return this;
   }
 
@@ -197,6 +249,30 @@ export class FinishGameTestAPI {
   thenTheNewProgressIsSaved(): this {
     expect(this.evaluation?.progress).toBeDefined();
     expect(this.progress.saved()).toEqual([this.evaluation?.progress]);
+    return this;
+  }
+
+  thenTheLevelIsSavedAsCompletedWithStars(stars: number): this {
+    const game = this.game();
+    expect(this.progress.saved()).toEqual([
+      PlayerProgressMother.withACompletedLevel({
+        gameId: game.gameId,
+        levelId: game.levelId ?? undefined,
+        bestScore: game.score,
+        stars,
+      }),
+    ]);
+    return this;
+  }
+
+  thenTheNewHighScoreIsSaved(): this {
+    const game = this.game();
+    expect(this.progress.saved()).toEqual([
+      PlayerProgressMother.aPlayerProgress({
+        gameId: game.gameId,
+        highScore: game.score,
+      }),
+    ]);
     return this;
   }
 
@@ -303,18 +379,31 @@ export class FinishGameTestAPI {
     return this;
   }
 
-  /** One registry entry for the game: Sort's real model, or a model that decides as told. */
+  /** One registry entry for the game: a variant's real model, or a model that decides as told. */
   private factoriesFor(game: FinishedGameSummary): VariantFactoryRegistry {
-    const isSort =
-      this.gameKind === 'aSortVictory' || this.gameKind === 'aSortDefeat';
-    const model: IProgressModel = isSort
-      ? new SortProgressModel((levelId) =>
-          levelId === game.levelId ? NEXT_SORT_LEVEL : null,
-        )
-      : { evaluate: () => this.decide(game) };
     const factories = new VariantFactoryRegistry();
-    factories.register(game.gameId, this.factoryWith(game.gameId, model));
+    factories.register(
+      game.gameId,
+      this.factoryWith(game.gameId, this.modelFor(game)),
+    );
     return factories;
+  }
+
+  private modelFor(game: FinishedGameSummary): IProgressModel {
+    switch (this.realModel) {
+      case 'fit':
+        return new FitProgressModel((levelId) =>
+          levelId === game.levelId ? FIT_LEVEL_REWARDS : undefined,
+        );
+      case 'lines':
+        return new LinesVariantFactory().createProgressModel();
+      case 'sort':
+        return new SortProgressModel((levelId) =>
+          levelId === game.levelId ? NEXT_SORT_LEVEL : null,
+        );
+      case null:
+        return { evaluate: () => this.decide(game) };
+    }
   }
 
   private decide(game: FinishedGameSummary): ProgressEvaluation {
