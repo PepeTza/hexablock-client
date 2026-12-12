@@ -3,7 +3,7 @@ import { LoadFixedSeedUseCase } from '@application/use-cases/load-fixed-seed';
 import type { SeedConfig } from '@domain/content/seed-config';
 
 import { InMemorySeedConfigRepository } from '../fakes/in-memory-seed-config-repository';
-import { seedVariantOf, type SeedVariantKind } from './seed-variant-mother';
+import { SeedVariantMother, type SeedVariantKind } from './seed-variant-mother';
 
 interface StoredSeed {
   readonly config: SeedConfig;
@@ -59,7 +59,7 @@ export class LoadFixedSeedTestAPI {
   }
 
   async whenTheSeedIsLoaded(levelId?: string): Promise<this> {
-    const variant = seedVariantOf(this.kind);
+    const variant = SeedVariantMother.of(this.kind);
     const seeds = new InMemorySeedConfigRepository();
     this.stored.forEach(({ config, levelId: level }) =>
       seeds.set(config, variant.gameId, level),
