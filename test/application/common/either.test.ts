@@ -1,85 +1,134 @@
-import { Either } from '@application/common/either';
+import { EitherTestAPI } from '@test/builders/either/either-test-api';
 
 describe('Either', () => {
-  it('should_wrap_error_and_skip_right_transformations_when_either_is_left', () => {
-    // Arrange
-    const error = new RangeError('level locked');
-    const outcome = Either.left<Error, number>(error);
-    let mappedRight = false;
-    let flatMappedRight = false;
+  let api: EitherTestAPI;
 
-    // Act
-    const mapped = outcome.map((value) => {
-      mappedRight = true;
-      return value * 2;
-    });
-    const chained = mapped.flatMap((value) => {
-      flatMappedRight = true;
-      return Either.right<number, Error>(value + 1);
-    });
-    const remappedError = chained.mapLeft(
-      (err) => new Error(`wrapped: ${err.message}`),
-    );
-
-    // Assert
-    expect(outcome.isLeft()).toBe(true);
-    expect(outcome.isRight()).toBe(false);
-    expect(mappedRight).toBe(false);
-    expect(flatMappedRight).toBe(false);
-    expect(remappedError.isLeft()).toBe(true);
-    expect(
-      remappedError.fold(
-        (err) => err.message,
-        () => 'ok',
-      ),
-    ).toBe('wrapped: level locked');
+  beforeEach(() => {
+    api = new EitherTestAPI();
   });
 
-  it('should_wrap_value_and_apply_map_and_flat_map_when_either_is_right', () => {
-    // Arrange
-    const outcome = Either.right<number, Error>(21);
-    let mappedLeft = false;
+  describe('a left', () => {
+    it('should_be_a_left_holding_the_error_when_built_from_an_error', () => {
+      // Given
+      api.givenALeftWithTheError('level locked');
 
-    // Act
-    const doubled = outcome.map((value) => value * 2);
-    const chained = doubled.flatMap((value) =>
-      Either.right<string, Error>(`score:${value}`),
-    );
-    const preserved = chained.mapLeft((err) => {
-      mappedLeft = true;
-      return err;
+      // When
+      api.whenItIsBuilt();
+
+      // Then
+      api.thenItIsALeftWithTheError('level locked');
     });
 
-    // Assert
-    expect(outcome.isRight()).toBe(true);
-    expect(outcome.isLeft()).toBe(false);
-    expect(mappedLeft).toBe(false);
-    expect(preserved.isRight()).toBe(true);
-    expect(
-      preserved.fold(
-        () => 'err',
-        (value) => value,
-      ),
-    ).toBe('score:42');
+    it('should_keep_the_error_without_running_the_function_when_a_left_is_mapped', () => {
+      // Given
+      api.givenALeftWithTheError('level locked');
+
+      // When
+      api.whenItIsMappedToTheDouble();
+
+      // Then
+      api.thenItIsALeftWithTheError('level locked').thenTheFunctionDidNotRun();
+    });
+
+    it('should_keep_the_error_without_running_the_function_when_a_left_is_flat_mapped', () => {
+      // Given
+      api.givenALeftWithTheError('level locked');
+
+      // When
+      api.whenItIsFlatMappedToARightWithTheText('score:');
+
+      // Then
+      api.thenItIsALeftWithTheError('level locked').thenTheFunctionDidNotRun();
+    });
+
+    it('should_transform_the_error_when_the_left_side_of_a_left_is_mapped', () => {
+      // Given
+      api.givenALeftWithTheError('level locked');
+
+      // When
+      api.whenItsLeftSideIsMappedWithThePrefix('wrapped: ');
+
+      // Then
+      api.thenItIsALeftWithTheError('wrapped: level locked');
+    });
+
+    it('should_take_the_left_branch_when_a_left_is_folded', () => {
+      // Given
+      api.givenALeftWithTheError('boom');
+
+      // When
+      api.whenItIsFolded();
+
+      // Then
+      api.thenTheFoldTook('left:boom');
+    });
   });
 
-  it('should_invoke_the_matching_branch_when_folding_either', () => {
-    // Arrange
-    const left = Either.left<Error, string>(new Error('boom'));
-    const right = Either.right<string, Error>('ok');
+  describe('a right', () => {
+    it('should_be_a_right_holding_the_value_when_built_from_a_value', () => {
+      // Given
+      api.givenARightWithTheValue(21);
 
-    // Act
-    const leftFolded = left.fold(
-      (err) => `left:${err.message}`,
-      (value) => `right:${value}`,
-    );
-    const rightFolded = right.fold(
-      (err) => `left:${err.message}`,
-      (value) => `right:${value}`,
-    );
+      // When
+      api.whenItIsBuilt();
 
-    // Assert
-    expect(leftFolded).toBe('left:boom');
-    expect(rightFolded).toBe('right:ok');
+      // Then
+      api.thenItIsARightWithTheValue(21);
+    });
+
+    it('should_transform_the_value_when_a_right_is_mapped', () => {
+      // Given
+      api.givenARightWithTheValue(21);
+
+      // When
+      api.whenItIsMappedToTheDouble();
+
+      // Then
+      api.thenItIsARightWithTheValue(42);
+    });
+
+    it('should_become_the_next_right_when_a_right_is_flat_mapped_to_a_right', () => {
+      // Given
+      api.givenARightWithTheValue(42);
+
+      // When
+      api.whenItIsFlatMappedToARightWithTheText('score:');
+
+      // Then
+      api.thenItIsARightWithTheValue('score:42');
+    });
+
+    it('should_become_the_next_left_when_a_right_is_flat_mapped_to_a_left', () => {
+      // Given
+      api.givenARightWithTheValue(42);
+
+      // When
+      api.whenItIsFlatMappedToALeftWithTheError('too low');
+
+      // Then
+      api.thenItIsALeftWithTheError('too low');
+    });
+
+    it('should_keep_the_value_without_running_the_function_when_the_left_side_of_a_right_is_mapped', () => {
+      // Given
+      api.givenARightWithTheValue(21);
+
+      // When
+      api.whenItsLeftSideIsMappedWithThePrefix('wrapped: ');
+
+      // Then
+      api.thenItIsARightWithTheValue(21).thenTheFunctionDidNotRun();
+    });
+
+    it('should_take_the_right_branch_when_a_right_is_folded', () => {
+      // Given
+      api.givenARightWithTheValue(21);
+
+      // When
+      api.whenItIsFolded();
+
+      // Then
+      api.thenTheFoldTook('right:21');
+    });
   });
 });
