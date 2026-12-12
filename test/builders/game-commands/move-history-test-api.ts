@@ -54,8 +54,8 @@ export class MoveHistoryTestAPI {
     return this;
   }
 
+  /** Names the starting condition; no move is played unless a given says so. */
   givenNoMoveWasPlayed(): this {
-    this.moves = [];
     return this;
   }
 
