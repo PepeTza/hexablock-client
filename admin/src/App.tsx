@@ -26,6 +26,8 @@ const LOGIN_ERRORS = {
 
 interface AppProps {
   readonly login: AsyncCommandService<Credentials, LoginResult>;
+  /** Forgets the session the login saved, when the admin signs out (#346). */
+  readonly signOut: () => Promise<void>;
   readonly seedSettingsFor?: (session: AuthSession) => SeedSettingsServices;
   readonly fitLevelEditorFor?: (session: AuthSession) => FitLevelEditorServices;
   /** The Sort editor's services, publishing with the admin's token (CU-17). */
@@ -36,6 +38,7 @@ interface AppProps {
 
 export function App({
   login,
+  signOut,
   seedSettingsFor,
   fitLevelEditorFor,
   sortLevelEditorFor,
@@ -108,7 +111,12 @@ export function App({
             <button
               type="button"
               className="btn-secondary"
-              onClick={() => setSession(null)}
+              onClick={() => {
+                // The screen leaves the session first, so a failing store
+                // never keeps the admin signed in.
+                setSession(null);
+                void signOut();
+              }}
             >
               Sign out
             </button>
