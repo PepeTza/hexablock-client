@@ -44,21 +44,22 @@ Every test is built from three levels, each with one responsibility:
 | [`http-api/`](./http-api/) | `HttpAdapterTestAPI` (base) and `AuthHttpTestAPI`, `LeaderboardHttpTestAPI`, `LevelCatalogHttpTestAPI`, `ProgressHttpTestAPI`, `ScoreHttpTestAPI`, `SeedConfigHttpTestAPI` (fake `RecordingHttpServer` instead of `fetch`) | `AuthSessionMother`, `LeaderboardTableMother`, `LevelDataMother`, `PlayerProgressMother`, `PendingScoreMother` | `test/adapters/http/*.test.ts` |
 | [`language/`](./language/) | `LoadLanguageTestAPI`, `ChangeLanguageTestAPI` (fakes `FixedDeviceLanguage`, `InMemoryLanguageSettingStore` in `language-fakes.ts`) | — | `test/application/use-cases/load-language.test.ts`, `change-language.test.ts` |
 | [`leaderboard/`](./leaderboard/) | `GetLeaderboardTestAPI` (fake `InMemoryLeaderboardServer`) | `LeaderboardTableMother` | `test/application/use-cases/get-leaderboard.test.ts`, `http-api/` |
-| [`level-builder/`](./level-builder/) | `LevelBuilderTestAPI` | `LevelDataMother` | `test/domain/content/level-builder.test.ts`, `fit-game/`, `level-selection/`, `content-refresh/`, `http-api/` |
+| [`level-builder/`](./level-builder/) | `LevelBuilderTestAPI` | `LevelDataMother` | `test/domain/content/level-builder.test.ts`, `fit-game/`, `level-selection/`, `content-refresh/`, `http-api/`, `local-database/` |
 | [`level-publishing/`](./level-publishing/) | `CreateLevelTestAPI` (fake `RecordingLevelPublisher`) | — | `test/application/use-cases/create-level.test.ts` |
 | [`level-selection/`](./level-selection/) | `LoadLevelTestAPI`, `LoadLevelsTestAPI` | `LevelDataMother` from `level-builder/`, `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/load-level.test.ts`, `load-levels.test.ts` |
 | [`lines-game/`](./lines-game/) | `LinesGameTestAPI`, `LinesPositionTestAPI`, `LinesScoringTestAPI`, `LinesVariantFactoryTestAPI` | `LinesGameMother`, `LinesPositionMother` (two-cell line geometry from `board/`) | `test/domain/variants/hexa-lines/lines-game.test.ts` |
+| [`local-database/`](./local-database/) | `LocalDatabaseTestAPI` (base: in memory, or a temporary file when the app reopens) and `SqliteLevelStoreTestAPI`, `PendingScoreStoreTestAPI`, `PendingProgressSyncStoreTestAPI`, `ProgressRepositoryTestAPI`, `SeedConfigStoreTestAPI`, `LanguageSettingStoreTestAPI`, `AudioSettingsStoreTestAPI`; `SqliteSchemaTestAPI` and `CombinedLevelRepositoryTestAPI` stand alone | `LevelDataMother` from `level-builder/`, `PendingScoreMother` from `score-submission/`, `PlayerProgressMother` from `player-progress/` | `test/adapters/persistence/*.test.ts` |
 | [`logging/`](./logging/) | `LoggingTestAPI` | — | `test/application/aspects/logging-use-case-decorator.test.ts` |
 | [`merge-game/`](./merge-game/) | `MergeGameTestAPI`, `MergeLineTestAPI`, `MergeVariantFactoryTestAPI` | `MergeGameMother`, `MergeLineMother` | `test/domain/variants/hexa-merge/hexa-merge-game.test.ts` |
 | [`outbox-queues/`](./outbox-queues/) | `ScoreSubmissionQueueTestAPI`, `ProgressSyncQueueTestAPI` | `FinishedGameMother` from `finish-game/` | `test/adapters/queue/*.test.ts` |
 | [`pause-on-background/`](./pause-on-background/) | `PauseOnBackgroundTestAPI` | `GameSessionMother` from `game-session/` | `test/application/use-cases/pause-on-background.test.ts` |
 | [`piece-catalog/`](./piece-catalog/) | `PieceCatalogTestAPI` | `PieceCatalogMother` | `test/domain/engine/pieces/piece-catalog.test.ts`, `test/domain/engine/hex/hex-piece-catalog.test.ts` |
 | [`piece-source/`](./piece-source/) | `PieceSourceTestAPI` | `PieceSourceMother` | `test/domain/engine/pieces/piece-source.test.ts` |
-| [`player-progress/`](./player-progress/) | `PlayerProgressTestAPI` | `PlayerProgressMother` | `test/domain/progress/player-progress.test.ts`, `finish-game/`, `merge-game/`, `lines-game/`, `fit-game/`, `start-game/`, `level-selection/`, `progress-summary/`, `http-api/` |
+| [`player-progress/`](./player-progress/) | `PlayerProgressTestAPI` | `PlayerProgressMother` | `test/domain/progress/player-progress.test.ts`, `finish-game/`, `merge-game/`, `lines-game/`, `fit-game/`, `start-game/`, `level-selection/`, `progress-summary/`, `http-api/`, `local-database/` |
 | [`progress-summary/`](./progress-summary/) | `LoadProgressSummaryTestAPI` | `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/load-progress-summary.test.ts` |
 | [`progress-sync/`](./progress-sync/) | `SyncProgressTestAPI`, `PullProgressTestAPI` (`RecordingSync` from `fakes/`) | `PlayerProgressMother` from `player-progress/`, `AuthSessionMother` from `auth-session/` | `test/application/use-cases/sync-progress.test.ts`, `pull-progress.test.ts` |
 | [`retry/`](./retry/) | `RetryTestAPI` (fakes `DrainingCommandService`, `RecordingDelay`) | — | `test/application/aspects/retry-decorator.test.ts` |
-| [`score-submission/`](./score-submission/) | `SubmitPendingScoresTestAPI` (the outbox is the in-memory `InMemoryPendingScoreStore` adapter of `src/`) | `PendingScoreMother` | `test/application/use-cases/submit-pending-scores.test.ts`, `account/`, `http-api/` |
+| [`score-submission/`](./score-submission/) | `SubmitPendingScoresTestAPI` (the outbox is the in-memory `InMemoryPendingScoreStore` adapter of `src/`) | `PendingScoreMother` | `test/application/use-cases/submit-pending-scores.test.ts`, `account/`, `http-api/`, `local-database/` |
 | [`seed-settings/`](./seed-settings/) | `LoadFixedSeedTestAPI`, `SaveSeedConfigTestAPI`, `LoadSeedConfigsTestAPI` (fake `InMemoryAdminSeedConfigRepository`) | `SeedVariantMother` | `test/application/use-cases/load-fixed-seed.test.ts`, `seed-settings.test.ts` |
 | [`sort-game/`](./sort-game/) | `SortGameTestAPI`, `SortCascadeTestAPI`, `SortScoringTestAPI`, `SortLevelValidatorTestAPI`, `SortProgressTestAPI`, `SortVariantFactoryTestAPI` | `SortGameMother` (both geometries), `SortBoardMother`, `ColorStackMother`, `SortLevelMother` | `test/domain/variants/hexa-sort/sort-game.test.ts`, `ColorStackMother` also via `hexa-sort-test-builder.ts` |
 | [`start-game/`](./start-game/) | `StartGameTestAPI` (fake `RecordingVariantFactory`) | `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/start-game.test.ts` |
@@ -79,6 +80,8 @@ account's token; the progress server merges like the real one and can hold
 pushes), `RecordingHttpServer` (the API seen through `fetch`: it answers,
 fails the network or never answers, and keeps every request, because what
 the client sends is the contract the HTTP adapter tests protect),
+`NodeSqliteDatabase` (a real SQLite database on Node's built-in `node:sqlite`, in memory or in the file `aTemporaryDatabaseFile` gives), `FailingSqlDatabase`
+(its disk fails once, on the nth statement that starts with a given text),
 `SequentialIdGenerator`, `RecordingSubmission`, `RecordingSync`,
 `InMemoryProgressSyncQueue`, `InMemoryScoreSubmissionQueue`,
 `FixedSessionProvider`, `RecordingEventBus`, `RecordingLogger` (every
@@ -95,7 +98,7 @@ not Jest, is what checks it.
 ## Not migrated yet (#281)
 
 The flat files in this folder (`*-test-builder.ts`, `api-contract-mother.ts`,
-`square-geometry.ts`, `node-sqlite-database.ts`, …) predate the three-level structure. Each layer's
+`square-geometry.ts`, …) predate the three-level structure. Each layer's
 migration moves the files it uses into a topic folder or `fakes/`; until
 then, do not add new flat files.
 
@@ -106,9 +109,9 @@ adapters migration moves them to `sort-game/` and
 with `sort-game/`. `sort-variant-factory-test-builder.ts` only re-exports
 the Sort level that `composition-root.test.ts` still reads; it goes away
 with the frameworks migration. `content-test-builder.ts` keeps only the
-level data and fakes that the adapters and `composition-root.test.ts`
-read; those migrations remove it, and `combined-level-repository.test.ts`
-moves from its `FakeLevelStore` to `InMemoryLevelStore` from `fakes/`.
+level data and fakes that `composition-root.test.ts` reads, and
+`node-sqlite-database.ts` only re-exports the fake from `fakes/` for it;
+the frameworks migration removes both.
 `seed-settings-test-builder.ts` keeps only the seed variant and fake of
 `composition-root.test.ts`. `audio-test-builder.ts` and
 `language-test-builder.ts` stay for the presenter and frameworks tests;
@@ -122,8 +125,7 @@ migrations remove it.
 `auth-test-builder.ts`, `logout-test-builder.ts`, `score-test-builder.ts`
 and `progress-sync-test-builder.ts` keep only what the presenter, adapter
 and `composition-root.test.ts` tests read; `auth-test-builder.ts`
-re-exports `NOW` from `auth-session/`. `leaderboard-test-builder.ts` and
-`progress-test-builder.ts` are kept as they are: those tests read all of
-them. Write new
+re-exports `NOW` from `auth-session/`. `leaderboard-test-builder.ts` is
+kept as it is: those tests read all of it. Write new
 account, leaderboard, score and sync tests with `account/`, `leaderboard/`,
 `score-submission/` and `progress-sync/`.

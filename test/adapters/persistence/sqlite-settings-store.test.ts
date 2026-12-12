@@ -1,126 +1,105 @@
-import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import {
-  SqliteAudioSettingsStore,
-  SqliteSettingsStore,
-} from '@adapters/persistence/sqlite-settings-store';
-import {
-  anInMemorySchema,
-  aTemporaryDatabaseFile,
-  NodeSqliteDatabase,
-} from '@test/builders/node-sqlite-database';
+  AudioSettingsStoreTestAPI,
+  LanguageSettingStoreTestAPI,
+} from '@test/builders/local-database/settings-store-test-apis';
 
 describe('SqliteSettingsStore', () => {
+  let api: LanguageSettingStoreTestAPI;
+
+  beforeEach(() => {
+    api = new LanguageSettingStoreTestAPI();
+  });
+
   it('should_return_null_when_no_language_was_chosen', async () => {
-    // Arrange
-    const store = new SqliteSettingsStore(anInMemorySchema().schema);
+    // Given (CU-09): the first launch.
 
-    // Act
-    const stored = await store.load();
+    // When
+    await api.whenTheLanguageIsLoaded();
 
-    // Assert
-    expect(stored).toBeNull();
+    // Then
+    api.thenNoLanguageIsStored();
   });
 
   it('should_keep_the_last_chosen_language_when_the_database_is_opened_again', async () => {
-    // Arrange
-    const file = aTemporaryDatabaseFile();
-    try {
-      const before = new NodeSqliteDatabase(file.path);
-      const first = new SqliteSettingsStore(new SqliteSchema(before));
-      await first.save('es');
-      await first.save('en');
-      before.close();
+    // Given (RN-41)
+    api
+      .givenThePlayerChose('es')
+      .givenThePlayerChose('en')
+      .givenTheAppIsClosedAndOpenedAgain();
 
-      // Act
-      const after = new NodeSqliteDatabase(file.path);
-      const stored = await new SqliteSettingsStore(
-        new SqliteSchema(after),
-      ).load();
-      after.close();
+    // When
+    await api.whenTheLanguageIsLoaded();
 
-      // Assert
-      expect(stored).toBe('en');
-    } finally {
-      file.cleanUp();
-    }
+    // Then
+    api.thenTheLanguageIs('en');
+  });
+});
+
+describe('SqliteAudioSettingsStore', () => {
+  let api: AudioSettingsStoreTestAPI;
+
+  beforeEach(() => {
+    api = new AudioSettingsStoreTestAPI();
   });
 
   it('should_return_null_when_no_audio_settings_were_saved', async () => {
-    // Arrange
-    const store = new SqliteAudioSettingsStore(anInMemorySchema().schema);
+    // Given (CU-09 A1): the first launch.
 
-    // Act
-    const stored = await store.load();
+    // When
+    await api.whenTheAudioSettingsAreLoaded();
 
-    // Assert
-    expect(stored).toBeNull();
+    // Then
+    api.thenNoAudioSettingsAreStored();
   });
 
-  it('restores zero music volume after reopening and preserves audio toggles', async () => {
-    const file = aTemporaryDatabaseFile();
-    try {
-      const before = new NodeSqliteDatabase(file.path);
-      const first = new SqliteAudioSettingsStore(new SqliteSchema(before));
-      const saved = {
-        soundEffectsEnabled: true,
-        musicEnabled: true,
-        musicVolume: 0,
-      };
-      await first.save(saved);
-      before.close();
+  it('should_keep_a_zero_music_volume_when_the_database_is_opened_again', async () => {
+    // Given (HU05): zero is a volume, not a missing one.
+    api
+      .givenThePlayerSetTheMusicVolumeTo(0)
+      .givenTheAppIsClosedAndOpenedAgain();
 
-      const after = new NodeSqliteDatabase(file.path);
-      const second = new SqliteAudioSettingsStore(new SqliteSchema(after));
-      try {
-        expect(await second.load()).toEqual(saved);
-      } finally {
-        after.close();
-      }
-    } finally {
-      file.cleanUp();
-    }
+    // When
+    await api.whenTheAudioSettingsAreLoaded();
+
+    // Then
+    api.thenTheLastSavedSettingsAreLoaded();
+  });
+
+  it('should_keep_the_effects_volume_when_the_database_is_opened_again', async () => {
+    // Given (HU05)
+    api
+      .givenThePlayerSetTheEffectsVolumeTo(60)
+      .givenTheAppIsClosedAndOpenedAgain();
+
+    // When
+    await api.whenTheAudioSettingsAreLoaded();
+
+    // Then
+    api.thenTheLastSavedSettingsAreLoaded();
   });
 
   it('should_keep_sound_effects_and_music_toggles_when_the_database_is_opened_again', async () => {
-    // Arrange
-    const file = aTemporaryDatabaseFile();
-    try {
-      const before = new NodeSqliteDatabase(file.path);
-      const first = new SqliteAudioSettingsStore(new SqliteSchema(before));
-      await first.save({ soundEffectsEnabled: false, musicEnabled: true });
-      await first.save({ soundEffectsEnabled: false, musicEnabled: false });
-      before.close();
+    // Given (RN-41)
+    api
+      .givenThePlayerTurnedOffTheSoundEffects()
+      .givenThePlayerTurnedOffTheMusic()
+      .givenTheAppIsClosedAndOpenedAgain();
 
-      // Act
-      const after = new NodeSqliteDatabase(file.path);
-      const stored = await new SqliteAudioSettingsStore(
-        new SqliteSchema(after),
-      ).load();
-      after.close();
+    // When
+    await api.whenTheAudioSettingsAreLoaded();
 
-      // Assert
-      expect(stored).toEqual({
-        soundEffectsEnabled: false,
-        musicEnabled: false,
-      });
-    } finally {
-      file.cleanUp();
-    }
+    // Then
+    api.thenTheLastSavedSettingsAreLoaded();
   });
 
   it('should_throw_when_a_stored_audio_setting_is_corrupt', async () => {
-    // Arrange
-    const { db, schema } = anInMemorySchema();
-    const store = new SqliteAudioSettingsStore(schema);
-    await schema.open();
-    await db.run('INSERT INTO settings (key, value) VALUES (?, ?)', [
-      'sound_effects',
-      'maybe',
-    ]);
+    // Given
+    api.givenAStoredAudioSettingIsCorrupt();
 
-    // Act & Assert
-    await expect(store.load()).rejects.toThrow(
-      'Corrupt local data in setting "sound_effects"',
-    );
+    // When
+    await api.whenTheAudioSettingsAreLoaded();
+
+    // Then
+    api.thenItFailsNaming('Corrupt local data in setting "sound_effects"');
   });
 });

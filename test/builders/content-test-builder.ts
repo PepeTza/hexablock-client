@@ -2,12 +2,10 @@ import type {
   ILevelCatalogApi,
   LevelDownload,
 } from '@application/ports/level-catalog-api';
-import type { ILevelStore } from '@application/ports/level-store';
 import type {
   ISeedConfigApi,
   SeedConfigDownload,
 } from '@application/ports/seed-config-api';
-import { LevelBuilder } from '@domain/content/level-builder';
 import type { LevelDefinition } from '@domain/content/level-definition';
 import type {
   ILevelValidator,
@@ -16,9 +14,9 @@ import type {
 import type { GameId } from '@domain/progress/player-progress';
 
 /**
- * Object Mother and fakes of the content refresh still read by the adapters
- * and composition-root tests. The use case tests use `content-refresh/`;
- * the adapters and frameworks migration removes this file (#281).
+ * Object Mother and fakes of the content refresh still read by
+ * `composition-root.test.ts`. The use case tests use `content-refresh/`;
+ * the frameworks migration removes this file (#281).
  */
 
 /** A published Hexa Sort level as the server sends it (`api-contracts.md` §6). */
@@ -35,11 +33,6 @@ export function aLevelData(
     spec: { radius: 2, goals: order },
     ...overrides,
   };
-}
-
-/** The same level, already built, as the phone stores it. */
-export function aStoredLevel(order: number): LevelDefinition {
-  return LevelBuilder.fromData(aLevelData(order));
 }
 
 /** Answers with the levels after `after` of its published list, or offline. */
@@ -65,25 +58,6 @@ function orderOf(level: unknown): number | null {
   if (typeof level !== 'object' || level === null || !('order' in level))
     return null;
   return typeof level.order === 'number' ? level.order : null;
-}
-
-export class FakeLevelStore implements ILevelStore {
-  levels: LevelDefinition[];
-
-  constructor(initial: readonly LevelDefinition[] = []) {
-    this.levels = [...initial];
-  }
-
-  findByGame(gameId: GameId): Promise<readonly LevelDefinition[]> {
-    return Promise.resolve(
-      this.levels.filter((level) => level.gameId === gameId),
-    );
-  }
-
-  append(levels: readonly LevelDefinition[]): Promise<void> {
-    this.levels.push(...levels);
-    return Promise.resolve();
-  }
 }
 
 export class FakeSeedConfigApi implements ISeedConfigApi {
