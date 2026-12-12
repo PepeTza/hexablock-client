@@ -3,7 +3,7 @@ import type {
   AccountViewModel,
 } from '@adapters/presentation/account/account-view-model';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -54,6 +54,9 @@ export function AccountScreen({ navigation }: AccountScreenProps = {}) {
   const [feedback, setFeedback] = useState<AccountFormFeedback>(NO_FEEDBACK);
   const [busy, setBusy] = useState(false);
   const [logoutWarning, setLogoutWarning] = useState<string | null>(null);
+  // Set at once, unlike `busy`: two taps before the next render still send
+  // one request (as `audioPending` in SettingsScreen).
+  const pending = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -68,38 +71,49 @@ export function AccountScreen({ navigation }: AccountScreenProps = {}) {
 
   const submit = useCallback(
     async (action: 'login' | 'register') => {
-      if (busy) return;
+      if (pending.current) return;
+      pending.current = true;
       setBusy(true);
-      const credentials = { username, password };
-      const result =
-        action === 'login'
-          ? await account.login(credentials)
-          : await account.register(credentials);
-      setFeedback(result);
-      if (result.done) {
-        setPassword('');
-        setViewModel(await account.load());
+      try {
+        const credentials = { username, password };
+        const result =
+          action === 'login'
+            ? await account.login(credentials)
+            : await account.register(credentials);
+        setFeedback(result);
+        if (result.done) {
+          setPassword('');
+          setViewModel(await account.load());
+        }
+      } finally {
+        pending.current = false;
+        setBusy(false);
       }
-      setBusy(false);
     },
-    [account, busy, password, username],
+    [account, password, username],
   );
 
   const logOut = useCallback(
     async (confirmed: boolean) => {
+      if (pending.current) return;
+      pending.current = true;
       setBusy(true);
       setFeedback(NO_FEEDBACK);
-      const result = confirmed
-        ? await account.confirmLogout()
-        : await account.logout();
-      if (result.status === 'confirm') setLogoutWarning(result.warning);
-      else {
-        setLogoutWarning(null);
-        setViewModel(result.account);
-        if (result.status === 'failed')
-          setFeedback({ ...NO_FEEDBACK, message: result.message });
+      try {
+        const result = confirmed
+          ? await account.confirmLogout()
+          : await account.logout();
+        if (result.status === 'confirm') setLogoutWarning(result.warning);
+        else {
+          setLogoutWarning(null);
+          setViewModel(result.account);
+          if (result.status === 'failed')
+            setFeedback({ ...NO_FEEDBACK, message: result.message });
+        }
+      } finally {
+        pending.current = false;
+        setBusy(false);
       }
-      setBusy(false);
     },
     [account],
   );
