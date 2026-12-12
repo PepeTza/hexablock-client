@@ -57,7 +57,7 @@ describe('Hexa Sort session', () => {
         .thenNothingChanged();
     });
 
-    it('should_move_the_matching_top_onto_the_placed_stack', () => {
+    it('should_move_the_matching_top_onto_the_placed_stack_when_a_neighbour_matches', () => {
       // Given
       api.givenTheStack('east', 'matching');
 
@@ -91,7 +91,7 @@ describe('Hexa Sort session', () => {
     api.thenTheBoardHas(37);
   });
 
-  it('should_start_with_the_level_initial_stacks', () => {
+  it('should_hold_the_level_initial_stacks_when_the_game_starts', () => {
     // Given
     api.givenTheStack('east', [0, 1, 1]);
 
@@ -102,7 +102,7 @@ describe('Hexa Sort session', () => {
     api.thenTheStackIs('east', [0, 1, 1]);
   });
 
-  it('should_place_the_tray_stack_and_draw_the_next_one', () => {
+  it('should_place_the_tray_stack_and_draw_the_next_one_when_the_cell_is_empty', () => {
     // When
     api.whenPlacing('centre');
 
@@ -114,7 +114,7 @@ describe('Hexa Sort session', () => {
       .thenTheMovesPlayedAre(1);
   });
 
-  it('should_run_the_cascade_after_placing', () => {
+  it('should_run_the_cascade_when_the_placed_stack_matches_a_neighbour', () => {
     // Given
     api
       .givenTheStack('east', 'matching')
@@ -161,7 +161,7 @@ describe('Hexa Sort session', () => {
       .thenTheScoreIsTheTowerAndTheTrayRun();
   });
 
-  it('should_add_the_goals_of_each_move_to_the_counter', () => {
+  it('should_add_up_the_goals_when_each_move_completes_one', () => {
     // Given
     api
       .givenTheStack('east', 'tower for the tray')
@@ -351,7 +351,7 @@ describe('Hexa Sort session', () => {
   });
 
   describe('the tray (RN-20)', () => {
-    it('should_deal_stacks_within_the_level_tray_limits', () => {
+    it('should_deal_stacks_within_the_tray_limits_when_drawing_many', () => {
       // Given
       api.givenTheSeed(7).givenTheTray({ maxHeight: 6 });
 
@@ -434,12 +434,12 @@ describe('Hexa Sort session', () => {
 
 describe('Hexa Sort scoring', () => {
   it.each([
-    [3, 0, 0, 0],
-    [1, 1, 13, 13],
-    [2, 2, 20, 40],
+    [0, 0, 0, 3],
+    [13, 1, 13, 1],
+    [40, 2, 20, 2],
   ])(
-    'should_score_the_cleared_chips_times_the_goals (%p transfers, %p goals, %p chips)',
-    (transfers, goals, chips, points) => {
+    'should_score_%p_points_when_%p_goals_clear_%p_chips_after_%p_transfers',
+    (points, goals, chips, transfers) => {
       // Given
       const api = new SortScoringTestAPI();
 
@@ -451,7 +451,7 @@ describe('Hexa Sort scoring', () => {
     },
   );
 
-  it('should_use_the_configured_chip_value', () => {
+  it('should_score_each_chip_at_the_chip_value_when_it_is_configured', () => {
     // Given
     const api = new SortScoringTestAPI().givenTheChipValue(3);
 
@@ -587,7 +587,7 @@ describe('resolveCascade', () => {
     api.thenBothCascadesMatch();
   });
 
-  it('should_emit_one_stack_merged_event_per_transfer', () => {
+  it('should_emit_one_stack_merged_event_when_each_transfer_happens', () => {
     // Given
     api
       .givenTheStack('centre', ['blue', 2])
@@ -701,7 +701,7 @@ describe('resolveCascade', () => {
       api.thenTheStackIs('east', ['red', 9]).thenTheResolutionIs(1, 0, 0);
     });
 
-    it('should_not_count_buried_chips_of_the_same_colour', () => {
+    it('should_not_count_buried_chips_when_the_colour_repeats_under_another', () => {
       // Given
       api
         .givenTheStack('centre', ['red', 1])
@@ -716,7 +716,7 @@ describe('resolveCascade', () => {
         .thenTheGoalsAre(0);
     });
 
-    it('should_gather_the_whole_group_before_removing_the_run', () => {
+    it('should_gather_the_whole_group_before_removing_the_run_when_it_overshoots_the_goal', () => {
       // Given
       api
         .givenTheStack('centre', ['red', 8])
@@ -801,7 +801,7 @@ describe('resolveCascade', () => {
       api.thenTheStackIs('east', ['red', 11]).thenTheGoalsAre(0);
     });
 
-    it('should_emit_goal_completed_with_the_removed_chips', () => {
+    it('should_emit_goal_completed_with_the_removed_chips_when_a_run_reaches_the_goal', () => {
       // Given
       api
         .givenTheStack('centre', ['red', 2])

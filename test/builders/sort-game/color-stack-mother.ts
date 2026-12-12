@@ -18,9 +18,20 @@ export class ColorStackMother {
    * that colour joining it completes a goal (RN-23), and it always wins the
    * transfer because a tray run is shorter.
    */
-  static readonly towerOf = (color: number, colors: number): number[] => [
+  static readonly towerOf = (color: number, colors: number): number[] =>
+    ColorStackMother.towerFor(color, 1, colors);
+
+  /**
+   * A run of `color` that a run of `run` chips of that colour completes as a
+   * goal (RN-23), on another colour.
+   */
+  static readonly towerFor = (
+    color: number,
+    run: number,
+    colors: number,
+  ): number[] => [
     (color + 1) % colors,
-    ...Array<number>(DEFAULT_CLEAR_AT - 1).fill(color),
+    ...Array<number>(DEFAULT_CLEAR_AT - run).fill(color),
   ];
 
   /** A stack of another colour than `color`: it never joins the cascade. */

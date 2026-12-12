@@ -5,7 +5,6 @@ import { HexGeometry } from '@domain/engine/hex/hex-geometry';
 import type { ColorStack } from '@domain/variants/hexa-sort/color-stack';
 import { createHexSortGame } from '@domain/variants/hexa-sort/hex-sort-game';
 import { createSortGame } from '@domain/variants/hexa-sort/sort-game';
-import { DEFAULT_CLEAR_AT } from '@domain/variants/hexa-sort/sort-rules';
 import type { SortTrayConfig } from '@domain/variants/hexa-sort/sort-stack-source';
 
 import { GridCoord, SquareGridGeometry } from '../board/square-grid-geometry';
@@ -41,7 +40,7 @@ export type SortStackKind =
   | 'tower for the rest of the tray'
   | readonly number[];
 
-export interface SortStackAt {
+interface SortStackAt {
   readonly cell: SortCell;
   readonly stack: SortStackKind;
 }
@@ -126,7 +125,8 @@ const SQUARE_CELLS: Partial<Record<SortCell, readonly [number, number]>> = {
  * reads the tray the seed deals, builds the stacks around it and starts the
  * session (through `createHexSortGame`, or `createSortGame` on the square
  * grid). It refuses test data that makes no sense: a cell the geometry does
- * not have, or a two-colour tray together with a fixed seed.
+ * not have, a stack given twice on one cell, a radius on the square grid, or
+ * a two-colour tray together with a fixed seed.
  */
 export class SortGameMother {
   static aSortGame(overrides: SortGameOverrides = {}): SortPosition {
@@ -153,6 +153,9 @@ export class SortGameMother {
       return { geometry: 'hexagonal', seed, game, cells, deal };
     }
 
+    if (data.radius !== undefined) {
+      throw new Error('SortGameMother: refused a radius on the square grid');
+    }
     const geometry = new SquareGridGeometry();
     const cells = namedCells(SQUARE_CELLS, ([x, y]) => new GridCoord(x, y));
     const game = createSortGame(seed, {
@@ -193,6 +196,10 @@ function stacksOf<TCoord extends ICoord>(
   cells: ReadonlyMap<SortCell, TCoord>,
   board: readonly TCoord[],
 ): { cell: TCoord; chips: readonly number[] }[] {
+  const given = (data.stacks ?? []).map(({ cell }) => cell);
+  if (new Set(given).size !== given.length) {
+    throw new Error('SortGameMother: refused one cell twice');
+  }
   const named = (data.stacks ?? []).map(({ cell, stack }) => ({
     cell: cellOf(cells, cell),
     chips: chipsOf(stack, deal),
@@ -226,10 +233,7 @@ function chipsOf(stack: SortStackKind, deal: TrayDeal): readonly number[] {
       const rest = first.withoutTopRun();
       if (rest === null)
         throw new Error('SortGameMother: the tray needs two colours');
-      return [
-        (rest.top() + 1) % tray.colors,
-        ...Array<number>(DEFAULT_CLEAR_AT - rest.topRun()).fill(rest.top()),
-      ];
+      return ColorStackMother.towerFor(rest.top(), rest.topRun(), tray.colors);
     }
   }
 }

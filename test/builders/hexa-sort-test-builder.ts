@@ -42,7 +42,6 @@ interface TrayDeal {
   readonly first: ColorStack;
   readonly second: ColorStack;
   readonly colors: number;
-  readonly minHeight: number;
 }
 
 type StackChips =
@@ -276,7 +275,6 @@ export class HexaSortTestBuilder {
       first: game.state.tray,
       second,
       colors: this.tray.colors,
-      minHeight: this.tray.minHeight,
     };
   }
 
