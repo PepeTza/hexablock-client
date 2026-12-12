@@ -1,45 +1,24 @@
-import { HttpScoreApi } from '@adapters/http/http-score-api';
-import { NOW } from '@test/builders/auth-test-builder';
-import { aPendingScore } from '@test/builders/score-test-builder';
-
-const BASE_URL = 'https://api.test/api/v1/';
-
-function answer(status: number) {
-  return () =>
-    Promise.resolve(
-      new Response(JSON.stringify({ message: 'server text' }), { status }),
-    );
-}
+import { ScoreHttpTestAPI } from '@test/builders/http-api/score-http-test-api';
 
 describe('HttpScoreApi', () => {
+  let api: ScoreHttpTestAPI;
+
+  beforeEach(() => {
+    api = new ScoreHttpTestAPI();
+  });
+
   it('should_send_the_contract_body_with_the_bearer_token', async () => {
-    // Arrange
-    const sent: { url: string; init?: RequestInit }[] = [];
-    const api = new HttpScoreApi(BASE_URL, (url, init) => {
-      sent.push({ url, init });
-      return answer(201)();
-    });
+    // Given (CU-13)
+    api.givenTheServerAnswers(201);
 
-    // Act
-    await api.submit(aPendingScore(), 'synthetic-token');
+    // When
+    await api.whenTheScoreIsSent();
 
-    // Assert
-    const body = sent[0]?.init?.body;
-    expect(sent[0]?.url).toBe('https://api.test/api/v1/scores');
-    expect(sent[0]?.init).toMatchObject({
-      method: 'POST',
-      headers: { Authorization: 'Bearer synthetic-token' },
-    });
-    expect(typeof body === 'string' ? JSON.parse(body) : null).toEqual({
-      sessionId: 'score-1',
-      gameId: 'hexa-lines',
-      levelId: null,
-      score: 1200,
-      seed: 7,
-      moveCount: 30,
-      durationMs: 90000,
-      finishedAt: new Date(NOW).toISOString(),
-    });
+    // Then
+    api
+      .thenTheRequestWas('POST', 'scores')
+      .thenTheTokenWasSent()
+      .thenTheScoreWasSentAsTheContract();
   });
 
   it.each([
@@ -50,30 +29,28 @@ describe('HttpScoreApi', () => {
     [401, 'retry-later'],
     [429, 'retry-later'],
     [500, 'retry-later'],
-  ])(
+  ] as const)(
     'should_map_status_to_result_when_the_server_answers_%i',
     async (status, expected) => {
-      // Arrange
-      const api = new HttpScoreApi(BASE_URL, answer(status));
+      // Given
+      api.givenTheServerAnswers(status);
 
-      // Act
-      const result = await api.submit(aPendingScore(), 'synthetic-token');
+      // When
+      await api.whenTheScoreIsSent();
 
-      // Assert
-      expect(result).toBe(expected);
+      // Then
+      api.thenTheAnswerIs(expected);
     },
   );
 
   it('should_return_retry_later_when_the_network_fails', async () => {
-    // Arrange
-    const api = new HttpScoreApi(BASE_URL, () =>
-      Promise.reject(new TypeError('Network request failed')),
-    );
+    // Given (CU-13 A2)
+    api.givenTheNetworkFails();
 
-    // Act
-    const result = await api.submit(aPendingScore(), 'synthetic-token');
+    // When
+    await api.whenTheScoreIsSent();
 
-    // Assert
-    expect(result).toBe('retry-later');
+    // Then
+    api.thenTheAnswerIs('retry-later');
   });
 });

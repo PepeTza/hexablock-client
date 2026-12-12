@@ -1,181 +1,111 @@
-import { HttpLeaderboardApi } from '@adapters/http/http-leaderboard-api';
-
-const BASE_URL = 'https://api.test/api/v1/';
-
-function jsonResponse(body: unknown, status = 200) {
-  return () =>
-    Promise.resolve(
-      new Response(JSON.stringify(body), {
-        status,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
-}
-
-const VALID_BODY = {
-  gameId: 'hexa-fit',
-  levelId: null,
-  entries: [
-    {
-      rank: 1,
-      username: 'ana',
-      score: 15230,
-      achievedAt: '2026-11-09T14:10:00Z',
-    },
-  ],
-  me: { rank: 17, score: 8120 },
-  generatedAt: '2026-11-10T22:05:00Z',
-};
+import { LeaderboardHttpTestAPI } from '@test/builders/http-api/leaderboard-http-test-api';
 
 describe('HttpLeaderboardApi', () => {
+  let api: LeaderboardHttpTestAPI;
+
+  beforeEach(() => {
+    api = new LeaderboardHttpTestAPI();
+  });
+
   it('should_request_the_global_table_when_no_level_is_chosen', async () => {
-    // Arrange
-    const sent: { url: string; init?: RequestInit }[] = [];
-    const api = new HttpLeaderboardApi(BASE_URL, (url, init) => {
-      sent.push({ url, init });
-      return jsonResponse(VALID_BODY)();
-    });
+    // Given (CU-14, RN-34)
+    api.givenTheServerSendsTheTable();
 
-    // Act
-    await api.fetch({ gameId: 'hexa-fit', levelId: null }, 'synthetic-token');
+    // When
+    await api.whenThePlayerOpens('hexa-fit');
 
-    // Assert
-    expect(sent[0]?.url).toBe('https://api.test/api/v1/leaderboard/hexa-fit');
-    expect(sent[0]?.init).toMatchObject({
-      method: 'GET',
-      headers: { Authorization: 'Bearer synthetic-token' },
-    });
+    // Then
+    api.thenTheRequestWas('GET', 'leaderboard/hexa-fit').thenTheTokenWasSent();
   });
 
   it('should_send_the_encoded_level_id_when_a_level_is_chosen', async () => {
-    // Arrange
-    const sent: string[] = [];
-    const api = new HttpLeaderboardApi(BASE_URL, (url) => {
-      sent.push(url);
-      return jsonResponse({ ...VALID_BODY, levelId: 'fit/1' })();
-    });
+    // Given
+    api.givenTheServerSendsTheTable();
 
-    // Act
-    await api.fetch(
-      { gameId: 'hexa-fit', levelId: 'fit/1' },
-      'synthetic-token',
-    );
+    // When
+    await api.whenThePlayerOpens('hexa-fit', 'fit/1');
 
-    // Assert
-    expect(sent[0]).toBe(
-      'https://api.test/api/v1/leaderboard/hexa-fit?levelId=fit%2F1',
-    );
+    // Then
+    api.thenTheRequestWas('GET', 'leaderboard/hexa-fit?levelId=fit%2F1');
   });
 
   it('should_translate_the_contract_body_when_the_server_answers_200', async () => {
-    // Arrange
-    const apiWithMe = new HttpLeaderboardApi(
-      BASE_URL,
-      jsonResponse(VALID_BODY),
-    );
-    const apiWithoutMe = new HttpLeaderboardApi(
-      BASE_URL,
-      jsonResponse({ ...VALID_BODY, me: null }),
-    );
+    // Given
+    api.givenTheServerSendsTheTable();
 
-    // Act
-    const withMe = await apiWithMe.fetch(
-      { gameId: 'hexa-fit', levelId: null },
-      'tok',
-    );
-    const withoutMe = await apiWithoutMe.fetch(
-      { gameId: 'hexa-fit', levelId: null },
-      'tok',
-    );
+    // When
+    await api.whenThePlayerOpens('hexa-fit');
 
-    // Assert
-    expect(withMe).toEqual({
-      status: 'ok',
-      table: {
-        gameId: 'hexa-fit',
-        levelId: null,
-        entries: [
-          {
-            rank: 1,
-            username: 'ana',
-            score: 15230,
-            achievedAt: Date.parse('2026-11-09T14:10:00Z'),
-          },
-        ],
-        me: { rank: 17, score: 8120 },
-        generatedAt: Date.parse('2026-11-10T22:05:00Z'),
-      },
-    });
-    expect(withoutMe.status === 'ok' && withoutMe.table.me).toBeNull();
+    // Then
+    api.thenTheTableIsReturned();
+  });
+
+  it('should_leave_the_player_without_a_row_when_the_table_has_no_score_of_theirs', async () => {
+    // Given (CU-14 A3)
+    api.givenTheServerSendsATableWithoutThePlayer();
+
+    // When
+    await api.whenThePlayerOpens('hexa-fit');
+
+    // Then
+    api.thenTheTableHasNoRowOfThePlayer();
   });
 
   it('should_return_unavailable_when_the_body_cannot_be_read', async () => {
-    // Arrange
-    const api = new HttpLeaderboardApi(
-      BASE_URL,
-      jsonResponse({ ...VALID_BODY, generatedAt: 'not-a-date' }),
-    );
+    // Given
+    api.givenATableWithAnUnreadableDate();
 
-    // Act
-    const result = await api.fetch(
-      { gameId: 'hexa-fit', levelId: null },
-      'tok',
-    );
+    // When
+    await api.whenThePlayerOpens('hexa-fit');
 
-    // Assert
-    expect(result).toEqual({ status: 'unavailable' });
+    // Then
+    api.thenTheAnswerIs('unavailable');
+  });
+
+  it('should_return_unavailable_when_the_player_row_cannot_be_read', async () => {
+    // Given
+    api.givenATableWithAnUnreadablePlayerRow();
+
+    // When
+    await api.whenThePlayerOpens('hexa-fit');
+
+    // Then
+    api.thenTheAnswerIs('unavailable');
   });
 
   it('should_return_unauthorized_when_the_server_answers_401', async () => {
-    // Arrange
-    const api = new HttpLeaderboardApi(
-      BASE_URL,
-      jsonResponse({ message: 'expired' }, 401),
-    );
+    // Given (CU-11 A5)
+    api.givenTheServerAnswers(401);
 
-    // Act
-    const result = await api.fetch(
-      { gameId: 'hexa-lines', levelId: null },
-      'tok',
-    );
+    // When
+    await api.whenThePlayerOpens('hexa-lines');
 
-    // Assert
-    expect(result).toEqual({ status: 'unauthorized' });
+    // Then
+    api.thenTheAnswerIs('unauthorized');
   });
 
   it.each([400, 404])(
     'should_return_not_found_when_the_server_answers_%i',
     async (status) => {
-      // Arrange
-      const api = new HttpLeaderboardApi(
-        BASE_URL,
-        jsonResponse({ message: 'bad level' }, status),
-      );
+      // Given
+      api.givenTheServerAnswers(status);
 
-      // Act
-      const result = await api.fetch(
-        { gameId: 'hexa-lines', levelId: 'bad' },
-        'tok',
-      );
+      // When
+      await api.whenThePlayerOpens('hexa-lines', 'bad');
 
-      // Assert
-      expect(result).toEqual({ status: 'not-found' });
+      // Then
+      api.thenTheAnswerIs('not-found');
     },
   );
 
   it('should_return_unavailable_when_the_request_fails', async () => {
-    // Arrange
-    const api = new HttpLeaderboardApi(BASE_URL, () =>
-      Promise.reject(new Error('network down')),
-    );
+    // Given (CU-14 A2)
+    api.givenTheNetworkFails();
 
-    // Act
-    const result = await api.fetch(
-      { gameId: 'hexa-lines', levelId: null },
-      'tok',
-    );
+    // When
+    await api.whenThePlayerOpens('hexa-lines');
 
-    // Assert
-    expect(result).toEqual({ status: 'unavailable' });
+    // Then
+    api.thenTheAnswerIs('unavailable');
   });
 });

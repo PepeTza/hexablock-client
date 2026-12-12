@@ -1,88 +1,54 @@
-import { InMemoryPendingScoreStore } from '@adapters/persistence/in-memory-pending-score-store';
-import { ScoreSubmissionQueue } from '@adapters/queue/score-submission-queue';
-import { Either } from '@application/common/either';
-import type { SubmitPendingScoresReport } from '@application/use-cases/submit-pending-scores';
-import {
-  aSession,
-  FakeAuthSessionStore,
-  NOW,
-} from '@test/builders/auth-test-builder';
-import {
-  aFinishedGame,
-  aPendingScore,
-  FakeIdGenerator,
-} from '@test/builders/score-test-builder';
-
-function queueWith(
-  session: ReturnType<typeof aSession> | null,
-  execute: () => Promise<Either<Error, SubmitPendingScoresReport>> = () =>
-    Promise.resolve(Either.right({ sent: 0, dropped: 0, kept: 0 })),
-) {
-  const pending = new InMemoryPendingScoreStore();
-  const submit = { calls: 0, execute: () => (submit.calls++, execute()) };
-  const queue = new ScoreSubmissionQueue({
-    pending,
-    sessions: new FakeAuthSessionStore(session),
-    ids: new FakeIdGenerator(),
-    clock: { now: () => NOW },
-    submit,
-  });
-  return { queue, pending, submit };
-}
+import { ScoreSubmissionQueueTestAPI } from '@test/builders/outbox-queues/outbox-queue-test-api';
 
 describe('ScoreSubmissionQueue', () => {
+  let api: ScoreSubmissionQueueTestAPI;
+
+  beforeEach(() => {
+    api = new ScoreSubmissionQueueTestAPI();
+  });
+
   it('should_store_the_score_with_a_new_session_id_and_the_user_id_when_enqueued', async () => {
-    // Arrange
-    const { queue, pending } = queueWith(aSession({ userId: 'user-1' }));
+    // Given (CU-13 A4): a logged-in player.
 
-    // Act
-    await queue.enqueue(aFinishedGame());
-    await queue.enqueue(aFinishedGame());
+    // When
+    await api.whenGamesFinish(2);
 
-    // Assert
-    expect(await pending.list()).toEqual([
-      aPendingScore({ sessionId: 'score-1' }),
-      aPendingScore({ sessionId: 'score-2' }),
-    ]);
+    // Then
+    await api.thenTheOutboxHolds('score-1', 'score-2');
   });
 
   it('should_start_a_submission_without_waiting_when_a_score_is_enqueued', async () => {
-    // Arrange: the submission never finishes, like a server that hangs.
-    const { queue, submit } = queueWith(
-      aSession(),
-      () => new Promise(() => undefined),
-    );
+    // Given (RF-27)
+    api.givenTheSubmissionHangs();
 
-    // Act
-    await queue.enqueue(aFinishedGame());
+    // When
+    await api.whenGamesFinish();
 
-    // Assert
-    expect(submit.calls).toBe(1);
+    // Then
+    api.thenSubmissionsStarted(1);
   });
 
   it('should_store_nothing_when_there_is_no_session', async () => {
-    // Arrange
-    const { queue, pending, submit } = queueWith(null);
+    // Given (CU-07 A2)
+    api.givenAGuest();
 
-    // Act
-    await queue.enqueue(aFinishedGame());
+    // When
+    await api.whenGamesFinish();
 
-    // Assert
-    expect(await pending.list()).toEqual([]);
-    expect(submit.calls).toBe(0);
+    // Then
+    api.thenFinishingTheGameDoesNotFail().thenSubmissionsStarted(0);
+    await api.thenTheOutboxHolds();
   });
 
   it('should_not_fail_when_the_submission_throws', async () => {
-    // Arrange
-    const { queue, pending } = queueWith(aSession(), () =>
-      Promise.reject(new Error('unexpected')),
-    );
+    // Given
+    api.givenTheSubmissionThrows();
 
-    // Act
-    const enqueued = queue.enqueue(aFinishedGame());
+    // When
+    await api.whenGamesFinish();
 
-    // Assert
-    await expect(enqueued).resolves.toBeUndefined();
-    expect(await pending.list()).toHaveLength(1);
+    // Then
+    api.thenFinishingTheGameDoesNotFail();
+    await api.thenTheOutboxHolds('score-1');
   });
 });

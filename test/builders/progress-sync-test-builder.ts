@@ -1,4 +1,3 @@
-import { Either } from '@application/common/either';
 import type { IAccountLocalData } from '@application/ports/account-local-data';
 import type {
   IPendingProgressSyncStore,
@@ -9,8 +8,6 @@ import type {
   ProgressPullResult,
   ProgressPushResult,
 } from '@application/ports/progress-api';
-import type { SyncProgressReport } from '@application/use-cases/sync-progress';
-import type { AsyncCommandService } from '@application/use-cases/use-case';
 import type { PlayerProgress } from '@domain/progress/player-progress';
 
 /** Test Doubles for the progress sync (CU-12). */
@@ -61,18 +58,6 @@ export class FakePendingProgressSyncStore
   erase(userId: string): Promise<void> {
     this.entries = this.entries.filter((each) => each.userId !== userId);
     return Promise.resolve();
-  }
-}
-
-/** Counts the syncs started. */
-export class SpySync implements AsyncCommandService<void, SyncProgressReport> {
-  runs = 0;
-
-  execute(): Promise<Either<Error, SyncProgressReport>> {
-    this.runs += 1;
-    return Promise.resolve(
-      Either.right({ synced: 0, dropped: 0, kept: 0, unreachable: 0 }),
-    );
   }
 }
 

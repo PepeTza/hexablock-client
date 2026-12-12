@@ -4,26 +4,10 @@ import type {
   IScoreApi,
   ScoreSubmissionResult,
 } from '@application/ports/score-api';
-import type { FinishedGameSummary } from '@domain/progress/progress-model';
 
 import { NOW } from './auth-test-builder';
 
 /** Object Mother / Test Doubles for the score outbox (CU-13). */
-
-export function aFinishedGame(
-  overrides: Partial<FinishedGameSummary> = {},
-): FinishedGameSummary {
-  return {
-    gameId: 'hexa-lines',
-    levelId: null,
-    reason: 'defeat',
-    score: 1200,
-    moveCount: 30,
-    durationMs: 90000,
-    seed: 7,
-    ...overrides,
-  };
-}
 
 export function aPendingScore(
   overrides: Partial<PendingScore> = {},

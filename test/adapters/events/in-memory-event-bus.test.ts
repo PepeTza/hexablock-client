@@ -1,48 +1,53 @@
-import { InMemoryEventBus } from '@adapters/events/in-memory-event-bus';
-import type { ILogger } from '@application/ports/logger';
-import type { DomainEvent } from '@domain/engine/events/domain-event';
-
-function busWithLogger() {
-  const errors: string[] = [];
-  const logger: ILogger = {
-    info: () => undefined,
-    warn: () => undefined,
-    error: (message) => {
-      errors.push(message);
-    },
-  };
-  return { bus: new InMemoryEventBus(logger), errors };
-}
+import { EventBusTestAPI } from '@test/builders/event-bus/event-bus-test-api';
 
 describe('InMemoryEventBus', () => {
+  let api: EventBusTestAPI;
+
+  beforeEach(() => {
+    api = new EventBusTestAPI();
+  });
+
   it('should_notify_the_subscribers_of_the_published_type_only', () => {
-    // Arrange
-    const { bus } = busWithLogger();
-    const received: DomainEvent[] = [];
-    bus.subscribe('SessionStarted', (event) => received.push(event));
+    // Given
+    api
+      .givenASubscriberTo('SessionStarted', 'first')
+      .givenASubscriberTo('SessionStarted', 'second');
 
-    // Act
-    bus.publish({ type: 'GameFinished' });
-    bus.publish({ type: 'SessionStarted' });
+    // When
+    api.whenThesePublish('GameFinished', 'SessionStarted');
 
-    // Assert
-    expect(received).toEqual([{ type: 'SessionStarted' }]);
+    // Then
+    api.thenTheyHeard(
+      { name: 'first', type: 'SessionStarted' },
+      { name: 'second', type: 'SessionStarted' },
+    );
   });
 
   it('should_keep_notifying_the_other_subscribers_when_one_throws', () => {
-    // Arrange
-    const { bus, errors } = busWithLogger();
-    const received: string[] = [];
-    bus.subscribe('SessionStarted', () => {
-      throw new Error('listener bug');
-    });
-    bus.subscribe('SessionStarted', (event) => received.push(event.type));
+    // Given
+    api
+      .givenAFailingSubscriberTo('SessionStarted')
+      .givenASubscriberTo('SessionStarted');
 
-    // Act
-    bus.publish({ type: 'SessionStarted' });
+    // When
+    api.whenThesePublish('SessionStarted');
 
-    // Assert
-    expect(received).toEqual(['SessionStarted']);
-    expect(errors).toEqual(['Event listener failed']);
+    // Then
+    api
+      .thenTheyHeard({ name: 'listener', type: 'SessionStarted' })
+      .thenTheFailureIsLogged();
+  });
+
+  it('should_stop_notifying_a_subscriber_when_it_unsubscribed', () => {
+    // Given
+    api
+      .givenASubscriberThatLeftTo('SessionStarted')
+      .givenASubscriberTo('SessionStarted');
+
+    // When
+    api.whenThesePublish('SessionStarted');
+
+    // Then
+    api.thenTheyHeard({ name: 'listener', type: 'SessionStarted' });
   });
 });

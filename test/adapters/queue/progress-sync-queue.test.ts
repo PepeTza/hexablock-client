@@ -1,49 +1,30 @@
-import { ProgressSyncQueue } from '@adapters/queue/progress-sync-queue';
-import {
-  aSession,
-  FakeAuthSessionStore,
-} from '@test/builders/auth-test-builder';
-import {
-  FakePendingProgressSyncStore,
-  SpySync,
-} from '@test/builders/progress-sync-test-builder';
+import { ProgressSyncQueueTestAPI } from '@test/builders/outbox-queues/outbox-queue-test-api';
 
 describe('ProgressSyncQueue', () => {
+  let api: ProgressSyncQueueTestAPI;
+
+  beforeEach(() => {
+    api = new ProgressSyncQueueTestAPI();
+  });
+
   it('should_queue_nothing_when_the_player_is_a_guest', async () => {
-    // Arrange
-    const pending = new FakePendingProgressSyncStore();
-    const sync = new SpySync();
-    const queue = new ProgressSyncQueue({
-      pending,
-      sessions: new FakeAuthSessionStore(null),
-      sync,
-    });
+    // Given (CU-07 A2)
+    api.givenAGuest();
 
-    // Act
-    await queue.enqueue('hexa-lines');
+    // When
+    await api.whenAGameOf('hexa-lines');
 
-    // Assert
-    expect(pending.entries).toEqual([]);
-    expect(sync.runs).toBe(0);
+    // Then
+    api.thenTheOutboxHolds().thenTheSyncIsNotStarted();
   });
 
   it('should_queue_the_game_and_start_the_sync_when_an_account_finishes_it', async () => {
-    // Arrange
-    const pending = new FakePendingProgressSyncStore();
-    const sync = new SpySync();
-    const queue = new ProgressSyncQueue({
-      pending,
-      sessions: new FakeAuthSessionStore(aSession()),
-      sync,
-    });
+    // Given (CU-07 step 4, CU-12): a logged-in player.
 
-    // Act
-    await queue.enqueue('hexa-lines');
+    // When
+    await api.whenAGameOf('hexa-lines');
 
-    // Assert
-    expect(pending.entries).toEqual([
-      { userId: aSession().userId, gameId: 'hexa-lines' },
-    ]);
-    expect(sync.runs).toBe(1);
+    // Then
+    api.thenTheOutboxHolds('hexa-lines').thenTheSyncIsStarted();
   });
 });
