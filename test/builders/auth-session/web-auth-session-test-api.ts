@@ -5,8 +5,7 @@ import {
   LocalKeyValueStorage,
 } from '@frameworks/storage/platform-key-value-storage.web';
 
-import { NOW } from '../auth-test-builder';
-import { AuthSessionMother } from './auth-session-mother';
+import { AuthSessionMother, NOW } from './auth-session-mother';
 
 /** The browser's `localStorage`, kept in memory: it outlives a page reload. */
 class FakeBrowserStorage implements BrowserStorage {

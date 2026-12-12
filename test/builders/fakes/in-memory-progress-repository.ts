@@ -1,15 +1,21 @@
+import type { IAccountLocalData } from '@application/ports/account-local-data';
 import type { IProgressRepository } from '@application/ports/progress-repository';
 import type { GameId, PlayerProgress } from '@domain/progress/player-progress';
 
 /**
  * Fake: the local progress store, kept in memory. It can start with progress
- * saved before the test, and be told to fail loading or saving.
+ * saved before the test, and be told to fail loading, saving or erasing.
+ * Like the real store it belongs to the logged-in account: it never has
+ * anything unsent, and logging out erases all of it (RN-42).
  */
-export class InMemoryProgressRepository implements IProgressRepository {
+export class InMemoryProgressRepository
+  implements IProgressRepository, IAccountLocalData
+{
   private readonly held = new Map<GameId, PlayerProgress>();
   private readonly byGame = new Map<GameId, PlayerProgress>();
   private saveError: Error | null = null;
   private loadError: Error | null = null;
+  private eraseError: Error | null = null;
 
   /** Progress that was already saved before the test: `saved()` leaves it out. */
   holding(progress: PlayerProgress): void {
@@ -24,6 +30,10 @@ export class InMemoryProgressRepository implements IProgressRepository {
     this.loadError = error;
   }
 
+  failErasingWith(error: Error): void {
+    this.eraseError = error;
+  }
+
   findByGame(gameId: GameId): Promise<PlayerProgress | null> {
     if (this.loadError !== null) return Promise.reject(this.loadError);
     return Promise.resolve(
@@ -34,6 +44,17 @@ export class InMemoryProgressRepository implements IProgressRepository {
   save(progress: PlayerProgress): Promise<void> {
     if (this.saveError !== null) return Promise.reject(this.saveError);
     this.byGame.set(progress.gameId, progress);
+    return Promise.resolve();
+  }
+
+  countUnsent(): Promise<number> {
+    return Promise.resolve(0);
+  }
+
+  erase(): Promise<void> {
+    if (this.eraseError !== null) return Promise.reject(this.eraseError);
+    this.held.clear();
+    this.byGame.clear();
     return Promise.resolve();
   }
 
