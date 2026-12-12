@@ -1,31 +1,37 @@
-import { UnexpectedError } from '@application/common/unexpected-error';
+import { UnexpectedErrorTestAPI } from '@test/builders/unexpected-error/unexpected-error-test-api';
 
 describe('UnexpectedError', () => {
-  it('should_keep_original_in_cause_and_stringify_message_when_wrapping_an_error', () => {
-    // Arrange
-    const original = new TypeError('storage corrupted');
+  let api: UnexpectedErrorTestAPI;
 
-    // Act
-    const wrapped = new UnexpectedError(original);
-
-    // Assert
-    expect(wrapped).toBeInstanceOf(Error);
-    expect(wrapped.name).toBe('UnexpectedError');
-    expect(wrapped.cause).toBe(original);
-    expect(wrapped.message).toBe('TypeError: storage corrupted');
+  beforeEach(() => {
+    api = new UnexpectedErrorTestAPI();
   });
 
-  it('should_keep_original_in_cause_and_stringify_message_when_wrapping_a_non_error', () => {
-    // Arrange
-    const original = 'raw failure';
+  it('should_keep_the_error_as_its_cause_and_name_its_type_in_the_message_when_wrapping_an_error', () => {
+    // Given
+    api.givenTheFailureIsATypeError('storage corrupted');
 
-    // Act
-    const wrapped = new UnexpectedError(original);
+    // When
+    api.whenItIsWrapped();
 
-    // Assert
-    expect(wrapped).toBeInstanceOf(Error);
-    expect(wrapped.name).toBe('UnexpectedError');
-    expect(wrapped.cause).toBe(original);
-    expect(wrapped.message).toBe('raw failure');
+    // Then
+    api
+      .thenItIsAnUnexpectedError()
+      .thenTheCauseIsTheOriginalFailure()
+      .thenTheMessageIs('TypeError: storage corrupted');
+  });
+
+  it('should_keep_the_value_as_its_cause_and_its_text_as_the_message_when_wrapping_a_non_error', () => {
+    // Given
+    api.givenTheFailureIsTheValue('raw failure');
+
+    // When
+    api.whenItIsWrapped();
+
+    // Then
+    api
+      .thenItIsAnUnexpectedError()
+      .thenTheCauseIsTheOriginalFailure()
+      .thenTheMessageIs('raw failure');
   });
 });

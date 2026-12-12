@@ -1,78 +1,48 @@
-import { AsyncRetryCommandServiceDecorator } from '@application/aspects/retry-decorator';
-import { Either } from '@application/common/either';
-import type { IDelay } from '@application/ports/delay';
-import type { AsyncCommandService } from '@application/use-cases/use-case';
-
-/** Records each wait instead of waiting. */
-class RecordingDelay implements IDelay {
-  readonly waits: number[] = [];
-
-  wait(ms: number): Promise<void> {
-    this.waits.push(ms);
-    return Promise.resolve();
-  }
-}
-
-/** Answers with how many items are still left, one fewer each run. */
-class DrainingService implements AsyncCommandService<void, number> {
-  runs = 0;
-
-  constructor(private left: number) {}
-
-  execute(): Promise<Either<Error, number>> {
-    this.runs += 1;
-    const now = this.left;
-    this.left = Math.max(0, this.left - 1);
-    return Promise.resolve(Either.right(now));
-  }
-}
-
-function aRetry(service: DrainingService, delay: RecordingDelay) {
-  return new AsyncRetryCommandServiceDecorator(service, delay, {
-    waitsMs: [2000, 4000, 8000],
-    shouldRetry: (result) => result.isRight() && result.value > 0,
-  });
-}
+import { RetryTestAPI } from '@test/builders/retry/retry-test-api';
 
 describe('AsyncRetryCommandServiceDecorator', () => {
-  it('should_retry_with_growing_waits_when_the_result_asks_for_it', async () => {
-    // Arrange: two runs still leave work; the third one finishes it.
-    const service = new DrainingService(2);
-    const delay = new RecordingDelay();
+  let api: RetryTestAPI;
 
-    // Act
-    const result = await aRetry(service, delay).execute(undefined);
-
-    // Assert
-    expect(delay.waits).toEqual([2000, 4000]);
-    expect(service.runs).toBe(3);
-    expect(result.isRight() && result.value).toBe(0);
+  beforeEach(() => {
+    api = new RetryTestAPI();
   });
 
-  it('should_stop_after_the_last_wait_when_it_keeps_failing', async () => {
-    // Arrange
-    const service = new DrainingService(10);
-    const delay = new RecordingDelay();
+  it('should_retry_with_growing_waits_when_the_answer_asks_for_it', async () => {
+    // Given
+    api.givenTheUseCaseLeavesWorkForRuns(2);
 
-    // Act
-    const result = await aRetry(service, delay).execute(undefined);
+    // When
+    await api.whenTheUseCaseRuns();
 
-    // Assert: one run plus one per wait, then the last result.
-    expect(delay.waits).toEqual([2000, 4000, 8000]);
-    expect(service.runs).toBe(4);
-    expect(result.isRight() && result.value).toBe(7);
+    // Then
+    api
+      .thenItWaitedMs([2000, 4000])
+      .thenTheUseCaseRanTimes(3)
+      .thenTheWorkLeftIs(0);
   });
 
-  it('should_not_retry_when_the_result_succeeds', async () => {
-    // Arrange
-    const service = new DrainingService(0);
-    const delay = new RecordingDelay();
+  it('should_stop_with_the_last_answer_after_the_last_wait_when_work_keeps_being_left', async () => {
+    // Given
+    api.givenTheUseCaseLeavesWorkForRuns(10);
 
-    // Act
-    await aRetry(service, delay).execute(undefined);
+    // When
+    await api.whenTheUseCaseRuns();
 
-    // Assert
-    expect(delay.waits).toEqual([]);
-    expect(service.runs).toBe(1);
+    // Then
+    api
+      .thenItWaitedMs([2000, 4000, 8000])
+      .thenTheUseCaseRanTimes(4)
+      .thenTheWorkLeftIs(7);
+  });
+
+  it('should_not_retry_when_the_first_answer_leaves_no_work', async () => {
+    // Given
+    api.givenTheUseCaseFinishesAtOnce();
+
+    // When
+    await api.whenTheUseCaseRuns();
+
+    // Then
+    api.thenItWaitedMs([]).thenTheUseCaseRanTimes(1).thenTheWorkLeftIs(0);
   });
 });
