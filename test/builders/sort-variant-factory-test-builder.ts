@@ -4,18 +4,10 @@ import { HexCoord } from '@domain/engine/hex/hex-coord';
 import { emptyProgress } from '@domain/progress/player-progress';
 import { SortVariantFactory } from '@domain/variants/hexa-sort/sort-variant-factory';
 
-/** A valid Sort v1 spec: two stacks, one blocked cell and 4 goals. */
-export const A_SORT_SPEC = {
-  radius: 2,
-  blocked: [{ q: 0, r: 0 }],
-  initialStacks: [
-    { cell: { q: 0, r: -2 }, chips: [0, 0, 1] },
-    { cell: { q: 0, r: 2 }, chips: [1, 1] },
-  ],
-  colors: 2,
-  tray: { size: 1, minHeight: 2, maxHeight: 4, maxColorsPerStack: 2 },
-  goals: 4,
-};
+import { A_SORT_SPEC } from './sort-game/sort-level-mother';
+
+/** Moved to `sort-game/`; re-exported for the tests not migrated yet (#281). */
+export { A_SORT_SPEC };
 
 /** A published Hexa Sort level at `order`, with the id `sort-NN`. */
 export function aSortLevel(
