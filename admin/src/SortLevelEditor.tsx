@@ -222,24 +222,30 @@ export function SortLevelEditor({
 
     setPublishing(true);
     setMessage(null);
-    const outcome = await createLevel.execute({
-      gameId: 'hexa-sort',
-      schemaVersion: SORT_SPEC_V1.schemaVersion,
-      spec: buildSpec(),
-      seedConfig:
-        seedMode === 'fixed'
-          ? { mode: 'fixed', value: seed }
-          : { mode: 'random' },
-    });
-    setPublishing(false);
-    setMessage(
-      outcome.isRight()
-        ? {
-            kind: 'ok',
-            text: `Published as level ${outcome.value.order} (${outcome.value.id}).`,
-          }
-        : { kind: 'error', text: outcome.value.message },
-    );
+    // A rejection must still show an error and unlock Publish (#346).
+    try {
+      const outcome = await createLevel.execute({
+        gameId: 'hexa-sort',
+        schemaVersion: SORT_SPEC_V1.schemaVersion,
+        spec: buildSpec(),
+        seedConfig:
+          seedMode === 'fixed'
+            ? { mode: 'fixed', value: seed }
+            : { mode: 'random' },
+      });
+      setMessage(
+        outcome.isRight()
+          ? {
+              kind: 'ok',
+              text: `Published as level ${outcome.value.order} (${outcome.value.id}).`,
+            }
+          : { kind: 'error', text: outcome.value.message },
+      );
+    } catch (error) {
+      setMessage({ kind: 'error', text: publishErrorText(error) });
+    } finally {
+      setPublishing(false);
+    }
   }
 
   return (
@@ -396,4 +402,17 @@ export function SortLevelEditor({
       )}
     </section>
   );
+}
+
+/** The message of whatever a failed publish threw, as `FitLevelEditor` shows it. */
+function publishErrorText(error: unknown): string {
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'message' in error &&
+    typeof error.message === 'string'
+  ) {
+    return error.message;
+  }
+  return typeof error === 'string' ? error : 'Unable to publish the level.';
 }
