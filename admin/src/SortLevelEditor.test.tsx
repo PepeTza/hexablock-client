@@ -1,6 +1,6 @@
 import { Either } from '@application/common/either';
-import type {
-  LevelDraft,
+import {
+  type LevelDraft,
   LevelPublishError,
 } from '@application/ports/level-publisher';
 import { CreateLevelUseCase } from '@application/use-cases/create-level';
@@ -19,21 +19,26 @@ import { SortLevelEditor } from './SortLevelEditor';
 
 afterEach(cleanup);
 
-/** The editor with the real use case and Sort validator, and a fake server. */
-function renderEditor(confirmed = true) {
-  const publish = vi.fn(
-    (draft: LevelDraft): Promise<Either<LevelPublishError, LevelDefinition>> =>
-      Promise.resolve(
-        Either.right({
-          id: 'cf95158c-42cc-4be6-85b4-6bc7a20dea2a',
-          gameId: draft.gameId,
-          order: 5,
-          schemaVersion: draft.schemaVersion,
-          publishedAt: '2026-12-02T07:24:46.473Z',
-          spec: draft.spec,
-        }),
-      ),
+type ServerAnswer = (
+  draft: LevelDraft,
+) => Promise<Either<LevelPublishError, LevelDefinition>>;
+
+/** The server accepts the level as level 5. */
+const acceptLevel: ServerAnswer = (draft) =>
+  Promise.resolve(
+    Either.right({
+      id: 'cf95158c-42cc-4be6-85b4-6bc7a20dea2a',
+      gameId: draft.gameId,
+      order: 5,
+      schemaVersion: draft.schemaVersion,
+      publishedAt: '2026-12-02T07:24:46.473Z',
+      spec: draft.spec,
+    }),
   );
+
+/** The editor with the real use case and Sort validator, and a fake server. */
+function renderEditor(confirmed = true, answer: ServerAnswer = acceptLevel) {
+  const publish = vi.fn(answer);
   const confirm = vi.fn(() => confirmed);
   const validator = createHexSortLevelValidator();
   const createLevel = new CreateLevelUseCase(
@@ -289,4 +294,38 @@ it('should_name_each_cell_with_its_kind_when_the_admin_marks_it', () => {
   ).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Cell 1,-1, stack' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Cell -1,0, free' })).toBeTruthy();
+});
+
+it('should_show_the_error_and_enable_publish_again_when_the_server_rejects_the_level', async () => {
+  // Arrange
+  renderEditor(true, () =>
+    Promise.resolve(
+      Either.left(new LevelPublishError('unavailable', 'Server unavailable.')),
+    ),
+  );
+
+  // Act
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+  // Assert
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Server unavailable.',
+  );
+  expect(
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Publish' }).disabled,
+  ).toBe(false);
+});
+
+it('should_show_the_error_and_enable_publish_again_when_publishing_fails_unexpectedly', async () => {
+  // Arrange
+  renderEditor(true, () => Promise.reject(new Error('Network down.')));
+
+  // Act
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+  // Assert
+  expect((await screen.findByRole('alert')).textContent).toBe('Network down.');
+  expect(
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Publish' }).disabled,
+  ).toBe(false);
 });
