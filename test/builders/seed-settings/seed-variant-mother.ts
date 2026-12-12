@@ -1,12 +1,27 @@
 import type { VariantSeedUsage } from '@domain/content/seed-config';
 import type { GameId } from '@domain/progress/player-progress';
 
+/** Which of the Mother's variants a test plays with. */
+export type SeedVariantKind = 'one-seed' | 'seed-per-level' | 'no-seed';
+
 /**
  * Object Mother (test data): a variant described only by what its factory
  * declares about seeds (D-15), so no test depends on the app's variants.
  * Every actor goes through `build`, which refuses a variant without an id.
  */
 export class SeedVariantMother {
+  /** The variant of the given kind, for a Testing API that records a kind. */
+  static of(kind: SeedVariantKind): VariantSeedUsage {
+    switch (kind) {
+      case 'one-seed':
+        return SeedVariantMother.aVariantWithOneSeed();
+      case 'seed-per-level':
+        return SeedVariantMother.aVariantWithASeedPerLevel();
+      case 'no-seed':
+        return SeedVariantMother.aVariantWithoutSeed();
+    }
+  }
+
   /** Like Hexa Lines or Hexa Merge: one seed for every game. */
   static aVariantWithOneSeed(): VariantSeedUsage {
     return SeedVariantMother.build('endless-game', true, false);
@@ -40,19 +55,5 @@ export class SeedVariantMother {
       throw new Error('SeedVariantMother: refused a variant without an id');
     }
     return { gameId, usesSeed, usesLevels };
-  }
-}
-
-/** Which of the Mother's variants a test plays with. */
-export type SeedVariantKind = 'one-seed' | 'seed-per-level' | 'no-seed';
-
-export function seedVariantOf(kind: SeedVariantKind): VariantSeedUsage {
-  switch (kind) {
-    case 'one-seed':
-      return SeedVariantMother.aVariantWithOneSeed();
-    case 'seed-per-level':
-      return SeedVariantMother.aVariantWithASeedPerLevel();
-    case 'no-seed':
-      return SeedVariantMother.aVariantWithoutSeed();
   }
 }

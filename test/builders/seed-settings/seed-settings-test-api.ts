@@ -12,11 +12,7 @@ import type { SeedConfig } from '@domain/content/seed-config';
 import type { GameId } from '@domain/progress/player-progress';
 
 import { InMemoryAdminSeedConfigRepository } from './in-memory-admin-seed-config-repository';
-import {
-  SeedVariantMother,
-  seedVariantOf,
-  type SeedVariantKind,
-} from './seed-variant-mother';
+import { SeedVariantMother, type SeedVariantKind } from './seed-variant-mother';
 
 /** A game the app never registered. */
 const UNKNOWN_GAME: GameId = 'unknown-game';
@@ -66,7 +62,7 @@ abstract class AdminSeedTestAPI<TValue> {
   }
 
   private picking(kind: SeedVariantKind): this {
-    this.gameId = seedVariantOf(kind).gameId;
+    this.gameId = SeedVariantMother.of(kind).gameId;
     return this;
   }
 }
