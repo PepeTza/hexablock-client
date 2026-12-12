@@ -4,7 +4,6 @@ import type {
   LeaderboardQuery,
   LeaderboardTable,
 } from '@application/ports/leaderboard-api';
-import type { IClock } from '@application/ports/logger';
 
 import { NOW } from './auth-test-builder';
 
@@ -57,18 +56,5 @@ export class FakeLeaderboardApi implements ILeaderboardApi {
     const next =
       this.answers.length > 1 ? this.answers.shift() : this.answers[0];
     return Promise.resolve(next ?? { status: 'unavailable' });
-  }
-}
-
-/** Controllable clock for testing cache expiry without real timers. */
-export class SteppingClock implements IClock {
-  constructor(private current: number = NOW) {}
-
-  now(): number {
-    return this.current;
-  }
-
-  advance(ms: number): void {
-    this.current += ms;
   }
 }
