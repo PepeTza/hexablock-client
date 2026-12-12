@@ -2684,3 +2684,6 @@ To be completed at the end of the project.
 
 ### 2026-12-12 — Web gameplay compatibility (Codex)
 Assisted with Merge labels, map lifecycle and fallback for unavailable browser storage. Verified with Jest, TypeScript, ESLint and local Playwright Chromium/WebKit runs. Safari on device remains pending.
+
+### 2026-12-12 — Arcilla performance phase 1 (Codex)
+Codex derived 720 px previews and lossless front frames from the existing WebPs, converted audio to MP3, implemented progressive loading and updated web startup and tests. An initial preload fetched CanvasKit twice in WebKit. Local request tracing caught this and verified the corrected single fetch. WebKit on Windows reported storage errors. Safari and native playback still require device testing.

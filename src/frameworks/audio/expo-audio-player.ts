@@ -1,9 +1,9 @@
-import comboPiano1 from '../../../assets/sounds/combo-piano-1.wav';
-import comboPiano2 from '../../../assets/sounds/combo-piano-2.wav';
-import comboPiano3 from '../../../assets/sounds/combo-piano-3.wav';
-import comboPiano4 from '../../../assets/sounds/combo-piano-4.wav';
-import comboPiano5 from '../../../assets/sounds/combo-piano-5.wav';
-import comboPiano6 from '../../../assets/sounds/combo-piano-6.wav';
+import comboPiano1 from '../../../assets/sounds/combo-piano-1.mp3';
+import comboPiano2 from '../../../assets/sounds/combo-piano-2.mp3';
+import comboPiano3 from '../../../assets/sounds/combo-piano-3.mp3';
+import comboPiano4 from '../../../assets/sounds/combo-piano-4.mp3';
+import comboPiano5 from '../../../assets/sounds/combo-piano-5.mp3';
+import comboPiano6 from '../../../assets/sounds/combo-piano-6.mp3';
 import type { AudioSource } from 'expo-audio';
 
 import type {
@@ -16,19 +16,19 @@ import {
   DEFAULT_MUSIC_VOLUME,
 } from '@domain/settings/audio-settings';
 
-import newRecordSound from '../../../assets/sounds/new-record.wav';
-import sortChipLowSound from '../../../assets/sounds/sort-chip-low.wav';
-import sortChipMidSound from '../../../assets/sounds/sort-chip-mid.wav';
-import sortChipHighSound from '../../../assets/sounds/sort-chip-high.wav';
-import fitPlaceSound from '../../../assets/sounds/bubble-fit.wav';
-import defeatSound from '../../../assets/sounds/defeat.wav';
-import mergePopSound from '../../../assets/sounds/bubble-merge.wav';
-import moveSound from '../../../assets/sounds/bubble-place.wav';
-import musicTrack from '../../../assets/sounds/music.wav';
-import starOneSound from '../../../assets/sounds/star-one.wav';
-import starTwoSound from '../../../assets/sounds/star-two.wav';
-import starThreeSound from '../../../assets/sounds/star-three.wav';
-import victorySound from '../../../assets/sounds/victory.wav';
+import newRecordSound from '../../../assets/sounds/new-record.mp3';
+import sortChipLowSound from '../../../assets/sounds/sort-chip-low.mp3';
+import sortChipMidSound from '../../../assets/sounds/sort-chip-mid.mp3';
+import sortChipHighSound from '../../../assets/sounds/sort-chip-high.mp3';
+import fitPlaceSound from '../../../assets/sounds/bubble-fit.mp3';
+import defeatSound from '../../../assets/sounds/defeat.mp3';
+import mergePopSound from '../../../assets/sounds/bubble-merge.mp3';
+import moveSound from '../../../assets/sounds/bubble-place.mp3';
+import musicTrack from '../../../assets/sounds/music.mp3';
+import starOneSound from '../../../assets/sounds/star-one.mp3';
+import starTwoSound from '../../../assets/sounds/star-two.mp3';
+import starThreeSound from '../../../assets/sounds/star-three.mp3';
+import victorySound from '../../../assets/sounds/victory.mp3';
 
 import { createWebEffects } from './web-effects';
 

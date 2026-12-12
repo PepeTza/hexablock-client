@@ -12,7 +12,7 @@ import type { GameId } from '@domain/progress/player-progress';
 import { useIsFocused } from '@react-navigation/native';
 import { Canvas, Path, Skia } from '@shopify/react-native-skia';
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
-import { Image as AnimatedPreviewImage } from 'expo-image';
+import { PreviewImage } from '../components/PreviewImage';
 import {
   Image,
   StyleSheet,
@@ -103,7 +103,7 @@ export interface MainMenuViewProps {
 /**
  * Passive view (Humble View): renders the approved HexaHUB Arcilla menu with
  * continuous variant backdrop, centered illustrated title plaque, floating
- * animated transparent WebP turntable (falling back to transparent PNG while
+ * animated transparent WebP turntable (falling back to the first frame while
  * loading, on decode error, unfocused, or under reduced motion), classification
  * strip, and tactile bottom dock around Play.
  */
@@ -322,18 +322,6 @@ export function MainMenuView({
     return builder.build();
   }, []);
 
-  const boardSize = useMemo(() => {
-    if (activeArtwork === undefined) {
-      return { width: boardMaxWidth, height: boardMaxHeight };
-    }
-    const ratio = activeArtwork.boardArt.aspectRatio;
-    const widthFromHeight = boardMaxHeight * ratio;
-    if (widthFromHeight <= boardMaxWidth) {
-      return { width: widthFromHeight, height: boardMaxHeight };
-    }
-    return { width: boardMaxWidth, height: boardMaxWidth / ratio };
-  }, [activeArtwork, boardMaxHeight, boardMaxWidth]);
-
   const allowAnimatedPreview = focused && !reducedMotion;
   const playLabel = isLevelVariant && !raisedPlay ? copy.seeLevels : copy.play;
   const dockPaddingBottom = Math.max(insets.bottom, 6);
@@ -480,9 +468,10 @@ export function MainMenuView({
                         artwork={artwork}
                         label={incoming ? activeVariant.name : ''}
                         side={previewSide}
-                        stillSize={boardSize}
-                        animated={allowAnimatedPreview}
-                        still={reducedMotion}
+                        animated={
+                          allowAnimatedPreview &&
+                          (!incoming || previousGame === null)
+                        }
                         onReady={incoming ? () => setReadyGame(id) : undefined}
                       />
                     </Animated.View>
@@ -748,21 +737,15 @@ function MenuBoardPreview({
   artwork,
   label,
   side,
-  stillSize,
   animated,
-  still,
   onReady,
 }: {
   readonly artwork: ArcillaVariantArtwork;
   readonly label: string;
   readonly side: number;
-  readonly stillSize: { readonly width: number; readonly height: number };
   readonly animated: boolean;
-  readonly still: boolean;
   readonly onReady?: () => void;
 }) {
-  const blend = useSharedValue(0);
-  const liveStyle = useAnimatedStyle(() => ({ opacity: blend.value }));
   return (
     <View
       accessible
@@ -770,38 +753,12 @@ function MenuBoardPreview({
       accessibilityLabel={label}
       style={[styles.previewBox, { width: side, height: side }]}
     >
-      {still && (
-        <Image
-          source={artwork.boardArt.source}
-          resizeMode="contain"
-          style={stillSize}
-        />
-      )}
-      {animated && (
-        <Animated.View
-          style={[{ width: side, height: side }, liveStyle]}
-          pointerEvents="none"
-        >
-          <AnimatedPreviewImage
-            source={artwork.boardPreview.source}
-            contentFit="contain"
-            autoplay
-            cachePolicy="disk"
-            onLoadStart={() => {
-              blend.value = 0;
-            }}
-            onDisplay={() => {
-              blend.value = withTiming(1, {
-                duration: 120,
-                easing: TRANSITION_EASING,
-              });
-              onReady?.();
-            }}
-            onError={onReady}
-            style={{ width: side, height: side }}
-          />
-        </Animated.View>
-      )}
+      <PreviewImage
+        artwork={artwork}
+        side={side}
+        animated={animated}
+        onReady={onReady}
+      />
     </View>
   );
 }

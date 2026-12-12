@@ -4,6 +4,15 @@ import type { AudioEffectCue } from '@application/ports/audio-player';
 
 import type { WebEffects } from './web-effects';
 
+const initialCues: AudioEffectCue[] = [
+  'move',
+  'fit-place',
+  'merge-pop',
+  'sort-chip-low',
+  'sort-chip-mid',
+  'sort-chip-high',
+];
+
 const unlockEvents = [
   'pointerdown',
   'pointerup',
@@ -27,6 +36,8 @@ export function createWebEffects(
   gain.connect(context.destination);
   const buffers = new Map<AudioEffectCue, Promise<AudioBuffer | null>>();
   let disposed = false;
+  let warmed = false;
+  let resuming: Promise<void> | undefined;
 
   function load(cue: AudioEffectCue): Promise<AudioBuffer | null> {
     const pending = buffers.get(cue);
@@ -52,13 +63,18 @@ export function createWebEffects(
   function unlock(): void {
     // WebKit requires resume to be called directly inside a user gesture.
     if (context.state !== 'running') {
-      void context.resume().catch(() => undefined);
+      resuming = context.resume().catch(() => undefined);
+    }
+    if (!warmed && gain.gain.value > 0) {
+      warmed = true;
+      for (const cue of initialCues) {
+        if (sources.has(cue)) void load(cue);
+      }
     }
   }
 
   for (const event of unlockEvents)
     window.addEventListener(event, unlock, true);
-  for (const cue of sources.keys()) void load(cue);
 
   return {
     applySettings(settings) {
@@ -68,7 +84,8 @@ export function createWebEffects(
     },
     play(cue) {
       if (gain.gain.value === 0) return;
-      void load(cue).then((buffer) => {
+      void load(cue).then(async (buffer) => {
+        if (context.state !== 'running') await resuming;
         if (disposed || buffer === null || gain.gain.value === 0) return;
         if (context.state !== 'running') return;
 
