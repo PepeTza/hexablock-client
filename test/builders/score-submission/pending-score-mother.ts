@@ -1,4 +1,5 @@
 import type { PendingScore } from '@application/ports/pending-score-store';
+import type { GameId } from '@domain/progress/player-progress';
 
 import { AuthSessionMother, NOW } from '../auth-session/auth-session-mother';
 
@@ -8,9 +9,18 @@ export type Owner = 'player' | 'another-account';
 /** The account the tests leave data of on the same phone. */
 export const ANOTHER_ACCOUNT_ID = 'user-2';
 
+export interface PendingScoreOverrides {
+  readonly sessionId?: string;
+  readonly score?: number;
+}
+
 interface BuildData {
   readonly sessionId: string;
   readonly userId: string;
+  readonly gameId?: GameId;
+  readonly levelId?: string | null;
+  readonly seed?: number | null;
+  readonly score?: number;
 }
 
 /**
@@ -19,11 +29,28 @@ interface BuildData {
  * that assembles a score and the one that refuses an invalid one.
  */
 export class PendingScoreMother {
-  /** A Hexa Lines score of the account the tests log in with. */
-  static aScoreOfThePlayer(): PendingScore {
+  /**
+   * A Hexa Lines score of the account the tests log in with: a seed and no
+   * level. A score with decimals is a test's condition, so it is accepted.
+   */
+  static aScoreOfThePlayer(
+    overrides: PendingScoreOverrides = {},
+  ): PendingScore {
     return PendingScoreMother.build({
-      sessionId: 'score-1',
+      sessionId: overrides.sessionId ?? 'score-1',
       userId: AuthSessionMother.aPlayer().userId,
+      score: overrides.score,
+    });
+  }
+
+  /** A Hexa Fit score of the player: a level and no seed. */
+  static aScoreOfALevel(): PendingScore {
+    return PendingScoreMother.build({
+      sessionId: 'level-score',
+      userId: AuthSessionMother.aPlayer().userId,
+      gameId: 'hexa-fit',
+      levelId: 'fit-01',
+      seed: null,
     });
   }
 
@@ -48,10 +75,10 @@ export class PendingScoreMother {
     return {
       sessionId: data.sessionId,
       userId: data.userId,
-      gameId: 'hexa-lines',
-      levelId: null,
-      score: 1200,
-      seed: 7,
+      gameId: data.gameId ?? 'hexa-lines',
+      levelId: data.levelId ?? null,
+      score: data.score ?? 1200,
+      seed: data.seed === undefined ? 7 : data.seed,
       moveCount: 30,
       durationMs: 90000,
       finishedAt: NOW,
