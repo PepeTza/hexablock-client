@@ -51,3 +51,9 @@ The flat files in this folder (`*-test-builder.ts`, `api-contract-mother.ts`,
 `square-geometry.ts`, `node-sqlite-database.ts`, …) predate the three-level structure. Each layer's
 migration moves the files it uses into a topic folder or `fakes/`; until
 then, do not add new flat files.
+
+`hexa-sort-test-builder.ts` stays only for the Sort presenter tests, and
+`square-geometry.ts` for the presenter, UI and Merge line tests: the
+adapters migration moves them to `sort-game/` and
+`board/square-grid-geometry.ts`, then deletes both. Write new Sort tests
+with `sort-game/`.
