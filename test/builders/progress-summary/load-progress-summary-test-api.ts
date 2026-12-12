@@ -12,6 +12,8 @@ import {
   type SavedLevel,
 } from '../player-progress/player-progress-mother';
 
+const STORAGE_ERROR = new Error('storage offline');
+
 interface SavedVariant {
   highScore: number;
   completed: number;
@@ -103,8 +105,6 @@ export class LoadProgressSummaryTestAPI {
     return this.outcome;
   }
 }
-
-const STORAGE_ERROR = new Error('storage offline');
 
 function progressOf(gameId: GameId, variant: SavedVariant) {
   const levels: SavedLevel[] = [

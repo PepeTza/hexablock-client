@@ -86,7 +86,8 @@ with `sort-game/`. `sort-variant-factory-test-builder.ts` only re-exports
 the Sort level that `composition-root.test.ts` still reads; it goes away
 with the frameworks migration. `content-test-builder.ts` keeps only the
 level data and fakes that the adapters and `composition-root.test.ts`
-read; those migrations remove it.
+read; those migrations remove it, and `combined-level-repository.test.ts`
+moves from its `FakeLevelStore` to `InMemoryLevelStore` from `fakes/`.
 
 `game-session-test-builder.ts` stays only for `aPaintSession`, `paint` and
 `RecordingFinishGame` (presenter and frameworks tests), and re-exports

@@ -34,7 +34,7 @@ describe('LoadLevelsUseCase', () => {
 
   it('should_keep_the_next_level_locked_when_the_previous_one_was_left_unfinished', async () => {
     // Given
-    api.givenTheLevels(1, 2).givenTheLevelWasLeftUnfinished(1);
+    api.givenTheLevels(1, 2).givenTheLevelWasLeftUnfinished(1, 150);
 
     // When
     await api.whenTheLevelSelectionIsLoaded();
