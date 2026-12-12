@@ -1,45 +1,31 @@
-import { CombinedLevelRepository } from '@adapters/persistence/combined-level-repository';
-import { LoadLevelUseCase } from '@application/use-cases/load-level';
-import { FakeLevelStore } from '@test/builders/content-test-builder';
-import {
-  A_SORT_SPEC,
-  aSortLevel,
-} from '@test/builders/sort-variant-factory-test-builder';
+import { LoadLevelTestAPI } from '@test/builders/level-selection/load-level-test-api';
 
 describe('LoadLevelUseCase', () => {
-  it('should_return_the_whole_level_with_its_spec_when_it_was_downloaded', async () => {
-    // Arrange: level 1 is bundled, level 2 was downloaded.
-    const downloaded = aSortLevel(2, { ...A_SORT_SPEC, goals: 9 });
-    const levels = new CombinedLevelRepository(
-      new FakeLevelStore([aSortLevel(1)]),
-      new FakeLevelStore([downloaded]),
-    );
-    const useCase = new LoadLevelUseCase(levels);
+  let api: LoadLevelTestAPI;
 
-    // Act
-    const result = await useCase.execute({
-      gameId: 'hexa-sort',
-      levelId: 'sort-02',
-    });
+  beforeEach(() => {
+    api = new LoadLevelTestAPI();
+  });
 
-    // Assert
-    expect(result).toMatchObject({ kind: 'right', value: downloaded });
+  it('should_return_the_whole_level_with_its_spec_when_the_phone_has_it', async () => {
+    // Given (CU-01 step 3, RN-38)
+    api.givenThePhoneHasTheLevels('fit-01', 'fit-02');
+
+    // When
+    await api.whenTheLevelIsLoaded('fit-02');
+
+    // Then
+    api.thenTheWholeLevelIsReturned('fit-02');
   });
 
   it('should_return_nothing_when_the_level_does_not_exist', async () => {
-    // Arrange
-    const levels = new CombinedLevelRepository(
-      new FakeLevelStore([aSortLevel(1)]),
-    );
-    const useCase = new LoadLevelUseCase(levels);
+    // Given
+    api.givenThePhoneHasTheLevels('fit-01');
 
-    // Act
-    const result = await useCase.execute({
-      gameId: 'hexa-sort',
-      levelId: 'sort-07',
-    });
+    // When
+    await api.whenTheLevelIsLoaded('fit-07');
 
-    // Assert
-    expect(result).toMatchObject({ kind: 'right', value: undefined });
+    // Then
+    api.thenNoLevelIsReturned();
   });
 });
