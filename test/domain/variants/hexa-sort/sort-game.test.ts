@@ -1,7 +1,10 @@
 import { SortCascadeTestAPI } from '@test/builders/sort-game/sort-cascade-test-api';
 import type { SortGeometry } from '@test/builders/sort-game/sort-game-mother';
 import { SortGameTestAPI } from '@test/builders/sort-game/sort-game-test-api';
+import { SortLevelValidatorTestAPI } from '@test/builders/sort-game/sort-level-validator-test-api';
+import { SortProgressTestAPI } from '@test/builders/sort-game/sort-progress-test-api';
 import { SortScoringTestAPI } from '@test/builders/sort-game/sort-scoring-test-api';
+import { SortVariantFactoryTestAPI } from '@test/builders/sort-game/sort-variant-factory-test-api';
 
 describe('Hexa Sort session', () => {
   let api: SortGameTestAPI;
@@ -889,5 +892,412 @@ describe('resolveCascade', () => {
         .thenTheFramesOf('east', [['red', 8]], [['red', 10]], null)
         .thenTheLastFrameIsTheBoard();
     });
+  });
+});
+
+describe('SortLevelValidator', () => {
+  let api: SortLevelValidatorTestAPI;
+
+  beforeEach(() => {
+    api = new SortLevelValidatorTestAPI();
+  });
+
+  it('should_accept_the_level_when_it_follows_the_spec_v1', () => {
+    // When
+    api.whenTheLevelIsValidated();
+
+    // Then
+    api.thenTheLevelIsValid();
+  });
+
+  it('should_give_the_game_the_cells_tray_and_goals_when_the_spec_is_read', () => {
+    // When
+    api.whenTheSpecIsRead();
+
+    // Then
+    api.thenTheReadingMatchesTheLevel();
+  });
+
+  it.each([
+    [
+      'gameId',
+      'it belongs to another game',
+      (given: SortLevelValidatorTestAPI) => given.givenAnotherVariant(),
+    ],
+    [
+      'schemaVersion',
+      'its schema version is unknown',
+      (given: SortLevelValidatorTestAPI) => given.givenAnotherSchemaVersion(),
+    ],
+    [
+      'spec',
+      'its spec has an unknown field',
+      (given: SortLevelValidatorTestAPI) => given.givenAnUnknownSpecField(),
+    ],
+    [
+      'spec',
+      'its spec misses a field',
+      (given: SortLevelValidatorTestAPI) => given.givenNoGoals(),
+    ],
+  ])('should_report %s when %s', (field, _case, given) => {
+    // Given
+    given(api);
+
+    // When
+    api.whenTheLevelIsValidated();
+
+    // Then
+    api.thenTheRefusalNames(field);
+  });
+
+  it.each([
+    [
+      'spec.blocked',
+      (given: SortLevelValidatorTestAPI) =>
+        given.givenBlockedCellsThatAreNotAList(),
+    ],
+    [
+      'spec.initialStacks',
+      (given: SortLevelValidatorTestAPI) =>
+        given.givenInitialStacksThatAreNotAList(),
+    ],
+    [
+      'spec.initialStacks[0].chips',
+      (given: SortLevelValidatorTestAPI) =>
+        given.givenAStackWhoseChipsAreNotAList(),
+    ],
+  ])('should_report %s when the value is not a list', (field, given) => {
+    // Given
+    given(api);
+
+    // When
+    api.whenTheLevelIsValidated();
+
+    // Then
+    api.thenTheRefusalNames(field);
+  });
+
+  it('should_report_the_radius_when_it_is_not_2', () => {
+    // Given
+    api.givenTheRadius(3);
+
+    // When
+    api.whenTheLevelIsValidated();
+
+    // Then
+    api.thenTheRefusalNames('spec.radius');
+  });
+
+  it.each([1, 9, 2.5])(
+    'should_report_the_colors_when_they_are_%p',
+    (colors) => {
+      // Given
+      api.givenTheColours(colors);
+
+      // When
+      api.whenTheLevelIsValidated();
+
+      // Then
+      api.thenTheRefusalNames('spec.colors');
+    },
+  );
+
+  it('should_report_the_cell_when_it_is_not_a_coordinate', () => {
+    // Given
+    api.givenABlockedCellWithAThirdCoordinate();
+
+    // When
+    api.whenTheLevelIsValidated();
+
+    // Then
+    api.thenTheRefusalNames('spec.blocked[0]');
+  });
+
+  it('should_report_the_cell_when_it_is_outside_the_board', () => {
+    // Given
+    api.givenABlockedCellOutsideTheBoard();
+
+    // When
+    api.whenTheLevelIsValidated();
+
+    // Then
+    api.thenTheRefusalNames('spec.blocked[0]');
+  });
+
+  it('should_report_the_stack_cell_when_it_is_also_blocked', () => {
+    // Given
+    api.givenAStackOnTheBlockedCell();
+
+    // When
+    api.whenTheLevelIsValidated();
+
+    // Then
+    api.thenTheRefusalNames('spec.initialStacks[0].cell');
+  });
+
+  it('should_report_the_stack_when_it_has_an_unknown_field', () => {
+    // Given
+    api.givenAStackWithAnUnknownField();
+
+    // When
+    api.whenTheLevelIsValidated();
+
+    // Then
+    api.thenTheRefusalNames('spec.initialStacks[0]');
+  });
+
+  it.each([
+    ['no chips', []],
+    ['ten chips', [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+  ])('should_report_the_chips_when_a_stack_has_%s', (_case, chips) => {
+    // Given
+    api.givenAStackOf(chips);
+
+    // When
+    api.whenTheLevelIsValidated();
+
+    // Then
+    api.thenTheRefusalNames('spec.initialStacks[0].chips');
+  });
+
+  it.each([-1, 4, 0.5])(
+    'should_report_the_chip_when_its_colour_is_%p_with_4_colours',
+    (chip) => {
+      // Given
+      api.givenAStackOf([0, chip]);
+
+      // When
+      api.whenTheLevelIsValidated();
+
+      // Then
+      api.thenTheRefusalNames('spec.initialStacks[0].chips[1]');
+    },
+  );
+
+  it.each([
+    ['spec.tray.size', 'offers two stacks', { size: 2 }],
+    ['spec.tray.minHeight', 'starts below one chip', { minHeight: 0 }],
+    ['spec.tray.maxHeight', 'ends below its start', { maxHeight: 1 }],
+    ['spec.tray.maxHeight', 'goes above nine chips', { maxHeight: 10 }],
+    [
+      'spec.tray.maxColorsPerStack',
+      'mixes more colours than exist',
+      { maxColorsPerStack: 5 },
+    ],
+    [
+      'spec.tray.maxColorsPerStack',
+      'mixes no colour',
+      { maxColorsPerStack: 0 },
+    ],
+    ['spec.tray', 'has an unknown field', { colors: 4 }],
+  ])('should_report %s when the tray %s', (field, _case, tray) => {
+    // Given
+    api.givenTheTray(tray);
+
+    // When
+    api.whenTheLevelIsValidated();
+
+    // Then
+    api.thenTheRefusalNames(field);
+  });
+
+  it.each([0, 100])('should_report_the_goals_when_they_are_%p', (goals) => {
+    // Given
+    api.givenTheGoals(goals);
+
+    // When
+    api.whenTheLevelIsValidated();
+
+    // Then
+    api.thenTheRefusalNames('spec.goals');
+  });
+
+  it('should_report_the_spec_when_no_free_cell_is_left', () => {
+    // Given
+    api.givenEveryFreeCellIsBlocked();
+
+    // When
+    api.whenTheLevelIsValidated();
+
+    // Then
+    api.thenTheRefusalNames('spec');
+  });
+});
+
+describe('Hexa Sort progress (RN-25, CU-07)', () => {
+  let api: SortProgressTestAPI;
+
+  beforeEach(() => {
+    api = new SortProgressTestAPI();
+  });
+
+  it('should_complete_the_level_and_unlock_the_next_when_first_won', () => {
+    // When
+    api.whenTheLevelIsWonWithAScoreOf(120);
+
+    // Then
+    api
+      .thenTheLevelIsSavedWithABestScoreOf(120)
+      .thenNoStarsAreAwarded()
+      .thenTheNextLevelIsUnlocked()
+      .thenItIsANewRecordToSubmit()
+      .thenThePreviousProgressIsUntouched();
+  });
+
+  it('should_change_nothing_when_won_again_with_a_lower_score', () => {
+    // Given
+    api.givenTheLevelWasCompletedWithABestScoreOf(200);
+
+    // When
+    api.whenTheLevelIsWonWithAScoreOf(120);
+
+    // Then
+    api.thenNothingChanges();
+  });
+
+  it('should_change_nothing_when_won_again_with_an_equal_score', () => {
+    // Given
+    api.givenTheLevelWasCompletedWithABestScoreOf(120);
+
+    // When
+    api.whenTheLevelIsWonWithAScoreOf(120);
+
+    // Then
+    api.thenNothingChanges();
+  });
+
+  it('should_save_and_submit_the_score_without_unlocking_when_it_is_a_new_record', () => {
+    // Given
+    api.givenTheLevelWasCompletedWithABestScoreOf(100);
+
+    // When
+    api.whenTheLevelIsWonWithAScoreOf(120);
+
+    // Then
+    api
+      .thenTheLevelIsSavedWithABestScoreOf(120)
+      .thenItIsANewRecordToSubmit()
+      .thenNoLevelIsUnlocked();
+  });
+
+  it('should_keep_the_higher_saved_score_without_submitting_when_an_unfinished_level_is_first_won', () => {
+    // Given
+    api.givenTheLevelWasLeftUnfinishedWithABestScoreOf(200);
+
+    // When
+    api.whenTheLevelIsWonWithAScoreOf(120);
+
+    // Then
+    api
+      .thenTheLevelIsSavedWithABestScoreOf(200)
+      .thenTheNextLevelIsUnlocked()
+      .thenItIsNotARecordToSubmit();
+  });
+
+  it('should_change_nothing_when_the_level_is_lost', () => {
+    // When
+    api.whenTheLevelIsLost();
+
+    // Then
+    api.thenNothingChanges();
+  });
+
+  it('should_change_nothing_when_the_player_quits', () => {
+    // Given
+    api.givenTheLevelWasCompletedWithABestScoreOf(100);
+
+    // When
+    api.whenThePlayerQuits();
+
+    // Then
+    api.thenNothingChanges();
+  });
+});
+
+describe('SortVariantFactory', () => {
+  let api: SortVariantFactoryTestAPI;
+
+  beforeEach(() => {
+    api = new SortVariantFactoryTestAPI();
+  });
+
+  it('should_be_a_seeded_level_based_variant_when_created', () => {
+    // When
+    api.whenTheFactoryIsCreated();
+
+    // Then
+    api.thenItIsASeededLevelVariant();
+  });
+
+  it('should_start_the_board_of_the_chosen_level_when_a_sort_level_starts', () => {
+    // When
+    api.whenTheLevelStarts();
+
+    // Then
+    api.thenTheGameIsTheLevel();
+  });
+
+  it('should_refuse_to_start_when_no_seed_is_given', () => {
+    // When
+    api.whenTheLevelStartsWithoutASeed();
+
+    // Then
+    api.thenTheStartIsRefusedWith(RangeError);
+  });
+
+  it('should_refuse_to_start_when_the_level_spec_is_invalid', () => {
+    // Given
+    api.givenTheLevelAsksForNoGoals();
+
+    // When
+    api.whenTheLevelStarts();
+
+    // Then
+    api
+      .thenTheStartIsRefusedWith(RangeError)
+      .thenTheRefusalReads(
+        'Hexa Sort level sort-01 is invalid: spec.goals: Expected an integer from 1 to 99',
+      );
+  });
+
+  it('should_name_the_level_as_without_an_id_when_it_has_no_id', () => {
+    // When
+    api.whenALevelWithoutAnIdStarts();
+
+    // Then
+    api.thenTheRefusalNamesTheLevelAs('without an id');
+  });
+
+  it('should_report_the_next_level_when_a_sort_level_is_won_the_first_time', () => {
+    // Given: listed out of order on purpose.
+    api.givenTheBundledLevels(2, 1, 3);
+
+    // When
+    api.whenTheLevelIsWonTheFirstTime(2);
+
+    // Then
+    api.thenTheUnlockedLevelIs(3);
+  });
+
+  it('should_report_no_next_level_when_the_last_level_is_won', () => {
+    // Given
+    api.givenTheBundledLevels(1, 2);
+
+    // When
+    api.whenTheLevelIsWonTheFirstTime(2);
+
+    // Then
+    api.thenNoLevelIsUnlocked();
+  });
+
+  it('should_report_no_next_level_when_a_downloaded_level_is_won', () => {
+    // Given
+    api.givenTheBundledLevels(1, 2);
+
+    // When
+    api.whenTheDownloadedLevelIsWon();
+
+    // Then
+    api.thenNoLevelIsUnlocked();
   });
 });

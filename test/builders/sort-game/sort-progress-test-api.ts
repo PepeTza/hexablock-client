@@ -22,14 +22,20 @@ const A_WINNING_SCORE = 120;
  * the score is sent, or that nothing changed.
  */
 export class SortProgressTestAPI {
-  private bestScore: number | null = null;
+  private saved: { bestScore: number; completed: boolean } | null = null;
 
   private before: PlayerProgress | null = null;
   private evaluation: ProgressEvaluation | null = null;
 
   // GIVEN
   givenTheLevelWasCompletedWithABestScoreOf(bestScore: number): this {
-    this.bestScore = bestScore;
+    this.saved = { bestScore, completed: true };
+    return this;
+  }
+
+  /** The level was saved with a score but never completed. */
+  givenTheLevelWasLeftUnfinishedWithABestScoreOf(bestScore: number): this {
+    this.saved = { bestScore, completed: false };
     return this;
   }
 
@@ -75,6 +81,13 @@ export class SortProgressTestAPI {
     return this;
   }
 
+  /** Not a new record, so its score is not sent to the server. */
+  thenItIsNotARecordToSubmit(): this {
+    expect(this.evaluated().isNewRecord).toBe(false);
+    expect(this.evaluated().shouldSubmitScore).toBe(false);
+    return this;
+  }
+
   /** A new record, and its score is sent to the server. */
   thenItIsANewRecordToSubmit(): this {
     expect(this.evaluated().isNewRecord).toBe(true);
@@ -110,17 +123,15 @@ export class SortProgressTestAPI {
 
   /** A new copy on every call, so the evaluated one can be compared. */
   private progress(): PlayerProgress {
-    return this.bestScore === null
+    return this.saved === null
       ? PlayerProgressMother.aPlayerProgress({
           gameId: 'hexa-sort',
           highScore: 0,
         })
-      : PlayerProgressMother.withACompletedLevel({
-          gameId: 'hexa-sort',
-          levelId: LEVEL,
-          bestScore: this.bestScore,
-          stars: 0,
-        });
+      : PlayerProgressMother.withTheLevels(
+          [{ id: LEVEL, ...this.saved, stars: 0 }],
+          { gameId: 'hexa-sort' },
+        );
   }
 
   private previous(): PlayerProgress {
