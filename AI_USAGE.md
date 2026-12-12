@@ -2663,11 +2663,16 @@ One entry per significant use. Copy the template.
   the four PNGs, set the adaptive icon background colour and `web.favicon`,
   and verified `expo config` and the web export (`favicon.ico` with 16, 32
   and 48 px, linked from `index.html`).
-- **Team modifications:** the owner left the splash screen out of the issue
-  (Android 12+ already shows the launcher icon on its default splash).
-- **Lessons / limitations:** the icon's original source is not known yet;
-  it is tracked in its own issue so it can be cited. The launcher look is
-  checked on a phone with the APK that CI builds for the PR.
+- **Team modifications:** the owner left the splash screen out of the issue,
+  on the AI's claim that Android 12+ would show the launcher icon on its
+  default splash. Testing the PR's APK on the owner's phone proved it wrong:
+  the app opens on Expo's template splash image, stretched (it was already
+  in older builds). The splash moved to #329.
+- **Lessons / limitations:** an AI claim about platform behaviour (the
+  default splash) was wrong and only a real device caught it. The launcher
+  icon was checked on the owner's phone with the PR's APK. The icon's
+  original source is not known yet; it is tracked in #326 so it can be
+  cited.
 
 ## 3. Critical evaluation
 
