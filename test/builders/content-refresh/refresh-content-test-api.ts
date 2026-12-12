@@ -1,0 +1,275 @@
+import type { Either } from '@application/common/either';
+import type { SeedSettingsEntry } from '@application/ports/admin-seed-config-repository';
+import {
+  RefreshContentUseCase,
+  type RefreshableVariant,
+  type RefreshContentReport,
+} from '@application/use-cases/refresh-content';
+import { LevelBuilder } from '@domain/content/level-builder';
+import type { SeedConfig } from '@domain/content/seed-config';
+import type { GameId } from '@domain/progress/player-progress';
+
+import { InMemoryLevelStore } from '../fakes/in-memory-level-store';
+import { RecordingEventBus } from '../fakes/recording-event-bus';
+import { RecordingLogger } from '../fakes/recording-logger';
+import {
+  LevelDataMother,
+  type LevelData,
+  type LevelDataOverrides,
+} from '../level-builder/level-data-mother';
+import {
+  InMemorySeedConfigStore,
+  ListValidator,
+  ScriptedLevelCatalogApi,
+  ScriptedSeedConfigApi,
+} from './content-servers';
+
+/** The default variant: Hexa Sort has both levels and a seed. */
+const SORT: RefreshableVariant = {
+  gameId: 'hexa-sort',
+  usesLevels: true,
+  usesSeed: true,
+};
+
+/** The level whose seed the downloaded configuration sets. */
+const SEEDED_LEVEL = 'sort-1';
+
+/**
+ * Testing API: the phone refreshes its content (CU-15). `given` records the
+ * orders of the levels stored and published, which published level is
+ * malformed, repeated, of another variant or refused, the seed the server
+ * sends and the variants refreshed; `when` builds the levels with
+ * `LevelDataMother`, the server and store fakes and `RefreshContentUseCase`,
+ * and refreshes; `then` checks what the phone asked for, stored, logged and
+ * announced, and the report. Hexa Sort is the variant unless others are
+ * given; a level of order `n` has the id `sort-n`.
+ */
+export class RefreshContentTestAPI {
+  private readonly variants: RefreshableVariant[] = [];
+  private readonly storedOrders: number[] = [];
+  private readonly publishedOrders: number[] = [];
+  private readonly malformed = new Set<number>();
+  private readonly repeated = new Set<number>();
+  private readonly foreign = new Map<number, GameId>();
+  private readonly refused: number[] = [];
+  private validated = true;
+  private reachable = true;
+  private seed: SeedConfig | null = null;
+  private seedAlreadyStored = false;
+  private levelApi: ScriptedLevelCatalogApi | undefined;
+  private readonly levels = new InMemoryLevelStore();
+  private readonly seedConfigs = new InMemorySeedConfigStore();
+  private readonly events = new RecordingEventBus();
+  private readonly logger = new RecordingLogger();
+  private outcome: Either<Error, RefreshContentReport> | undefined;
+
+  givenTheStoredLevels(...orders: number[]): this {
+    this.storedOrders.push(...orders);
+    return this;
+  }
+
+  givenThePublishedLevels(...orders: number[]): this {
+    this.publishedOrders.push(...orders);
+    return this;
+  }
+
+  givenThePublishedLevelIsMalformed(order: number): this {
+    this.malformed.add(order);
+    return this;
+  }
+
+  /** The server sends a second copy of the level right after it. */
+  givenTheServerRepeatsTheLevel(order: number): this {
+    this.repeated.add(order);
+    return this;
+  }
+
+  givenThePublishedLevelBelongsTo(order: number, gameId: GameId): this {
+    this.foreign.set(order, gameId);
+    return this;
+  }
+
+  givenTheValidatorRefusesTheLevel(order: number): this {
+    this.refused.push(order);
+    return this;
+  }
+
+  givenTheVariantHasNoValidator(): this {
+    this.validated = false;
+    return this;
+  }
+
+  givenTheServerCannotBeReached(): this {
+    this.reachable = false;
+    return this;
+  }
+
+  givenTheServerFixesTheSeed(value: number): this {
+    this.seed = { mode: 'fixed', value };
+    return this;
+  }
+
+  givenTheServerSendsARandomSeed(): this {
+    this.seed = { mode: 'random' };
+    return this;
+  }
+
+  givenThePhoneAlreadyHasThatSeedConfig(): this {
+    this.seedAlreadyStored = true;
+    return this;
+  }
+
+  givenAVariantWithOnlyLevels(gameId: GameId): this {
+    this.variants.push({ gameId, usesLevels: true, usesSeed: false });
+    return this;
+  }
+
+  givenAVariantWithOnlyASeed(gameId: GameId): this {
+    this.variants.push({ gameId, usesLevels: false, usesSeed: true });
+    return this;
+  }
+
+  async whenTheContentIsRefreshed(): Promise<this> {
+    const variants = this.variants.length > 0 ? this.variants : [SORT];
+    this.levels.holding(
+      this.storedOrders.map((order) => LevelBuilder.fromData(levelData(order))),
+    );
+    if (this.seedAlreadyStored) {
+      this.seedConfigs.holding(SORT.gameId, this.seedEntries());
+    }
+    this.levelApi = new ScriptedLevelCatalogApi(
+      this.publishedLevels(),
+      this.reachable,
+    );
+    const validator = new ListValidator(this.refused.map(idOf));
+    const refresh = new RefreshContentUseCase({
+      variants,
+      levelApi: this.levelApi,
+      levels: this.levels,
+      validators: new Map(
+        this.validated ? variants.map(({ gameId }) => [gameId, validator]) : [],
+      ),
+      seedApi: new ScriptedSeedConfigApi(this.seedEntries(), this.reachable),
+      seedConfigs: this.seedConfigs,
+      events: this.events,
+      logger: this.logger,
+    });
+    this.outcome = await refresh.execute();
+    return this;
+  }
+
+  thenItAsksForTheLevelsAfter(order: number): this {
+    expect(this.theLevelApi().requests()).toEqual([
+      { gameId: SORT.gameId, after: order },
+    ]);
+    return this;
+  }
+
+  thenItAsksForTheLevelsOfOnly(...gameIds: GameId[]): this {
+    const asked = this.theLevelApi()
+      .requests()
+      .map(({ gameId }) => gameId);
+    expect(asked).toEqual(gameIds);
+    return this;
+  }
+
+  thenThePhoneHasTheLevels(...levelIds: string[]): this {
+    expect(this.levels.ids()).toEqual(levelIds);
+    return this;
+  }
+
+  thenThePhoneUsesTheFixedSeed(value: number): this {
+    expect(this.seedConfigs.entriesOf(SORT.gameId)).toEqual([
+      { levelId: SEEDED_LEVEL, config: { mode: 'fixed', value } },
+    ]);
+    return this;
+  }
+
+  thenOnlyTheseVariantsHaveASeedConfig(...gameIds: GameId[]): this {
+    expect(this.seedConfigs.gameIds()).toEqual(gameIds);
+    return this;
+  }
+
+  thenOneWarningIsLogged(): this {
+    expect(this.logger.warnings()).toHaveLength(1);
+    return this;
+  }
+
+  thenTheRefreshIsAnnouncedFor(...gameIds: GameId[]): this {
+    expect(this.events.events()).toEqual([
+      { type: 'ContentRefreshed', gameIds },
+    ]);
+    return this;
+  }
+
+  thenNothingIsAnnounced(): this {
+    expect(this.events.events()).toEqual([]);
+    return this;
+  }
+
+  thenTheReportSays(report: Partial<RefreshContentReport>): this {
+    const value = this.theOutcome().fold(
+      (error) => {
+        throw error;
+      },
+      (refreshed) => refreshed,
+    );
+    expect(value).toMatchObject(report);
+    return this;
+  }
+
+  private publishedLevels(): LevelData[] {
+    return this.publishedOrders.flatMap((order) => {
+      const overrides: LevelDataOverrides = {};
+      if (this.malformed.has(order)) overrides.publishedAt = 'yesterday';
+      const gameId = this.foreign.get(order);
+      if (gameId !== undefined) overrides.gameId = gameId;
+      const level = levelData(order, overrides);
+      return this.repeated.has(order)
+        ? [level, levelData(order, { ...overrides, id: 'copy' })]
+        : [level];
+    });
+  }
+
+  private seedEntries(): readonly SeedSettingsEntry[] {
+    return this.seed === null
+      ? []
+      : [{ levelId: SEEDED_LEVEL, config: this.seed }];
+  }
+
+  private theLevelApi(): ScriptedLevelCatalogApi {
+    if (this.levelApi === undefined) {
+      throw new Error(
+        'RefreshContentTestAPI: call whenTheContentIsRefreshed()',
+      );
+    }
+    return this.levelApi;
+  }
+
+  private theOutcome(): Either<Error, RefreshContentReport> {
+    if (this.outcome === undefined) {
+      throw new Error(
+        'RefreshContentTestAPI: call whenTheContentIsRefreshed()',
+      );
+    }
+    return this.outcome;
+  }
+}
+
+function idOf(order: number): string {
+  return `sort-${order}`;
+}
+
+/** A published Hexa Sort level as the server sends it (`api-contracts.md` §6). */
+function levelData(
+  order: number,
+  overrides: LevelDataOverrides = {},
+): LevelData {
+  return LevelDataMother.aLevelData({
+    id: idOf(order),
+    gameId: SORT.gameId,
+    order,
+    spec: { radius: 2, goals: order },
+    ...overrides,
+  });
+}
