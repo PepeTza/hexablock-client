@@ -24,7 +24,11 @@ import {
 import { DEFAULT_CLEAR_AT } from '@domain/variants/hexa-sort/sort-rules';
 import type { SortTrayConfig } from '@domain/variants/hexa-sort/sort-stack-source';
 import { LineSquareGeometry, SquareCoord } from './square-geometry';
+import { ColorStackMother } from './sort-game/color-stack-mother';
 import { createFinishGameStub } from './use-case-test-builder';
+
+/** Moved to `sort-game/`; re-exported for the presenter tests (#281). */
+export { ColorStackMother };
 
 const TRAY: SortTrayConfig = {
   colors: 4,
@@ -38,40 +42,6 @@ const UNREACHABLE_GOALS = 99;
 const DEFAULT_RADIUS = 2;
 /** Seeds searched for a tray that deals a two-colour stack first. */
 const SEEDS_TO_SEARCH = 1000;
-
-/**
- * Object Mother (Testing API): the stacks the Hexa Sort tests name, built
- * around the colour on top of the tray so a placement always does what the
- * test says. `colors` is the level's colour count, never assumed.
- */
-export class ColorStackMother {
-  /** One chip of `color` on a chip of another colour: it joins the cascade. */
-  static readonly matching = (color: number, colors: number): number[] => [
-    (color + 1) % colors,
-    color,
-  ];
-
-  /**
-   * A run of `color` one chip short of a goal, on another colour: any run of
-   * that colour joining it completes a goal (RN-23), and it always wins the
-   * transfer because a tray run is shorter.
-   */
-  static readonly towerOf = (color: number, colors: number): number[] => [
-    (color + 1) % colors,
-    ...Array<number>(DEFAULT_CLEAR_AT - 1).fill(color),
-  ];
-
-  /** A stack of another colour than `color`: it never joins the cascade. */
-  static readonly otherThan = (color: number, colors: number): number[] => [
-    (color + 1) % colors,
-  ];
-
-  /** Two chips of another colour than `color`. */
-  static readonly twoOtherThan = (color: number, colors: number): number[] => [
-    (color + 1) % colors,
-    (color + 1) % colors,
-  ];
-}
 
 /** The first two stacks the seeded tray deals, and the tray's config. */
 interface TrayDeal {
