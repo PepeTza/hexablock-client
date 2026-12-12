@@ -13,57 +13,60 @@ import {
 } from '../score-submission/pending-score-mother';
 import { LocalDatabaseTestAPI, noAction } from './local-database-test-api';
 
+/** A score already queued, as `given` records it. */
+type QueuedScore =
+  | { readonly owner: 'player'; readonly sessionId: string }
+  | { readonly owner: 'another-account' };
+
 /**
  * Testing API: the outbox of scores not sent yet on the local SQLite
  * database (CU-13, RN-42). `given` records the session ids the player
  * already queued and whether another account left a score; `when` queues
  * them from `PendingScoreMother`, runs the action on a
- * `SqlitePendingScoreStore` and reads the outbox; `then` checks it by
- * session id.
+ * `SqlitePendingScoreStore` and reads the outbox and the player's unsent
+ * count; `then` checks them.
  */
 export class PendingScoreStoreTestAPI extends LocalDatabaseTestAPI<SqlitePendingScoreStore> {
-  private readonly queued: PendingScore[] = [];
-  /** Every score this test made, by session id: the first one wins. */
-  private readonly made = new Map<string, PendingScore>();
-  private outbox: readonly PendingScore[] = [];
+  private readonly queued: QueuedScore[] = [];
+  private outbox: readonly PendingScore[] | undefined;
   private unsent: number | undefined;
 
   givenThePlayerQueued(...sessionIds: string[]): this {
-    this.queued.push(...sessionIds.map((id) => this.scoreOfThePlayer(id)));
-    return this;
-  }
-
-  givenAnotherAccountLeftAScore(): this {
     this.queued.push(
-      this.remember(PendingScoreMother.aScoreOfAnotherAccount()),
+      ...sessionIds.map((sessionId) => ({
+        owner: 'player' as const,
+        sessionId,
+      })),
     );
     return this;
   }
 
+  givenAnotherAccountLeftAScore(): this {
+    this.queued.push({ owner: 'another-account' });
+    return this;
+  }
+
   whenThePlayerQueues(...sessionIds: string[]): Promise<this> {
-    return this.adding(sessionIds.map((id) => this.scoreOfThePlayer(id)));
+    return this.adding(() => sessionIds.map(scoreOfThePlayer));
   }
 
   /** A Hexa Fit score (a level, no seed), then a Hexa Lines one (a seed, no level). */
   whenAScoreOfALevelAndOneOfAnEndlessGameAreQueued(): Promise<this> {
-    return this.adding([
-      this.remember(PendingScoreMother.aScoreOfALevel()),
-      this.scoreOfThePlayer('score-1'),
+    return this.adding(() => [
+      PendingScoreMother.aScoreOfALevel(),
+      PendingScoreMother.aScoreOfThePlayer(),
     ]);
   }
 
-  /** The first queued session again, with another score. */
-  whenTheSameSessionIsQueuedWithAnotherScore(): Promise<this> {
-    return this.adding([
-      PendingScoreMother.aScoreOfThePlayer({
-        sessionId: 'score-1',
-        score: 999,
-      }),
+  /** A score of a session already queued, with another score. */
+  whenTheSameSessionIsQueuedWithAnotherScore(sessionId: string): Promise<this> {
+    return this.adding(() => [
+      PendingScoreMother.aScoreOfThePlayer({ sessionId, score: 999 }),
     ]);
   }
 
   whenAScoreWithDecimalsIsQueued(): Promise<this> {
-    return this.adding([
+    return this.adding(() => [
       PendingScoreMother.aScoreOfThePlayer({ sessionId: 'bad', score: 10.5 }),
     ]);
   }
@@ -83,26 +86,30 @@ export class PendingScoreStoreTestAPI extends LocalDatabaseTestAPI<SqlitePending
     );
   }
 
+  /** Reading the outbox also counts the player's unsent scores. */
   whenThePlayersUnsentScoresAreCounted(): Promise<this> {
-    return this.run(async (store) => {
-      this.unsent = await store.countUnsent(AuthSessionMother.aPlayer().userId);
-    });
+    return this.run(noAction, this.readOutbox);
   }
 
-  /** The outbox holds exactly the scores with these session ids, in order. */
+  /** The player's scores with these session ids, and only them, in order. */
   thenTheOutboxHolds(...sessionIds: string[]): this {
-    this.ensureRan();
-    expect(this.outbox).toEqual(sessionIds.map((id) => this.made.get(id)));
-    return this;
+    return this.outboxIs(sessionIds.map(scoreOfThePlayer));
+  }
+
+  /** The score of a level and the score of an endless game, both whole. */
+  thenBothScoresAreKept(): this {
+    return this.outboxIs([
+      PendingScoreMother.aScoreOfALevel(),
+      PendingScoreMother.aScoreOfThePlayer(),
+    ]);
   }
 
   /** Only the score another account left is still queued. */
   thenOnlyTheOtherAccountsScoreIsLeft(): this {
-    return this.thenTheOutboxHolds(
-      PendingScoreMother.aScoreOfAnotherAccount().sessionId,
-    );
+    return this.outboxIs([PendingScoreMother.aScoreOfAnotherAccount()]);
   }
 
+  /** The player's scores still unsent, as the logout warning counts them. */
   thenTheUnsentCountIs(count: number): this {
     this.ensureRan();
     expect(this.unsent).toBe(count);
@@ -114,29 +121,37 @@ export class PendingScoreStoreTestAPI extends LocalDatabaseTestAPI<SqlitePending
   }
 
   protected async holding(store: SqlitePendingScoreStore): Promise<void> {
-    for (const score of this.queued) await store.add(score);
+    for (const queued of this.queued) {
+      await store.add(
+        queued.owner === 'player'
+          ? scoreOfThePlayer(queued.sessionId)
+          : PendingScoreMother.aScoreOfAnotherAccount(),
+      );
+    }
   }
 
-  private adding(scores: readonly PendingScore[]): Promise<this> {
+  private adding(scores: () => readonly PendingScore[]): Promise<this> {
     return this.run(async (store) => {
-      for (const score of scores) await store.add(score);
+      for (const score of scores()) await store.add(score);
     }, this.readOutbox);
+  }
+
+  private outboxIs(expected: readonly PendingScore[]): this {
+    this.ensureRan();
+    expect(this.outbox).toEqual(expected);
+    return this;
   }
 
   private readonly readOutbox = async (
     store: SqlitePendingScoreStore,
   ): Promise<void> => {
     this.outbox = await store.list();
+    this.unsent = await store.countUnsent(AuthSessionMother.aPlayer().userId);
   };
+}
 
-  private scoreOfThePlayer(sessionId: string): PendingScore {
-    return this.remember(PendingScoreMother.aScoreOfThePlayer({ sessionId }));
-  }
-
-  private remember(score: PendingScore): PendingScore {
-    if (!this.made.has(score.sessionId)) this.made.set(score.sessionId, score);
-    return score;
-  }
+function scoreOfThePlayer(sessionId: string): PendingScore {
+  return PendingScoreMother.aScoreOfThePlayer({ sessionId });
 }
 
 /**
@@ -146,17 +161,17 @@ export class PendingScoreStoreTestAPI extends LocalDatabaseTestAPI<SqlitePending
  * `SqlitePendingProgressSyncStore` and reads the outbox; `then` checks it.
  */
 export class PendingProgressSyncStoreTestAPI extends LocalDatabaseTestAPI<SqlitePendingProgressSyncStore> {
-  private readonly queued: PendingProgressSync[] = [];
-  private outbox: readonly PendingProgressSync[] = [];
+  private readonly queued: (readonly [Owner, GameId])[] = [];
+  private outbox: readonly PendingProgressSync[] | undefined;
   private unsent: number | undefined;
 
   givenThePlayerQueued(...gameIds: GameId[]): this {
-    this.queued.push(...gameIds.map((gameId) => entryOf('player', gameId)));
+    this.queued.push(...gameIds.map((gameId) => ['player', gameId] as const));
     return this;
   }
 
   givenAnotherAccountQueued(gameId: GameId): this {
-    this.queued.push(entryOf('another-account', gameId));
+    this.queued.push(['another-account', gameId]);
     return this;
   }
 
@@ -215,7 +230,9 @@ export class PendingProgressSyncStoreTestAPI extends LocalDatabaseTestAPI<Sqlite
   protected async holding(
     store: SqlitePendingProgressSyncStore,
   ): Promise<void> {
-    for (const entry of this.queued) await store.add(entry);
+    for (const [owner, gameId] of this.queued) {
+      await store.add(entryOf(owner, gameId));
+    }
   }
 
   private readonly readOutbox = async (

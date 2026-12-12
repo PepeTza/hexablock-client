@@ -20,6 +20,9 @@ export type ProgressKind =
   /** Hexa Sort: sort-01 completed in a variant without stars (0 in the domain). */
   | 'a-sort-progress-without-stars';
 
+/** The level of `a-sort-progress-without-stars`. */
+const SORT_LEVEL_ID = 'sort-01';
+
 const EVERY_VARIANT: readonly GameId[] = [
   'hexa-lines',
   'hexa-fit',
@@ -39,7 +42,8 @@ export class ProgressRepositoryTestAPI extends LocalDatabaseTestAPI<SqliteProgre
   private corruptRow = false;
   private diskFails = false;
   private readonly byGame = new Map<GameId, PlayerProgress | null>();
-  private readonly storedStars = new Map<string, unknown>();
+  /** The stars column of every level row, by level id, once read. */
+  private storedStars: Map<string, unknown> | undefined;
   private loaded: PlayerProgress | null | undefined;
   private unsent: number | undefined;
 
@@ -112,17 +116,17 @@ export class ProgressRepositoryTestAPI extends LocalDatabaseTestAPI<SqliteProgre
     return this;
   }
 
-  /** The level's row keeps NULL stars, like the API contract. */
-  thenTheLevelIsStoredWithoutStars(levelId: string): this {
+  /** The Sort level's row keeps NULL stars, like the API contract. */
+  thenTheSortLevelIsStoredWithoutStars(): this {
     this.ensureRan();
-    expect(this.storedStars.get(levelId)).toBeNull();
+    expect(this.storedStars?.get(SORT_LEVEL_ID)).toBeNull();
     return this;
   }
 
   /** No row of `level_progress` is left on the phone. */
   thenNoLevelRowIsLeft(): this {
     this.ensureRan();
-    expect(this.storedStars.size).toBe(0);
+    expect(this.storedStars?.size).toBe(0);
     return this;
   }
 
@@ -155,11 +159,10 @@ export class ProgressRepositoryTestAPI extends LocalDatabaseTestAPI<SqliteProgre
     for (const gameId of EVERY_VARIANT) {
       this.byGame.set(gameId, await store.findByGame(gameId));
     }
-    for (const row of await db.all(
-      'SELECT level_id, stars FROM level_progress',
-    )) {
-      this.storedStars.set(String(row.level_id), row.stars);
-    }
+    const rows = await db.all('SELECT level_id, stars FROM level_progress');
+    this.storedStars = new Map(
+      rows.map((row) => [String(row.level_id), row.stars]),
+    );
   };
 
   /** The repository the next save goes through: on a failing disk if given. */
@@ -197,7 +200,7 @@ function progressOf(kind: ProgressKind): PlayerProgress {
     case 'a-sort-progress-without-stars':
       return PlayerProgressMother.withACompletedLevel({
         gameId: 'hexa-sort',
-        levelId: 'sort-01',
+        levelId: SORT_LEVEL_ID,
         bestScore: 300,
         stars: 0,
       });

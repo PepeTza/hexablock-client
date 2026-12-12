@@ -80,8 +80,10 @@ account's token; the progress server merges like the real one and can hold
 pushes), `RecordingHttpServer` (the API seen through `fetch`: it answers,
 fails the network or never answers, and keeps every request, because what
 the client sends is the contract the HTTP adapter tests protect),
-`NodeSqliteDatabase` (a real SQLite database on Node's built-in `node:sqlite`, in memory or in the file `aTemporaryDatabaseFile` gives), `FailingSqlDatabase`
-(its disk fails once, on the nth statement that starts with a given text),
+`NodeSqliteDatabase` (a real SQLite database on Node's built-in
+`node:sqlite`, in memory or in the file `aTemporaryDatabaseFile` gives),
+`FailingSqlDatabase` (its disk fails once, on the nth statement that starts
+with a given text),
 `SequentialIdGenerator`, `RecordingSubmission`, `RecordingSync`,
 `InMemoryProgressSyncQueue`, `InMemoryScoreSubmissionQueue`,
 `FixedSessionProvider`, `RecordingEventBus`, `RecordingLogger` (every
@@ -94,6 +96,12 @@ exception: it is a type test, so it keeps `new`, `expect` and Arrange /
 Act / Assert comments. Its `@ts-expect-error` guards that a
 `CommandService` takes only two generics (D-23), and `npm run typecheck`,
 not Jest, is what checks it.
+
+The SQLite adapter suites check a refusal by the text of its message
+(`thenItFailsNaming` in `local-database/`): the adapters throw plain
+`Error`s whose message names the field, column or reason, so the text is
+the only thing that tells two refusals apart. Call it before the `then`
+that read what is still stored: those fail on an error no test expected.
 
 ## Not migrated yet (#281)
 

@@ -119,7 +119,7 @@ describe('SqliteProgressRepository', () => {
 
     // Then: NULL in storage, 0 again in the domain.
     api
-      .thenTheLevelIsStoredWithoutStars('sort-01')
+      .thenTheSortLevelIsStoredWithoutStars()
       .thenThePhoneHolds('a-sort-progress-without-stars');
   });
 

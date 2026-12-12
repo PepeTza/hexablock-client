@@ -21,19 +21,23 @@ const GAME = 'hexa-fit';
  * looks one up; `then` checks what was listed or found.
  */
 export class CombinedLevelRepositoryTestAPI {
-  private readonly bundled: LevelDefinition[] = [];
+  /** The bundled levels by order; `fixture` marks a temporary one. */
+  private readonly bundled: {
+    readonly order: number;
+    readonly fixture: boolean;
+  }[] = [];
   private readonly downloaded: number[] = [];
   private listed: readonly LevelDefinition[] | undefined;
   private found: LevelDefinition | null | undefined;
 
   givenTheBundledLevels(...orders: number[]): this {
-    this.bundled.push(...orders.map(levelAt));
+    this.bundled.push(...orders.map((order) => ({ order, fixture: false })));
     return this;
   }
 
   /** A temporary bundled fixture at `order`, with an id the server never uses. */
   givenABundledFixtureAt(order: number): this {
-    this.bundled.push(fixtureAt(order));
+    this.bundled.push({ order, fixture: true });
     return this;
   }
 
@@ -70,7 +74,11 @@ export class CombinedLevelRepositoryTestAPI {
 
   private repository(): CombinedLevelRepository<LevelDefinition> {
     const bundled = new InMemoryLevelStore();
-    bundled.holding(this.bundled);
+    bundled.holding(
+      this.bundled.map(({ order, fixture }) =>
+        fixture ? fixtureAt(order) : levelAt(order),
+      ),
+    );
     const downloaded = new InMemoryLevelStore();
     downloaded.holding(this.downloaded.map(levelAt));
     return new CombinedLevelRepository(bundled, downloaded);
@@ -86,7 +94,7 @@ export class CombinedLevelRepositoryTestAPI {
 export class SqliteLevelStoreTestAPI extends LocalDatabaseTestAPI<SqliteLevelStore> {
   private readonly downloaded: number[] = [];
   private failingInsert: number | undefined;
-  private stored: readonly LevelDefinition[] = [];
+  private stored: readonly LevelDefinition[] | undefined;
   private found: LevelDefinition | null | undefined;
 
   givenTheDownloadedLevels(...orders: number[]): this {

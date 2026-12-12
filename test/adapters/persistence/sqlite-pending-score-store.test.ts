@@ -46,7 +46,7 @@ describe('SqlitePendingScoreStore', () => {
     await api.whenAScoreOfALevelAndOneOfAnEndlessGameAreQueued();
 
     // Then
-    api.thenTheOutboxHolds('level-score', 'score-1');
+    api.thenBothScoresAreKept();
   });
 
   it('should_keep_one_score_when_the_same_session_id_is_added_twice', async () => {
@@ -54,7 +54,7 @@ describe('SqlitePendingScoreStore', () => {
     api.givenThePlayerQueued('score-1');
 
     // When
-    await api.whenTheSameSessionIsQueuedWithAnotherScore();
+    await api.whenTheSameSessionIsQueuedWithAnotherScore('score-1');
 
     // Then
     api.thenTheOutboxHolds('score-1');
@@ -93,7 +93,7 @@ describe('SqlitePendingScoreStore', () => {
     // When
     await api.whenThePlayerLogsOut();
 
-    // Then
-    api.thenOnlyTheOtherAccountsScoreIsLeft();
+    // Then: nothing of the player's is left to warn about.
+    api.thenOnlyTheOtherAccountsScoreIsLeft().thenTheUnsentCountIs(0);
   });
 });
