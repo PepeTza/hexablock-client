@@ -7,11 +7,11 @@ import type {
 /**
  * Fake: the server's `POST /scores` and its leaderboard, kept in memory. It
  * answers with the scripted results in order (then the last one) and keeps
- * every score it accepted, with the token it came with. A score that comes
+ * the session id of every score it accepted. A score that comes
  * without the account's token is answered `retry-later`, as a `401` is.
  */
 export class InMemoryScoreServer implements IScoreApi {
-  private readonly ledger: { score: PendingScore; accessToken: string }[] = [];
+  private readonly accepted: string[] = [];
   private answered = 0;
 
   constructor(
@@ -28,12 +28,12 @@ export class InMemoryScoreServer implements IScoreApi {
     this.answered += 1;
     const index = Math.min(this.answered, this.results.length) - 1;
     const result = this.results[index] ?? 'accepted';
-    if (result === 'accepted') this.ledger.push({ score, accessToken });
+    if (result === 'accepted') this.accepted.push(score.sessionId);
     return Promise.resolve(result);
   }
 
   /** The session ids of every score the leaderboard took, in order. */
   acceptedSessionIds(): readonly string[] {
-    return this.ledger.map(({ score }) => score.sessionId);
+    return [...this.accepted];
   }
 }

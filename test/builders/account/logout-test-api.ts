@@ -17,9 +17,10 @@ import { InMemoryScoreServer } from '../fakes/in-memory-score-server';
 import { RecordingLogger } from '../fakes/recording-logger';
 import { ScriptedAsyncCommandService } from '../fakes/scripted-command-service';
 import { PlayerProgressMother } from '../player-progress/player-progress-mother';
-import { PendingScoreMother } from '../score-submission/pending-score-mother';
-
-type Owner = 'player' | 'another-account';
+import {
+  type Owner,
+  PendingScoreMother,
+} from '../score-submission/pending-score-mother';
 
 /** How sending what is queued breaks, instead of reaching the server. */
 export type SendFailure = 'returns-an-error' | 'throws';
@@ -152,7 +153,9 @@ export class LogoutTestAPI {
   /** Every queued score and progress is still on the phone. */
   async thenEverythingIsKept(): Promise<this> {
     this.theResult();
-    expect(await this.scores.list()).toEqual(this.queuedScores.map(scoreOf));
+    expect(await this.scores.list()).toEqual(
+      this.queuedScores.map((owner) => PendingScoreMother.ownedBy(owner)),
+    );
     expect(this.syncs.entries()).toHaveLength(this.queuedProgress ? 1 : 0);
     expect(await this.progress.findByGame('hexa-lines')).toEqual(
       linesProgress(),
@@ -196,7 +199,7 @@ export class LogoutTestAPI {
   private async prepare(): Promise<void> {
     if (this.guest) await this.sessions.clear();
     for (const owner of this.queuedScores)
-      await this.scores.add(scoreOf(owner));
+      await this.scores.add(PendingScoreMother.ownedBy(owner));
     if (this.savedProgress) this.progress.holding(linesProgress());
     if (this.queuedProgress)
       await this.syncs.add({
@@ -265,12 +268,6 @@ export class LogoutTestAPI {
       (result) => result,
     );
   }
-}
-
-function scoreOf(owner: Owner) {
-  return owner === 'player'
-    ? PendingScoreMother.aScoreOfThePlayer()
-    : PendingScoreMother.aScoreOfAnotherAccount();
 }
 
 function linesProgress() {
