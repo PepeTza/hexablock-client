@@ -1,58 +1,68 @@
-import { CreateLevelTestBuilder } from '@test/builders/create-level-test-builder';
+import { CreateLevelTestAPI } from '@test/builders/level-publishing/create-level-test-api';
 
 describe('CreateLevelUseCase', () => {
+  let api: CreateLevelTestAPI;
+
+  beforeEach(() => {
+    api = new CreateLevelTestAPI();
+  });
+
   it('should_publish_the_level_when_the_validator_accepts_it', async () => {
-    // Arrange
-    const scenario = new CreateLevelTestBuilder();
+    // Given (CU-17, D-16)
+    api.givenAValidLevel();
 
-    // Act
-    await scenario.whenTheAdminPublishes();
+    // When
+    await api.whenTheAdminPublishes();
 
-    // Assert
-    scenario.thenTheServerReceivedTheDraft();
-    scenario.thenTheCreatedLevelIsReturned();
+    // Then
+    api.thenTheServerReceivedTheLevel().thenTheCreatedLevelIsReturned();
   });
 
-  it('should_not_call_the_server_when_the_validator_rejects_the_spec', async () => {
-    // Arrange
-    const scenario = new CreateLevelTestBuilder().givenAnInvalidSpec();
+  it('should_refuse_the_level_without_sending_it_when_the_validator_rejects_it', async () => {
+    // Given
+    api.givenTheLevelHasNoGoals();
 
-    // Act
-    await scenario.whenTheAdminPublishes();
+    // When
+    await api.whenTheAdminPublishes();
 
-    // Assert
-    scenario.thenNothingWasSent();
-    scenario.thenItFailsWith('invalid-level', 'spec.goals: Expected 1 to 99');
+    // Then
+    api.thenNothingIsSent().thenItIsRefusedWith('spec.goals: Expected 1 to 99');
   });
 
-  it('should_reject_the_level_when_its_game_has_no_validator', async () => {
-    // Arrange
-    const scenario = new CreateLevelTestBuilder().givenALevelOf('hexa-fit');
+  it('should_refuse_the_level_as_invalid_when_the_validator_gives_no_reason', async () => {
+    // Given
+    api.givenTheLevelHasNoGoals().givenTheValidatorGivesNoReason();
 
-    // Act
-    await scenario.whenTheAdminPublishes();
+    // When
+    await api.whenTheAdminPublishes();
 
-    // Assert
-    scenario.thenNothingWasSent();
-    scenario.thenItFailsWith(
-      'invalid-level',
-      'hexa-fit levels cannot be validated yet',
-    );
+    // Then
+    api.thenNothingIsSent().thenItIsRefusedWith('Invalid level');
   });
 
-  it('should_return_the_server_message_when_publishing_fails', async () => {
-    // Arrange
-    const scenario = new CreateLevelTestBuilder().givenTheServerRejectsIt(
+  it('should_refuse_the_level_when_its_game_has_no_validator', async () => {
+    // Given
+    api.givenALevelOf('hexa-fit');
+
+    // When
+    await api.whenTheAdminPublishes();
+
+    // Then
+    api
+      .thenNothingIsSent()
+      .thenItIsRefusedWith('hexa-fit levels cannot be validated yet');
+  });
+
+  it('should_return_the_server_message_when_the_server_rejects_the_level', async () => {
+    // Given
+    api.givenTheServerRejectsItWith(
       'spec.colors: must be an integer from 2 to 8',
     );
 
-    // Act
-    await scenario.whenTheAdminPublishes();
+    // When
+    await api.whenTheAdminPublishes();
 
-    // Assert
-    scenario.thenItFailsWith(
-      'invalid-level',
-      'spec.colors: must be an integer from 2 to 8',
-    );
+    // Then
+    api.thenItIsRefusedWith('spec.colors: must be an integer from 2 to 8');
   });
 });

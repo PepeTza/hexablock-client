@@ -1,122 +1,66 @@
-import type { GameId, PlayerProgress } from '@domain/progress/player-progress';
-
-import type { Either } from '@application/common/either';
-import type { IProgressRepository } from '@application/ports/progress-repository';
-import { LoadProgressSummaryUseCase } from '@application/use-cases/load-progress-summary';
-
-function expectRight<T>(outcome: Either<Error, T>): T {
-  if (outcome.isLeft()) {
-    throw outcome.value;
-  }
-  return outcome.value;
-}
-
-function createUseCase(
-  entries: ReadonlyMap<GameId, PlayerProgress> = new Map(),
-): LoadProgressSummaryUseCase {
-  const progress: IProgressRepository = {
-    findByGame: (gameId) => Promise.resolve(entries.get(gameId) ?? null),
-    save: () => Promise.resolve(),
-  };
-  return new LoadProgressSummaryUseCase({ progress });
-}
+import { LoadProgressSummaryTestAPI } from '@test/builders/progress-summary/load-progress-summary-test-api';
 
 describe('LoadProgressSummaryUseCase', () => {
-  it('should_return_high_score_and_completed_levels_when_progress_exists', async () => {
-    // Arrange
-    const useCase = createUseCase(
-      new Map<GameId, PlayerProgress>([
-        ['hexa-lines', { gameId: 'hexa-lines', highScore: 1200, levels: {} }],
-        [
-          'hexa-fit',
-          {
-            gameId: 'hexa-fit',
-            highScore: 0,
-            levels: {
-              'fit-01': { completed: true, bestScore: 950, stars: 3 },
-              'fit-02': { completed: true, bestScore: 800, stars: 2 },
-            },
-          },
-        ],
-      ]),
-    );
+  let api: LoadProgressSummaryTestAPI;
 
-    // Act
-    const summaries = expectRight(
-      await useCase.execute({ gameIds: ['hexa-lines', 'hexa-fit'] }),
-    );
+  beforeEach(() => {
+    api = new LoadProgressSummaryTestAPI();
+  });
 
-    // Assert
-    expect(summaries).toEqual([
+  it('should_return_the_high_score_and_completed_levels_of_each_variant_when_progress_exists', async () => {
+    // Given (CU-08 summary, HU01)
+    api
+      .givenTheHighScoreOf('hexa-lines', 1200)
+      .givenTheLevelsPlayedIn('hexa-fit', 2);
+
+    // When
+    await api.whenTheSummaryIsLoadedFor('hexa-lines', 'hexa-fit');
+
+    // Then
+    api.thenTheSummariesAre(
       { gameId: 'hexa-lines', highScore: 1200, completedLevels: 0 },
       { gameId: 'hexa-fit', highScore: 0, completedLevels: 2 },
-    ]);
+    );
   });
 
-  it('should_return_zero_summary_when_no_progress_is_saved', async () => {
-    // Arrange
-    const useCase = createUseCase();
+  it('should_return_a_zero_summary_when_no_progress_is_saved', async () => {
+    // Given
+    api.givenNoProgressIsSaved();
 
-    // Act
-    const summaries = expectRight(
-      await useCase.execute({ gameIds: ['hexa-merge'] }),
-    );
+    // When
+    await api.whenTheSummaryIsLoadedFor('hexa-merge');
 
-    // Assert
-    expect(summaries).toEqual([
-      { gameId: 'hexa-merge', highScore: 0, completedLevels: 0 },
-    ]);
-  });
-
-  it('should_count_only_completed_levels_when_some_levels_are_incomplete', async () => {
-    // Arrange
-    const useCase = createUseCase(
-      new Map<GameId, PlayerProgress>([
-        [
-          'hexa-sort',
-          {
-            gameId: 'hexa-sort',
-            highScore: 0,
-            levels: {
-              'sort-01': { completed: true, bestScore: 400, stars: 0 },
-              'sort-02': { completed: false, bestScore: 150, stars: 0 },
-              'sort-03': { completed: true, bestScore: 520, stars: 0 },
-            },
-          },
-        ],
-      ]),
-    );
-
-    // Act
-    const summaries = expectRight(
-      await useCase.execute({ gameIds: ['hexa-sort'] }),
-    );
-
-    // Assert
-    expect(summaries).toEqual([
-      { gameId: 'hexa-sort', highScore: 0, completedLevels: 2 },
-    ]);
-  });
-
-  it('should_return_either_left_when_progress_repository_rejects', async () => {
-    // Arrange
-    const failing = new LoadProgressSummaryUseCase({
-      progress: {
-        findByGame: () => Promise.reject(new Error('storage offline')),
-        save: () => Promise.resolve(),
-      },
+    // Then
+    api.thenTheSummariesAre({
+      gameId: 'hexa-merge',
+      highScore: 0,
+      completedLevels: 0,
     });
+  });
 
-    // Act
-    const outcome = await failing.execute({ gameIds: ['hexa-lines'] });
+  it('should_count_only_completed_levels_when_some_levels_are_unfinished', async () => {
+    // Given
+    api.givenTheLevelsPlayedIn('hexa-sort', 2, 1);
 
-    // Assert
-    expect(outcome.isLeft()).toBe(true);
-    expect(
-      outcome.fold(
-        (err) => err.message,
-        () => '',
-      ),
-    ).toBe('Error: storage offline');
+    // When
+    await api.whenTheSummaryIsLoadedFor('hexa-sort');
+
+    // Then
+    api.thenTheSummariesAre({
+      gameId: 'hexa-sort',
+      highScore: 0,
+      completedLevels: 2,
+    });
+  });
+
+  it('should_return_a_failure_when_the_saved_progress_cannot_be_loaded', async () => {
+    // Given
+    api.givenTheProgressCannotBeLoaded();
+
+    // When
+    await api.whenTheSummaryIsLoadedFor('hexa-lines');
+
+    // Then
+    api.thenItFailsWithTheStorageError();
   });
 });

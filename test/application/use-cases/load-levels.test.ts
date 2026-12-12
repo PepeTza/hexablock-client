@@ -1,137 +1,93 @@
-import type { ILevelSummary } from '@application/ports/level-repository';
-import type { PlayerProgress } from '@domain/progress/player-progress';
-
-import { UnexpectedError } from '@application/common/unexpected-error';
-import { LoadLevelsUseCase } from '@application/use-cases/load-levels';
-
-function levelSelection(
-  levels: readonly ILevelSummary[],
-  progress: PlayerProgress | null,
-): LoadLevelsUseCase {
-  return new LoadLevelsUseCase({
-    levels: {
-      findByGame: (gameId) =>
-        Promise.resolve(levels.filter((level) => level.gameId === gameId)),
-    },
-    progress: { findByGame: () => Promise.resolve(progress) },
-  });
-}
+import { LoadLevelsTestAPI } from '@test/builders/level-selection/load-levels-test-api';
 
 describe('LoadLevelsUseCase', () => {
-  it('should_unlock_only_the_first_level_when_the_player_has_no_progress', async () => {
-    // Arrange
-    const gameId = 'hexa-fit';
-    const useCase = levelSelection(
-      [
-        { id: 'fit-next', gameId, order: 20 },
-        { id: 'sort-first', gameId: 'hexa-sort', order: 1 },
-        { id: 'fit-first', gameId, order: 10 },
-      ],
-      null,
-    );
+  let api: LoadLevelsTestAPI;
 
-    // Act
-    const result = await useCase.execute({ gameId });
-    if (result.kind === 'left') throw result.value;
-    const selection = result.value;
-
-    // Assert
-    expect(selection).toEqual({
-      levels: [
-        {
-          id: 'fit-first',
-          order: 10,
-          locked: false,
-          completed: false,
-          stars: 0,
-          bestScore: 0,
-        },
-        {
-          id: 'fit-next',
-          order: 20,
-          locked: true,
-          completed: false,
-          stars: 0,
-          bestScore: 0,
-        },
-      ],
-      completedLevels: 0,
-      totalStars: 0,
-    });
+  beforeEach(() => {
+    api = new LoadLevelsTestAPI();
   });
 
-  it('should_return_saved_stars_and_unlock_the_next_level_when_the_previous_is_complete', async () => {
-    // Arrange
-    const gameId = 'hexa-fit';
-    const useCase = levelSelection(
-      [
-        { id: 'fit-1', gameId, order: 1 },
-        { id: 'fit-2', gameId, order: 2 },
-        { id: 'fit-3', gameId, order: 3 },
-      ],
-      {
-        gameId,
-        highScore: 0,
-        levels: {
-          'fit-1': { completed: true, stars: 3, bestScore: 830 },
-          'old-level': { completed: true, stars: 3, bestScore: 900 },
-        },
-      },
-    );
+  it('should_list_the_levels_in_order_with_only_the_first_unlocked_when_the_player_has_no_progress', async () => {
+    // Given (CU-08)
+    api.givenTheLevels(20, 10).givenNoProgress();
 
-    // Act
-    const result = await useCase.execute({ gameId });
-    if (result.kind === 'left') throw result.value;
-    const selection = result.value;
+    // When
+    await api.whenTheLevelSelectionIsLoaded();
 
-    // Assert
-    expect(selection.levels).toMatchObject([
-      { id: 'fit-1', completed: true, locked: false, stars: 3, bestScore: 830 },
-      { id: 'fit-2', completed: false, locked: false, stars: 0 },
-      { id: 'fit-3', completed: false, locked: true, stars: 0 },
-    ]);
-    expect(selection).toMatchObject({ completedLevels: 1, totalStars: 3 });
+    // Then
+    api
+      .thenTheLevelsAreListedAs('fit-10', 'fit-20')
+      .thenOnlyTheseLevelsAreUnlocked('fit-10')
+      .thenTheTotalsAre(0, 0);
   });
 
-  it('should_show_sort_completion_when_a_level_has_no_stars', async () => {
-    // Arrange
-    const gameId = 'hexa-sort';
-    const useCase = levelSelection([{ id: 'sort-1', gameId, order: 1 }], {
-      gameId,
-      highScore: 0,
-      levels: { 'sort-1': { completed: true, stars: 0, bestScore: 440 } },
-    });
+  it('should_unlock_the_next_level_when_the_previous_one_is_completed', async () => {
+    // Given
+    api.givenTheLevels(1, 2, 3).givenTheLevelWasCompleted(1);
 
-    // Act
-    const result = await useCase.execute({ gameId });
-    if (result.kind === 'left') throw result.value;
-    const selection = result.value;
+    // When
+    await api.whenTheLevelSelectionIsLoaded();
 
-    // Assert
-    expect(selection).toMatchObject({
-      levels: [{ id: 'sort-1', completed: true, bestScore: 440, stars: 0 }],
-      completedLevels: 1,
-      totalStars: 0,
-    });
-  });
-});
-
-it('should_return_a_failure_when_saved_progress_cannot_be_loaded', async () => {
-  // Arrange
-  const failure = new Error('Progress unavailable');
-  const useCase = new LoadLevelsUseCase({
-    levels: { findByGame: () => Promise.resolve([]) },
-    progress: { findByGame: () => Promise.reject(failure) },
+    // Then
+    api.thenOnlyTheseLevelsAreUnlocked('fit-1', 'fit-2');
   });
 
-  // Act
-  const result = await useCase.execute({ gameId: 'hexa-fit' });
+  it('should_keep_the_next_level_locked_when_the_previous_one_was_left_unfinished', async () => {
+    // Given
+    api.givenTheLevels(1, 2).givenTheLevelWasLeftUnfinished(1);
 
-  // Assert
-  const error = result.fold(
-    (err) => err,
-    () => null,
-  );
-  expect(error).toBeInstanceOf(UnexpectedError);
-  expect(error?.cause).toBe(failure);
+    // When
+    await api.whenTheLevelSelectionIsLoaded();
+
+    // Then
+    api
+      .thenOnlyTheseLevelsAreUnlocked('fit-1')
+      .thenTheLevelShows('fit-1', {
+        completed: false,
+        stars: 0,
+        bestScore: 150,
+      })
+      .thenTheTotalsAre(0, 0);
+  });
+
+  it('should_show_the_saved_stars_and_totals_when_levels_were_completed', async () => {
+    // Given: progress of a level no longer listed does not count.
+    api
+      .givenTheLevels(1, 2)
+      .givenTheLevelWasCompleted(1, 3, 830)
+      .givenALevelNoLongerListedWasCompleted();
+
+    // When
+    await api.whenTheLevelSelectionIsLoaded();
+
+    // Then
+    api
+      .thenTheLevelShows('fit-1', { completed: true, stars: 3, bestScore: 830 })
+      .thenTheLevelShows('fit-2', { completed: false, stars: 0, bestScore: 0 })
+      .thenTheTotalsAre(1, 3);
+  });
+
+  it('should_show_the_level_as_completed_when_it_has_no_stars', async () => {
+    // Given: Hexa Sort levels are completed without stars.
+    api.givenTheLevels(1).givenTheLevelWasCompleted(1, 0, 440);
+
+    // When
+    await api.whenTheLevelSelectionIsLoaded();
+
+    // Then
+    api
+      .thenTheLevelShows('fit-1', { completed: true, stars: 0, bestScore: 440 })
+      .thenTheTotalsAre(1, 0);
+  });
+
+  it('should_return_a_failure_when_the_saved_progress_cannot_be_loaded', async () => {
+    // Given
+    api.givenTheProgressCannotBeLoaded();
+
+    // When
+    await api.whenTheLevelSelectionIsLoaded();
+
+    // Then
+    api.thenItFailsWithTheStorageError();
+  });
 });

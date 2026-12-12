@@ -1,184 +1,162 @@
-import {
-  aContentRefresh,
-  aLevelData,
-} from '@test/builders/content-test-builder';
-
-const ids = (levels: readonly { readonly id: string }[]) =>
-  levels.map((level) => level.id);
+import { RefreshContentTestAPI } from '@test/builders/content-refresh/refresh-content-test-api';
 
 describe('RefreshContentUseCase', () => {
+  let api: RefreshContentTestAPI;
+
+  beforeEach(() => {
+    api = new RefreshContentTestAPI();
+  });
+
   it('should_request_only_the_levels_after_the_last_stored_one_when_refreshing', async () => {
-    // Arrange
-    const { refresh, levelApi } = aContentRefresh()
-      .withStoredLevels(1, 2)
-      .build();
+    // Given (CU-15 step 2)
+    api.givenTheStoredLevels(1, 2);
 
-    // Act
-    await refresh.execute();
+    // When
+    await api.whenTheContentIsRefreshed();
 
-    // Assert
-    expect(levelApi.requests).toEqual([{ gameId: 'hexa-sort', after: 2 }]);
+    // Then
+    api.thenItAsksForTheLevelsAfter(2);
   });
 
   it('should_store_the_new_levels_after_the_stored_ones_when_they_are_valid', async () => {
-    // Arrange
-    const { refresh, levels } = aContentRefresh()
-      .withStoredLevels(1)
-      .withPublishedLevels(aLevelData(1), aLevelData(2), aLevelData(3))
-      .build();
+    // Given (RN-38)
+    api.givenTheStoredLevels(1).givenThePublishedLevels(1, 2, 3);
 
-    // Act
-    const outcome = await refresh.execute();
+    // When
+    await api.whenTheContentIsRefreshed();
 
-    // Assert
-    expect(ids(levels.levels)).toEqual(['sort-1', 'sort-2', 'sort-3']);
-    expect(outcome.isRight() && outcome.value.levelsStored).toBe(2);
+    // Then
+    api
+      .thenThePhoneHasTheLevels('sort-1', 'sort-2', 'sort-3')
+      .thenTheReportSays({ levelsStored: 2, seriesStopped: 0 });
   });
 
   it('should_store_only_the_levels_before_an_invalid_one_when_a_level_fails_validation', async () => {
-    // Arrange
-    const { refresh, levels, logger } = aContentRefresh()
-      .withPublishedLevels(aLevelData(1), aLevelData(2), aLevelData(3))
-      .rejectingLevels('sort-2')
-      .build();
+    // Given (CU-15 A2)
+    api.givenThePublishedLevels(1, 2, 3).givenTheValidatorRefusesTheLevel(2);
 
-    // Act
-    const outcome = await refresh.execute();
+    // When
+    await api.whenTheContentIsRefreshed();
 
-    // Assert
-    expect(ids(levels.levels)).toEqual(['sort-1']);
-    expect(outcome.isRight() && outcome.value.seriesStopped).toBe(1);
-    expect(logger.warnings).toHaveLength(1);
+    // Then
+    api
+      .thenThePhoneHasTheLevels('sort-1')
+      .thenTheReportSays({ seriesStopped: 1 })
+      .thenOneWarningIsLogged();
   });
 
   it('should_stop_the_series_when_a_downloaded_level_is_malformed', async () => {
-    // Arrange
-    const { refresh, levels } = aContentRefresh()
-      .withPublishedLevels(
-        aLevelData(1),
-        aLevelData(2, { publishedAt: 'yesterday' }),
-        aLevelData(3),
-      )
-      .build();
+    // Given
+    api.givenThePublishedLevels(1, 2, 3).givenThePublishedLevelIsMalformed(2);
 
-    // Act
-    await refresh.execute();
+    // When
+    await api.whenTheContentIsRefreshed();
 
-    // Assert
-    expect(ids(levels.levels)).toEqual(['sort-1']);
+    // Then
+    api.thenThePhoneHasTheLevels('sort-1');
   });
 
   it('should_stop_the_series_when_a_level_does_not_follow_the_last_order', async () => {
-    // Arrange: the server sends level 3 twice, so the second copy is out of order.
-    const { refresh, levels } = aContentRefresh()
-      .withPublishedLevels(
-        aLevelData(3),
-        aLevelData(3, { id: 'copy' }),
-        aLevelData(4),
-      )
-      .build();
+    // Given: the second copy of level 3 is out of order.
+    api.givenThePublishedLevels(3, 4).givenTheServerRepeatsTheLevel(3);
 
-    // Act
-    await refresh.execute();
+    // When
+    await api.whenTheContentIsRefreshed();
 
-    // Assert
-    expect(ids(levels.levels)).toEqual(['sort-3']);
+    // Then
+    api.thenThePhoneHasTheLevels('sort-3');
+  });
+
+  it('should_stop_the_series_when_a_downloaded_level_belongs_to_another_variant', async () => {
+    // Given
+    api
+      .givenThePublishedLevels(1, 2, 3)
+      .givenThePublishedLevelBelongsTo(2, 'hexa-fit');
+
+    // When
+    await api.whenTheContentIsRefreshed();
+
+    // Then
+    api
+      .thenThePhoneHasTheLevels('sort-1')
+      .thenTheReportSays({ seriesStopped: 1 });
   });
 
   it('should_store_no_level_when_the_variant_has_no_validator', async () => {
-    // Arrange
-    const { refresh, levels } = aContentRefresh()
-      .withPublishedLevels(aLevelData(1))
-      .withoutValidator()
-      .build();
+    // Given
+    api.givenThePublishedLevels(1).givenTheVariantHasNoValidator();
 
-    // Act
-    await refresh.execute();
+    // When
+    await api.whenTheContentIsRefreshed();
 
-    // Assert
-    expect(levels.levels).toEqual([]);
+    // Then
+    api.thenThePhoneHasTheLevels();
   });
 
   it('should_keep_the_stored_content_when_the_server_cannot_be_reached', async () => {
-    // Arrange
-    const { refresh, levels, seedConfigs, events } = aContentRefresh()
-      .withStoredLevels(1)
-      .offline()
-      .build();
+    // Given (CU-15 A1)
+    api.givenTheStoredLevels(1).givenTheServerCannotBeReached();
 
-    // Act
-    const outcome = await refresh.execute();
+    // When
+    await api.whenTheContentIsRefreshed();
 
-    // Assert
-    expect(ids(levels.levels)).toEqual(['sort-1']);
-    expect(seedConfigs.stored.size).toBe(0);
-    expect(events.published).toEqual([]);
-    expect(outcome.isRight() && outcome.value.unreachable).toBe(2);
+    // Then
+    api
+      .thenThePhoneHasTheLevels('sort-1')
+      .thenOnlyTheseVariantsHaveASeedConfig()
+      .thenNothingIsAnnounced()
+      .thenTheReportSays({ unreachable: 2 });
   });
 
   it('should_replace_the_stored_seed_configuration_when_it_is_downloaded', async () => {
-    // Arrange
-    const entries = [
-      { levelId: 'sort-1', config: { mode: 'fixed' as const, value: 42 } },
-    ];
-    const { refresh, seedConfigs } = aContentRefresh()
-      .withSeedConfig(entries)
-      .build();
+    // Given (CU-15 A3)
+    api.givenTheServerFixesTheSeed(42);
 
-    // Act
-    await refresh.execute();
+    // When
+    await api.whenTheContentIsRefreshed();
 
-    // Assert
-    expect(seedConfigs.stored.get('hexa-sort')).toEqual(entries);
+    // Then
+    api
+      .thenThePhoneUsesTheFixedSeed(42)
+      .thenTheReportSays({ seedConfigsReplaced: 1 });
   });
 
   it('should_ask_only_for_what_each_variant_uses_when_refreshing_several_variants', async () => {
-    // Arrange
-    const { refresh, levelApi, seedConfigs } = aContentRefresh()
-      .forVariants(
-        { gameId: 'hexa-lines', usesLevels: false, usesSeed: true },
-        { gameId: 'hexa-fit', usesLevels: true, usesSeed: false },
-      )
-      .build();
+    // Given
+    api
+      .givenAVariantWithOnlyASeed('hexa-lines')
+      .givenAVariantWithOnlyLevels('hexa-fit');
 
-    // Act
-    await refresh.execute();
+    // When
+    await api.whenTheContentIsRefreshed();
 
-    // Assert
-    expect(levelApi.requests.map((request) => request.gameId)).toEqual([
-      'hexa-fit',
-    ]);
-    expect([...seedConfigs.stored.keys()]).toEqual(['hexa-lines']);
+    // Then
+    api
+      .thenItAsksForTheLevelsOfOnly('hexa-fit')
+      .thenOnlyTheseVariantsHaveASeedConfig('hexa-lines');
   });
 
   it('should_announce_the_refreshed_variants_when_new_content_is_stored', async () => {
-    // Arrange
-    const { refresh, events } = aContentRefresh()
-      .withPublishedLevels(aLevelData(1))
-      .build();
+    // Given (CU-15 step 6)
+    api.givenThePublishedLevels(1);
 
-    // Act
-    await refresh.execute();
+    // When
+    await api.whenTheContentIsRefreshed();
 
-    // Assert
-    expect(events.published).toEqual([
-      { type: 'ContentRefreshed', gameIds: ['hexa-sort'] },
-    ]);
+    // Then
+    api.thenTheRefreshIsAnnouncedFor('hexa-sort');
   });
 
   it('should_announce_nothing_when_the_downloaded_seed_configuration_did_not_change', async () => {
-    // Arrange
-    const { refresh, events } = aContentRefresh()
-      .withSeedConfig([{ levelId: 'sort-1', config: { mode: 'random' } }])
-      .build();
-    await refresh.execute();
-    events.published.length = 0;
+    // Given
+    api
+      .givenTheServerSendsARandomSeed()
+      .givenThePhoneAlreadyHasThatSeedConfig();
 
-    // Act
-    const outcome = await refresh.execute();
+    // When
+    await api.whenTheContentIsRefreshed();
 
-    // Assert
-    expect(events.published).toEqual([]);
-    expect(outcome.isRight() && outcome.value.seedConfigsReplaced).toBe(0);
+    // Then
+    api.thenNothingIsAnnounced().thenTheReportSays({ seedConfigsReplaced: 0 });
   });
 });
