@@ -67,13 +67,17 @@ export abstract class LocalDatabaseTestAPI<TStore> {
     read: DatabaseStep<TStore> = noAction,
   ): Promise<this> {
     const file = this.reopened ? aTemporaryDatabaseFile() : undefined;
+    const opened: NodeSqliteDatabase[] = [];
     try {
       let db = new NodeSqliteDatabase(file?.path);
+      opened.push(db);
       let store = await this.opened(db);
       await this.holding(store, db);
       if (file !== undefined) {
         db.close();
+        opened.pop();
         db = new NodeSqliteDatabase(file.path);
+        opened.push(db);
         store = await this.opened(db);
       }
       try {
@@ -82,8 +86,8 @@ export abstract class LocalDatabaseTestAPI<TStore> {
         this.failure = error;
       }
       await read(store, db);
-      db.close();
     } finally {
+      for (const db of opened) db.close();
       file?.cleanUp();
     }
     this.ran = true;

@@ -26,7 +26,7 @@ export class SqliteSchemaTestAPI {
   private ran = false;
   private failure: unknown;
   private failureExpected = false;
-  private outbox: readonly PendingScore[] = [];
+  private outbox: readonly PendingScore[] | undefined;
   private readonly progress = new Map<string, PlayerProgress | null>();
   private storedStars: readonly unknown[] = [];
   private version: unknown;

@@ -43,7 +43,7 @@ export class PendingScoreMother {
     });
   }
 
-  /** A Hexa Fit score of the player: a level and no seed. */
+  /** A Hexa Fit score of the player: a level and no seed, as `level-score`. */
   static aScoreOfALevel(): PendingScore {
     return PendingScoreMother.build({
       sessionId: 'level-score',
