@@ -14,9 +14,11 @@ import type { IEventBus } from '@application/ports/event-bus';
 import type { ISessionProvider } from '@application/ports/session-provider';
 import type { DomainEvent } from '@domain/engine/events/domain-event';
 
-/** Object Mother / Test Doubles for the account ports (CU-10, CU-11). */
+import { NOW } from './auth-session/auth-session-mother';
 
-export const NOW = Date.parse('2026-11-28T12:00:00Z');
+export { NOW };
+
+/** Object Mother / Test Doubles for the account ports (CU-10, CU-11). */
 
 export const VALID_CREDENTIALS: Credentials = {
   username: 'test_player',
@@ -34,10 +36,8 @@ export function aSession(overrides: Partial<AuthSession> = {}): AuthSession {
   };
 }
 
-/** Answers every call with the configured results and records the calls. */
+/** Answers every call with the configured results. */
 export class FakeAuthService implements IAuthService, IAccountRegistration {
-  readonly calls: Credentials[] = [];
-
   constructor(
     private readonly loginResult: LoginResult = {
       status: 'authenticated',
@@ -46,13 +46,11 @@ export class FakeAuthService implements IAuthService, IAccountRegistration {
     private readonly registerResult: RegisterResult = loginResult,
   ) {}
 
-  login(credentials: Credentials): Promise<LoginResult> {
-    this.calls.push(credentials);
+  login(): Promise<LoginResult> {
     return Promise.resolve(this.loginResult);
   }
 
-  register(credentials: Credentials): Promise<RegisterResult> {
-    this.calls.push(credentials);
+  register(): Promise<RegisterResult> {
     return Promise.resolve(this.registerResult);
   }
 }

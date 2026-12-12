@@ -19,7 +19,6 @@ import type { PlayerProgress } from '@domain/progress/player-progress';
 export class FakeProgressApi implements IProgressApi {
   readonly pushed: PlayerProgress[] = [];
   pushAnswer: ((progress: PlayerProgress) => ProgressPushResult) | null = null;
-  pullAnswer: ProgressPullResult = { status: 'ok', progress: [] };
 
   push(progress: PlayerProgress): Promise<ProgressPushResult> {
     this.pushed.push(progress);
@@ -29,7 +28,7 @@ export class FakeProgressApi implements IProgressApi {
   }
 
   pull(): Promise<ProgressPullResult> {
-    return Promise.resolve(this.pullAnswer);
+    return Promise.resolve({ status: 'ok', progress: [] });
   }
 }
 

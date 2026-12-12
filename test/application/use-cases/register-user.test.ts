@@ -1,99 +1,61 @@
-import type { Either } from '@application/common/either';
-import { RegisterUserUseCase } from '@application/use-cases/register-user';
-import {
-  aSession,
-  FakeAuthService,
-  FakeAuthSessionStore,
-  FakeEventBus,
-  VALID_CREDENTIALS,
-} from '@test/builders/auth-test-builder';
-
-function expectRight<T>(outcome: Either<Error, T>): T {
-  if (outcome.isLeft()) {
-    throw outcome.value;
-  }
-  return outcome.value;
-}
+import { RegisterUserTestAPI } from '@test/builders/account/account-test-api';
 
 describe('RegisterUserUseCase', () => {
+  let api: RegisterUserTestAPI;
+
+  beforeEach(() => {
+    api = new RegisterUserTestAPI();
+  });
+
   it('should_save_the_session_when_registration_succeeds', async () => {
-    // Arrange
-    const session = aSession();
-    const sessions = new FakeAuthSessionStore();
-    const register = new RegisterUserUseCase(
-      new FakeAuthService(undefined, { status: 'authenticated', session }),
-      sessions,
-      new FakeEventBus(),
-    );
+    // Given (CU-10)
+    api.givenTheUsername('test_player');
 
-    // Act
-    const result = expectRight(await register.execute(VALID_CREDENTIALS));
+    // When
+    await api.whenThePlayerRegisters();
 
-    // Assert
-    expect(result).toEqual({ status: 'authenticated', session });
-    expect(sessions.session).toEqual(session);
+    // Then
+    api.thenTheSessionIsReturned().thenTheSessionIsSaved();
   });
 
   it('should_return_username_taken_when_the_server_reports_a_conflict', async () => {
-    // Arrange
-    const sessions = new FakeAuthSessionStore();
-    const register = new RegisterUserUseCase(
-      new FakeAuthService(undefined, { status: 'username-taken' }),
-      sessions,
-      new FakeEventBus(),
-    );
+    // Given (CU-10 A2)
+    api.givenTheUsernameIsTaken();
 
-    // Act
-    const result = expectRight(await register.execute(VALID_CREDENTIALS));
+    // When
+    await api.whenThePlayerRegisters();
 
-    // Assert
-    expect(result).toEqual({ status: 'username-taken' });
-    expect(sessions.session).toBeNull();
+    // Then
+    api
+      .thenTheServerAnswerIsForwarded()
+      .thenNoSessionIsSaved()
+      .thenNothingIsAnnounced();
   });
 
   it('should_reject_without_calling_the_server_when_the_format_is_invalid', async () => {
-    // Arrange
-    const auth = new FakeAuthService();
-    const register = new RegisterUserUseCase(
-      auth,
-      new FakeAuthSessionStore(),
-      new FakeEventBus(),
-    );
+    // Given (CU-10 step 1)
+    api.givenTheUsername('ab').givenThePassword('short');
 
-    // Act
-    const result = expectRight(
-      await register.execute({ username: 'ab', password: 'short' }),
-    );
+    // When
+    await api.whenThePlayerRegisters();
 
-    // Assert
-    expect(result).toEqual({
-      status: 'invalid-input',
-      issues: [
+    // Then
+    api
+      .thenTheFormIsRefusedFor(
         { field: 'username', rule: 'length' },
         { field: 'password', rule: 'length' },
-      ],
-    });
-    expect(auth.calls).toHaveLength(0);
+      )
+      .thenTheServerIsNotAsked();
   });
 
   it('should_publish_session_started_when_registration_succeeds', async () => {
-    // Arrange
-    const events = new FakeEventBus();
-    const register = new RegisterUserUseCase(
-      new FakeAuthService(undefined, {
-        status: 'authenticated',
-        session: aSession({ userId: 'user-7' }),
-      }),
-      new FakeAuthSessionStore(),
-      events,
-    );
+    // Given (CU-10 step 8)
+    api.givenTheUsername('test_player');
 
-    // Act
-    await register.execute(VALID_CREDENTIALS);
+    // When
+    await api.whenThePlayerRegisters();
 
-    // Assert
-    expect(events.published).toEqual([
-      { type: 'SessionStarted', userId: 'user-7' },
-    ]);
+    // Then
+    api.thenSessionStartedIsAnnounced();
   });
 });

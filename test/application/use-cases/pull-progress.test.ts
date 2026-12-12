@@ -1,73 +1,106 @@
-import { PullProgressUseCase } from '@application/use-cases/pull-progress';
-import {
-  aSession,
-  FakeAuthSessionStore,
-  NOW,
-} from '@test/builders/auth-test-builder';
-import {
-  aLinesProgress,
-  FakePendingProgressSyncStore,
-  FakeProgressApi,
-  SpySync,
-} from '@test/builders/progress-sync-test-builder';
-import { aFitProgress } from '@test/builders/progress-test-builder';
-import { FakeProgressRepository } from '@test/builders/use-case-test-builder';
-
-const USER = aSession().userId;
-
-function aPull(api: FakeProgressApi, progress: FakeProgressRepository) {
-  const pending = new FakePendingProgressSyncStore();
-  const sync = new SpySync();
-  const pull = new PullProgressUseCase({
-    progress,
-    pending,
-    api,
-    sessions: new FakeAuthSessionStore(aSession()),
-    clock: { now: () => NOW },
-    gameIds: ['hexa-lines', 'hexa-fit', 'hexa-sort', 'hexa-merge'],
-    sync,
-  });
-  return { pull, pending, sync };
-}
+import { PullProgressTestAPI } from '@test/builders/progress-sync/progress-sync-test-api';
 
 describe('PullProgressUseCase', () => {
+  let api: PullProgressTestAPI;
+
+  beforeEach(() => {
+    api = new PullProgressTestAPI();
+  });
+
   it('should_merge_server_progress_into_local_when_a_session_starts', async () => {
-    // Arrange: this phone has 1540 in Lines; the account reached 2000 on
-    // another phone and played Fit there.
-    const api = new FakeProgressApi();
-    api.pullAnswer = {
-      status: 'ok',
-      progress: [aLinesProgress(2000), aFitProgress()],
-    };
-    const progress = new FakeProgressRepository([aLinesProgress(1540)]);
-    const { pull } = aPull(api, progress);
+    // Given (CU-11 step 3, RN-36): this phone has 1540 in Lines; the account
+    // reached 2000 on another phone and played Fit there.
+    api
+      .givenTheLinesHighScoreOnThePhone(1540)
+      .givenTheLinesHighScoreOnTheServer(2000)
+      .givenTheFitLevelsOnTheServer({
+        id: 'fit-01',
+        completed: true,
+        bestScore: 940,
+        stars: 3,
+      });
 
-    // Act
-    await pull.execute();
+    // When
+    await api.whenASessionStarts();
 
-    // Assert
-    expect(await progress.findByGame('hexa-lines')).toEqual(
-      aLinesProgress(2000),
-    );
-    expect(await progress.findByGame('hexa-fit')).toEqual(aFitProgress());
+    // Then
+    api.thenTheReportIs({ pulled: 2, queued: 2 });
+    await api.thenTheLinesHighScoreOnThePhoneIs(2000);
+    await api.thenTheFitLevelsOnThePhoneAre({
+      id: 'fit-01',
+      completed: true,
+      bestScore: 940,
+      stars: 3,
+    });
+  });
+
+  it('should_keep_the_better_local_progress_when_the_server_has_less', async () => {
+    // Given (RN-36): this phone reached 2500; the server only knows 2000.
+    api
+      .givenTheLinesHighScoreOnThePhone(2500)
+      .givenTheLinesHighScoreOnTheServer(2000);
+
+    // When
+    await api.whenASessionStarts();
+
+    // Then
+    await api.thenTheLinesHighScoreOnThePhoneIs(2500);
   });
 
   it('should_queue_every_local_game_when_a_guest_registers', async () => {
-    // Arrange: a guest played Lines and Fit; the server has nothing yet.
-    const progress = new FakeProgressRepository([
-      aLinesProgress(),
-      aFitProgress(),
-    ]);
-    const { pull, pending, sync } = aPull(new FakeProgressApi(), progress);
+    // Given (CU-10 step 7, CU-12 A3): a guest played Lines and Fit; the
+    // server has nothing yet.
+    api.givenTheLinesHighScoreOnThePhone(1540).givenTheFitLevelsOnThePhone({
+      id: 'fit-01',
+      completed: true,
+      bestScore: 940,
+      stars: 3,
+    });
 
-    // Act
-    await pull.execute();
+    // When
+    await api.whenASessionStarts();
 
-    // Assert
-    expect(pending.entries).toEqual([
-      { userId: USER, gameId: 'hexa-lines' },
-      { userId: USER, gameId: 'hexa-fit' },
-    ]);
-    expect(sync.runs).toBe(1);
+    // Then
+    api
+      .thenTheOutboxHolds(
+        { owner: 'player', gameId: 'hexa-lines' },
+        { owner: 'player', gameId: 'hexa-fit' },
+      )
+      .thenTheSyncIsStarted();
   });
+
+  it('should_still_queue_the_local_progress_when_the_server_cannot_be_reached', async () => {
+    // Given
+    api.givenTheLinesHighScoreOnThePhone(1540).givenTheServerIsOffline();
+
+    // When
+    await api.whenASessionStarts();
+
+    // Then
+    api
+      .thenTheReportIs({ pulled: 0, queued: 1 })
+      .thenTheOutboxHolds({ owner: 'player', gameId: 'hexa-lines' })
+      .thenTheSyncIsStarted();
+  });
+
+  it.each(['none', 'expired'] as const)(
+    'should_pull_and_queue_nothing_when_the_session_is_%s',
+    async (session) => {
+      // Given
+      api
+        .givenTheLinesHighScoreOnThePhone(1540)
+        .givenTheLinesHighScoreOnTheServer(2000)
+        .givenTheSessionIs(session);
+
+      // When
+      await api.whenASessionStarts();
+
+      // Then
+      api
+        .thenTheReportIs({ pulled: 0, queued: 0 })
+        .thenTheOutboxHolds()
+        .thenTheSyncIsNotStarted();
+      await api.thenTheLinesHighScoreOnThePhoneIs(1540);
+    },
+  );
 });
