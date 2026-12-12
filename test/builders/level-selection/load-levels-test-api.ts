@@ -20,6 +20,8 @@ const GAME: GameId = 'hexa-fit';
 /** A level that was published once and is no longer in the variant's list. */
 const UNLISTED_LEVEL = 'old-level';
 
+const STORAGE_ERROR = new Error('Progress unavailable');
+
 /** What a level's saved progress shows on the level selection screen. */
 export type LevelShown = Pick<
   LevelSelectionEntry,
@@ -28,12 +30,12 @@ export type LevelShown = Pick<
 
 /**
  * Testing API: the level selection screen of a level-based variant (CU-08).
- * `given` records the order of each listed level, the levels completed with
- * their stars and score or left unfinished, and whether the progress can be loaded; `when`
- * stores them in the repository fakes, the progress built with
- * `PlayerProgressMother`, and loads the selection with `LoadLevelsUseCase`;
- * `then` checks the levels listed, which are unlocked and the totals. A
- * level of order `n` has the id `fit-n`.
+ * `given` records the order of each listed level, the levels completed or
+ * left unfinished with their stars and score, and whether the progress can
+ * be loaded; `when` stores them in the repository fakes, the progress built
+ * with `PlayerProgressMother`, and loads the selection with
+ * `LoadLevelsUseCase`; `then` checks the levels listed, which are unlocked
+ * and the totals. A level of order `n` has the id `fit-n`.
  */
 export class LoadLevelsTestAPI {
   private readonly orders: number[] = [];
@@ -57,13 +59,8 @@ export class LoadLevelsTestAPI {
     return this;
   }
 
-  givenTheLevelWasLeftUnfinished(order: number): this {
-    this.saved.push({
-      id: idOf(order),
-      completed: false,
-      stars: 0,
-      bestScore: 150,
-    });
+  givenTheLevelWasLeftUnfinished(order: number, bestScore: number): this {
+    this.saved.push({ id: idOf(order), completed: false, stars: 0, bestScore });
     return this;
   }
 
@@ -150,8 +147,6 @@ export class LoadLevelsTestAPI {
     return this.outcome;
   }
 }
-
-const STORAGE_ERROR = new Error('Progress unavailable');
 
 function idOf(order: number): string {
   return `fit-${order}`;
