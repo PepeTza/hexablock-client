@@ -1,68 +1,105 @@
-import { HexDirection } from '@domain/engine/hex/hex-geometry';
-
 import {
-  DEFAULT_MIN_SWIPE_DISTANCE,
-  resolveHexSwipeDirection,
-} from '@adapters/presentation/hexa-merge/hex-swipe-direction';
+  type DirectionName,
+  HexSwipeTestAPI,
+} from '@test/builders/board-drawing/hex-swipe-test-api';
 
 describe('resolveHexSwipeDirection', () => {
-  it('should_map_each_sixty_degree_sector_to_the_matching_hex_direction_when_swipe_exceeds_threshold', () => {
-    // Arrange
-    const distance = 80;
-    const cases = [
-      { angleDeg: 0, expected: HexDirection.EAST },
-      { angleDeg: 25, expected: HexDirection.EAST },
-      { angleDeg: -25, expected: HexDirection.EAST },
-      { angleDeg: 60, expected: HexDirection.SOUTH_EAST },
-      { angleDeg: 85, expected: HexDirection.SOUTH_EAST },
-      { angleDeg: 120, expected: HexDirection.SOUTH_WEST },
-      { angleDeg: 145, expected: HexDirection.SOUTH_WEST },
-      { angleDeg: 180, expected: HexDirection.WEST },
-      { angleDeg: -160, expected: HexDirection.WEST },
-      { angleDeg: -120, expected: HexDirection.NORTH_WEST },
-      { angleDeg: -95, expected: HexDirection.NORTH_WEST },
-      { angleDeg: -60, expected: HexDirection.NORTH_EAST },
-      { angleDeg: -35, expected: HexDirection.NORTH_EAST },
-    ];
+  let api: HexSwipeTestAPI;
 
-    // Act
-    const results = cases.map(({ angleDeg }) => {
-      const radians = (angleDeg * Math.PI) / 180;
-      return resolveHexSwipeDirection(
-        Math.cos(radians) * distance,
-        Math.sin(radians) * distance,
-      );
-    });
-
-    // Assert
-    cases.forEach(({ expected }, index) => {
-      expect(results[index]).toBe(expected);
-    });
+  beforeEach(() => {
+    api = new HexSwipeTestAPI();
   });
+
+  it.each<[number, DirectionName]>([
+    [0, 'EAST'],
+    [25, 'EAST'],
+    [-25, 'EAST'],
+    [60, 'SOUTH_EAST'],
+    [85, 'SOUTH_EAST'],
+    [120, 'SOUTH_WEST'],
+    [145, 'SOUTH_WEST'],
+    [180, 'WEST'],
+    [-160, 'WEST'],
+    [-120, 'NORTH_WEST'],
+    [-95, 'NORTH_WEST'],
+    [-60, 'NORTH_EAST'],
+    [-35, 'NORTH_EAST'],
+  ])(
+    'should_map_the_sixty_degree_sector_to_its_hex_direction_when_the_swipe_is_at_%i_degrees',
+    (angle, direction) => {
+      // Given (D-21): a swipe longer than the minimum.
+
+      // When
+      api.whenThePlayerSwipesAt(angle);
+
+      // Then
+      api.thenTheDirectionIs(direction);
+    },
+  );
 
   it('should_return_null_when_swipe_distance_is_below_minimum_threshold', () => {
-    // Arrange
-    const shortDx = DEFAULT_MIN_SWIPE_DISTANCE - 1;
+    // Given: the default minimum.
 
-    // Act
-    const horizontal = resolveHexSwipeDirection(shortDx, 0);
-    const stationary = resolveHexSwipeDirection(0, 0);
+    // When
+    api.whenThePlayerDragsJustShortOfTheMinimum();
 
-    // Assert
-    expect(horizontal).toBeNull();
-    expect(stationary).toBeNull();
+    // Then
+    api.thenNoDirectionIsChosen();
   });
 
-  it('should_respect_custom_minimum_distance_when_configured', () => {
-    // Arrange
-    const customThreshold = 60;
+  it('should_return_null_when_the_pointer_does_not_move', () => {
+    // Given: the default minimum.
 
-    // Act
-    const tooShort = resolveHexSwipeDirection(50, 0, customThreshold);
-    const longEnough = resolveHexSwipeDirection(60, 0, customThreshold);
+    // When
+    api.whenThePlayerDragsBy(0, 0);
 
-    // Assert
-    expect(tooShort).toBeNull();
-    expect(longEnough).toBe(HexDirection.EAST);
+    // Then
+    api.thenNoDirectionIsChosen();
+  });
+
+  it('should_return_null_when_the_swipe_is_shorter_than_a_custom_minimum', () => {
+    // Given
+    api.givenAMinimumDistanceOf(60);
+
+    // When
+    api.whenThePlayerDragsBy(50, 0);
+
+    // Then
+    api.thenNoDirectionIsChosen();
+  });
+
+  it('should_choose_a_direction_when_the_swipe_reaches_a_custom_minimum', () => {
+    // Given
+    api.givenAMinimumDistanceOf(60);
+
+    // When
+    api.whenThePlayerDragsBy(60, 0);
+
+    // Then
+    api.thenTheDirectionIs('EAST');
+  });
+
+  it.each([0, Number.NaN])(
+    'should_refuse_the_swipe_when_the_minimum_distance_is_%s',
+    (minimum) => {
+      // Given: a screen configured with no usable minimum.
+      api.givenAMinimumDistanceOf(minimum);
+
+      // When
+      api.whenThePlayerDragsBy(80, 0);
+
+      // Then
+      api.thenItIsRefusedWith(RangeError);
+    },
+  );
+
+  it('should_return_null_when_the_drag_is_not_a_finite_number', () => {
+    // Given: the default minimum.
+
+    // When
+    api.whenThePlayerDragsBy(Number.POSITIVE_INFINITY, 0);
+
+    // Then
+    api.thenNoDirectionIsChosen();
   });
 });
