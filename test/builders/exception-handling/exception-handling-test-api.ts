@@ -9,7 +9,7 @@ import {
   type Script,
   ScriptedAsyncCommandService,
   ScriptedCommandService,
-} from './scripted-command-service';
+} from '../fakes/scripted-command-service';
 
 export type RunMode = 'sync' | 'async';
 
@@ -21,7 +21,7 @@ const ANY_COMMAND = 'command';
  * `then` checks the `Either` the caller receives.
  */
 export class ExceptionHandlingTestAPI {
-  private script: Script = { kind: 'returns', value: 1 };
+  private script: Script<number> = { kind: 'returns', value: 1 };
   private outcome: Either<Error, number> | undefined;
 
   givenTheServiceReturns(value: number): this {
@@ -43,10 +43,10 @@ export class ExceptionHandlingTestAPI {
     this.outcome =
       mode === 'sync'
         ? new ExceptionHandlingCommandServiceDecorator(
-            new ScriptedCommandService(this.script),
+            new ScriptedCommandService<string, number>(this.script),
           ).execute(ANY_COMMAND)
         : await new AsyncExceptionHandlingCommandServiceDecorator(
-            new ScriptedAsyncCommandService(this.script),
+            new ScriptedAsyncCommandService<string, number>(this.script),
           ).execute(ANY_COMMAND);
     return this;
   }
