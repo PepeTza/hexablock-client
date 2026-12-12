@@ -7,6 +7,7 @@ import { createHexSortLevelValidator } from '@domain/variants/hexa-sort/hex-sort
 import type { SortSpecReading } from '@domain/variants/hexa-sort/sort-level-validator';
 
 import {
+  LEVEL_RADIUS,
   type SortLevelOverrides,
   SortLevelMother,
   THE_CONTRACT_EXAMPLE,
@@ -104,7 +105,7 @@ export class SortLevelValidatorTestAPI {
   givenEveryFreeCellIsBlocked(): this {
     const stack = new HexCoord(STACK_CELL.q, STACK_CELL.r).key();
     return this.withSpec({
-      blocked: BoardShape.ofRadius(new HexGeometry(), 2)
+      blocked: BoardShape.ofRadius(new HexGeometry(), LEVEL_RADIUS)
         .coords.filter((cell) => cell.key() !== stack)
         .map(({ q, r }) => ({ q, r })),
     });

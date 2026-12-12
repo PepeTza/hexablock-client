@@ -1247,7 +1247,7 @@ describe('SortVariantFactory', () => {
 
   it('should_refuse_to_start_when_the_level_spec_is_invalid', () => {
     // Given
-    api.givenTheLevelAsksForNoGoals();
+    api.givenALevelWithZeroGoals();
 
     // When
     api.whenTheLevelStarts();

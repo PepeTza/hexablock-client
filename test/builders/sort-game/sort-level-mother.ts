@@ -3,6 +3,9 @@ import {
   LevelDataMother,
 } from '../level-builder/level-data-mother';
 
+/** The radius the level spec v1 fixes: a hexagon of 19 cells. */
+export const LEVEL_RADIUS = 2;
+
 /**
  * The example of `api-contracts.md` §6: a valid Sort v1 spec with one stack,
  * one blocked cell, 4 colours and 5 goals.

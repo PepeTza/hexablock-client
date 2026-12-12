@@ -9,6 +9,7 @@ import type { SortTrayConfig } from '@domain/variants/hexa-sort/sort-stack-sourc
 
 import { GridCoord, SquareGridGeometry } from '../board/square-grid-geometry';
 import { ColorStackMother } from './color-stack-mother';
+import { LEVEL_RADIUS } from './sort-level-mother';
 
 export type SortGeometry = 'hexagonal' | 'square';
 
@@ -98,8 +99,6 @@ const DEFAULT_TRAY: SortTrayConfig = {
 /** Far above any test game, so only the tests about the end reach it. */
 const UNREACHABLE_GOALS = 99;
 const SEEDS_TO_SEARCH = 1000;
-/** The radius the level spec v1 fixes (19 cells). */
-const LEVEL_RADIUS = 2;
 
 const HEX_CELLS: Readonly<Record<SortCell, readonly [number, number]>> = {
   centre: [0, 0],
@@ -122,8 +121,9 @@ const SQUARE_CELLS: Partial<Record<SortCell, readonly [number, number]>> = {
 /**
  * Object Mother (test data): Hexa Sort sessions, the aggregate of the
  * variant. `aSortGame` is the neutral actor: an empty hexagonal board of
- * the default radius (2, from `createHexSortGame`), seed 11, a tray of 2 to 5 chips in up to 2 of 4 colours, and a
- * goal target no test reaches by accident. `build` is the only assembler: it
+ * the default radius (2, from `createHexSortGame`), seed 11, a tray of 2 to
+ * 5 chips in up to 2 of 4 colours, and a goal target no test reaches by
+ * accident. `build` is the only assembler: it
  * reads the tray the seed deals, builds the stacks around it and starts the
  * session (through `createHexSortGame`, or `createSortGame` on the square
  * grid). It refuses test data that makes no sense: a cell the geometry does
