@@ -2647,6 +2647,28 @@ One entry per significant use. Copy the template.
   - The AI proposed a commit scope (`application`) that commitlint does not
     allow; the hook caught it.
 
+### 2026-12-12 — Arcilla app icon on Android, iOS and web (issue #324)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (`claude-opus-5-5`).
+- **Issue / PR:** #324.
+- **Prompt (paraphrase):** read the icon package a teammate shared (four
+  1024 × 1024 PNGs and a Spanish README with install steps), say whether it
+  can be used as is, then open the issue and plan and apply the change.
+- **Result:** checked the files before using them: `icon.png` has no alpha
+  channel (iOS needs that), the foreground and monochrome drawings fit the
+  adaptive icon safe zone, the monochrome layer reads as line art once
+  tinted, and the background colour is exactly `#FDEBD1`. Found in
+  `@expo/cli` (`export/favicon.js`) that the web export had no favicon,
+  because neither `web.favicon` nor `public/favicon.ico` existed. Replaced
+  the four PNGs, set the adaptive icon background colour and `web.favicon`,
+  and verified `expo config` and the web export (`favicon.ico` with 16, 32
+  and 48 px, linked from `index.html`).
+- **Team modifications:** the owner left the splash screen out of the issue
+  (Android 12+ already shows the launcher icon on its default splash).
+- **Lessons / limitations:** the icon's original source is not known yet;
+  it is tracked in its own issue so it can be cited. The launcher look is
+  checked on a phone with the APK that CI builds for the PR.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
