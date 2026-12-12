@@ -1,192 +1,131 @@
-import { SeedSettingsError } from '@application/ports/admin-seed-config-repository';
 import {
-  LoadSeedConfigsUseCase,
-  SaveSeedConfigUseCase,
-} from '@application/use-cases/seed-settings';
-import {
-  A_VARIANT_WITH_A_SEED_PER_LEVEL,
-  A_VARIANT_WITH_ONE_SEED,
-  A_VARIANT_WITHOUT_SEED,
-  FakeAdminSeedConfigRepository,
-  THE_VARIANTS,
-} from '@test/builders/seed-settings-test-builder';
+  LoadSeedConfigsTestAPI,
+  SaveSeedConfigTestAPI,
+} from '@test/builders/seed-settings/seed-settings-test-api';
 
-const PER_LEVEL = A_VARIANT_WITH_A_SEED_PER_LEVEL.gameId;
-const ONE_SEED = A_VARIANT_WITH_ONE_SEED.gameId;
-const NO_SEED = A_VARIANT_WITHOUT_SEED.gameId;
+describe('SaveSeedConfigUseCase', () => {
+  let api: SaveSeedConfigTestAPI;
 
-it.each([0, 42, 0xffffffff])(
-  'should_pass_the_level_and_seed_when_saving_a_fixed_configuration_of_a_level_with_value_%s',
-  async (value) => {
-    // Arrange
-    const repo = new FakeAdminSeedConfigRepository();
-    const useCase = new SaveSeedConfigUseCase(repo, THE_VARIANTS);
-
-    // Act
-    const result = await useCase.execute({
-      target: { gameId: PER_LEVEL, levelId: 'level-01' },
-      config: { mode: 'fixed', value },
-    });
-
-    // Assert
-    expect(result.kind).toBe('right');
-    expect(repo.saves).toEqual([
-      {
-        target: { gameId: PER_LEVEL, levelId: 'level-01' },
-        config: { mode: 'fixed', value },
-      },
-    ]);
-  },
-);
-
-it.each([-1, 1.5, 2 ** 32])(
-  'should_reject_a_fixed_seed_outside_the_unsigned_integer_range_when_it_is %s',
-  async (value) => {
-    // Arrange
-    const repo = new FakeAdminSeedConfigRepository();
-    const useCase = new SaveSeedConfigUseCase(repo, THE_VARIANTS);
-
-    // Act
-    const result = await useCase.execute({
-      target: { gameId: ONE_SEED },
-      config: { mode: 'fixed', value },
-    });
-
-    // Assert
-    expect(result).toMatchObject({
-      kind: 'left',
-      value: { code: 'invalid-input' },
-    });
-    expect(repo.saves).toEqual([]);
-  },
-);
-
-it.each([undefined, ' '])(
-  'should_require_a_level_when_the_variant_has_a_seed_per_level_and_the_level_is %s',
-  async (levelId) => {
-    // Arrange
-    const repo = new FakeAdminSeedConfigRepository();
-    const useCase = new SaveSeedConfigUseCase(repo, THE_VARIANTS);
-
-    // Act
-    const result = await useCase.execute({
-      target: { gameId: PER_LEVEL, levelId },
-      config: { mode: 'random' },
-    });
-
-    // Assert
-    expect(result).toMatchObject({
-      kind: 'left',
-      value: { code: 'invalid-input' },
-    });
-    expect(repo.saves).toEqual([]);
-  },
-);
-
-it('should_reject_a_level_when_the_variant_has_one_seed_for_every_game', async () => {
-  // Arrange
-  const repo = new FakeAdminSeedConfigRepository();
-  const useCase = new SaveSeedConfigUseCase(repo, THE_VARIANTS);
-
-  // Act
-  const result = await useCase.execute({
-    target: { gameId: ONE_SEED, levelId: 'level-01' },
-    config: { mode: 'random' },
+  beforeEach(() => {
+    api = new SaveSeedConfigTestAPI();
   });
 
-  // Assert
-  expect(result).toMatchObject({
-    kind: 'left',
-    value: { code: 'invalid-input' },
-  });
-  expect(repo.saves).toEqual([]);
-});
+  it.each([0, 42, 0xffffffff])(
+    'should_save_the_fixed_seed_of_the_level_when_the_seed_is_%s',
+    async (value) => {
+      // Given (CU-18)
+      api.givenAVariantWithASeedPerLevel();
 
-it.each([NO_SEED, 'unknown-game'])(
-  'should_reject_saving_when_the_game_%s_has_no_seed',
-  async (gameId) => {
-    // Arrange
-    const repo = new FakeAdminSeedConfigRepository();
-    const useCase = new SaveSeedConfigUseCase(repo, THE_VARIANTS);
+      // When
+      await api.whenTheAdminSavesAFixedSeed(value, 'level-01');
 
-    // Act
-    const result = await useCase.execute({
-      target: { gameId },
-      config: { mode: 'random' },
-    });
-
-    // Assert
-    expect(result).toMatchObject({
-      kind: 'left',
-      value: { code: 'invalid-input' },
-    });
-    expect(repo.saves).toEqual([]);
-  },
-);
-
-it('should_keep_a_forbidden_response_when_an_admin_save_is_denied', async () => {
-  // Arrange
-  const repo = new FakeAdminSeedConfigRepository();
-  repo.saveError = new SeedSettingsError('forbidden', 'Forbidden');
-  const useCase = new SaveSeedConfigUseCase(repo, THE_VARIANTS);
-
-  // Act
-  const result = await useCase.execute({
-    target: { gameId: ONE_SEED },
-    config: { mode: 'random' },
-  });
-
-  // Assert
-  expect(result).toMatchObject({ kind: 'left', value: { code: 'forbidden' } });
-});
-
-it('should_return_the_read_configurations_when_selecting_a_variant', async () => {
-  // Arrange
-  const repo = new FakeAdminSeedConfigRepository();
-  repo.entries = [{ levelId: 'level-01', config: { mode: 'random' } }];
-  const useCase = new LoadSeedConfigsUseCase(repo, THE_VARIANTS);
-
-  // Act
-  const result = await useCase.execute({ gameId: PER_LEVEL });
-
-  // Assert
-  expect(repo.reads).toEqual([PER_LEVEL]);
-  expect(result).toMatchObject({ kind: 'right', value: repo.entries });
-});
-
-it('should_not_ask_the_server_when_loading_the_settings_of_a_game_without_a_seed', async () => {
-  // Arrange
-  const repo = new FakeAdminSeedConfigRepository();
-  const useCase = new LoadSeedConfigsUseCase(repo, THE_VARIANTS);
-
-  // Act
-  const result = await useCase.execute({ gameId: NO_SEED });
-
-  // Assert
-  expect(result).toMatchObject({
-    kind: 'left',
-    value: { code: 'invalid-input' },
-  });
-  expect(repo.reads).toEqual([]);
-});
-
-it('should_expose_the_error_code_when_save_is_called_on_the_concrete_use_case', async () => {
-  // Arrange
-  const useCase = new SaveSeedConfigUseCase(
-    new FakeAdminSeedConfigRepository(),
-    THE_VARIANTS,
+      // Then
+      api.thenTheServerSavedTheFixedSeed(value, 'level-01');
+    },
   );
 
-  // Act
-  const result = await useCase.execute({
-    target: { gameId: PER_LEVEL, levelId: ' ' },
-    config: { mode: 'random' },
+  it.each([-1, 1.5, 2 ** 32])(
+    'should_refuse_a_fixed_seed_outside_the_unsigned_integer_range_when_it_is_%s',
+    async (value) => {
+      // Given
+      api.givenAVariantWithOneSeed();
+
+      // When
+      await api.whenTheAdminSavesAFixedSeed(value);
+
+      // Then
+      api.thenItIsRefusedAs('invalid-input').thenNothingIsSaved();
+    },
+  );
+
+  it.each([
+    ['missing', undefined],
+    ['blank', ' '],
+  ])(
+    'should_require_a_level_when_the_variant_has_a_seed_per_level_and_the_level_is_%s',
+    async (_, levelId) => {
+      // Given
+      api.givenAVariantWithASeedPerLevel();
+
+      // When
+      await api.whenTheAdminSavesARandomSeed(levelId);
+
+      // Then
+      api.thenItIsRefusedAs('invalid-input').thenNothingIsSaved();
+    },
+  );
+
+  it('should_refuse_a_level_when_the_variant_has_one_seed_for_every_game', async () => {
+    // Given
+    api.givenAVariantWithOneSeed();
+
+    // When
+    await api.whenTheAdminSavesARandomSeed('level-01');
+
+    // Then
+    api.thenItIsRefusedAs('invalid-input').thenNothingIsSaved();
   });
 
-  // Assert: reading `code` with its type fails `tsc` if the class widens to `Error`.
-  const code = result.fold(
-    (error) => error.code,
-    () => null,
-  );
-  expect(code).toBe('invalid-input');
+  it('should_refuse_saving_when_the_variant_has_no_seed', async () => {
+    // Given
+    api.givenAVariantWithoutSeed();
+
+    // When
+    await api.whenTheAdminSavesARandomSeed();
+
+    // Then
+    api.thenItIsRefusedAs('invalid-input').thenNothingIsSaved();
+  });
+
+  it('should_refuse_saving_when_the_app_does_not_know_the_game', async () => {
+    // Given
+    api.givenAGameTheAppDoesNotKnow();
+
+    // When
+    await api.whenTheAdminSavesARandomSeed();
+
+    // Then
+    api.thenItIsRefusedAs('invalid-input').thenNothingIsSaved();
+  });
+
+  it('should_keep_the_forbidden_answer_when_the_server_denies_the_save', async () => {
+    // Given
+    api.givenAVariantWithOneSeed().givenTheServerDeniesSaving();
+
+    // When
+    await api.whenTheAdminSavesARandomSeed();
+
+    // Then
+    api.thenItIsRefusedAs('forbidden');
+  });
+});
+
+describe('LoadSeedConfigsUseCase', () => {
+  let api: LoadSeedConfigsTestAPI;
+
+  beforeEach(() => {
+    api = new LoadSeedConfigsTestAPI();
+  });
+
+  it('should_return_the_configurations_of_the_game_when_the_admin_selects_it', async () => {
+    // Given (CU-18)
+    api.givenAVariantWithASeedPerLevel();
+
+    // When
+    await api.whenTheAdminOpensTheSeedSettings();
+
+    // Then
+    api.thenTheConfigsOfThatGameAreReturned();
+  });
+
+  it('should_not_ask_the_server_when_the_game_has_no_seed', async () => {
+    // Given
+    api.givenAVariantWithoutSeed();
+
+    // When
+    await api.whenTheAdminOpensTheSeedSettings();
+
+    // Then
+    api.thenItIsRefusedAs('invalid-input').thenTheServerIsNotAsked();
+  });
 });
