@@ -1,171 +1,123 @@
-import { aLogoutScenario } from '@test/builders/logout-test-builder';
-
-const CONFIRMED = { confirmDataLoss: true };
-const FIRST_ATTEMPT = { confirmDataLoss: false };
+import { LogoutTestAPI } from '@test/builders/account/logout-test-api';
 
 describe('LogoutUseCase', () => {
+  let api: LogoutTestAPI;
+
+  beforeEach(() => {
+    api = new LogoutTestAPI();
+  });
+
   it('should_send_the_queued_scores_and_progress_before_deleting_them_when_online', async () => {
-    // Arrange
-    const { logout, scoreApi, progressApi } = await aLogoutScenario()
-      .withQueuedScore()
-      .withQueuedProgress()
-      .build();
+    // Given (CU-11, RN-42)
+    api.givenAQueuedScoreOfThePlayer().givenQueuedProgress();
 
-    // Act
-    const outcome = await logout.execute(FIRST_ATTEMPT);
+    // When
+    await api.whenThePlayerLogsOut();
 
-    // Assert
-    expect(outcome.isRight() && outcome.value).toEqual({
-      status: 'logged-out',
-    });
-    expect(scoreApi.calls).toHaveLength(1);
-    expect(progressApi.pushed).toHaveLength(1);
+    // Then
+    api.thenThePlayerIsLoggedOut().thenTheQueuedDataReachedTheServer();
   });
 
   it('should_leave_no_progress_scores_or_sync_entries_of_the_account_when_logged_out', async () => {
-    // Arrange
-    const { logout, sessions, scores, syncs, progress } =
-      await aLogoutScenario().withQueuedScore().withQueuedProgress().build();
+    // Given
+    api.givenAQueuedScoreOfThePlayer().givenQueuedProgress();
 
-    // Act
-    await logout.execute(FIRST_ATTEMPT);
+    // When
+    await api.whenThePlayerLogsOut();
 
-    // Assert
-    expect(sessions.session).toBeNull();
-    expect(await scores.list()).toEqual([]);
-    expect(syncs.entries).toEqual([]);
-    expect(await progress.findByGame('hexa-lines')).toBeNull();
+    // Then
+    api.thenThePlayerIsLoggedOut();
+    await api.thenNothingOfTheAccountIsLeft();
   });
 
   it('should_ask_for_confirmation_and_keep_everything_when_offline_with_queued_data', async () => {
-    // Arrange
-    const { logout, sessions, scores, syncs, progress } =
-      await aLogoutScenario()
-        .offline()
-        .withQueuedScore()
-        .withQueuedProgress()
-        .build();
+    // Given (CU-11 A3)
+    api
+      .givenTheServerIsOffline()
+      .givenAQueuedScoreOfThePlayer()
+      .givenQueuedProgress();
 
-    // Act
-    const outcome = await logout.execute(FIRST_ATTEMPT);
+    // When
+    await api.whenThePlayerLogsOut();
 
-    // Assert
-    expect(outcome.isRight() && outcome.value).toEqual({
-      status: 'confirmation-required',
-      unsent: 2,
-    });
-    expect(sessions.session).not.toBeNull();
-    expect(await scores.list()).toHaveLength(1);
-    expect(syncs.entries).toHaveLength(1);
-    expect(await progress.findByGame('hexa-lines')).not.toBeNull();
+    // Then
+    api.thenConfirmationIsAskedFor(2);
+    await api.thenEverythingIsKept();
   });
 
   it('should_log_out_and_delete_the_unsent_data_when_offline_and_confirmed', async () => {
-    // Arrange
-    const { logout, sessions, scores, syncs, progress } =
-      await aLogoutScenario()
-        .offline()
-        .withQueuedScore()
-        .withQueuedProgress()
-        .build();
+    // Given
+    api
+      .givenTheServerIsOffline()
+      .givenAQueuedScoreOfThePlayer()
+      .givenQueuedProgress();
 
-    // Act
-    const outcome = await logout.execute(CONFIRMED);
+    // When
+    await api.whenThePlayerConfirmsTheLogOut();
 
-    // Assert
-    expect(outcome.isRight() && outcome.value).toEqual({
-      status: 'logged-out',
-    });
-    expect(sessions.session).toBeNull();
-    expect(await scores.list()).toEqual([]);
-    expect(syncs.entries).toEqual([]);
-    expect(await progress.findByGame('hexa-lines')).toBeNull();
+    // Then
+    api.thenThePlayerIsLoggedOut();
+    await api.thenNothingOfTheAccountIsLeft();
   });
 
   it('should_log_out_without_asking_when_offline_with_nothing_queued', async () => {
-    // Arrange
-    const { logout, sessions, progress } = await aLogoutScenario()
-      .offline()
-      .withSavedProgress()
-      .build();
+    // Given
+    api.givenTheServerIsOffline().givenSavedProgress();
 
-    // Act
-    const outcome = await logout.execute(FIRST_ATTEMPT);
+    // When
+    await api.whenThePlayerLogsOut();
 
-    // Assert
-    expect(outcome.isRight() && outcome.value).toEqual({
-      status: 'logged-out',
-    });
-    expect(sessions.session).toBeNull();
-    expect(await progress.findByGame('hexa-lines')).toBeNull();
+    // Then
+    api.thenThePlayerIsLoggedOut();
+    await api.thenNothingOfTheAccountIsLeft();
   });
 
-  it('should_ask_for_confirmation_when_sending_fails_unexpectedly', async () => {
-    // Arrange
-    const { logout, sessions } = await aLogoutScenario()
-      .withFailingSend()
-      .withQueuedScore()
-      .build();
+  it.each(['returns-an-error', 'throws'] as const)(
+    'should_ask_for_confirmation_when_sending_unexpectedly_%s',
+    async (failure) => {
+      // Given
+      api.givenSendingWhatIsQueued(failure).givenAQueuedScoreOfThePlayer();
 
-    // Act
-    const outcome = await logout.execute(FIRST_ATTEMPT);
+      // When
+      await api.whenThePlayerLogsOut();
 
-    // Assert
-    expect(outcome.isRight() && outcome.value).toEqual({
-      status: 'confirmation-required',
-      unsent: 1,
-    });
-    expect(sessions.session).not.toBeNull();
-  });
+      // Then
+      api.thenConfirmationIsAskedFor(1);
+    },
+  );
 
   it('should_keep_the_scores_another_account_left_queued_when_logging_out', async () => {
-    // Arrange
-    const { logout, scores } = await aLogoutScenario()
-      .offline()
-      .withQueuedScore({ sessionId: 'other-score', userId: 'user-2' })
-      .build();
+    // Given
+    api.givenTheServerIsOffline().givenAQueuedScoreOfAnotherAccount();
 
-    // Act
-    const outcome = await logout.execute(FIRST_ATTEMPT);
+    // When
+    await api.whenThePlayerLogsOut();
 
-    // Assert
-    expect(outcome.isRight() && outcome.value).toEqual({
-      status: 'logged-out',
-    });
-    expect((await scores.list()).map((score) => score.userId)).toEqual([
-      'user-2',
-    ]);
+    // Then
+    api.thenThePlayerIsLoggedOut();
+    await api.thenOnlyTheScoreOfAnotherAccountIsLeft();
   });
 
   it('should_only_clear_the_session_when_a_guest_logs_out', async () => {
-    // Arrange
-    const { logout, progress, scoreApi } = await aLogoutScenario()
-      .asGuest()
-      .withSavedProgress()
-      .build();
+    // Given
+    api.givenAGuest().givenSavedProgress();
 
-    // Act
-    const outcome = await logout.execute(FIRST_ATTEMPT);
+    // When
+    await api.whenThePlayerLogsOut();
 
-    // Assert
-    expect(outcome.isRight() && outcome.value).toEqual({
-      status: 'logged-out',
-    });
-    expect(scoreApi.calls).toEqual([]);
-    expect(await progress.findByGame('hexa-lines')).not.toBeNull();
+    // Then
+    api.thenThePlayerIsLoggedOut().thenNothingWasSent();
+    await api.thenTheSavedProgressIsKept();
   });
 
   it('should_keep_the_session_when_erasing_the_account_data_fails', async () => {
-    // Arrange
-    const { logout, sessions } = await aLogoutScenario()
-      .withFailingErase()
-      .build();
+    // Given
+    api.givenErasingFails();
 
-    // Act
-    const attempt = logout.execute(FIRST_ATTEMPT);
+    // When
+    await api.whenThePlayerLogsOut();
 
-    // Assert
-    await expect(attempt).rejects.toThrow('disk full');
-    expect(sessions.session).not.toBeNull();
+    // Then
+    api.thenItFailsKeepingTheSession();
   });
 });
