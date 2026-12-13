@@ -14,7 +14,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { ARCILLA_MOTION } from '../theme/arcilla-theme';
-import { usePrefersReducedMotion } from './use-prefers-reduced-motion';
+import { usePrefersReducedMotion } from './ReducedMotionContext';
 
 const PRESS_EASING = Easing.bezier(0.23, 1, 0.32, 1);
 

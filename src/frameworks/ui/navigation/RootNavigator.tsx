@@ -1,7 +1,6 @@
 import type { ComponentType } from 'react';
 
 import type { GameResultInput } from '@adapters/presentation/game-result/game-result-view-model';
-import { useReducedMotion } from 'react-native-reanimated';
 import { NavigationContainer } from '@react-navigation/native';
 import {
   createNativeStackNavigator,
@@ -17,6 +16,7 @@ import { SettingsScreen } from '../screens/SettingsScreen';
 import { VariantScreen } from '../screens/VariantScreen';
 import { ARCILLA_COLORS } from '../theme/arcilla-theme';
 import type { RootStackParamList } from './routes';
+import { usePrefersReducedMotion } from '../components/ReducedMotionContext';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -39,7 +39,7 @@ export function RootNavigator({
   initialResultParams,
   variantComponent = VariantScreen,
 }: RootNavigatorProps = {}) {
-  const reducedMotion = useReducedMotion();
+  const reducedMotion = usePrefersReducedMotion();
   return (
     <NavigationContainer>
       <Stack.Navigator

@@ -2,7 +2,6 @@ import { useCallback } from 'react';
 import {
   Easing,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withSequence,
   withTiming,
@@ -10,13 +9,14 @@ import {
 
 import { ARCILLA_MOTION } from '../theme/arcilla-theme';
 import { playPlacementHaptics } from './placement-haptics';
+import { usePrefersReducedMotion } from './ReducedMotionContext';
 
 /**
  * Tactile motion feedback for game boards: subtle scale pulse on valid moves
  * and short horizontal shake on rejections, disabled when reduced motion is on.
  */
 export function useBoardFeedbackMotion() {
-  const reducedMotion = useReducedMotion();
+  const reducedMotion = usePrefersReducedMotion();
   const scale = useSharedValue(1);
   const offsetX = useSharedValue(0);
 

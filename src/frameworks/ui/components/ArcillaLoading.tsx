@@ -10,7 +10,7 @@ import {
 } from '../theme/arcilla-artwork';
 import { ARCILLA_COLORS } from '../theme/arcilla-theme';
 import { ArcillaBackdrop } from './ArcillaBackdrop';
-import { usePrefersReducedMotion } from './use-prefers-reduced-motion';
+import { usePrefersReducedMotion } from './ReducedMotionContext';
 
 const BOARDS = [
   { id: 'hexa-lines', x: 0, y: 0.02, width: 0.53, angle: '-11deg' },

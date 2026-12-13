@@ -33,7 +33,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
 import { ArcillaWordmark } from '../components/ArcillaChrome';
 import { ArcillaPressable } from '../components/ArcillaPressable';
-import { usePrefersReducedMotion } from '../components/use-prefers-reduced-motion';
+import { usePrefersReducedMotion } from '../components/ReducedMotionContext';
 import { VariantDemo } from '../components/VariantDemo';
 import { useLanguage, useMessages } from '../i18n/LanguageContext';
 import {

@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from 'react';
 import Animated, {
   Easing,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
@@ -23,6 +22,7 @@ import { useServices } from '../services/ServicesContext';
 import { arcillaCopy } from '../theme/arcilla-copy';
 import { ARCILLA_COLORS } from '../theme/arcilla-theme';
 import { GameResultContent } from './GameResultScreen';
+import { usePrefersReducedMotion } from '../components/ReducedMotionContext';
 
 /**
  * Destination of the `Variant` route: renders the game screen registered for
@@ -137,7 +137,7 @@ function ResultOverlay({
   readonly onRetrySave?: () => void;
   readonly onStartGame: (levelId: string | null) => void;
 }) {
-  const reducedMotion = useReducedMotion();
+  const reducedMotion = usePrefersReducedMotion();
   const opacity = useSharedValue(reducedMotion ? 1 : 0);
   const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
 

@@ -98,6 +98,19 @@ function otherVariantsPattern(variant, variants) {
   };
 }
 
+// Issue #341: the system "reduce motion" preference has one source, the
+// provider below, which listens to changes while the app is open. Reanimated's
+// `useReducedMotion` reads it once at start, so only the provider may use it.
+const REDUCED_MOTION_PROVIDER =
+  'src/frameworks/ui/components/ReducedMotionContext.tsx';
+
+const REDUCED_MOTION_PATH = {
+  name: 'react-native-reanimated',
+  importNames: ['useReducedMotion'],
+  message:
+    'Read reduce motion with usePrefersReducedMotion() from ReducedMotionContext: it follows changes while the app is open (#341).',
+};
+
 /**
  * Builds the boundary blocks of the ESLint flat config.
  *
@@ -109,8 +122,8 @@ function otherVariantsPattern(variant, variants) {
  * @returns {import('eslint').Linter.Config[]}
  */
 function layerBoundaries(variants) {
-  const restrict = (patterns) => ({
-    'no-restricted-imports': ['error', { patterns }],
+  const restrict = (patterns, paths = []) => ({
+    'no-restricted-imports': ['error', { patterns, paths }],
   });
 
   const variantBlocks =
@@ -149,6 +162,10 @@ function layerBoundaries(variants) {
     },
     {
       files: [`src/frameworks/${FILES}`],
+      rules: restrict([TEST_BOUNDARY_PATTERN], [REDUCED_MOTION_PATH]),
+    },
+    {
+      files: [REDUCED_MOTION_PROVIDER],
       rules: restrict([TEST_BOUNDARY_PATTERN]),
     },
   ];

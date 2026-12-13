@@ -51,7 +51,7 @@ import {
   type SkiaPolygonCell,
 } from '../components/SkiaPolygonCanvas';
 import { useDragReturn } from '../components/use-drag-return';
-import { usePrefersReducedMotion } from '../components/use-prefers-reduced-motion';
+import { usePrefersReducedMotion } from '../components/ReducedMotionContext';
 import { useBoardFeedbackMotion } from '../components/use-board-feedback-motion';
 import {
   useLanguage,
