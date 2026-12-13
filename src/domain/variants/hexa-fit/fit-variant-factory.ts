@@ -7,8 +7,6 @@ import type { HexCoord } from '../../engine/hex/hex-coord';
 import { startFitGame, type FitGameOptions } from './fit-game';
 import type { FitLevelSpec } from './fit-level-validator';
 import { type FitLevelRewards, FitProgressModel } from './fit-progress-model';
-import type { FitMove, FitRejectionReason } from './fit-rules';
-import type { FitState } from './fit-state';
 import { createHexFitLevelValidator } from './hex-fit-level-validator';
 
 interface FitLevelEntry {
@@ -43,6 +41,9 @@ function orderOf(level: unknown): number | null {
     : null;
 }
 
+/** The session `FitVariantFactory` creates. */
+export type FitSession = ReturnType<typeof startFitGame>;
+
 /**
  * Abstract Factory: creates a Hexa Fit session from the chosen level's spec
  * (level spec v1, api-contracts §6) and the progress model that scores stars
@@ -50,11 +51,7 @@ function orderOf(level: unknown): number | null {
  * downloaded levels record their thresholds here when read, so downloaded
  * levels also compute their real star rewards on completion.
  */
-export class FitVariantFactory implements IVariantFactory<
-  FitMove<HexCoord>,
-  FitState<HexCoord>,
-  FitRejectionReason
-> {
+export class FitVariantFactory implements IVariantFactory<FitSession> {
   readonly gameId = 'hexa-fit';
   readonly usesSeed = false;
   readonly usesLevels = true;

@@ -109,7 +109,7 @@ import type { ILevelValidator } from '@domain/content/level-validator';
 import type { ListenerErrorHandler } from '@domain/engine/events/domain-event';
 import {
   type IGameSession,
-  type IVariantFactory,
+  type RegisteredVariantFactory,
   VariantFactoryRegistry,
 } from '@domain/engine/game/variant-factory';
 import type { GameId } from '@domain/progress/player-progress';
@@ -416,7 +416,7 @@ export interface VariantWiring {
  * without the other.
  */
 export interface VariantRegistration {
-  readonly factory: IVariantFactory;
+  readonly factory: RegisteredVariantFactory;
   readonly screen: GameScreen;
   /** The levels bundled with the app (RN-38); none when omitted. */
   readonly bundledLevels?: readonly LevelDefinition[];

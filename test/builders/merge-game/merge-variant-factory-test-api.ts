@@ -21,11 +21,14 @@ export class MergeVariantFactoryTestAPI {
   private seed: number | null = 42;
   private highScore = 0;
   private throwingListener = false;
+  private boardRadius: number | undefined;
 
   private readonly events: DomainEvent[] = [];
   private readonly listenerErrors: string[] = [];
   private startError: unknown = null;
   private evaluation: ProgressEvaluation | null = null;
+  private started: ReturnType<MergeVariantFactory['createEngine']> | null =
+    null;
 
   // GIVEN
   givenNoSeed(): this {
@@ -40,6 +43,11 @@ export class MergeVariantFactoryTestAPI {
 
   givenAThrowingListenerWithAnErrorHandler(): this {
     this.throwingListener = true;
+    return this;
+  }
+
+  givenTheStartOptionsNameABoardRadiusOf(radius: number): this {
+    this.boardRadius = radius;
     return this;
   }
 
@@ -74,6 +82,11 @@ export class MergeVariantFactoryTestAPI {
     expect(this.factory.gameId).toBe(MERGE);
     expect(this.factory.usesSeed).toBe(true);
     expect(this.factory.usesLevels).toBe(false);
+    return this;
+  }
+
+  thenTheBoardHasCells(count: number): this {
+    expect(this.startedGame().board.shape.coords).toHaveLength(count);
     return this;
   }
 
@@ -115,9 +128,19 @@ export class MergeVariantFactoryTestAPI {
     return this;
   }
 
+  private startedGame(): NonNullable<MergeVariantFactoryTestAPI['started']> {
+    if (this.started === null)
+      throw new Error('MergeVariantFactoryTestAPI: no game was started');
+    return this.started;
+  }
+
   private startGame() {
-    return this.factory.createEngine({
+    this.started = this.factory.createEngine({
       seed: this.seed,
+      options:
+        this.boardRadius === undefined
+          ? undefined
+          : { boardRadius: this.boardRadius },
       listeners: [
         (event) => this.events.push(event),
         ...(this.throwingListener
@@ -134,6 +157,7 @@ export class MergeVariantFactoryTestAPI {
           }
         : undefined,
     });
+    return this.started;
   }
 
   private evaluated(): ProgressEvaluation {

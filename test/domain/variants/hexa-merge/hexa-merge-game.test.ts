@@ -455,6 +455,31 @@ describe('MergeVariantFactory', () => {
     api.thenItIsASeededEndlessVariant().thenATileSpawns();
   });
 
+  it('should_use_the_given_board_radius_when_the_start_options_name_one', () => {
+    // Given
+    const api =
+      new MergeVariantFactoryTestAPI().givenTheStartOptionsNameABoardRadiusOf(
+        3,
+      );
+
+    // When
+    api.whenTheFactoryStartsAGame();
+
+    // Then
+    api.thenTheBoardHasCells(37);
+  });
+
+  it('should_use_the_configured_board_radius_when_the_start_options_name_none', () => {
+    // Given
+    const api = new MergeVariantFactoryTestAPI();
+
+    // When
+    api.whenTheFactoryStartsAGame();
+
+    // Then
+    api.thenTheBoardHasCells(19);
+  });
+
   it('should_refuse_to_start_when_no_seed_is_given', () => {
     // Given
     const api = new MergeVariantFactoryTestAPI().givenNoSeed();
