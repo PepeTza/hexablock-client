@@ -2,6 +2,7 @@ import type { FinishingPresenter } from './game-presenter-test-api';
 import { GamePresenterTestAPI } from './game-presenter-test-api';
 import {
   MergeGamePresenter,
+  type MergeGameMoves,
   type MergeGameViewModel,
   type MergeTileTravel,
 } from '@adapters/presentation/hexa-merge/merge-game-presenter';
@@ -159,6 +160,10 @@ export class MergePresenterTestAPI extends GamePresenterTestAPI<MergeScreen> {
     return this;
   }
 
+  private moves(): MergeGameMoves {
+    return { apply: this.applyMove(), undo: this.undoMove() };
+  }
+
   protected start(): MergeScreen {
     if (this.position !== 'any' && this.overrides.tiles !== undefined) {
       throw new Error(`The ${this.position} has its own tiles`);
@@ -173,12 +178,22 @@ export class MergePresenterTestAPI extends GamePresenterTestAPI<MergeScreen> {
       });
       if (line.geometry !== 'square') throw new Error('Expected a square line');
       this.east = line.towardsTheFarEnd;
-      return new MergeGamePresenter(line.game, this.finishGame, this.clock);
+      return new MergeGamePresenter(
+        line.game,
+        this.finishGame,
+        this.moves(),
+        this.clock,
+      );
     }
     const game =
       this.position === 'one move from defeat'
         ? MergeGameMother.oneMoveFromDefeat(this.overrides)
         : MergeGameMother.aMergeGame(this.overrides);
-    return new MergeGamePresenter(game, this.finishGame, this.clock);
+    return new MergeGamePresenter(
+      game,
+      this.finishGame,
+      this.moves(),
+      this.clock,
+    );
   }
 }

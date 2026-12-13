@@ -46,10 +46,22 @@ import type { IPendingProgressSyncStore } from '@application/ports/pending-progr
 import type { ISeedConfigApi } from '@application/ports/seed-config-api';
 import type { IBoardConfigApi } from '@application/ports/board-config-api';
 import type { ISeedConfigRepository } from '@application/ports/seed-config-repository';
-import { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-presenter';
-import { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines-game-presenter';
-import { MergeGamePresenter } from '@adapters/presentation/hexa-merge/merge-game-presenter';
-import { SortGamePresenter } from '@adapters/presentation/hexa-sort/sort-game-presenter';
+import {
+  FitGamePresenter,
+  type FitGameMoves,
+} from '@adapters/presentation/hexa-fit/fit-game-presenter';
+import {
+  LinesGamePresenter,
+  type LinesGameMoves,
+} from '@adapters/presentation/hexa-lines/lines-game-presenter';
+import {
+  MergeGamePresenter,
+  type MergeGameMoves,
+} from '@adapters/presentation/hexa-merge/merge-game-presenter';
+import {
+  SortGamePresenter,
+  type SortGameMoves,
+} from '@adapters/presentation/hexa-sort/sort-game-presenter';
 import { AsyncAuthorizationCommandServiceDecorator } from '@application/aspects/authorization-decorator';
 import { AsyncCachingCommandServiceDecorator } from '@application/aspects/caching-decorator';
 import {
@@ -63,6 +75,21 @@ import {
 } from '@application/aspects/logging-use-case-decorator';
 import { AsyncRetryCommandServiceDecorator } from '@application/aspects/retry-decorator';
 import { ProgressUpdateQueue } from '@application/common/progress-update-queue';
+import {
+  type ApplyMoveInput,
+  type ApplyMoveOutput,
+  ApplyMoveUseCase,
+} from '@application/use-cases/apply-move';
+import {
+  type RedoMoveInput,
+  type RedoMoveOutput,
+  RedoMoveUseCase,
+} from '@application/use-cases/redo-move';
+import {
+  type UndoMoveInput,
+  type UndoMoveOutput,
+  UndoMoveUseCase,
+} from '@application/use-cases/undo-move';
 import { ChangeLanguageUseCase } from '@application/use-cases/change-language';
 import {
   type FinishGameCommand,
@@ -72,6 +99,7 @@ import {
 } from '@application/use-cases/finish-game';
 import { LoadAudioSettingsUseCase } from '@application/use-cases/load-audio-settings';
 import { UpdateAudioSettingsUseCase } from '@application/use-cases/update-audio-settings';
+import type { GameState } from '@domain/engine/game/game-state';
 import type { ILevelValidator } from '@domain/content/level-validator';
 import type { ListenerErrorHandler } from '@domain/engine/events/domain-event';
 import {
@@ -155,7 +183,10 @@ import {
   SyncProgressUseCase,
   type SyncProgressReport,
 } from '@application/use-cases/sync-progress';
-import type { AsyncCommandService } from '@application/use-cases/use-case';
+import type {
+  AsyncCommandService,
+  CommandService,
+} from '@application/use-cases/use-case';
 
 import { createFitDemo } from './fit-demo';
 import { FIT_FACTORY, FIT_LEVELS } from './fit-levels';
@@ -260,12 +291,76 @@ export interface AppServiceDependencies {
 }
 
 /**
+ * Builds the move commands of a variant with their aspects: exceptions become
+ * `Left` and the log gets the game and the outcome, never the move or the
+ * state (HU11). Each variant asks for its own, typed with its move and state.
+ */
+export interface MoveServices {
+  applyMove<
+    TMove,
+    TState extends GameState,
+    TReason extends string,
+  >(): CommandService<
+    ApplyMoveInput<TMove, TState, TReason>,
+    ApplyMoveOutput<TState, TReason>
+  >;
+  undoMove<TState extends GameState>(): CommandService<
+    UndoMoveInput<TState>,
+    UndoMoveOutput<TState>
+  >;
+  redoMove<TState extends GameState>(): CommandService<
+    RedoMoveInput<TState>,
+    RedoMoveOutput<TState>
+  >;
+}
+
+function createMoveServices(logger: ILogger, clock: IClock): MoveServices {
+  return {
+    applyMove: () =>
+      new LoggingCommandServiceDecorator(
+        'ApplyMove',
+        new ExceptionHandlingCommandServiceDecorator(new ApplyMoveUseCase()),
+        logger,
+        clock,
+        {
+          input: ({ gameId }) => ({ gameId }),
+          output: ({ result, status }) => ({ result: result.kind, status }),
+        },
+      ),
+    undoMove: () =>
+      new LoggingCommandServiceDecorator(
+        'UndoMove',
+        new ExceptionHandlingCommandServiceDecorator(new UndoMoveUseCase()),
+        logger,
+        clock,
+        {
+          input: ({ gameId }) => ({ gameId }),
+          output: ({ undone, status }) => ({ undone, status }),
+        },
+      ),
+    redoMove: () =>
+      new LoggingCommandServiceDecorator(
+        'RedoMove',
+        new ExceptionHandlingCommandServiceDecorator(new RedoMoveUseCase()),
+        logger,
+        clock,
+        {
+          input: ({ gameId }) => ({ gameId }),
+          output: ({ redone, status }) => ({ redone, status }),
+        },
+      ),
+  };
+}
+
+/**
  * The shared services a variant's registration receives from the composition
  * root to build its presenter and its game screen.
  */
 export interface VariantWiring {
   /** Saves the result, queues the score and the sync (CU-07), with its aspects. */
   readonly finishGame: AsyncCommandService<FinishGameCommand, FinishGameOutput>;
+  /** The move commands (CU-02, CU-04, CU-05), logged, one wrapped service per call. */
+  readonly moves: MoveServices;
   readonly createBoardProjection: BoardProjectionFactory<HexCoord>;
   /**
    * The seed the admin fixed for the variant, or for the level when its
@@ -376,6 +471,7 @@ const APP_LOGIN_ROLES = ['player', 'admin'] as const;
  */
 export function appVariants({
   finishGame,
+  moves,
   createBoardProjection,
   loadFixedSeed,
   loadBoardRadius,
@@ -389,11 +485,17 @@ export function appVariants({
   const fitFactory = new FitVariantFactory(FIT_LEVELS);
   // Demos measure their board at cell size 1; the menu scales it.
   const unit = createBoardProjection({ x: 0, y: 0 }, 1);
+  // Demos play with the move command but never log it: a looping demo
+  // would flood the log.
+  const linesDemoMove: LinesGameMoves<HexCoord>['apply'] = demoMove();
+  const mergeDemoMove: MergeGameMoves['apply'] = demoMove();
+  const fitDemoMove: FitGameMoves<HexCoord>['apply'] = demoMove();
+  const sortDemoMove: SortGameMoves<HexCoord>['apply'] = demoMove();
   return [
     {
       factory: linesFactory,
       screen: linesGameScreen({
-        start: startLinesWith(finishGame, audioPlayer, onListenerError),
+        start: startLinesWith(finishGame, moves, audioPlayer, onListenerError),
         loadSeed: () => loadFixedSeed(linesFactory),
         createProjection: createBoardProjection,
       }),
@@ -403,12 +505,14 @@ export function appVariants({
           LINES_DEMO_SCRIPT,
           linesCellRenderer,
           unit,
+          'hexa-lines',
+          linesDemoMove,
         ),
     },
     {
       factory: mergeFactory,
       screen: mergeGameScreen({
-        start: startMergeWith(finishGame, onListenerError),
+        start: startMergeWith(finishGame, moves, onListenerError),
         loadSeed: () => loadFixedSeed(mergeFactory),
         loadBoardRadius: () => loadBoardRadius(mergeFactory.gameId),
         createProjection: createBoardProjection,
@@ -419,6 +523,8 @@ export function appVariants({
           MERGE_DEMO_SCRIPT,
           mergeCellRenderer,
           unit,
+          'hexa-merge',
+          mergeDemoMove,
         ),
     },
     {
@@ -428,6 +534,7 @@ export function appVariants({
       screen: fitGameScreen({
         start: startFitWith(
           finishGame,
+          moves,
           audioPlayer,
           fitFactory,
           texts,
@@ -442,6 +549,8 @@ export function appVariants({
           FIT_DEMO_SCRIPT,
           fitCellRenderer,
           unit,
+          'hexa-fit',
+          fitDemoMove,
         ),
     },
     {
@@ -449,7 +558,13 @@ export function appVariants({
       bundledLevels: SORT_LEVELS,
       levelValidator: createHexSortLevelValidator(),
       screen: sortGameScreen({
-        start: startSortWith(finishGame, audioPlayer, texts, onListenerError),
+        start: startSortWith(
+          finishGame,
+          moves,
+          audioPlayer,
+          texts,
+          onListenerError,
+        ),
         loadLevel: (levelId) => loadLevel(SORT_FACTORY.gameId, levelId),
         loadSeed: (levelId) => loadFixedSeed(SORT_FACTORY, levelId),
         createProjection: createBoardProjection,
@@ -461,6 +576,8 @@ export function appVariants({
           SORT_DEMO_SCRIPT,
           sortCellRenderer,
           unit,
+          'hexa-sort',
+          sortDemoMove,
         ),
     },
   ];
@@ -479,13 +596,18 @@ const GAME_CLOCK: IClock = { now: () => performance.now() };
  */
 export function startLinesWith(
   finishGame: VariantWiring['finishGame'],
+  moves: MoveServices,
   audioPlayer: IAudioPlayer,
   onListenerError?: ListenerErrorHandler,
 ): (seed?: number) => LinesGamePresenter<HexCoord> {
+  const linesMoves: LinesGameMoves<HexCoord> = {
+    apply: moves.applyMove(),
+  };
   return (seed = Date.now() >>> 0) =>
     new LinesGamePresenter(
       withMoveAudio(createLinesGame(seed, { onListenerError }), audioPlayer),
       finishGame,
+      linesMoves,
       GAME_CLOCK,
     );
 }
@@ -496,12 +618,18 @@ export function startLinesWith(
  */
 export function startMergeWith(
   finishGame: VariantWiring['finishGame'],
+  moves: MoveServices,
   onListenerError?: ListenerErrorHandler,
 ): (seed?: number, boardRadius?: number) => MergeGamePresenter<HexCoord> {
+  const mergeMoves: MergeGameMoves = {
+    apply: moves.applyMove(),
+    undo: moves.undoMove(),
+  };
   return (seed = Date.now() >>> 0, boardRadius) =>
     new MergeGamePresenter(
       startMergeGame(seed, { onListenerError, boardRadius }),
       finishGame,
+      mergeMoves,
       GAME_CLOCK,
     );
 }
@@ -512,11 +640,17 @@ export function startMergeWith(
  */
 export function startFitWith(
   finishGame: VariantWiring['finishGame'],
+  moves: MoveServices,
   audioPlayer: IAudioPlayer,
   factory: FitVariantFactory = FIT_FACTORY,
   texts?: ITextSource,
   onListenerError?: ListenerErrorHandler,
 ): (level: LevelDefinition) => FitGamePresenter<HexCoord> {
+  const fitMoves: FitGameMoves<HexCoord> = {
+    apply: moves.applyMove(),
+    undo: moves.undoMove(),
+    redo: moves.redoMove(),
+  };
   return (level) => {
     const spec = factory.readLevel(level);
     return new FitGamePresenter(
@@ -527,6 +661,7 @@ export function startFitWith(
       ),
       level.id,
       finishGame,
+      fitMoves,
       GAME_CLOCK,
       texts,
     );
@@ -540,10 +675,12 @@ export function startFitWith(
  */
 export function startSortWith(
   finishGame: VariantWiring['finishGame'],
+  moves: MoveServices,
   audioPlayer: IAudioPlayer,
   texts?: ITextSource,
   onListenerError?: ListenerErrorHandler,
 ): (level: LevelDefinition, seed?: number) => SortGamePresenter<HexCoord> {
+  const sortMoves: SortGameMoves<HexCoord> = { apply: moves.applyMove() };
   return (level, seed = Date.now() >>> 0) => {
     const spec = SORT_FACTORY.readLevel(level);
     return new SortGamePresenter(
@@ -554,10 +691,28 @@ export function startSortWith(
       level.id,
       spec.goalTarget,
       finishGame,
+      sortMoves,
       GAME_CLOCK,
       texts,
     );
   };
+}
+
+/**
+ * The move command a menu demo plays with: it turns a throwing rule into
+ * `Left` but is not logged, so the looping demo never floods the log.
+ */
+function demoMove<
+  TMove,
+  TState extends GameState,
+  TReason extends string,
+>(): CommandService<
+  ApplyMoveInput<TMove, TState, TReason>,
+  ApplyMoveOutput<TState, TReason>
+> {
+  return new ExceptionHandlingCommandServiceDecorator(
+    new ApplyMoveUseCase<TMove, TState, TReason>(),
+  );
 }
 
 function logListenerError(logger: ILogger): ListenerErrorHandler {
@@ -715,6 +870,7 @@ export function createAppServices(
     void submitPendingScores.execute(undefined);
     void pullProgress.execute(undefined);
   });
+  const moves = createMoveServices(logger, clock);
   const finishGame = createFinishGame({
     factories,
     progress,
@@ -769,6 +925,7 @@ export function createAppServices(
   // Each variant registers its factory and its screen together (#241).
   const registrations = (deps.variants ?? appVariants)({
     finishGame,
+    moves,
     texts,
     createBoardProjection: (origin, size) =>
       new HexBoardProjection(origin, size),

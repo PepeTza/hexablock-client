@@ -194,7 +194,12 @@ export class LinesPresenterTestAPI extends GamePresenterTestAPI<LinesScreen> {
     atCell: (cell: CellAt) => TCoord,
   ): LinesScreen {
     const { game } = position;
-    const presenter = new LinesGamePresenter(game, this.finishGame, this.clock);
+    const presenter = new LinesGamePresenter(
+      game,
+      this.finishGame,
+      { apply: this.applyMove() },
+      this.clock,
+    );
     let delivered = 0;
     game.subscribe(() => delivered++);
     const coordOf = (target: LinesTarget): TCoord => {

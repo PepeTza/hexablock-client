@@ -200,6 +200,19 @@ describe('SortGamePresenter', () => {
       .thenTheScreenShows({ isResolving: false, moveCount: 0 });
   });
 
+  it('should_leave_the_game_unchanged_when_the_move_command_fails_unexpectedly', () => {
+    // Given
+    api.givenTheMoveCommandsFailUnexpectedly();
+
+    // When
+    api.whenPlacingOn('centre');
+
+    // Then: the screen is told the placement did not happen and input stays open.
+    api
+      .thenThePlacementIsRejectedWith('unexpected', ENGLISH.common.unexpected)
+      .thenTheScreenShows({ isResolving: false, moveCount: 0 });
+  });
+
   it('should_finish_once_with_the_level_when_the_game_is_over', async () => {
     // Given: one goal wins, and the tray's run completes the tower.
     api.givenTheGoalTarget(1).givenAStackOn('east', 'tower for the tray');

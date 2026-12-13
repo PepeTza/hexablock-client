@@ -1,7 +1,13 @@
+import type {
+  ApplyMoveInput,
+  ApplyMoveOutput,
+} from '@application/use-cases/apply-move';
+import type { CommandService } from '@application/use-cases/use-case';
 import type { DomainEvent } from '@domain/engine/events/domain-event';
 import type { GameEngine } from '@domain/engine/game/game-engine';
 import type { GameState } from '@domain/engine/game/game-state';
 import type { ICoord } from '@domain/engine/geometry/coord';
+import type { GameId } from '@domain/progress/player-progress';
 
 import type { BoardPoint, IBoardProjection } from '../board/board-projection';
 import type { CellLook, ICellRenderer } from '../board/cell-renderer';
@@ -61,6 +67,12 @@ export class DemoReplay<
     private readonly script: DemoScript<TMove>,
     private readonly renderer: ICellRenderer<TCell>,
     private readonly unit: IBoardProjection<TCoord>,
+    private readonly gameId: GameId,
+    /** Not wrapped with logging: a looping demo must not flood the log. */
+    private readonly applyMove: CommandService<
+      ApplyMoveInput<TMove, TState, TReason>,
+      ApplyMoveOutput<TState, TReason>
+    >,
   ) {
     this.game = start(script.seed);
   }
@@ -82,13 +94,13 @@ export class DemoReplay<
   step(): DemoStep {
     const move = this.script.moves[this.next];
     if (move === undefined) return this.restart();
-    // A demo is an extra: rules that throw restart it, never break the menu.
-    let applied: boolean;
-    try {
-      applied = this.game.applyMove(move).kind === 'applied';
-    } catch {
-      applied = false;
-    }
+    // A demo is an extra: a failure of the move command restarts it, never breaks the menu.
+    const applied = this.applyMove
+      .execute({ gameId: this.gameId, engine: this.game, move })
+      .fold(
+        () => false,
+        ({ result }) => result.kind === 'applied',
+      );
     if (!applied) return this.restart();
     this.game.resolutionDone();
     this.next += 1;

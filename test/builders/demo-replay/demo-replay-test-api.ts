@@ -7,6 +7,8 @@ import {
   type DemoStep,
   type IDemoPlayer,
 } from '@adapters/presentation/demo/demo-replay';
+import { ExceptionHandlingCommandServiceDecorator } from '@application/aspects/exception-handling-decorator';
+import { ApplyMoveUseCase } from '@application/use-cases/apply-move';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
 
 import { cell, GameSessionMother } from '../game-session/game-session-mother';
@@ -150,6 +152,8 @@ export class DemoReplayTestAPI {
       script,
       NUMBER_RENDERER,
       new HexBoardProjection({ x: 0, y: 0 }, 1),
+      'hexa-lines',
+      new ExceptionHandlingCommandServiceDecorator(new ApplyMoveUseCase()),
     );
   }
 

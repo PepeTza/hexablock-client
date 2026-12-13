@@ -3,7 +3,14 @@ import type {
   FinishGameCommand,
   FinishGameOutput,
 } from '@application/use-cases/finish-game';
-import type { AsyncCommandService } from '@application/use-cases/use-case';
+import type {
+  ApplyMoveInput,
+  ApplyMoveOutput,
+} from '@application/use-cases/apply-move';
+import type {
+  AsyncCommandService,
+  CommandService,
+} from '@application/use-cases/use-case';
 import type { GameEngine } from '@domain/engine/game/game-engine';
 import { PlayClock } from '@domain/engine/game/play-clock';
 import type { IClock } from '@domain/engine/time/clock';
@@ -40,6 +47,18 @@ export type LinesGameSession<TCoord extends ICoord> = GameEngine<
   LinesRejectionReason
 >;
 
+/** The move commands the Lines presenter drives its game through (CU-02). */
+export interface LinesGameMoves<TCoord extends ICoord> {
+  readonly apply: CommandService<
+    ApplyMoveInput<
+      PlacePieceMove<TCoord>,
+      LinesGameState<TCoord>,
+      LinesRejectionReason
+    >,
+    ApplyMoveOutput<LinesGameState<TCoord>, LinesRejectionReason>
+  >;
+}
+
 /** Presenter: exposes Lines board, tray and session actions independently of board geometry. */
 export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
   /** Pause, resume and quit (CU-06). */
@@ -50,6 +69,7 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
   constructor(
     private readonly game: LinesGameSession<TCoord>,
     finishGame: AsyncCommandService<FinishGameCommand, FinishGameOutput>,
+    private readonly moves: LinesGameMoves<TCoord>,
     clock: IClock,
   ) {
     this.playClock = new PlayClock(game, clock);
@@ -93,8 +113,17 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
   place(slot: number, anchor: TCoord): boolean {
     const cells = this.game.state.tray[slot]?.cellsAt(anchor) ?? [];
     this.clearCount = 0;
-    const result = this.game.applyMove({ slot, anchor });
-    if (result.kind !== 'applied') return false;
+    const applied = this.moves.apply
+      .execute({
+        gameId: 'hexa-lines',
+        engine: this.game,
+        move: { slot, anchor },
+      })
+      .fold(
+        () => false,
+        ({ result }) => result.kind === 'applied',
+      );
+    if (!applied) return false;
     for (const cell of cells) this.placedSlots.set(cell.key(), slot);
     for (const cell of this.game.board.shape.coords) {
       if (this.game.board.isEmpty(cell)) this.placedSlots.delete(cell.key());

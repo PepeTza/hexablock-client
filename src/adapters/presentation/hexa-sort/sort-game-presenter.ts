@@ -3,7 +3,14 @@ import type {
   FinishGameCommand,
   FinishGameOutput,
 } from '@application/use-cases/finish-game';
-import type { AsyncCommandService } from '@application/use-cases/use-case';
+import type {
+  ApplyMoveInput,
+  ApplyMoveOutput,
+} from '@application/use-cases/apply-move';
+import type {
+  AsyncCommandService,
+  CommandService,
+} from '@application/use-cases/use-case';
 import type { MoveRejectionReason } from '@domain/engine/game/session-states';
 import type { GameEngine } from '@domain/engine/game/game-engine';
 import { PlayClock } from '@domain/engine/game/play-clock';
@@ -34,7 +41,12 @@ import {
 } from '../game-session/finish-game-once';
 import { GameSessionControls } from '../game-session/game-session-controls';
 
-export type SortMoveRejectionReason = MoveRejectionReason<SortRejectionReason>;
+/**
+ * Why a placement did not happen: the session's or the rules' reason, or an
+ * `unexpected` failure of the move command, which left the game as it was.
+ */
+export type SortMoveRejectionReason =
+  MoveRejectionReason<SortRejectionReason> | 'unexpected';
 
 export type SortGameSession<TCoord extends ICoord> = GameEngine<
   ColorStack,
@@ -106,6 +118,14 @@ export interface SortGameViewModel<TCoord extends ICoord> {
   readonly seed: number | null;
 }
 
+/** The move commands the Sort presenter drives its game through (CU-02). */
+export interface SortGameMoves<TCoord extends ICoord> {
+  readonly apply: CommandService<
+    ApplyMoveInput<PlaceStackMove<TCoord>, SortGameState, SortRejectionReason>,
+    ApplyMoveOutput<SortGameState, SortRejectionReason>
+  >;
+}
+
 /**
  * Presenter: exposes a Hexa Sort session to the screen, independently of the
  * board geometry. Unlike the other presenters it keeps the session in
@@ -125,6 +145,7 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
     /** Goals the level asks for (RN-24), shown next to the counter. */
     private readonly goalTarget: number,
     finishGame: AsyncCommandService<FinishGameCommand, FinishGameOutput>,
+    private readonly moves: SortGameMoves<TCoord>,
     clock: IClock,
     private readonly texts: ITextSource = new LanguageTexts(),
   ) {
@@ -161,6 +182,7 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
     ) {
       return messages.common.moveRejected[reason];
     }
+    if (reason === 'unexpected') return messages.common.unexpected;
     return messages.sort.moveRejected[reason];
   }
 
@@ -178,13 +200,21 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
         events.push(event);
       }
     });
-    const result = this.game.applyMove({ cell });
+    const output = this.moves.apply.execute({
+      gameId: 'hexa-sort',
+      engine: this.game,
+      move: { cell },
+    });
     stopListening();
-    if (result.kind === 'rejected') {
+    const rejection = output.fold<SortMoveRejectionReason | null>(
+      () => 'unexpected',
+      ({ result }) => (result.kind === 'rejected' ? result.reason : null),
+    );
+    if (rejection !== null) {
       return {
         kind: 'rejected',
-        reason: result.reason,
-        message: this.rejectionMessage(result.reason),
+        reason: rejection,
+        message: this.rejectionMessage(rejection),
       };
     }
     // Frame 0 is the placement; frame i + 1 is the board after event i.

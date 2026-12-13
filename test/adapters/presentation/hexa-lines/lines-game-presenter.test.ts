@@ -51,6 +51,20 @@ describe('LinesGamePresenter', () => {
     api = new LinesPresenterTestAPI();
   });
 
+  it('should_leave_the_game_unchanged_when_the_move_command_fails_unexpectedly', () => {
+    // Given
+    api.givenOnlyMonominoesAreDealt().givenTheMoveCommandsFailUnexpectedly();
+
+    // When
+    api.whenPlacing(1, [0, 0]);
+
+    // Then
+    api
+      .thenTheAnswersWere(false)
+      .thenTheCellIsTaken([0, 0], false)
+      .thenTheCountersAre({ score: 0, streak: 0, lastClear: 0 });
+  });
+
   it('should_keep_the_slot_of_each_placed_cell_when_no_line_clears', () => {
     // Given
     api.givenOnlyMonominoesAreDealt();
