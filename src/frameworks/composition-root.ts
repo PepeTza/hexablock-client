@@ -163,6 +163,7 @@ import { MENU_VARIANTS } from '@adapters/presentation/main-menu/menu-variants';
 import type {
   IAccountRegistration,
   IAuthService,
+  ISessionRenewal,
 } from '@application/ports/auth-service';
 import type { IAccountLocalData } from '@application/ports/account-local-data';
 import type { IAuthSessionStore } from '@application/ports/auth-session-store';
@@ -196,6 +197,7 @@ import {
   type RefreshContentReport,
 } from '@application/use-cases/refresh-content';
 import { RegisterUserUseCase } from '@application/use-cases/register-user';
+import { RenewSessionUseCase } from '@application/use-cases/renew-session';
 import {
   SubmitPendingScoresUseCase,
   type SubmitPendingScoresReport,
@@ -293,7 +295,7 @@ export interface AppServiceDependencies {
   readonly boardConfigApi?: IBoardConfigApi;
   /** Validators of downloaded levels by variant (D-16, CU-15 A2). */
   readonly levelValidators?: ReadonlyMap<GameId, ILevelValidator>;
-  readonly auth?: IAuthService & IAccountRegistration;
+  readonly auth?: IAuthService & IAccountRegistration & ISessionRenewal;
   readonly authSessions?: IAuthSessionStore & ISessionProvider;
   readonly scoreApi?: IScoreApi;
   readonly ids?: IIdGenerator;
@@ -443,9 +445,10 @@ export interface VariantRegistration {
 }
 
 /** Used when no API URL is configured: every account action is `unavailable`. */
-const OFFLINE_AUTH: IAuthService & IAccountRegistration = {
+const OFFLINE_AUTH: IAuthService & IAccountRegistration & ISessionRenewal = {
   login: () => Promise.resolve({ status: 'unavailable' }),
   register: () => Promise.resolve({ status: 'unavailable' }),
+  renew: () => Promise.resolve({ status: 'unavailable' }),
 };
 
 /** Used when no API URL is configured: scores stay queued. */
@@ -890,8 +893,19 @@ export function createAppServices(
     clock,
     { output: (result) => ({ ...result }) },
   );
+  const auth = deps.auth ?? configuredAuthService();
+  // CU-11 automatic renewal (RNF-10): keeps only the status in logs (decision 22).
+  const renewSession = new AsyncLoggingCommandServiceDecorator(
+    'RenewSession',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new RenewSessionUseCase({ auth, sessions: authSessions }),
+    ),
+    logger,
+    clock,
+    { output: ({ status }) => ({ status }) },
+  );
   const account = createAccountPresenter(
-    deps.auth ?? configuredAuthService(),
+    auth,
     authSessions,
     logout,
     events,
@@ -1056,7 +1070,9 @@ export function createAppServices(
         (stop) => stop,
       ),
     onAppOpen: () => {
-      void syncProgress.execute(undefined);
+      void renewSession.execute(undefined).finally(() => {
+        void syncProgress.execute(undefined);
+      });
       void refreshContent.execute(undefined);
     },
     onContentRefreshed: (listener) =>
@@ -1507,7 +1523,9 @@ function apiUrl(): string | undefined {
   return typeof url === 'string' && url.length > 0 ? url : undefined;
 }
 
-function configuredAuthService(): IAuthService & IAccountRegistration {
+function configuredAuthService(): IAuthService &
+  IAccountRegistration &
+  ISessionRenewal {
   const url = apiUrl();
   return url === undefined ? OFFLINE_AUTH : new HttpAuthService(url);
 }

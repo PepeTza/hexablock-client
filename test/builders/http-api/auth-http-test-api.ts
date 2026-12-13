@@ -3,6 +3,7 @@ import type {
   AuthSession,
   Credentials,
   RegisterResult,
+  RenewSessionResult,
 } from '@application/ports/auth-service';
 
 import { AuthSessionMother, NOW } from '../auth-session/auth-session-mother';
@@ -21,14 +22,16 @@ const CREDENTIALS: Credentials = {
 type AccountAnswer =
   'the-session' | 'an-expired-token' | 'an-unknown-role' | 'no-session-fields';
 
+type AuthOutcome = RegisterResult | RenewSessionResult;
+
 /**
- * Testing API: `HttpAuthService`, the log-in and register endpoints
- * (`POST /auth/login`, `POST /auth/register`). The account answers carry the
- * session of `AuthSessionMother`; when one is sent, the clock stands at
- * `NOW` so its expiry is checked.
+ * Testing API: `HttpAuthService`, the log-in, register and refresh endpoints
+ * (`POST /auth/login`, `POST /auth/register`, `POST /auth/refresh`). The
+ * account answers carry the session of `AuthSessionMother`; when one is sent,
+ * the clock stands at `NOW` so its expiry is checked.
  */
 export class AuthHttpTestAPI extends HttpAdapterTestAPI<
-  RegisterResult,
+  AuthOutcome,
   AccountAnswer
 > {
   constructor() {
@@ -61,6 +64,12 @@ export class AuthHttpTestAPI extends HttpAdapterTestAPI<
     return this.call((request) => this.adapter(request).register(CREDENTIALS));
   }
 
+  whenTheSessionIsRenewed(): Promise<this> {
+    return this.call((request) =>
+      this.adapter(request).renew(AuthSessionMother.aPlayer().accessToken),
+    );
+  }
+
   thenThePlayerSessionIsReturned(): this {
     expect(this.theResult()).toEqual({
       status: 'authenticated',
@@ -69,8 +78,20 @@ export class AuthHttpTestAPI extends HttpAdapterTestAPI<
     return this;
   }
 
+  thenTheRenewedSessionIsReturned(): this {
+    expect(this.theResult()).toEqual({
+      status: 'renewed',
+      session: AuthSessionMother.aPlayer(),
+    });
+    return this;
+  }
+
+  thenTheRequestHadNoBody(): this {
+    return this.thenTheBodySentWas(undefined);
+  }
+
   thenTheAnswerIs(
-    status: Exclude<RegisterResult['status'], 'authenticated'>,
+    status: Exclude<AuthOutcome['status'], 'authenticated' | 'renewed'>,
   ): this {
     expect(this.theResult()).toEqual({ status });
     return this;

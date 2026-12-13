@@ -105,4 +105,97 @@ describe('HttpAuthService', () => {
     // Then
     api.thenTheAnswerIs('unavailable');
   });
+
+  describe('renewing the session', () => {
+    it('should_post_refresh_with_bearer_token_and_no_body_when_renewing', async () => {
+      // Given (CU-11, RNF-10)
+      api.givenTheServerAcceptsTheAccount();
+
+      // When
+      await api.whenTheSessionIsRenewed();
+
+      // Then
+      api
+        .thenTheRequestWas('POST', 'auth/refresh')
+        .thenTheTokenWasSent()
+        .thenTheRequestHadNoBody();
+    });
+
+    it('should_return_the_renewed_session_when_the_server_answers_200', async () => {
+      // Given
+      api.givenTheServerAcceptsTheAccount();
+
+      // When
+      await api.whenTheSessionIsRenewed();
+
+      // Then
+      api.thenTheRenewedSessionIsReturned();
+    });
+
+    it('should_return_unauthorized_when_refresh_answers_401', async () => {
+      // Given (CU-11 A5)
+      api.givenTheServerAnswers(401);
+
+      // When
+      await api.whenTheSessionIsRenewed();
+
+      // Then
+      api.thenTheAnswerIs('unauthorized');
+    });
+
+    it('should_return_unavailable_when_refresh_answers_500', async () => {
+      // Given
+      api.givenTheServerAnswers(500);
+
+      // When
+      await api.whenTheSessionIsRenewed();
+
+      // Then
+      api.thenTheAnswerIs('unavailable');
+    });
+
+    it('should_return_unavailable_when_refresh_network_fails', async () => {
+      // Given
+      api.givenTheNetworkFails();
+
+      // When
+      await api.whenTheSessionIsRenewed();
+
+      // Then
+      api.thenTheAnswerIs('unavailable');
+    });
+
+    it('should_return_unavailable_when_refresh_times_out', async () => {
+      // Given
+      api.givenTheServerNeverAnswers();
+
+      // When
+      await api.whenTheSessionIsRenewed();
+
+      // Then
+      api.thenTheAnswerIs('unavailable').thenTheRequestWasCancelled();
+    });
+
+    it('should_return_unavailable_when_refresh_returns_an_expired_token', async () => {
+      // Given
+      api.givenTheServerSendsAnExpiredToken();
+
+      // When
+      await api.whenTheSessionIsRenewed();
+
+      // Then
+      api.thenTheAnswerIs('unavailable');
+    });
+
+    it('should_return_unavailable_when_refresh_returns_a_malformed_body', async () => {
+      // Given
+      api.givenAnAnswerWithoutTheSessionFields();
+
+      // When
+      await api.whenTheSessionIsRenewed();
+
+      // Then
+      api.thenTheAnswerIs('unavailable');
+    });
+  });
 });

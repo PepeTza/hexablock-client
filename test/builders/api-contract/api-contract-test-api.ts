@@ -94,6 +94,33 @@ export class ApiContractTestAPI {
     return this.run((url) => new HttpAuthService(url).login(player));
   }
 
+  async whenTheAppRenewsTheSession(): Promise<this> {
+    const player = ApiContractMother.aRegisteredPlayer();
+    this.interaction()
+      .uponReceiving('a session renewal with a valid token')
+      .withRequest({
+        method: 'POST',
+        path: `${API}/auth/refresh`,
+        headers: { Authorization: BEARER },
+      })
+      .willRespondWith({
+        status: 200,
+        headers: JSON_BODY,
+        body: {
+          accessToken: like(ApiContractMother.anExampleToken()),
+          expiresAt: datetime(ISO_INSTANT, ApiContractMother.anExpiry()),
+          user: {
+            id: uuid(ApiContractMother.anExampleUserId()),
+            username: like(player.username),
+            role: regex(/^(player|admin)$/, 'player'),
+          },
+        },
+      });
+    return this.run((url) =>
+      new HttpAuthService(url).renew(ApiContractMother.anExampleToken()),
+    );
+  }
+
   async whenTheAppPushesLinesProgress(): Promise<this> {
     const progress = ApiContractMother.aLinesProgress();
     this.interaction()
@@ -209,6 +236,17 @@ export class ApiContractTestAPI {
   thenItGetsASession(): this {
     expect(this.theOutcome()).toMatchObject({
       status: 'authenticated',
+      session: {
+        accessToken: ApiContractMother.anExampleToken(),
+        username: ApiContractMother.aRegisteredPlayer().username,
+      },
+    });
+    return this;
+  }
+
+  thenItGetsARenewedSession(): this {
+    expect(this.theOutcome()).toMatchObject({
+      status: 'renewed',
       session: {
         accessToken: ApiContractMother.anExampleToken(),
         username: ApiContractMother.aRegisteredPlayer().username,
