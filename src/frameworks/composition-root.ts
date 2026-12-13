@@ -109,7 +109,10 @@ import { LoadAudioSettingsUseCase } from '@application/use-cases/load-audio-sett
 import { UpdateAudioSettingsUseCase } from '@application/use-cases/update-audio-settings';
 import type { GameState } from '@domain/engine/game/game-state';
 import type { ILevelValidator } from '@domain/content/level-validator';
-import type { ListenerErrorHandler } from '@domain/engine/events/domain-event';
+import type {
+  DomainEvent,
+  ListenerErrorHandler,
+} from '@domain/engine/events/domain-event';
 import {
   type IGameSession,
   type IVariantFactory,
@@ -341,9 +344,10 @@ export interface GameCommandServices {
     TMove,
     TState extends GameState,
     TReason extends string,
+    TEvent extends DomainEvent,
   >(): CommandService<
-    ApplyMoveInput<TMove, TState, TReason>,
-    ApplyMoveOutput<TState, TReason>
+    ApplyMoveInput<TMove, TState, TReason, TEvent>,
+    ApplyMoveOutput<TState, TReason, TEvent>
   >;
   undoMove<TState extends GameState>(): CommandService<
     UndoMoveInput<TState>,
@@ -423,6 +427,11 @@ export interface VariantWiring {
    * `undefined`, the default board, when none is cached or it cannot be read.
    */
   readonly loadBoardRadius: (gameId: GameId) => Promise<number | undefined>;
+  /**
+   * The saved high score of a game, or `undefined` when it cannot be read;
+   * the presenter announces a new record against it during the game.
+   */
+  readonly loadHighScore: (gameId: GameId) => Promise<number | undefined>;
   /**
    * Builds the wrapped CU-01 service of one variant, over the factory the
    * variant registers: it checks the level and its lock, draws the seed
@@ -526,6 +535,7 @@ export function appVariants({
   commands,
   createBoardProjection,
   loadBoardRadius,
+  loadHighScore,
   startGame,
   audioPlayer,
   onListenerError,
@@ -539,7 +549,7 @@ export function appVariants({
   // Demos play with the move command but never log it: a looping demo
   // would flood the log.
   const linesDemoMove: LinesGameCommands<HexCoord>['apply'] = demoMove();
-  const mergeDemoMove: MergeGameCommands['apply'] = demoMove();
+  const mergeDemoMove: MergeGameCommands<HexCoord>['apply'] = demoMove();
   const fitDemoMove: FitGameCommands<HexCoord>['apply'] = demoMove();
   const sortDemoMove: SortGameCommands<HexCoord>['apply'] = demoMove();
   return [
@@ -551,6 +561,7 @@ export function appVariants({
           commands,
           audioPlayer,
           startGame(linesFactory),
+          () => loadHighScore(linesFactory.gameId),
         ),
         createProjection: createBoardProjection,
       }),
@@ -567,7 +578,12 @@ export function appVariants({
     {
       factory: mergeFactory,
       screen: mergeGameScreen({
-        start: startMergeWith(finishGame, commands, startGame(mergeFactory)),
+        start: startMergeWith(
+          finishGame,
+          commands,
+          startGame(mergeFactory),
+          () => loadHighScore(mergeFactory.gameId),
+        ),
         loadBoardRadius: () => loadBoardRadius(mergeFactory.gameId),
         createProjection: createBoardProjection,
       }),
@@ -655,6 +671,8 @@ export function startLinesWith(
   commands: GameCommandServices,
   audioPlayer: IAudioPlayer,
   startGame: StartGameService<LinesSession>,
+  loadHighScore: () => Promise<number | undefined> = () =>
+    Promise.resolve(undefined),
 ): () => Promise<Either<Error, LinesGamePresenter<HexCoord>>> {
   const linesCommands: LinesGameCommands<HexCoord> = {
     apply: commands.applyMove(),
@@ -662,6 +680,7 @@ export function startLinesWith(
   };
   return async () => {
     const started = await startGame.execute({});
+    const highScore = started.isRight() ? await loadHighScore() : undefined;
     return started.map(
       ({ engine }) =>
         new LinesGamePresenter(
@@ -669,6 +688,7 @@ export function startLinesWith(
           finishGame,
           linesCommands,
           GAME_CLOCK,
+          highScore ?? null,
         ),
     );
   };
@@ -683,19 +703,28 @@ export function startMergeWith(
   finishGame: VariantWiring['finishGame'],
   commands: GameCommandServices,
   startGame: StartGameService<MergeSession, MergeStartOptions>,
+  loadHighScore: () => Promise<number | undefined> = () =>
+    Promise.resolve(undefined),
 ): (
   options: MergeStartOptions,
 ) => Promise<Either<Error, MergeGamePresenter<HexCoord>>> {
-  const mergeCommands: MergeGameCommands = {
+  const mergeCommands: MergeGameCommands<HexCoord> = {
     apply: commands.applyMove(),
     pause: commands.pauseGame(),
     undo: commands.undoMove(),
   };
   return async (options) => {
     const started = await startGame.execute({ options });
+    const highScore = started.isRight() ? await loadHighScore() : undefined;
     return started.map(
       ({ engine }) =>
-        new MergeGamePresenter(engine, finishGame, mergeCommands, GAME_CLOCK),
+        new MergeGamePresenter(
+          engine,
+          finishGame,
+          mergeCommands,
+          GAME_CLOCK,
+          highScore ?? null,
+        ),
     );
   };
 }
@@ -774,12 +803,13 @@ function demoMove<
   TMove,
   TState extends GameState,
   TReason extends string,
+  TEvent extends DomainEvent,
 >(): CommandService<
-  ApplyMoveInput<TMove, TState, TReason>,
-  ApplyMoveOutput<TState, TReason>
+  ApplyMoveInput<TMove, TState, TReason, TEvent>,
+  ApplyMoveOutput<TState, TReason, TEvent>
 > {
   return new ExceptionHandlingCommandServiceDecorator(
-    new ApplyMoveUseCase<TMove, TState, TReason>(),
+    new ApplyMoveUseCase<TMove, TState, TReason, TEvent>(),
   );
 }
 
@@ -1005,6 +1035,11 @@ export function createAppServices(
   );
   const onListenerError = logListenerError(logger);
   // Each variant registers its factory and its screen together (#241).
+  const loadHighScore = async (gameId: GameId) =>
+    (await loadSummary.execute({ gameIds: [gameId] })).fold(
+      () => undefined,
+      ([summary]) => summary?.highScore,
+    );
   const registrations = (deps.variants ?? appVariants)({
     finishGame,
     commands,
@@ -1038,6 +1073,7 @@ export function createAppServices(
         (radius) => radius,
       );
     },
+    loadHighScore,
     audioPlayer,
     onListenerError,
   });
@@ -1095,11 +1131,7 @@ export function createAppServices(
   return {
     mainMenu,
     gameResult,
-    loadHighScore: async (gameId) =>
-      (await loadSummary.execute({ gameIds: [gameId] })).fold(
-        () => undefined,
-        ([summary]) => summary?.highScore,
-      ),
+    loadHighScore,
     audioPlayer,
     account,
     leaderboard,

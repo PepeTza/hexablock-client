@@ -1,4 +1,7 @@
-import { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines-game-presenter';
+import {
+  LinesGamePresenter,
+  type LinesPlacement,
+} from '@adapters/presentation/hexa-lines/lines-game-presenter';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import { HexCoord } from '@domain/engine/hex/hex-coord';
 
@@ -33,7 +36,6 @@ interface Preview {
 interface LinesScreen extends FinishingPresenter {
   readonly score: number;
   readonly streak: number;
-  readonly lastClear: number;
   /** The game's state and board objects, to tell whether they changed. */
   readonly identity: readonly unknown[];
   readonly delivered: number;
@@ -42,7 +44,7 @@ interface LinesScreen extends FinishingPresenter {
   occupied(target: LinesTarget): boolean;
   placedSlot(target: LinesTarget): number | undefined;
   preview(slot: number, target: LinesTarget): Preview;
-  place(slot: number, target: LinesTarget): boolean;
+  place(slot: number, target: LinesTarget): LinesPlacement | null;
   /** Places the first piece that fits anywhere; `false` when none does. */
   placeAnyFittingPiece(): boolean;
 }
@@ -68,7 +70,8 @@ const TRAY_SLOTS = 3;
  */
 export class LinesPresenterTestAPI extends GamePresenterTestAPI<LinesScreen> {
   private setup: Setup = { kind: 'monominoes' };
-  private readonly answers: boolean[] = [];
+  private highScore: number | null = null;
+  private readonly placements: (LinesPlacement | null)[] = [];
   private readonly previews: Preview[] = [];
   private identityBefore: readonly unknown[] | undefined;
 
@@ -90,6 +93,12 @@ export class LinesPresenterTestAPI extends GamePresenterTestAPI<LinesScreen> {
     return this;
   }
 
+  /** The high score saved before this game started. */
+  givenTheSavedHighScoreIs(highScore: number): this {
+    this.highScore = highScore;
+    return this;
+  }
+
   // WHEN
   /** The player drags the slot's piece over `target` without dropping it. */
   whenPreviewing(slot: number, target: LinesTarget): this {
@@ -102,7 +111,7 @@ export class LinesPresenterTestAPI extends GamePresenterTestAPI<LinesScreen> {
   /** Places the piece and the screen finishes showing the move (RN-06). */
   whenPlacing(slot: number, target: LinesTarget): this {
     return this.played((presenter) => {
-      this.answers.push(presenter.place(slot, target));
+      this.placements.push(presenter.place(slot, target));
       presenter.resolutionDone();
     });
   }
@@ -113,7 +122,7 @@ export class LinesPresenterTestAPI extends GamePresenterTestAPI<LinesScreen> {
     target: LinesTarget,
   ): this {
     return this.played((presenter) =>
-      this.answers.push(presenter.place(slot, target)),
+      this.placements.push(presenter.place(slot, target)),
     );
   }
 
@@ -126,9 +135,28 @@ export class LinesPresenterTestAPI extends GamePresenterTestAPI<LinesScreen> {
   }
 
   // THEN
+  /** Whether each placement was applied, in order. */
   thenTheAnswersWere(...answers: boolean[]): this {
     this.presenter();
-    expect(this.answers).toEqual(answers);
+    expect(this.placements.map((placement) => placement !== null)).toEqual(
+      answers,
+    );
+    return this;
+  }
+
+  /** What the last placement returned to the screen. */
+  thenTheLastPlacementWas(expected: Partial<LinesPlacement>): this {
+    this.presenter();
+    expect(this.placements.at(-1)).toEqual(expect.objectContaining(expected));
+    return this;
+  }
+
+  /** Which placements announced a new record, in order. */
+  thenTheRecordWasAnnouncedOn(...announced: boolean[]): this {
+    this.presenter();
+    expect(this.placements.map((placement) => placement?.newRecord)).toEqual(
+      announced,
+    );
     return this;
   }
 
@@ -169,15 +197,9 @@ export class LinesPresenterTestAPI extends GamePresenterTestAPI<LinesScreen> {
     return this;
   }
 
-  thenTheCountersAre(counters: {
-    score?: number;
-    streak?: number;
-    lastClear?: number;
-  }): this {
-    const { score, streak, lastClear } = this.presenter();
-    expect({ score, streak, lastClear }).toEqual(
-      expect.objectContaining(counters),
-    );
+  thenTheCountersAre(counters: { score?: number; streak?: number }): this {
+    const { score, streak } = this.presenter();
+    expect({ score, streak }).toEqual(expect.objectContaining(counters));
     return this;
   }
 
@@ -211,6 +233,7 @@ export class LinesPresenterTestAPI extends GamePresenterTestAPI<LinesScreen> {
       this.finishGame,
       { apply: this.applyMove(), pause: this.pauseGame() },
       this.clock,
+      this.highScore,
     );
     let delivered = 0;
     game.subscribe(() => delivered++);
@@ -239,9 +262,6 @@ export class LinesPresenterTestAPI extends GamePresenterTestAPI<LinesScreen> {
       get streak() {
         return presenter.view.streak;
       },
-      get lastClear() {
-        return presenter.lastClear;
-      },
       get identity() {
         return [game.state, game.board];
       },
@@ -269,7 +289,7 @@ export class LinesPresenterTestAPI extends GamePresenterTestAPI<LinesScreen> {
         if (fit === null) return false;
         const placed = presenter.place(fit.slot, fit.cell);
         presenter.resolutionDone();
-        return placed;
+        return placed !== null;
       },
     };
   }
