@@ -54,6 +54,7 @@ describe('type guards', () => {
       // Then
       api.thenEveryValueIsAccepted();
     });
+
     it('should_accept_when_value_is_a_plain_object_from_another_realm', () => {
       // Given
       const api = new TypeGuardsTestAPI().givenValues(
