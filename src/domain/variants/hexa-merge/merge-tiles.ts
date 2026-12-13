@@ -33,6 +33,21 @@ export interface TileMerged<
 }
 
 /**
+ * Observer event: where `tile` (its value before merging) went in a slide.
+ * Emitted for every tile on the board, also when `from` equals `to`, so the
+ * UI can draw the whole board while it animates the move.
+ */
+export interface TileMoved<
+  TCoord extends ICoord,
+  TCell extends IMergeable<TCell>,
+> extends DomainEvent {
+  readonly type: 'TileMoved';
+  readonly from: TCoord;
+  readonly to: TCoord;
+  readonly tile: TCell;
+}
+
+/**
  * Merges compatible tiles that collide along `direction` (RN-27) and packs
  * every line against the target edge, returning the merges with the cell
  * where each new tile ends.

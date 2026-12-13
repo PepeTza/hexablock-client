@@ -401,6 +401,30 @@ describe.each(['hexagonal', 'square'] as const)(
       });
     });
 
+    describe('tile movement', () => {
+      it('should_report_where_each_tile_ends_when_tiles_slide_and_merge', () => {
+        // Given
+        api.givenTheLine(2, 2, null, 4);
+
+        // When
+        api.whenSlidingTowardsTheFarEnd();
+
+        // Then: the 4 stays; both 2s travel to the cell where they merge.
+        api.thenTheLineEndsWith(4, 4).thenTheTilesMoved([3, 3], [1, 2], [0, 2]);
+      });
+
+      it('should_report_a_tile_in_place_when_it_does_not_move', () => {
+        // Given
+        api.givenTheLine(2, null, null, 4);
+
+        // When
+        api.whenSlidingTowardsTheFarEnd();
+
+        // Then: the 4 already sits at the far end and is reported where it is.
+        api.thenTheTilesMoved([3, 3], [0, 2]);
+      });
+    });
+
     describe('target tile', () => {
       it('should_announce_the_target_when_the_target_tile_is_formed', () => {
         // Given
