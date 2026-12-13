@@ -35,6 +35,20 @@ describe('SkiaPolygonCanvas Arcilla bevel and polygon helpers', () => {
     expect(shifted[0]).toEqual({ x: 45, y: 58 });
   });
 
+  it('should_preserve_inset_vertices_when_scaling_and_shifting_in_one_pass', () => {
+    const corners = new HexBoardProjection({ x: 13, y: 28 }, 17).cornersOf(
+      HexCoord.ORIGIN,
+    );
+    const center = polygonCentroid(corners);
+    const expected = offsetPolygon(
+      scalePolygon(corners, 0.825, center),
+      0,
+      0.765,
+    );
+
+    expect(scalePolygon(corners, 0.825, center, 0.765)).toEqual(expected);
+  });
+
   it('should_emit_quad_curves_when_rounding_any_polygon_corners', () => {
     // Arrange
     const hex = new HexBoardProjection({ x: 0, y: 0 }, 20).cornersOf(

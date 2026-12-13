@@ -2699,3 +2699,6 @@ Codex grouped each Sort transfer on a bounded Skia canvas and moved Lines clear 
 
 ### 2026-12-13 — Board geometry and Sort pause (Codex)
 Codex added geometry and map comparison tests, reused board geometry across all four games and separated the Sort highlight. A Chromium pause test exposed late sounds during cascades. An Android Expo Go run exposed a missing initial board, prompting a redraw after the opening transition. Matched median P95 stayed at 22 ms in Sort and 23 ms in Lines. The 100-cycle test used the previous release. New release and real Safari verification remain pending.
+
+### 2026-12-13 — Polygon construction (Codex)
+Codex added an inset equivalence test and reduced transient geometry allocations. In ten matched warm Sort openings per version on an Infinix X6855 in Expo Go, median layer preparation fell from 3.13 to 2.28 ms. Median frame P95 went from 42 to 43 ms. No improvement in overall opening smoothness was established.

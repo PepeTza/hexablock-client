@@ -68,9 +68,11 @@ export function polygonCentroid(corners: readonly BoardPoint[]): BoardPoint {
 }
 
 /** Average radial distance from centroid to polygon corners. */
-export function polygonRadius(corners: readonly BoardPoint[]): number {
+export function polygonRadius(
+  corners: readonly BoardPoint[],
+  center = polygonCentroid(corners),
+): number {
   if (corners.length === 0) return 0;
-  const center = polygonCentroid(corners);
   let total = 0;
   for (const { x, y } of corners) {
     total += Math.hypot(x - center.x, y - center.y);
@@ -83,10 +85,11 @@ export function scalePolygon(
   corners: readonly BoardPoint[],
   scale: number,
   center: BoardPoint = polygonCentroid(corners),
+  offsetY = 0,
 ): readonly BoardPoint[] {
   return corners.map(({ x, y }) => ({
     x: center.x + (x - center.x) * scale,
-    y: center.y + (y - center.y) * scale,
+    y: center.y + (y - center.y) * scale + offsetY,
   }));
 }
 
@@ -97,10 +100,6 @@ export function offsetPolygon(
   dy: number,
 ): readonly BoardPoint[] {
   return corners.map(({ x, y }) => ({ x: x + dx, y: y + dy }));
-}
-
-function lerpPoint(a: BoardPoint, b: BoardPoint, t: number): BoardPoint {
-  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
 }
 
 /** Appends a closed straight or corner-rounded polygon path for any N-gon. */
@@ -123,16 +122,20 @@ export function appendRoundedPolygon(
     return;
   }
 
-  const start = lerpPoint(corners[count - 1] ?? first, first, 1 - t);
-  builder.moveTo(start.x, start.y);
+  const last = corners[count - 1] ?? first;
+  const remaining = 1 - t;
+  builder.moveTo(
+    last.x + (first.x - last.x) * remaining,
+    last.y + (first.y - last.y) * remaining,
+  );
   for (let i = 0; i < count; i += 1) {
     const curr = corners[i];
     const next = corners[(i + 1) % count];
     if (curr === undefined || next === undefined) continue;
-    const afterCorner = lerpPoint(curr, next, t);
-    const beforeNext = lerpPoint(curr, next, 1 - t);
-    builder.quadTo(curr.x, curr.y, afterCorner.x, afterCorner.y);
-    builder.lineTo(beforeNext.x, beforeNext.y);
+    const dx = next.x - curr.x;
+    const dy = next.y - curr.y;
+    builder.quadTo(curr.x, curr.y, curr.x + dx * t, curr.y + dy * t);
+    builder.lineTo(curr.x + dx * remaining, curr.y + dy * remaining);
   }
   builder.close();
 }
@@ -145,7 +148,7 @@ export function appendSymbolPath(
 ): void {
   if (corners.length < 3) return;
   const c = polygonCentroid(corners);
-  const r = polygonRadius(corners) * 0.4;
+  const r = polygonRadius(corners, c) * 0.4;
   if (r <= 0.5) return;
 
   switch (symbol) {
@@ -256,9 +259,9 @@ export function expandPolygonPrimitives(
     return [{ color: cell.color, corners: cell.corners, cutback }];
   }
 
-  const radius = polygonRadius(cell.corners);
+  const center = polygonCentroid(cell.corners);
+  const radius = polygonRadius(cell.corners, center);
   if (kind === 'recess') {
-    const center = polygonCentroid(cell.corners);
     return [
       {
         color: cell.edgeColor ?? ARCILLA_COLORS.cellEdge,
@@ -272,20 +275,12 @@ export function expandPolygonPrimitives(
       },
       {
         color: cell.insetUpperColor ?? ARCILLA_COLORS.cellInsetUpper,
-        corners: offsetPolygon(
-          scalePolygon(cell.corners, 0.87, center),
-          0,
-          radius * 0.015,
-        ),
+        corners: scalePolygon(cell.corners, 0.87, center, radius * 0.015),
         cutback,
       },
       {
         color: cell.color,
-        corners: offsetPolygon(
-          scalePolygon(cell.corners, 0.825, center),
-          0,
-          radius * 0.045,
-        ),
+        corners: scalePolygon(cell.corners, 0.825, center, radius * 0.045),
         cutback,
       },
     ];
@@ -293,7 +288,6 @@ export function expandPolygonPrimitives(
 
   const sideDepth =
     cell.sideDepth ?? radius * (ARCILLA_GEOMETRY.tileSideDepth + 0.045);
-  const center = polygonCentroid(cell.corners);
   const primitives: PrimitiveShape[] = [];
   if (cell.sideColor !== undefined && sideDepth > 0) {
     primitives.push({
@@ -321,11 +315,7 @@ export function expandPolygonPrimitives(
     });
     primitives.push({
       color: cell.color,
-      corners: offsetPolygon(
-        scalePolygon(topCorners, 0.945, center),
-        0,
-        radius * 0.038,
-      ),
+      corners: scalePolygon(topCorners, 0.945, center, radius * 0.038),
       cutback,
     });
   } else {
