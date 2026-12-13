@@ -88,6 +88,16 @@ export class DemoReplayTestAPI {
     return this;
   }
 
+  /** The whole script, then one step more, which starts the demo again. */
+  whenTheDemoPlaysPastItsLastMove(): this {
+    return this.whenTheDemoPlays(DEMO_CELLS.length + 1);
+  }
+
+  /** The whole script, the step that starts it again, and one step more. */
+  whenTheDemoStepsOnceAfterStartingAgain(): this {
+    return this.whenTheDemoPlays(DEMO_CELLS.length + 2);
+  }
+
   /** Two fresh demos are played through, one after the other. */
   whenTheDemoIsPlayedThroughTwice(): this {
     this.runs = [playThrough(this.demo()), playThrough(this.demo())];
@@ -96,6 +106,7 @@ export class DemoReplayTestAPI {
 
   /** Six corners around each centre, at cell size 1: the 3rd straight down. */
   thenEveryCellHasItsCorners(): this {
+    expect(this.shown().length).toBeGreaterThanOrEqual(DEMO_CELLS.length);
     for (const { center, corners } of this.shown()) {
       expect(corners).toHaveLength(6);
       expect(corners[2]?.x).toBeCloseTo(center.x);
@@ -106,6 +117,9 @@ export class DemoReplayTestAPI {
 
   /** The board shows the first `count` cells of the script filled, no more. */
   thenTheBoardShowsTheFirstMoves(count: number): this {
+    expect(this.shown().map(({ key }) => key)).toEqual(
+      expect.arrayContaining(DEMO_CELLS.map((coord) => coord.key())),
+    );
     const filled = new Set(
       DEMO_CELLS.slice(0, count).map((coord) => coord.key()),
     );

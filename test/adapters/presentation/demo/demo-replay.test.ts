@@ -41,7 +41,7 @@ describe('DemoReplay', () => {
     // Given: a demo of three moves.
 
     // When
-    api.whenTheDemoPlays(4);
+    api.whenTheDemoPlaysPastItsLastMove();
 
     // Then: a loop.
     api.thenTheLastStepStartsAgain().thenTheBoardShowsTheFirstMoves(0);
@@ -50,8 +50,8 @@ describe('DemoReplay', () => {
   it('should_play_the_first_move_again_when_the_demo_steps_after_starting_again', () => {
     // Given: a demo of three moves.
 
-    // When: the three moves, the restart and one step more.
-    api.whenTheDemoPlays(5);
+    // When
+    api.whenTheDemoStepsOnceAfterStartingAgain();
 
     // Then
     api.thenTheBoardShowsTheFirstMoves(1);

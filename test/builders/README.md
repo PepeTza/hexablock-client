@@ -29,7 +29,7 @@ Every test is built from three levels, each with one responsibility:
 | [`auth-session/`](./auth-session/) | `WebAuthSessionTestAPI` | `AuthSessionMother` | `test/frameworks/web-auth-session-store.test.ts`, `account/`, `leaderboard/`, `score-submission/`, `progress-sync/`, `outbox-queues/`, `http-api/` |
 | [`authorization/`](./authorization/) | `AuthorizationTestAPI` (fake `RecordingCommandService`) | — | `test/application/aspects/authorization-decorator.test.ts` |
 | [`board/`](./board/) | `BoardTestAPI` | `BoardMother` (3D cube geometry in `cube-geometry.ts`; two-cell line geometry shared by Lines and Fit in `two-cell-geometry.ts`; 3 x 3 square grid for Sort in `square-grid-geometry.ts`) | `test/domain/engine/board/board.test.ts` |
-| [`board-drawing/`](./board-drawing/) | `BoardLayoutTestAPI`, `ChipTowerTestAPI`, `HexBoardProjectionTestAPI`, `HexSwipeTestAPI` (helpers only the UI calls; see below) | `ScreenMother` | `test/adapters/presentation/board/*.test.ts`, `test/adapters/presentation/hexa-merge/hex-swipe-direction.test.ts` |
+| [`board-drawing/`](./board-drawing/) | `BoardLayoutTestAPI`, `ChipTowerTestAPI`, `HexBoardProjectionTestAPI`, `HexSwipeTestAPI` (board drawing helpers that no presenter calls; see below) | `ScreenMother` | `test/adapters/presentation/board/*.test.ts`, `test/adapters/presentation/hexa-merge/hex-swipe-direction.test.ts` |
 | [`caching/`](./caching/) | `CachingTestAPI` (fake `SequenceCommandService`) | — | `test/application/aspects/caching-decorator.test.ts` |
 | [`coalescing/`](./coalescing/) | `CoalescingTestAPI` (fake `GatedCommandService`) | — | `test/application/aspects/coalescing-decorator.test.ts` |
 | [`demo-replay/`](./demo-replay/) | `DemoReplayTestAPI` (and `playThrough`, which plays a whole demo) | `GameSessionMother` from `game-session/` | `test/adapters/presentation/demo/demo-replay.test.ts` |
@@ -100,11 +100,13 @@ Act / Assert comments. Its `@ts-expect-error` guards that a
 `CommandService` takes only two generics (D-23), and `npm run typecheck`,
 not Jest, is what checks it.
 
-The presentation helpers that only the UI calls (`fitBoard`,
-`chipTowerLayers`, `HexBoardProjection`, `resolveHexSwipeDirection`) are
-another exception: no presenter goes through them and UI components have
-no tests, so each keeps its own three-level suite in `board-drawing/`
-instead of being tested through a presenter.
+The board drawing helpers are another exception. `fitBoard`,
+`chipTowerLayers` and `resolveHexSwipeDirection` are called only by UI
+components, and `HexBoardProjection` is wired by the composition root only
+for the screens and the menu demo: no use case or presenter goes through
+them for game logic, and UI components have no tests. So each keeps its
+own three-level suite in `board-drawing/` instead of being tested through
+a presenter.
 
 The SQLite adapter suites check a refusal by the text of its message
 (`thenItFailsNaming` in `local-database/`): the adapters throw plain
@@ -137,7 +139,7 @@ write new use case tests with `audio-settings/` and `language/`.
 `game-session-test-builder.ts` only re-exports `FakeClock`,
 `FakeAppActivity` and `RecordingFinishGame` from `fakes/` for the presenter
 and `composition-root.test.ts` tests, and `demo-test-builder.ts` only
-re-exports `playThrough` from `demo-replay/` for the latter; those
+re-exports `playThrough` from `demo-replay/` for `composition-root.test.ts`; those
 migrations remove both.
 
 `auth-test-builder.ts`, `logout-test-builder.ts`, `score-test-builder.ts`
