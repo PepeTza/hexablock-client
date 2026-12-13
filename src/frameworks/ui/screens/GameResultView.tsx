@@ -66,7 +66,7 @@ function VictoryStars({
       }, 0);
       return () => clearTimeout(timer);
     }
-    const delays = [500, 800, 1120];
+    const delays = ARCILLA_MOTION.starRevealDelaysMs;
     const timers = delays.slice(0, earnedStars).map((delay, index) =>
       setTimeout(() => {
         setRevealed(index + 1);
@@ -171,11 +171,14 @@ function ResultScore({
     const timer = setInterval(() => {
       const progress = Math.min(
         1,
-        Math.max(0, performance.now() - started - 280) / 1250,
+        Math.max(
+          0,
+          performance.now() - started - ARCILLA_MOTION.resultScoreDelayMs,
+        ) / ARCILLA_MOTION.resultScoreCountUpMs,
       );
       setDisplay(Math.round(score * (1 - (1 - progress) ** 3)));
       if (progress === 1) clearInterval(timer);
-    }, 32);
+    }, ARCILLA_MOTION.resultScoreTickMs);
     return () => clearInterval(timer);
   }, [animate, score]);
   return (
