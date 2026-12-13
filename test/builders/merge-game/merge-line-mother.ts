@@ -25,10 +25,10 @@ import type { SlideMove } from '@domain/variants/hexa-merge/slide-tiles';
 import { Tile } from '@domain/variants/hexa-merge/tile';
 
 import {
-  LineSquareGeometry,
-  SQUARE_RIGHT,
-  SquareCoord,
-} from '../square-geometry';
+  GridCoord,
+  SQUARE_EAST,
+  SquareGridGeometry,
+} from '../board/square-grid-geometry';
 import { LetterTile } from './letter-tile';
 
 export type LineGeometry = 'hexagonal' | 'square';
@@ -73,7 +73,7 @@ export interface MergeLine<
 /** Either geometry, told apart by `geometry`. */
 export type AnyMergeLine<TCell extends IMergeable<TCell>, TTarget> =
   | MergeLine<HexCoord, TCell, TTarget, 'hexagonal'>
-  | MergeLine<SquareCoord, TCell, TTarget, 'square'>;
+  | MergeLine<GridCoord, TCell, TTarget, 'square'>;
 
 interface LineBoard<TCoord extends ICoord, TName extends LineGeometry> {
   readonly name: TName;
@@ -102,8 +102,8 @@ const SEED = 7;
 
 /**
  * Object Mother (test data): Hexa Merge rules on a straight line of cells, in
- * the hexagonal geometry (a row towards EAST) or a square one (towards
- * RIGHT). The same rules on both prove they depend on `IBoardGeometry` and on
+ * the hexagonal geometry (a row towards EAST) or a row of the square grid
+ * (towards its EAST). The same rules on both prove they depend on `IBoardGeometry` and on
  * the `IMergeable` bound only (RNF-01, RNF-14), with numbers or letters.
  * `aNumberLine` is the neutral actor: two 2s at the near end of four cells.
  * `build` is generic over the coordinate and the cell type and refuses more
@@ -123,7 +123,7 @@ export class MergeLineMother {
       ? MergeLineMother.build(squareLine(length), {
           cells: tiles,
           seed: SEED,
-          scoring: new MergeScoringPolicy<SquareCoord>(),
+          scoring: new MergeScoringPolicy<GridCoord>(),
           spawn,
           target,
         })
@@ -221,11 +221,11 @@ function hexRow(length: number): LineBoard<HexCoord, 'hexagonal'> {
   };
 }
 
-function squareLine(length: number): LineBoard<SquareCoord, 'square'> {
+function squareLine(length: number): LineBoard<GridCoord, 'square'> {
   return {
     name: 'square',
-    geometry: new LineSquareGeometry(),
-    cells: Array.from({ length }, (_, x) => new SquareCoord(x, 0)),
-    towardsTheFarEnd: SQUARE_RIGHT,
+    geometry: new SquareGridGeometry(),
+    cells: Array.from({ length }, (_, x) => new GridCoord(x, 0)),
+    towardsTheFarEnd: SQUARE_EAST,
   };
 }

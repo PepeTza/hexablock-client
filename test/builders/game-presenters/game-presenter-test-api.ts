@@ -1,0 +1,197 @@
+import type { Either } from '@application/common/either';
+import type { FinishGameOutput } from '@application/use-cases/finish-game';
+import type { GameSessionControls } from '@adapters/presentation/game-session/game-session-controls';
+import type { MoveRejectionReason } from '@domain/engine/game/session-states';
+import type { FinishedGameSummary } from '@domain/progress/progress-model';
+import type { Language } from '@domain/settings/language';
+import { LanguageTexts } from '@adapters/presentation/i18n/text-source';
+
+import { FakeClock } from '../fakes/fake-clock';
+import { RecordingFinishGame } from '../fakes/recording-finish-game';
+
+type Finishing = Promise<Either<Error, FinishGameOutput>> | null;
+
+/** What every game presenter offers to end its game (CU-06, CU-07). */
+export interface FinishingPresenter {
+  readonly controls: GameSessionControls;
+  finishIfOver(): Finishing;
+}
+
+/** A presenter that also turns a rejected move into text (RNF-09). */
+export interface TranslatingPresenter<
+  TReason extends string,
+> extends FinishingPresenter {
+  rejectionMessage(reason: MoveRejectionReason<TReason>): string;
+}
+
+/**
+ * Testing API base of the game presenters: what they share. The subclass's
+ * `given` records the game; the first `when` starts it through `start`
+ * (from the variant's Object Mother, with a `FakeClock` and a
+ * `RecordingFinishGame` fake) and every `when` after it plays on the same
+ * presenter; `then` reads the presenter, which must have started.
+ */
+export abstract class GamePresenterTestAPI<
+  TPresenter extends FinishingPresenter,
+> {
+  protected readonly clock = new FakeClock();
+  protected readonly finishGame = new RecordingFinishGame();
+  private paused = false;
+  private current: TPresenter | undefined;
+  private readonly finishes: Finishing[] = [];
+
+  // GIVEN
+  givenTheGameIsPaused(): this {
+    this.paused = true;
+    return this;
+  }
+
+  // WHEN
+  /** Starts the game, so the `then` can read what it shows first. */
+  whenTheGameStarts(): this {
+    return this.played(() => undefined);
+  }
+
+  /** Time passes on a started game. */
+  whenTimePasses(ms: number): this {
+    return this.played(() => this.clock.advance(ms));
+  }
+
+  whenThePlayerPauses(): this {
+    return this.played((presenter) => presenter.controls.pause());
+  }
+
+  whenThePlayerResumes(): this {
+    return this.played((presenter) => presenter.controls.resume());
+  }
+
+  /** The screen asks the game to finish, as it does after every move. */
+  whenTheGameIsAskedToFinish(): this {
+    return this.played((presenter) =>
+      this.finishes.push(presenter.finishIfOver()),
+    );
+  }
+
+  whenThePlayerQuitsFromPause(): this {
+    return this.played((presenter) => {
+      presenter.controls.pause();
+      this.finishes.push(presenter.controls.quit());
+    });
+  }
+
+  // THEN
+  /** The first time the game was asked to finish, it was not over yet. */
+  thenTheGameWasNotOverWhenFirstAsked(): this {
+    expect(this.finishes.length).toBeGreaterThan(0);
+    expect(this.finishes[0]).toBeNull();
+    return this;
+  }
+
+  /** Every ask after the game ended got the same, single finish. */
+  thenEveryLaterAskGetsTheSameFinish(): this {
+    const later = this.finishes.filter((finishing) => finishing !== null);
+    expect(later.length).toBeGreaterThan(1);
+    later.forEach((finishing) => expect(finishing).toBe(later[0]));
+    return this;
+  }
+
+  /** The game was finished exactly once, with this summary. */
+  thenTheGameFinishedOnceAs(summary: Partial<FinishedGameSummary>): this {
+    this.presenter();
+    expect(this.finishGame.finished).toEqual([
+      expect.objectContaining(summary),
+    ]);
+    return this;
+  }
+
+  thenNothingFinished(): this {
+    this.presenter();
+    expect(this.finishGame.finished).toEqual([]);
+    return this;
+  }
+
+  /** Builds the game and its presenter from what the `given` recorded. */
+  protected abstract start(): TPresenter;
+
+  /** Runs `act` on the presenter, starting the game the first time. */
+  protected played(act: (presenter: TPresenter) => unknown): this {
+    if (this.current === undefined) {
+      this.current = this.start();
+      if (this.paused) this.current.controls.pause();
+    }
+    act(this.current);
+    return this;
+  }
+
+  /** The presenter a `when` started; a `then` without a `when` fails. */
+  protected presenter(): TPresenter {
+    expect(this.current).toBeDefined();
+    if (this.current === undefined) throw new Error('No game was started');
+    return this.current;
+  }
+}
+
+/**
+ * Testing API base of the presenters that explain a rejected move (Fit and
+ * Sort): the subclass records the last rejection; `when` can switch the
+ * texts to Spanish or translate a reason; `then` checks both languages.
+ */
+export abstract class TranslatingPresenterTestAPI<
+  TReason extends string,
+  TPresenter extends TranslatingPresenter<TReason>,
+> extends GamePresenterTestAPI<TPresenter> {
+  protected readonly texts = new LanguageTexts('en');
+  private rejection: MoveRejectionReason<TReason> | null | undefined;
+  private readonly messages = new Map<Language, string>();
+
+  // WHEN
+  /** Reads the last rejection in English, then in Spanish. */
+  whenTheRejectionIsReadInBothLanguages(): this {
+    return this.played((presenter) => {
+      if (this.rejection === undefined || this.rejection === null) return;
+      this.readInBothLanguages(presenter, this.rejection);
+    });
+  }
+
+  /** Translates a reason the session can give, in both languages. */
+  whenTheReasonIsTranslated(reason: MoveRejectionReason<TReason>): this {
+    return this.played((presenter) =>
+      this.readInBothLanguages(presenter, reason),
+    );
+  }
+
+  // THEN
+  thenTheMoveIsRefusedWith(reason: MoveRejectionReason<TReason>): this {
+    expect(this.rejection).toBe(reason);
+    return this;
+  }
+
+  /** The last move was accepted. */
+  thenTheMoveIsAccepted(): this {
+    expect(this.rejection).toBeNull();
+    return this;
+  }
+
+  /** The text in each language; Spanish is a translation, not a copy. */
+  thenItReads(english: string, spanish: string): this {
+    expect(this.messages.get('en')).toBe(english);
+    expect(this.messages.get('es')).toBe(spanish);
+    expect(spanish).not.toBe(english);
+    return this;
+  }
+
+  /** The subclass records each move's result: a reason, or `null`. */
+  protected rejected(reason: MoveRejectionReason<TReason> | null): void {
+    this.rejection = reason;
+  }
+
+  private readInBothLanguages(
+    presenter: TPresenter,
+    reason: MoveRejectionReason<TReason>,
+  ): void {
+    this.texts.use('en');
+    this.messages.set('en', presenter.rejectionMessage(reason));
+    this.texts.use('es');
+    this.messages.set('es', presenter.rejectionMessage(reason));
+  }
+}
