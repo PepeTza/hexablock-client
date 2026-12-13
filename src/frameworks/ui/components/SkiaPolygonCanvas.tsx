@@ -6,7 +6,7 @@ import {
   Skia,
   type SkPath,
 } from '@shopify/react-native-skia';
-import { useEffect, useMemo, useRef } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { StyleSheet } from 'react-native';
 import {
   Easing,
@@ -449,6 +449,7 @@ function RotatingTrayGroup({
 }
 
 export interface SkiaPolygonCanvasProps {
+  readonly children?: ReactNode;
   readonly width: number;
   readonly height: number;
   readonly cells: readonly SkiaPolygonCell[];
@@ -534,6 +535,7 @@ function FloatingPolygonGroup({
  * optionally draws a floating piece translated on the Reanimated UI thread.
  */
 export function SkiaPolygonCanvas({
+  children,
   width,
   height,
   cells,
@@ -610,6 +612,7 @@ export function SkiaPolygonCanvas({
           startOffset={dragStartOffset}
         />
       ) : null}
+      {children}
     </Canvas>
   );
 }

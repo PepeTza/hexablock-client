@@ -2693,3 +2693,6 @@ Codex measured Android frame and memory counters, staged native audio effects, c
 
 ### 2026-12-12 — Sort drag profiling (Codex)
 Codex used a fixed seed in temporary Expo Go builds to compare identical stacks, grouped disjoint board recesses and added an ordering regression test. The earlier APK spike was not reproduced in Expo Go. Placement timing remained mixed.
+
+### 2026-12-12 — Sort flights and Lines clears (Codex)
+Codex grouped each Sort transfer on a bounded Skia canvas and moved Lines clear effects into the board canvas. Tests cover tower offsets, arc bounds and the shared clear delay observed in the original build. In local Chromium with seed 320, extra canvases fell from three to one for Sort and five to zero for Lines. Median P95 frame intervals did not improve in three DPR 2 trials. On an Infinix X6855, five matched Expo Go trials per version showed median P95 values of 28 to 22 ms for Lines and 22 to 21 ms for Sort. Video review prompted starting the Lines clock after board commit to preserve the initial growth. Release APK and Safari remain unverified.

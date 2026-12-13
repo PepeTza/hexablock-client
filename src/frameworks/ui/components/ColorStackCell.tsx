@@ -8,11 +8,7 @@ import {
   arcillaTileAt,
 } from '../theme/arcilla-theme';
 import { BOARD_COLORS } from '../theme/board-colors';
-import {
-  SkiaPolygonCanvas,
-  type SkiaPolygonCell,
-  scalePolygon,
-} from './SkiaPolygonCanvas';
+import { type SkiaPolygonCell, scalePolygon } from './SkiaPolygonCanvas';
 
 /** Scale 1 draws the visible base size; chip scales are relative to it. */
 export type StackCornersAt = (
@@ -242,48 +238,6 @@ export function StackCountLabel({
           {count}
         </Text>
       </View>
-    </View>
-  );
-}
-
-/**
- * Chips drawn as a Skia tower of tiles around `point` (used when chips
- * fly between stacks during a cascade, `#229`, `#249`).
- */
-export function ChipStack({
-  point,
-  size,
-  chips,
-  cornersAt,
-  showCount = true,
-  width = point.x * 2,
-  height = point.y + size,
-}: {
-  readonly point: BoardPoint;
-  readonly size: number;
-  readonly chips: readonly number[];
-  readonly cornersAt: StackCornersAt;
-  readonly showCount?: boolean;
-  readonly width?: number;
-  readonly height?: number;
-}) {
-  const top = chipTowerTopY(point.y, chips.length, size);
-  return (
-    <View style={{ width, height }} pointerEvents="none">
-      <SkiaPolygonCanvas
-        width={width}
-        height={height}
-        cells={chipStackPolygons(point, size, chips, cornersAt)}
-        preserveOrder
-      />
-      {showCount && chips.length > 0 && (
-        <StackCountLabel
-          left={point.x - size}
-          top={top - size}
-          size={size}
-          count={chips.length}
-        />
-      )}
     </View>
   );
 }

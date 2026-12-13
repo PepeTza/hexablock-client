@@ -21,9 +21,17 @@ import {
 } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { Group, Paint, Path } from '@shopify/react-native-skia';
+import {
+  CLEAR_DURATION,
+  clearGroupDelay,
+  clearTileFrame,
+} from '../layout/lines-clear';
 import Animated, {
   type SharedValue,
-  Keyframe,
+  useDerivedValue,
+  Easing,
+  withTiming,
   useSharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -47,6 +55,7 @@ import {
   GamePauseLayer,
 } from '../components/GamePauseLayer';
 import {
+  buildPolygonLayers,
   SkiaPolygonCanvas,
   type SkiaPolygonCell,
 } from '../components/SkiaPolygonCanvas';
@@ -385,13 +394,24 @@ function LinesGameView<TCoord extends ICoord>({
     serial: number;
     cells: readonly { coord: TCoord; slot: number }[];
   } | null>(null);
+  const clearTime = useSharedValue(0);
+  const clearDelay = clearGroupDelay(clearing?.cells.length ?? 0);
+  const clearTransform = useDerivedValue(() => [
+    { scale: clearTileFrame(clearTime.value, clearDelay).scale },
+  ]);
+  const clearOpacity = useDerivedValue(
+    () => clearTileFrame(clearTime.value, clearDelay).opacity,
+  );
   const clearedInChain = useRef(0);
   const [view, setView] = useState(() => game.view);
   useEffect(() => {
     if (clearing === null) return;
+    // Start after the board commits so building the paths cannot consume the pop.
+    const duration = CLEAR_DURATION + clearDelay;
+    clearTime.value = withTiming(duration, { duration, easing: Easing.linear });
     const timer = setTimeout(() => setClearing(null), 375);
     return () => clearTimeout(timer);
-  }, [clearing]);
+  }, [clearing, clearDelay, clearTime]);
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   const showResult = useGameResultOverlay();
   useFocusEffect(
@@ -498,8 +518,10 @@ function LinesGameView<TCoord extends ICoord>({
         accent: '#8E502A',
       });
     }
-    if (removal.length > 0)
+    if (removal.length > 0) {
+      clearTime.value = 0;
       setClearing({ serial: (clearing?.serial ?? 0) + 1, cells: removal });
+    }
     setSelected(null);
     setView(nextView);
     setMessage((m) => m.lines.instructions);
@@ -752,48 +774,22 @@ function LinesGameView<TCoord extends ICoord>({
                   dragProgress={pickup}
                   dragStartScale={trayDragScale}
                   dragStartOffset={trayDragOffset}
-                />
-                {clearing?.cells.map(({ coord, slot }, index) => {
-                  const swatch = arcillaTileAt(slot);
-                  const center = projection.centerOf(coord);
-                  const surface = size * 2;
-                  const corners = projection
-                    .cornersOf(coord, ARCILLA_GEOMETRY.tileScale)
-                    .map(({ x, y }) => ({
-                      x: x - center.x + size,
-                      y: y - center.y + size,
-                    }));
-                  return (
-                    <Animated.View
-                      key={`${clearing.serial}:${coord.key()}`}
-                      entering={CLEAR_TILE.delay(Math.min(index, 7) * 13)}
-                      pointerEvents="none"
-                      style={{
-                        position: 'absolute',
-                        left: center.x - size,
-                        top: center.y - size,
-                        width: surface,
-                        height: surface,
-                      }}
-                    >
-                      <SkiaPolygonCanvas
-                        width={surface}
-                        height={surface}
-                        cells={[
-                          {
-                            corners,
-                            color: swatch.face,
-                            kind: 'tile',
-                            sideColor: swatch.side,
-                            highlightColor: ARCILLA_COLORS.goldStar,
-                            markColor: swatch.mark,
-                            symbol: swatch.symbol,
-                          },
-                        ]}
-                      />
-                    </Animated.View>
-                  );
-                })}
+                >
+                  {clearing?.cells.map(({ coord, slot }) => (
+                    <ClearingTile
+                      key={clearing.serial + ':' + coord.key()}
+                      center={projection.centerOf(coord)}
+                      corners={projection.cornersOf(
+                        coord,
+                        ARCILLA_GEOMETRY.tileScale,
+                      )}
+                      size={size}
+                      slot={slot}
+                      transform={clearTransform}
+                      opacity={clearOpacity}
+                    />
+                  ))}
+                </SkiaPolygonCanvas>
                 {view.board.map(({ coord }) => {
                   const center = projection.centerOf(coord);
                   return (
@@ -884,11 +880,57 @@ function LinesGameView<TCoord extends ICoord>({
   );
 }
 
-const CLEAR_TILE = new Keyframe({
-  0: { opacity: 1, transform: [{ scale: 1 }] },
-  32: { opacity: 1, transform: [{ scale: 1.07 }] },
-  100: { opacity: 0, transform: [{ scale: 0.35 }] },
-}).duration(275);
+function ClearingTile({
+  center,
+  corners,
+  size,
+  slot,
+  transform,
+  opacity,
+}: {
+  center: BoardPoint;
+  corners: readonly BoardPoint[];
+  size: number;
+  slot: number;
+  transform: SharedValue<{ scale: number }[]>;
+  opacity: SharedValue<number>;
+}) {
+  const swatch = arcillaTileAt(slot);
+  const layers = useMemo(
+    () =>
+      buildPolygonLayers([
+        {
+          corners,
+          color: swatch.face,
+          kind: 'tile',
+          sideColor: swatch.side,
+          highlightColor: ARCILLA_COLORS.goldStar,
+          markColor: swatch.mark,
+          symbol: swatch.symbol,
+        },
+      ]),
+    [corners, swatch],
+  );
+  // Fade the finished tile as one image so its bevels do not show through.
+  return (
+    <Group
+      origin={center}
+      transform={transform}
+      clip={{
+        x: center.x - size,
+        y: center.y - size,
+        width: size * 2,
+        height: size * 2,
+      }}
+    >
+      <Group layer={<Paint opacity={opacity} />}>
+        {layers.map(({ path, color }, i) => (
+          <Path key={i} path={path} color={color} />
+        ))}
+      </Group>
+    </Group>
+  );
+}
 
 const styles = StyleSheet.create({
   frame: { flex: 1 },

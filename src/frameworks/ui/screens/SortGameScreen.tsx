@@ -4,10 +4,7 @@ import type {
   BoardProjectionFactory,
 } from '@adapters/presentation/board/board-projection';
 import type { ICellRenderer } from '@adapters/presentation/board/cell-renderer';
-import {
-  chipTowerHeadroom,
-  chipTowerLayers,
-} from '@adapters/presentation/board/chip-tower';
+import { chipTowerHeadroom } from '@adapters/presentation/board/chip-tower';
 import type {
   SortFrameView,
   SortGamePresenter,
@@ -27,15 +24,16 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  Animated,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { Canvas, Group, Path } from '@shopify/react-native-skia';
 import Reanimated, {
+  Easing,
+  interpolate,
+  Extrapolation,
+  useDerivedValue,
+  withTiming,
+  type SharedValue,
   useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
@@ -60,7 +58,7 @@ import {
 import {
   buildSortPlayAreaPolygons,
   sortCanvasOffset,
-  ChipStack,
+  chipStackPolygons,
   type StackCornersAt,
   chipColor,
   chipTowerTopY,
@@ -71,6 +69,7 @@ import {
   GamePauseLayer,
 } from '../components/GamePauseLayer';
 import {
+  buildOrderedPolygonLayers,
   SkiaPolygonCanvas,
   type SkiaPolygonCell,
 } from '../components/SkiaPolygonCanvas';
@@ -85,7 +84,10 @@ import {
 } from '../i18n/LanguageContext';
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import { sortChipFlightWindow } from '../layout/sort-chip-flight';
+import {
+  sortChipFlightWindow,
+  sortFlightLayout,
+} from '../layout/sort-chip-flight';
 import { useGameResultOverlay } from '../navigation/game-result-overlay-context';
 import type {
   GameScreen,
@@ -338,7 +340,7 @@ function SortGameView<TCoord extends ICoord>({
   } | null>(null);
   const pulseId = useRef(0);
   const [shown, setShown] = useState<ShownStep<TCoord> | null>(null);
-  const flightProgress = useRef(new Animated.Value(0)).current;
+  const flightProgress = useSharedValue(0);
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   const [message, setMessage] = useLocalizedText((m) => m.sort.instructions);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -510,17 +512,15 @@ function SortGameView<TCoord extends ICoord>({
           previous.find(({ coord }) => coord.key() === transfer.to.key())?.chips
             ?.length ?? 0;
         at(start, () => {
-          flightProgress.setValue(0);
+          flightProgress.value = 0;
           setShown({
             board: boardInFlight(step, previous, transfer.to),
             flight: { ...transfer, sourceCount, targetCount },
           });
-          Animated.timing(flightProgress, {
-            toValue: 1,
+          flightProgress.value = withTiming(1, {
             duration,
-            easing: (progress) => progress,
-            useNativeDriver: true,
-          }).start();
+            easing: Easing.linear,
+          });
         });
         const pitches = [
           'sort-chip-low',
@@ -1051,63 +1051,109 @@ function FlyingChips({
   to: BoardPoint;
   size: number;
   chips: readonly number[];
-  progress: Animated.Value;
+  progress: SharedValue<number>;
   cornersAt: StackCornersAt;
   sourceCount: number;
   targetCount: number;
 }) {
-  const sourceLayers = chipTowerLayers(sourceCount, size);
-  const targetLayers = chipTowerLayers(targetCount + chips.length, size);
-  const footprint = size * 2;
-  return chips.map((chip, index) => {
-    const fromY = from.y + (sourceLayers[sourceCount - 1 - index] ?? 0);
-    const toY = to.y + (targetLayers[targetCount + index] ?? 0);
-    const { start, end } = sortChipFlightWindow(index, chips.length);
-    const xDistance = to.x - from.x;
-    const yDistance = toY - fromY;
-    const mid = start + (end - start) * 0.5;
-    return (
-      <Animated.View
-        key={index}
-        pointerEvents="none"
-        style={[
-          styles.cell,
-          {
-            left: from.x - size,
-            top: fromY - size,
-            width: footprint,
-            height: footprint,
-            transform: [
-              {
-                translateX: progress.interpolate({
-                  inputRange: [start, mid, end],
-                  outputRange: [0, xDistance * 0.52, xDistance],
-                  extrapolate: 'clamp',
-                }),
-              },
-              {
-                translateY: progress.interpolate({
-                  inputRange: [start, mid, end],
-                  outputRange: [0, yDistance * 0.52 - size * 0.48, yDistance],
-                  extrapolate: 'clamp',
-                }),
-              },
-            ],
-          },
-        ]}
-      >
-        <ChipStack
-          point={{ x: size, y: size }}
-          size={size}
-          chips={[chip]}
-          cornersAt={cornersAt}
-          width={footprint}
-          height={footprint}
-          showCount={false}
-        />
-      </Animated.View>
-    );
+  const { left, top, width, height, arcs } = sortFlightLayout(
+    from,
+    to,
+    size,
+    sourceCount,
+    targetCount,
+    chips.length,
+  );
+  const layers = new Map<
+    number,
+    ReturnType<typeof buildOrderedPolygonLayers>
+  >();
+  if (!chips.length) return null;
+  return (
+    <Canvas
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        pointerEvents: 'none',
+        left,
+        top,
+        width,
+        height,
+      }}
+    >
+      {chips.map((chip, index) => {
+        const arc = arcs[index];
+        if (!arc) return null;
+        let paths = layers.get(chip);
+        if (!paths) {
+          paths = buildOrderedPolygonLayers(
+            chipStackPolygons({ x: 0, y: 0 }, size, [chip], cornersAt),
+          );
+          layers.set(chip, paths);
+        }
+        return (
+          <FlyingTile
+            key={index}
+            arc={arc}
+            x={from.x - left}
+            dx={to.x - from.x}
+            top={top}
+            progress={progress}
+            paths={paths}
+          />
+        );
+      })}
+    </Canvas>
+  );
+}
+
+function FlyingTile({
+  arc,
+  x,
+  dx,
+  top,
+  progress,
+  paths,
+}: {
+  arc: ReturnType<typeof sortFlightLayout>['arcs'][number];
+  x: number;
+  dx: number;
+  top: number;
+  progress: SharedValue<number>;
+  paths: ReturnType<typeof buildOrderedPolygonLayers>;
+}) {
+  const { start, end, fromY, midY, toY } = arc;
+  const transform = useDerivedValue(() => {
+    const range = [start, (start + end) / 2, end];
+    return [
+      {
+        translateX:
+          x +
+          interpolate(
+            progress.value,
+            range,
+            [0, dx * 0.52, dx],
+            Extrapolation.CLAMP,
+          ),
+      },
+      {
+        translateY:
+          interpolate(
+            progress.value,
+            range,
+            [fromY, midY, toY],
+            Extrapolation.CLAMP,
+          ) - top,
+      },
+    ];
   });
+  return (
+    <Group transform={transform}>
+      {paths.map(({ path, color }, i) => (
+        <Path key={i} path={path} color={color} />
+      ))}
+    </Group>
+  );
 }
 
 const styles = StyleSheet.create({
