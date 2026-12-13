@@ -2765,3 +2765,6 @@ Codex separated static backdrop rendering from animated color calculations, reus
 
 ### 2026-12-13 — Arcilla integration (Codex)
 Codex reconciled 4c701b9 with a984371, retaining current motion controls, result handling, board radius settings and test builders. Updated audio startup cleanup for deferred effects. The integrated web build passed four game interactions in Chromium and WebKit. WebKit logged context losses. Real Safari remains unverified.
+
+### 2026-12-13 — Android launch icon and web column (Codex)
+Codex configured the approved SDK 58 splash plugin with the existing transparent Arcilla artwork and removed the unused template. The web boot screen retains its status and retry controls. Web layout uses a centered 480 px root and the measured safe area frame for the menu and full-screen drawings. Native layout still uses window dimensions. Checked the Expo public config and generated Android resources in an isolated Windows prebuild with normalized glob paths. Device launch remains unverified.

@@ -34,8 +34,12 @@
         background: #fdebd1;
       }
       #root {
+        --game-column-width: 480px;
         display: flex;
         flex: 1;
+        max-width: var(--game-column-width);
+        margin-inline: auto;
+        overflow: hidden;
       }
       #boot {
         flex: 1;

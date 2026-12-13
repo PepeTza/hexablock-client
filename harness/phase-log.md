@@ -199,3 +199,4 @@ details live in the PR.
 | 2026-12-13 | Skip unchanged map renders | — | Codex | 1084 / 1084 app | Verified Sort round trips and a move in Expo Go, plus three returns each in Chromium for Sort and Fit. |
 | 2026-12-13 | Level entry and temporary Skia resources | — | Codex | 1085 / 1085 app | Reused and released path builders and isolated animated gradients. Added ordered color run coverage. |
 | 2026-12-13 | Integrate Arcilla optimizations | — | Codex | 1356 / 1356 app | Resolved integration conflicts. Lint, typecheck, web export, four game interactions and map returns checked. |
+| 2026-12-13 | Arcilla Android splash and web column | #329, #280 | Codex | 1356 / 1356 app | Chromium and WebKit checked at 390, 480, 481, 1280 and 1440 px. Confirmed four interactions and both maps. Android launch on a device pending. |
