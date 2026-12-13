@@ -1,172 +1,294 @@
-import { HexBoardProjection } from '@adapters/presentation/board/hex-board-projection';
-import { HexCoord } from '@domain/engine/hex/hex-coord';
+import { PolygonGeometryTestAPI } from '@test/builders/ui-drawing/polygon-geometry-test-api';
+import { PolygonLayersTestAPI } from '@test/builders/ui-drawing/polygon-layers-test-api';
 import {
-  ARCILLA_COLORS,
-  arcillaTileAt,
-  type TileSymbol,
-} from '@frameworks/ui/theme/arcilla-theme';
-import {
-  appendRoundedPolygon,
-  appendSymbolPath,
-  buildOrderedPolygonLayers,
-  buildPolygonLayers,
-  expandPolygonPrimitives,
-  offsetPolygon,
-  polygonCentroid,
-  scalePolygon,
-} from '@frameworks/ui/components/SkiaPolygonCanvas';
-import { Skia } from '@shopify/react-native-skia';
-import { SquareCoord, SquareProjection } from '@test/builders/square-geometry';
+  PolygonPathTestAPI,
+  TILE_SYMBOLS,
+} from '@test/builders/ui-drawing/polygon-path-test-api';
 
-describe('SkiaPolygonCanvas Arcilla bevel and polygon helpers', () => {
-  it('should_scale_and_offset_polygons_around_centroid_when_geometry_is_square', () => {
-    // Arrange
-    const projection = new SquareProjection({ x: 50, y: 60 }, 20);
-    const square = projection.cornersOf(new SquareCoord(0, 0));
+describe('SkiaPolygonCanvas polygon geometry', () => {
+  let api: PolygonGeometryTestAPI;
 
-    // Act
-    const centroid = polygonCentroid(square);
-    const inset = scalePolygon(square, 0.5, centroid);
-    const shifted = offsetPolygon(inset, 0, 3);
-
-    // Assert
-    expect(centroid).toEqual({ x: 50, y: 60 });
-    expect(inset[0]).toEqual({ x: 45, y: 55 });
-    expect(shifted[0]).toEqual({ x: 45, y: 58 });
+  beforeEach(() => {
+    api = new PolygonGeometryTestAPI();
   });
 
-  it('should_emit_quad_curves_when_rounding_any_polygon_corners', () => {
-    // Arrange
-    const hex = new HexBoardProjection({ x: 0, y: 0 }, 20).cornersOf(
-      HexCoord.ORIGIN,
-    );
-    const builder = Skia.PathBuilder.Make();
-    const quadTo = jest.spyOn(builder, 'quadTo');
-    const lineTo = jest.spyOn(builder, 'lineTo');
-    const close = jest.spyOn(builder, 'close');
+  it('should_place_the_centroid_in_the_middle_when_the_polygon_is_a_square', () => {
+    // Given
+    api.givenASquare();
 
-    // Act
-    appendRoundedPolygon(builder, hex, 0.1);
+    // When
+    api.whenTheCentroidIsFound();
 
-    // Assert
-    expect(quadTo).toHaveBeenCalledTimes(6);
-    expect(lineTo).toHaveBeenCalledTimes(6);
-    expect(close).toHaveBeenCalledTimes(1);
-    quadTo.mockRestore();
-    lineTo.mockRestore();
-    close.mockRestore();
+    // Then
+    api.thenTheCentroidIsTheMiddleOfTheSquare();
   });
 
-  it('should_expand_recess_and_beveled_tile_primitives_preserving_ordered_batching', () => {
-    // Arrange
-    const corners = new HexBoardProjection({ x: 40, y: 40 }, 20).cornersOf(
-      HexCoord.ORIGIN,
-    );
-    const swatch = arcillaTileAt(0);
+  it('should_move_the_corners_toward_the_centroid_when_the_polygon_is_scaled_below_one', () => {
+    // Given
+    api.givenASquare();
 
-    // Act
-    const recessPrimitives = expandPolygonPrimitives({
-      kind: 'recess',
-      corners,
-      color: ARCILLA_COLORS.cellInsetMiddle,
-    });
-    const tilePrimitives = expandPolygonPrimitives({
-      kind: 'tile',
-      corners,
-      color: swatch.face,
-      highlightColor: swatch.highlight,
-      sideColor: swatch.side,
-      markColor: swatch.mark,
-      symbol: swatch.symbol,
-    });
-    const flatLayers = buildPolygonLayers([
-      { kind: 'recess', corners, color: ARCILLA_COLORS.cellInsetMiddle },
-    ]);
-    const orderedLayers = buildOrderedPolygonLayers([
-      {
-        kind: 'tile',
-        corners,
-        color: swatch.face,
-        highlightColor: swatch.highlight,
-        sideColor: swatch.side,
-        markColor: swatch.mark,
-        symbol: swatch.symbol,
-      },
-    ]);
+    // When
+    api.whenItIsScaledToHalf();
 
-    // Assert
-    expect(recessPrimitives.map((p) => p.color)).toEqual([
-      ARCILLA_COLORS.cellEdge,
-      ARCILLA_COLORS.cellRim,
-      ARCILLA_COLORS.cellInsetUpper,
-      ARCILLA_COLORS.cellInsetMiddle,
-    ]);
-    expect(tilePrimitives.map((p) => p.color)).toEqual([
-      swatch.side,
-      swatch.highlight,
-      swatch.face,
-      swatch.highlight,
-      swatch.mark,
-    ]);
-    expect(flatLayers).toHaveLength(4);
-    expect(orderedLayers.map((l) => l.color)).toEqual([
-      swatch.side,
-      swatch.highlight,
-      swatch.face,
-      swatch.highlight,
-      swatch.mark,
-    ]);
+    // Then
+    api.thenEveryCornerMovedTowardTheCentroid();
   });
 
-  it.each<TileSymbol>([
-    'spark',
-    'leaf',
-    'crescent',
-    'diamond',
-    'ring',
-    'chevron',
-    'cross',
-    'dot',
-  ])(
-    'should_draw_embossed_symbol_%s_inside_any_polygon_without_throwing',
+  it('should_move_every_corner_by_the_same_amount_when_the_polygon_is_offset', () => {
+    // Given
+    api.givenASquare();
+
+    // When
+    api.whenItIsOffsetBy(0, 3);
+
+    // Then
+    api.thenEveryCornerMovedByTheSameAmount();
+  });
+
+  it('should_measure_the_distance_to_the_corners_when_the_polygon_is_regular', () => {
+    // Given
+    api.givenAHexagon();
+
+    // When
+    api.whenItsRadiusIsMeasured();
+
+    // Then
+    api.thenTheRadiusIsTheDistanceToTheCorners();
+  });
+
+  it('should_have_no_centroid_nor_radius_when_the_polygon_has_no_corners', () => {
+    // Given
+    api.givenNoCorners();
+
+    // When
+    api.whenTheCentroidAndRadiusAreFound();
+
+    // Then
+    api.thenThereIsNoCentroidNorRadius();
+  });
+});
+
+describe('SkiaPolygonCanvas polygon paths', () => {
+  let api: PolygonPathTestAPI;
+
+  beforeEach(() => {
+    api = new PolygonPathTestAPI();
+  });
+
+  it('should_round_every_corner_when_the_cutback_is_positive', () => {
+    // Given
+    api.givenAHexagon().givenASmallCutback();
+
+    // When
+    api.whenTheCornersAreRounded();
+
+    // Then
+    api.thenEveryCornerIsRounded();
+  });
+
+  it('should_close_the_path_on_the_first_corner_when_the_cutback_is_positive', () => {
+    // Given
+    api.givenAHexagon().givenASmallCutback();
+
+    // When
+    api.whenTheCornersAreRounded();
+
+    // Then
+    api.thenThePathComesBackToWhereItStarted();
+  });
+
+  it('should_draw_straight_edges_when_there_is_no_cutback', () => {
+    // Given
+    api.givenAHexagon().givenNoCutback();
+
+    // When
+    api.whenTheCornersAreRounded();
+
+    // Then
+    api.thenTheEdgesAreStraight();
+  });
+
+  it('should_draw_the_same_path_when_the_cutback_is_beyond_the_limit', () => {
+    // Given
+    api.givenAHexagon().givenACutbackBeyondTheLimit();
+
+    // When
+    api.whenTheCornersAreRounded();
+    api.whenTheCornersAreRoundedAgainWithAnEvenLargerCutback();
+
+    // Then
+    api.thenTheLargerCutbackDrawsTheSamePath();
+  });
+
+  it('should_draw_nothing_when_the_polygon_has_fewer_than_three_corners', () => {
+    // Given
+    api.givenAPolygonOfFewerThanThreeCorners().givenASmallCutback();
+
+    // When
+    api.whenTheCornersAreRounded();
+
+    // Then
+    api.thenNothingIsDrawn();
+  });
+
+  it.each(TILE_SYMBOLS)(
+    'should_draw_the_embossed_symbol_%s_when_the_polygon_is_big_enough',
     (symbol) => {
-      // Arrange
-      const square = new SquareProjection({ x: 20, y: 20 }, 16).cornersOf(
-        new SquareCoord(0, 0),
-      );
-      const builder = Skia.PathBuilder.Make();
+      // Given
+      api.givenAHexagon().givenTheSymbol(symbol);
 
-      // Act
-      const draw = () => appendSymbolPath(builder, square, symbol);
+      // When
+      api.whenTheSymbolIsDrawn();
 
-      // Assert
-      expect(draw).not.toThrow();
+      // Then
+      api.thenTheSymbolIsDrawn();
     },
   );
 
-  it('should_emit_edge_border_before_highlight_and_face_when_tile_has_edgeColor', () => {
-    // Arrange
-    const square = new SquareProjection({ x: 20, y: 20 }, 16).cornersOf(
-      new SquareCoord(0, 0),
-    );
-    const swatch = arcillaTileAt(0);
+  it('should_draw_no_symbol_when_the_polygon_has_fewer_than_three_corners', () => {
+    // Given
+    api.givenAPolygonOfFewerThanThreeCorners().givenTheSymbol('cross');
 
-    // Act
-    const primitives = expandPolygonPrimitives({
-      kind: 'tile',
-      corners: square,
-      color: swatch.face,
-      highlightColor: swatch.highlight,
-      sideColor: swatch.side,
-      edgeColor: ARCILLA_COLORS.goldStar,
-    });
+    // When
+    api.whenTheSymbolIsDrawn();
 
-    // Assert
-    expect(primitives.map((p) => p.color)).toEqual([
-      swatch.side,
-      ARCILLA_COLORS.goldStar,
-      swatch.highlight,
-      swatch.face,
-    ]);
+    // Then
+    api.thenNothingIsDrawn();
+  });
+
+  it('should_draw_no_symbol_when_the_polygon_is_too_small', () => {
+    // Given
+    api.givenATinySquare().givenTheSymbol('cross');
+
+    // When
+    api.whenTheSymbolIsDrawn();
+
+    // Then
+    api.thenNothingIsDrawn();
+  });
+});
+
+describe('SkiaPolygonCanvas primitives and layers', () => {
+  let api: PolygonLayersTestAPI;
+
+  beforeEach(() => {
+    api = new PolygonLayersTestAPI();
+  });
+
+  it('should_expand_to_one_primitive_when_the_cell_is_flat', () => {
+    // Given
+    api.givenAFlatHexagon();
+
+    // When
+    api.whenThePrimitivesAreExpanded();
+
+    // Then
+    api.thenThereIsOnePrimitiveInTheCellColor();
+  });
+
+  it('should_list_edge_rim_and_insets_in_order_when_expanding_a_recess', () => {
+    // Given
+    api.givenARecess();
+
+    // When
+    api.whenThePrimitivesAreExpanded();
+
+    // Then
+    api.thenThePrimitivesAreEdgeRimTwoInsetsInOrder();
+  });
+
+  it('should_list_side_highlight_face_and_mark_in_order_when_expanding_a_tile_with_a_mark', () => {
+    // Given
+    api.givenATileWithAMark();
+
+    // When
+    api.whenThePrimitivesAreExpanded();
+
+    // Then
+    api.thenThePrimitivesAreSideHighlightFaceHighlightAndMark();
+  });
+
+  it('should_emit_the_edge_border_before_highlight_and_face_when_the_tile_has_an_edge_color', () => {
+    // Given
+    api.givenATileWithAnEdge();
+
+    // When
+    api.whenThePrimitivesAreExpanded();
+
+    // Then
+    api.thenThePrimitivesAreSideEdgeHighlightAndFace();
+  });
+
+  it('should_skip_the_side_when_the_tile_has_a_side_color_but_no_side_depth', () => {
+    // Given
+    api.givenATileWithASideColorButNoSideDepth();
+
+    // When
+    api.whenThePrimitivesAreExpanded();
+
+    // Then
+    api.thenThePrimitivesAreHighlightAndFaceOnly();
+  });
+
+  it('should_skip_the_symbol_when_the_tile_has_a_symbol_but_no_mark_color', () => {
+    // Given
+    api.givenATileWithASymbolButNoMarkColor();
+
+    // When
+    api.whenThePrimitivesAreExpanded();
+
+    // Then
+    api.thenThePrimitivesAreSideHighlightAndFaceOnly();
+  });
+
+  it('should_share_one_layer_when_two_cells_have_the_same_color', () => {
+    // Given
+    api.givenAFlatSquareOfColor('#111111').givenAFlatSquareOfColor('#111111');
+
+    // When
+    api.whenFlatLayersAreBuilt();
+
+    // Then
+    api.thenOneLayerHoldsEveryPolygonOfTheColor();
+  });
+
+  it('should_merge_equal_colors_into_one_layer_when_flat_layers_are_built', () => {
+    // Given
+    api.givenATileWithAMark();
+
+    // When
+    api.whenFlatLayersAreBuilt();
+
+    // Then
+    api.thenEqualColorsShareOneLayer();
+  });
+
+  it('should_draw_only_valid_polygons_when_a_color_contains_short_paths', () => {
+    // Given
+    api
+      .givenAFlatCellWithNoCorners()
+      .givenAFlatCellWithTwoCorners()
+      .givenAFlatSquareOfColor('#111111');
+
+    // When
+    api.whenFlatLayersAreBuilt();
+
+    // Then
+    api.thenOnlyTheValidPolygonIsDrawn();
+  });
+
+  it('should_preserve_painter_draw_order_when_batching_square_polygons', () => {
+    // Given
+    api
+      .givenAFlatSquareOfColor('#111111')
+      .givenAFlatSquareOfColor('#111111')
+      .givenAFlatSquareOfColor('#222222')
+      .givenAFlatSquareOfColor('#111111');
+
+    // When
+    api.whenOrderedLayersAreBuilt();
+
+    // Then
+    api.thenTheLayersKeepThePainterOrder();
   });
 });

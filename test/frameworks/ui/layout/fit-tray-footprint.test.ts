@@ -1,32 +1,42 @@
-import { fitTrayFootprint } from '@frameworks/ui/layout/fit-tray-footprint';
+import { FitTrayFootprintTestAPI } from '@test/builders/ui-layout/fit-tray-footprint-test-api';
 
 describe('HexaFit tray footprint', () => {
-  it('centers an asymmetric piece and reserves space for the full rotation', () => {
-    const centers = [
-      { x: -1, y: 0 },
-      { x: 0, y: 0 },
-      { x: 0.5, y: -1 },
-    ];
-    const vertices = [
-      { x: -1.8, y: 0.5 },
-      { x: 1.2, y: -1.5 },
-    ];
-    const { center, radius } = fitTrayFootprint(centers, vertices, 0.2);
+  let api: FitTrayFootprintTestAPI;
 
-    expect(center.x).toBeCloseTo(-1 / 6);
-    expect(center.y).toBeCloseTo(-1 / 3);
-    for (const vertex of vertices) {
-      for (let step = 0; step < 24; step++) {
-        const angle = (step * Math.PI) / 12;
-        const x = vertex.x - center.x;
-        const y = vertex.y + 0.2 - center.y;
-        expect(
-          Math.abs(x * Math.cos(angle) - y * Math.sin(angle)),
-        ).toBeLessThanOrEqual(radius);
-        expect(
-          Math.abs(x * Math.sin(angle) + y * Math.cos(angle)),
-        ).toBeLessThanOrEqual(radius);
-      }
-    }
+  beforeEach(() => {
+    api = new FitTrayFootprintTestAPI();
+  });
+
+  it('should_center_the_footprint_on_the_average_of_the_cells_when_the_piece_is_asymmetric', () => {
+    // Given
+    api.givenAnAsymmetricPiece();
+
+    // When
+    api.whenTheFootprintIsMeasured();
+
+    // Then
+    api.thenTheCenterIsTheAverageOfTheCells();
+  });
+
+  it('should_cover_every_vertex_and_its_bevel_at_every_rotation_when_the_piece_is_asymmetric', () => {
+    // Given
+    api.givenAnAsymmetricPiece();
+
+    // When
+    api.whenTheFootprintIsMeasured();
+
+    // Then
+    api.thenEveryVertexAndItsBevelFitAtEveryRotation();
+  });
+
+  it('should_have_no_radius_when_the_piece_has_no_vertices', () => {
+    // Given
+    api.givenAPieceWithNoVertices();
+
+    // When
+    api.whenTheFootprintIsMeasured();
+
+    // Then
+    api.thenTheRadiusIsZero();
   });
 });

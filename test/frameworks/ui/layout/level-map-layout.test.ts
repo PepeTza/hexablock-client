@@ -1,58 +1,86 @@
-import { buildZigzagLevelMap } from '@frameworks/ui/layout/level-map-layout';
+import { LevelMapLayoutTestAPI } from '@test/builders/ui-layout/level-map-layout-test-api';
 
 describe('buildZigzagLevelMap', () => {
+  let api: LevelMapLayoutTestAPI;
+
+  beforeEach(() => {
+    api = new LevelMapLayoutTestAPI();
+  });
+
   it('should_return_empty_nodes_and_segments_when_count_is_zero', () => {
-    // Arrange
-    const width = 360;
+    // Given
+    api.givenALevelCount(0);
 
-    // Act
-    const layout = buildZigzagLevelMap(0, width);
+    // When
+    api.whenTheMapIsLaidOut();
 
-    // Assert
-    expect(layout.nodes).toEqual([]);
-    expect(layout.segments).toEqual([]);
-    expect(layout.width).toBe(360);
-    expect(layout.height).toBeGreaterThan(0);
+    // Then
+    api.thenThereAreNoNodesNorSegments();
   });
 
   it('should_center_single_node_and_emit_no_segments_when_count_is_one', () => {
-    // Arrange
-    const width = 360;
+    // Given
+    api.givenALevelCount(1);
 
-    // Act
-    const layout = buildZigzagLevelMap(1, width);
+    // When
+    api.whenTheMapIsLaidOut();
 
-    // Assert
-    expect(layout.nodes).toHaveLength(1);
-    expect(layout.nodes[0]?.x).toBe(180);
-    expect(layout.segments).toEqual([]);
+    // Then
+    api.thenTheNodeIsCenteredWithNoSegments();
   });
 
-  it('should_alternate_horizontal_positions_and_climb_from_bottom_to_top_across_levels', () => {
-    // Arrange
-    const width = 380;
+  it('should_alternate_nodes_left_and_right_when_there_are_several_levels', () => {
+    // Given
+    api.givenALevelCount(6);
 
-    // Act
-    const layout = buildZigzagLevelMap(6, width);
+    // When
+    api.whenTheMapIsLaidOut();
 
-    // Assert
-    expect(layout.nodes).toHaveLength(6);
-    expect(layout.segments).toHaveLength(5);
-    const [n0, n1, n2, n3] = layout.nodes;
-    expect(n1?.x).toBeGreaterThan(n0?.x ?? 0);
-    expect(n2?.x).toBe(n0?.x);
-    expect(n3?.x).toBeLessThan(n0?.x ?? 0);
-    for (let i = 1; i < layout.nodes.length; i += 1) {
-      const prev = layout.nodes[i - 1];
-      const curr = layout.nodes[i];
-      expect(curr?.y).toBeLessThan(prev?.y ?? 0);
-      expect(curr?.x).toBeGreaterThanOrEqual(layout.nodeRadius);
-      expect(curr?.x).toBeLessThanOrEqual(layout.width - layout.nodeRadius);
-    }
+    // Then
+    api.thenNodesZigzagAroundTheFirstOne();
   });
-  it('fits ten levels in a 640 dp portrait map', () => {
-    const layout = buildZigzagLevelMap(10, 390);
 
-    expect(layout.height).toBeLessThanOrEqual(640);
+  it('should_climb_from_bottom_to_top_when_levels_follow_each_other', () => {
+    // Given
+    api.givenALevelCount(6);
+
+    // When
+    api.whenTheMapIsLaidOut();
+
+    // Then
+    api.thenEachLevelIsHigherThanThePrevious();
+  });
+
+  it('should_keep_every_node_inside_the_map_when_there_are_several_levels', () => {
+    // Given
+    api.givenALevelCount(6);
+
+    // When
+    api.whenTheMapIsLaidOut();
+
+    // Then
+    api.thenEveryNodeStaysInsideTheMap();
+  });
+
+  it('should_join_each_level_to_the_next_with_a_segment_when_there_are_several_levels', () => {
+    // Given
+    api.givenALevelCount(6);
+
+    // When
+    api.whenTheMapIsLaidOut();
+
+    // Then
+    api.thenEachLevelJoinsTheNext();
+  });
+
+  it('should_fit_the_portrait_budget_when_the_map_holds_the_bundled_levels', () => {
+    // Given
+    api.givenTheBundledLevels();
+
+    // When
+    api.whenTheMapIsLaidOut();
+
+    // Then
+    api.thenTheMapFitsThePortraitBudget();
   });
 });
