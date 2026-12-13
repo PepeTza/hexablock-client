@@ -142,6 +142,37 @@ the deployed API; without network the games still work offline.
 The APK is signed with the debug key of Expo's template, so it needs no
 secrets and installs on any phone, but it is not meant for Google Play.
 
+#### Android launch screen
+
+On a cold start, Android displays the Arcilla icon centered on a cream
+background (`#FDEBD1`). The app then shows its loading animation and opens
+the game menu. The `expo-splash-screen` plugin in [app.json](./app.json)
+uses the transparent Android foreground artwork at a proportional size.
+
+To check a change, run `npx expo config --type public`, build and install
+a fresh APK, force-stop the app and open it from the launcher. Check the
+icon proportions and the transition to the menu. This sequence was verified
+on an Infinix X6855 for [#329](https://github.com/PepeTza/hexablock-client/issues/329).
+
+### Web game
+
+[Play HexaHUB in the browser](https://d213qkfo8sbtyk.cloudfront.net).
+The game fills viewports up to 480 CSS pixels wide. On wider screens it
+stays in a centered column with cream margins. The menu, boards and drag
+targets use the column's dimensions. The web loading screen provides a
+status message and a retry button if startup fails.
+
+To check [#280](https://github.com/PepeTza/hexablock-client/issues/280),
+resize the browser across 480 px, then open each game, make a move and
+pause and resume. In Sort and Fit, return to the level map and check that
+the landscape and level markers reappear. The layout was checked at 390,
+480, 481, 1280 and 1440 px in Chromium and Playwright WebKit.
+
+For deployment and cross-origin isolation headers, see the
+[web hosting guide](./docs/web-hosting.md). Verification on an iPhone
+running Safari, persistence across reloads, sign-in and score submission
+are tracked in [#230](https://github.com/PepeTza/hexablock-client/issues/230).
+
 ### Admin panel
 
 The admin web panel lives in [`admin/`](./admin): a separate Vite + React app
