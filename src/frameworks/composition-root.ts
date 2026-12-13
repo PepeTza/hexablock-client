@@ -605,16 +605,39 @@ export function createAppServices(
   );
   // Games start from the last downloaded seed configuration (CU-01 step 4).
   const seedConfigs = deps.seedConfigs ?? storage.seedConfigs;
-  const loadSummary = new LoadProgressSummaryUseCase({ progress });
-  const loadLevels = new LoadLevelsUseCase({ levels, progress });
+  const logger = deps.logger ?? console;
+  const clock = { now: Date.now };
+  // A failing repository is reported as a Left, so the screens show the error.
+  const loadSummary = new AsyncLoggingCommandServiceDecorator(
+    'LoadProgressSummary',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new LoadProgressSummaryUseCase({ progress }),
+    ),
+    logger,
+    clock,
+    {
+      input: ({ gameIds }) => ({ gameIds }),
+      output: (summaries) => ({ count: summaries.length }),
+    },
+  );
+  const loadLevels = new AsyncLoggingCommandServiceDecorator(
+    'LoadLevels',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new LoadLevelsUseCase({ levels, progress }),
+    ),
+    logger,
+    clock,
+    {
+      input: ({ gameId }) => ({ gameId }),
+      output: ({ levels: entries }) => ({ levels: entries.length }),
+    },
+  );
   // Every presenter reads its texts from here, in the current language.
   const texts = new LanguageTexts();
   const mainMenu = new MainMenuPresenter(loadSummary, MENU_VARIANTS, texts);
   const gameResult = new GameResultPresenter(texts);
   // Filled below from the variant registrations, before any game starts.
   const factories = new VariantFactoryRegistry();
-  const logger = deps.logger ?? console;
-  const clock = { now: Date.now };
   const authSessions =
     deps.authSessions ?? new SecureStoreAuthSessionStore(clock);
   const events = new InMemoryEventBus(logger);

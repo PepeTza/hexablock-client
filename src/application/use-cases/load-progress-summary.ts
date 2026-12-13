@@ -1,7 +1,6 @@
 import type { GameId } from '@domain/progress/player-progress';
 
 import { Either } from '../common/either';
-import { UnexpectedError } from '../common/unexpected-error';
 import type { IProgressRepository } from '../ports/progress-repository';
 import type { AsyncCommandService } from './use-case';
 
@@ -37,14 +36,10 @@ export class LoadProgressSummaryUseCase implements AsyncCommandService<
   async execute(
     input: LoadProgressSummaryInput,
   ): Promise<Either<Error, readonly ProgressSummary[]>> {
-    try {
-      const summaries = await Promise.all(
-        input.gameIds.map((gameId) => this.summariseVariant(gameId)),
-      );
-      return Either.right(summaries);
-    } catch (error) {
-      return Either.left(new UnexpectedError(error));
-    }
+    const summaries = await Promise.all(
+      input.gameIds.map((gameId) => this.summariseVariant(gameId)),
+    );
+    return Either.right(summaries);
   }
 
   private async summariseVariant(gameId: GameId): Promise<ProgressSummary> {

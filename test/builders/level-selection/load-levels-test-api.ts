@@ -1,5 +1,4 @@
 import type { Either } from '@application/common/either';
-import { UnexpectedError } from '@application/common/unexpected-error';
 import type { ILevelSummary } from '@application/ports/level-repository';
 import {
   LoadLevelsUseCase,
@@ -42,6 +41,7 @@ export class LoadLevelsTestAPI {
   private readonly saved: SavedLevel[] = [];
   private progressFails = false;
   private outcome: Either<Error, LevelSelection> | undefined;
+  private failure: unknown;
 
   /** The levels in the variant's list, stored in the order given. */
   givenTheLevels(...orders: number[]): this {
@@ -89,9 +89,13 @@ export class LoadLevelsTestAPI {
       progress.holding(PlayerProgressMother.withTheLevels(this.saved));
     }
     if (this.progressFails) progress.failLoadingWith(STORAGE_ERROR);
-    this.outcome = await new LoadLevelsUseCase({ levels, progress }).execute({
-      gameId: GAME,
-    });
+    try {
+      this.outcome = await new LoadLevelsUseCase({ levels, progress }).execute({
+        gameId: GAME,
+      });
+    } catch (error) {
+      this.failure = error;
+    }
     return this;
   }
 
@@ -119,13 +123,9 @@ export class LoadLevelsTestAPI {
     return this;
   }
 
-  thenItFailsWithTheStorageError(): this {
-    const error = this.theOutcome().fold(
-      (failure) => failure,
-      () => null,
-    );
-    expect(error).toBeInstanceOf(UnexpectedError);
-    expect(error?.cause).toBe(STORAGE_ERROR);
+  /** The use case lets the exception go; the exception decorator turns it into a Left. */
+  thenTheStorageErrorPropagates(): this {
+    expect(this.failure).toBe(STORAGE_ERROR);
     return this;
   }
 
