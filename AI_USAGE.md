@@ -2683,6 +2683,15 @@ One entry per significant use. Copy the template.
 - **Team modifications:** the owner approved prioritizing high-priority bugs before low-priority refactors and approved adding the two gate 4 review test gaps (Fit wiring and variant factory `onListenerError` forwarding) as a separate commit.
 - **Lessons / limitations:** the gate 4 `review` subagent caught that `startFitWith` and the four `IVariantFactory.createEngine` forwards were not yet exercised by tests, and running the new Fit wiring test caught that bundled level 1's first piece requires rotation while the single-cell piece fits directly.
 
+### 2026-12-12 — Resilient finished-game result on progress read failure (issue #331)
+
+- **Tool / model:** Antigravity (`Gemini 4 Neon`), with a separate read-only `review` subagent at gate 4.
+- **Issue / PR:** #331.
+- **Prompt (paraphrase):** implement issue #331 following the 4-gate harness workflow in an isolated worktree, then apply all gate 4 review findings.
+- **Result:** wrapped `FinishGameUseCase` progress reads in `attempt` so read failures keep intrinsic stars and queue/event side effects with `saveFailed: true`; added `retrySave` to avoid duplicate score queueing and end events on save retry; replaced single-shot presenter finish caching with `FinishGameOnce`, added retry/quit-confirmation UI paths and i18n keys, and added unit, `FinishGameOnce`, and presenter tests across all four variants.
+- **Team modifications:** the owner approved applying all three gate 4 `review` subagent findings (`retrySave` deduplication, presenter `unsavedResult`/retry coverage across all four variants, and splitting/recording the rejected `FinishGameOnce` command tests) in a separate commit.
+- **Lessons / limitations:** the gate 4 `review` subagent caught that retrying `FinishGameOnce` after `saveFailed: true` would re-enqueue the score and re-publish the game-end event without an explicit `retrySave` flag; runtime UI overlay behavior was verified by TypeScript/presenters rather than an interactive UI runner.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
