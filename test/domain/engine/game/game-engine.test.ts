@@ -746,57 +746,15 @@ describe('GameEngine', () => {
       api.thenTheActionIsIgnored().thenUndoIsAvailable(false);
     });
 
-    it('should_redo_the_board_as_played_when_the_board_was_changed_after_the_move', () => {
+    it('should_forbid_mutating_the_board_directly_from_outside_at_compile_time', () => {
       // Given
-      const api = new GameSessionTestAPI()
-        .givenTheUndoPolicy('unlimited')
-        .givenTheyPlaced(0, 0, 4)
-        .givenTheBoardIsChangedAt(1, 0, 99)
-        .givenTheyUndid();
+      const api = new GameSessionTestAPI();
 
       // When
-      api.whenRedoing();
+      api.whenPlacing(0, 0, 4);
 
-      // Then
-      api
-        .thenTheCellHolds(0, 0, 4)
-        .thenTheCellIsEmpty(1, 0)
-        .thenTheStateIs({ score: 4, moveCount: 1, placed: 1 });
-    });
-
-    it('should_redo_the_board_as_played_when_the_board_was_changed_after_a_redo', () => {
-      // Given
-      const api = new GameSessionTestAPI()
-        .givenTheUndoPolicy('unlimited')
-        .givenTheyPlaced(0, 0, 4)
-        .givenTheyUndid()
-        .givenTheyRedid()
-        .givenTheBoardIsChangedAt(1, 0, 99)
-        .givenTheyUndid();
-
-      // When
-      api.whenRedoing();
-
-      // Then
-      api.thenTheCellHolds(0, 0, 4).thenTheCellIsEmpty(1, 0);
-    });
-
-    it('should_undo_to_the_board_before_the_move_when_the_board_was_changed_after_an_undo', () => {
-      // Given
-      const api = new GameSessionTestAPI()
-        .givenTheUndoPolicy('unlimited')
-        .givenTheyPlaced(0, 0, 4)
-        .givenTheyUndid()
-        .givenTheBoardIsChangedAt(0, 0, 77)
-        .givenTheyRedid();
-
-      // When
-      api.whenUndoing();
-
-      // Then
-      api
-        .thenTheCellIsEmpty(0, 0)
-        .thenTheStateIs({ score: 0, moveCount: 0, placed: 0 });
+      // Then: `ReadonlyBoard` omits `place` and `remove` at compile time.
+      api.thenTheBoardExposesNoMutators().thenTheCellHolds(0, 0, 4);
     });
 
     it.each([

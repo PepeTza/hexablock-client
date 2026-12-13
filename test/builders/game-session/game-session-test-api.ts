@@ -26,12 +26,7 @@ type EarlierAction =
       readonly value: number;
       readonly finishResolution: boolean;
     }
-  | { readonly kind: 'pause' | 'resume' | 'undo' | 'redo' }
-  | {
-      readonly kind: 'change-board';
-      readonly at: readonly [number, number];
-      readonly value: number;
-    };
+  | { readonly kind: 'pause' | 'resume' | 'undo' | 'redo' };
 
 type ExtraListener =
   | 'throws-per-event'
@@ -190,12 +185,6 @@ export class GameSessionTestAPI {
     return this;
   }
 
-  /** Something outside the engine writes on its current board. */
-  givenTheBoardIsChangedAt(q: number, r: number, value: number): this {
-    this.earlier.push({ kind: 'change-board', at: [q, r], value });
-    return this;
-  }
-
   /**
    * A radius-0 board (one cell) taken to `status`: resolving or finished by
    * the winning move, or paused.
@@ -347,6 +336,18 @@ export class GameSessionTestAPI {
 
   thenTheCellIsEmpty(q: number, r: number): this {
     expect(this.played().board.isEmpty(cell(q, r))).toBe(true);
+    return this;
+  }
+
+  thenTheBoardExposesNoMutators(): this {
+    const board = this.played().board;
+    const rejectMutators = () => {
+      // @ts-expect-error ReadonlyBoard must not expose `place`
+      void board.place;
+      // @ts-expect-error ReadonlyBoard must not expose `remove`
+      void board.remove;
+    };
+    expect(typeof rejectMutators).toBe('function');
     return this;
   }
 
@@ -603,9 +604,6 @@ export class GameSessionTestAPI {
       const [q, r] = action.at;
       game.applyMove({ cell: cell(q, r), value: action.value });
       if (action.finishResolution) game.resolutionDone();
-    } else if (action.kind === 'change-board') {
-      const [q, r] = action.at;
-      game.board.place(cell(q, r), action.value);
     } else if (action.kind === 'undo') {
       game.undo();
     } else if (action.kind === 'redo') {
