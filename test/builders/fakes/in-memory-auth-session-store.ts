@@ -29,6 +29,13 @@ export class InMemoryAuthSessionStore
     return Promise.resolve(this.session);
   }
 
+  async loadActive(): Promise<AuthSession | null> {
+    const session = await this.load();
+    return session !== null && !isSessionExpired(session, this.now())
+      ? session
+      : null;
+  }
+
   save(session: AuthSession): Promise<void> {
     this.session = session;
     return Promise.resolve();
@@ -40,8 +47,7 @@ export class InMemoryAuthSessionStore
   }
 
   async hasActiveSession(): Promise<boolean> {
-    const session = await this.load();
-    return session !== null && !isSessionExpired(session, this.now());
+    return (await this.loadActive()) !== null;
   }
 
   /** The session the phone keeps now, or `null`. */

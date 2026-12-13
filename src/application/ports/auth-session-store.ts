@@ -9,13 +9,18 @@ import type { AuthSession } from './auth-service';
 export interface IAuthSessionStore {
   /** The stored session, or `null` when there is none or it is unreadable. */
   load(): Promise<AuthSession | null>;
+  /**
+   * The stored session when it has not expired according to the store's clock,
+   * or `null` otherwise (CU-11 A5).
+   */
+  loadActive(): Promise<AuthSession | null>;
   save(session: AuthSession): Promise<void>;
   clear(): Promise<void>;
 }
 
 /**
- * A stored session whose token has expired is not an active session: the
- * player must log in again (CU-11 A5). There is no automatic refresh yet.
+ * Single expiry rule for stored sessions (CU-11 A5), used by
+ * `IAuthSessionStore` implementations behind `loadActive()`.
  */
 export function isSessionExpired(session: AuthSession, now: number): boolean {
   return session.expiresAt <= now;

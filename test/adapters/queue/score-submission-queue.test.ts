@@ -28,18 +28,6 @@ describe('ScoreSubmissionQueue', () => {
     api.thenSubmissionsStarted(1);
   });
 
-  it('should_store_nothing_when_there_is_no_session', async () => {
-    // Given (CU-07 A2)
-    api.givenAGuest();
-
-    // When
-    await api.whenGamesFinish();
-
-    // Then
-    api.thenFinishingTheGameDoesNotFail().thenSubmissionsStarted(0);
-    await api.thenTheOutboxHolds();
-  });
-
   it('should_not_fail_when_the_submission_throws', async () => {
     // Given
     api.givenTheSubmissionThrows();

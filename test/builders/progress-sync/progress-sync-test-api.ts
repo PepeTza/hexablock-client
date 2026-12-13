@@ -13,12 +13,11 @@ import { VariantFactoryRegistry } from '@domain/engine/game/variant-factory';
 import type { GameId, PlayerProgress } from '@domain/progress/player-progress';
 import { LinesVariantFactory } from '@domain/variants/hexa-lines/lines-variant-factory';
 
-import { AuthSessionMother, NOW } from '../auth-session/auth-session-mother';
+import { AuthSessionMother } from '../auth-session/auth-session-mother';
 import {
   type SessionState,
   storedSessionFor,
 } from '../auth-session/session-state';
-import { FixedSessionProvider } from '../fakes/fixed-session-provider';
 import { InMemoryAuthSessionStore } from '../fakes/in-memory-auth-session-store';
 import { InMemoryPendingProgressSyncs } from '../fakes/in-memory-pending-progress-syncs';
 import {
@@ -156,7 +155,6 @@ abstract class ProgressSyncScenario<TReport> {
       pending: this.pending,
       api: this.server,
       sessions: new InMemoryAuthSessionStore(storedSessionFor(this.session)),
-      clock: { now: () => NOW },
       progressUpdates: this.progressUpdates,
     };
   }
@@ -165,19 +163,13 @@ abstract class ProgressSyncScenario<TReport> {
   protected finishLinesGame(score: number): Promise<unknown> {
     const factories = new VariantFactoryRegistry();
     factories.register(new LinesVariantFactory());
-    const sessions = new FixedSessionProvider();
-    sessions.setActive(true);
     const finishGame = new FinishGameUseCase({
       factories,
       progress: this.progress,
-      sessions,
+      sessions: new InMemoryAuthSessionStore(AuthSessionMother.aPlayer()),
       scoreQueue: new InMemoryScoreSubmissionQueue(),
       progressSyncQueue: {
-        enqueue: (gameId) =>
-          this.pending.add({
-            userId: AuthSessionMother.aPlayer().userId,
-            gameId,
-          }),
+        enqueue: (gameId, userId) => this.pending.add({ userId, gameId }),
       },
       eventBus: new RecordingEventBus(),
       logger: new RecordingLogger(),

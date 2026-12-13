@@ -1127,7 +1127,6 @@ function createAccountPresenter(
     register,
     logout,
     sessions,
-    clock,
     texts,
   });
 }
@@ -1154,7 +1153,7 @@ function createScoreQueue(
   const submit = new AsyncLoggingCommandServiceDecorator(
     'SubmitPendingScores',
     new AsyncExceptionHandlingCommandServiceDecorator(
-      new SubmitPendingScoresUseCase({ pending, api, sessions, clock, logger }),
+      new SubmitPendingScoresUseCase({ pending, api, sessions, logger }),
     ),
     logger,
     clock,
@@ -1163,7 +1162,6 @@ function createScoreQueue(
   return {
     scoreQueue: new ScoreSubmissionQueue({
       pending,
-      sessions,
       ids,
       clock,
       submit,
@@ -1202,7 +1200,6 @@ function createProgressSync(
     progress,
     api,
     sessions,
-    clock,
     logger,
     progressUpdates,
   });
@@ -1236,7 +1233,6 @@ function createProgressSync(
         pending,
         api,
         sessions,
-        clock,
         gameIds: MENU_VARIANTS.map((variant) => variant.gameId),
         sync: syncProgress,
         progressUpdates,
@@ -1249,7 +1245,6 @@ function createProgressSync(
   return {
     progressSyncQueue: new ProgressSyncQueue({
       pending,
-      sessions,
       sync: syncProgress,
     }),
     syncProgress,
@@ -1275,7 +1270,7 @@ function createLeaderboardPresenter(
   readonly clearLeaderboardCache: () => void;
 } {
   const cache = new AsyncCachingCommandServiceDecorator(
-    new GetLeaderboardUseCase({ api, sessions, clock }),
+    new GetLeaderboardUseCase({ api, sessions }),
     clock,
     {
       ttlMs: LEADERBOARD_CACHE_TTL_MS,

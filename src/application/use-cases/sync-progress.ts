@@ -6,8 +6,7 @@ import {
 import { Either } from '../common/either';
 import { ProgressUpdateQueue } from '../common/progress-update-queue';
 import type { IAuthSessionStore } from '../ports/auth-session-store';
-import { isSessionExpired } from '../ports/auth-session-store';
-import type { IClock, ILogger } from '../ports/logger';
+import type { ILogger } from '../ports/logger';
 import type { IPendingProgressSyncStore } from '../ports/pending-progress-sync-store';
 import type { IProgressApi } from '../ports/progress-api';
 import type { IProgressRepository } from '../ports/progress-repository';
@@ -27,8 +26,7 @@ export interface SyncProgressDeps {
   readonly pending: IPendingProgressSyncStore;
   readonly progress: IProgressRepository;
   readonly api: IProgressApi;
-  readonly sessions: Pick<IAuthSessionStore, 'load'>;
-  readonly clock: IClock;
+  readonly sessions: Pick<IAuthSessionStore, 'loadActive'>;
   readonly logger: ILogger;
   readonly progressUpdates?: ProgressUpdateQueue;
 }
@@ -65,8 +63,8 @@ export class SyncProgressUseCase implements AsyncCommandService<
 
   private async syncAll(): Promise<Either<Error, SyncProgressReport>> {
     const queued = await this.deps.pending.list();
-    const session = await this.deps.sessions.load();
-    if (session === null || isSessionExpired(session, this.deps.clock.now()))
+    const session = await this.deps.sessions.loadActive();
+    if (session === null)
       return Either.right({
         synced: 0,
         dropped: 0,

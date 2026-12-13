@@ -17,7 +17,11 @@ import {
   FinishGameUseCase,
 } from '@application/use-cases/finish-game';
 
-import { FixedSessionProvider } from '../fakes/fixed-session-provider';
+import {
+  type SessionState,
+  storedSessionFor,
+} from '../auth-session/session-state';
+import { InMemoryAuthSessionStore } from '../fakes/in-memory-auth-session-store';
 import { InMemoryProgressRepository } from '../fakes/in-memory-progress-repository';
 import { InMemoryProgressSyncQueue } from '../fakes/in-memory-progress-sync-queue';
 import { InMemoryScoreSubmissionQueue } from '../fakes/in-memory-score-submission-queue';
@@ -57,7 +61,6 @@ const PORT_FAILURE = new Error('unavailable');
  */
 export class FinishGameTestAPI {
   private readonly progress = new InMemoryProgressRepository();
-  private readonly sessions = new FixedSessionProvider();
   private readonly syncQueue = new InMemoryProgressSyncQueue();
   private readonly scoreQueue = new InMemoryScoreSubmissionQueue();
   private readonly eventBus = new RecordingEventBus();
@@ -68,7 +71,7 @@ export class FinishGameTestAPI {
   private realModel: RealModel = null;
   private score: number | undefined;
   private savedHighScore: number | null = null;
-  private loggedIn = false;
+  private sessionState: SessionState = 'none';
   /** What the scenario expects the result to say, recorded by the givens. */
   private expectedNewRecord = true;
   private expectedNextLevel: string | null = null;
@@ -85,7 +88,12 @@ export class FinishGameTestAPI {
 
   // GIVEN
   givenALoggedInPlayer(): this {
-    this.loggedIn = true;
+    this.sessionState = 'active';
+    return this;
+  }
+
+  givenAnExpiredSession(): this {
+    this.sessionState = 'expired';
     return this;
   }
 
@@ -186,17 +194,19 @@ export class FinishGameTestAPI {
         }),
       );
     }
-    this.sessions.setActive(this.loggedIn);
+    const sessions = new InMemoryAuthSessionStore(
+      storedSessionFor(this.sessionState),
+    );
     if (this.readingFails) this.progress.failLoadingWith(PORT_FAILURE);
     if (this.savingFails) this.progress.failSavingWith(PORT_FAILURE);
-    if (this.sessionCheckFails) this.sessions.failWith(PORT_FAILURE);
+    if (this.sessionCheckFails) sessions.failLoadingWith(PORT_FAILURE);
     if (this.syncQueueingFails) this.syncQueue.failWith(PORT_FAILURE);
     if (this.scoreQueueingFails) this.scoreQueue.failWith(PORT_FAILURE);
 
     const useCase = new FinishGameUseCase({
       factories: this.factoriesFor(game),
       progress: this.progress,
-      sessions: this.sessions,
+      sessions,
       progressSyncQueue: this.syncQueue,
       scoreQueue: this.scoreQueue,
       eventBus: this.eventBus,

@@ -24,7 +24,7 @@ import type { CredentialField } from '@domain/account/credential-policy';
 import type { Language } from '@domain/settings/language';
 
 import { RecordingAuthServer } from '../account/recording-auth-server';
-import { AuthSessionMother, NOW } from '../auth-session/auth-session-mother';
+import { AuthSessionMother } from '../auth-session/auth-session-mother';
 import {
   type SessionState,
   storedSessionFor,
@@ -249,7 +249,6 @@ export class AccountPresenterTestAPI {
       register: this.duringTheRequest(this.theRegistration(sessions)),
       logout: this.duringTheRequest(this.theLogout(sessions)),
       sessions,
-      clock: { now: () => NOW },
       texts: this.texts,
     });
     return this.current;
@@ -296,7 +295,6 @@ export class AccountPresenterTestAPI {
             this.online ? 'accepted' : 'retry-later',
           ]),
           sessions,
-          clock: { now: () => NOW },
           logger: new RecordingLogger(),
         }),
       ],

@@ -3,9 +3,9 @@ import {
   type CredentialPolicy,
   DEFAULT_CREDENTIAL_POLICY,
 } from '@domain/account/credential-policy';
-import type { SessionStarted } from '@domain/account/account-events';
 
 import { Either } from '../common/either';
+import { startSession } from '../common/start-session';
 import type {
   Credentials,
   IAccountRegistration,
@@ -45,12 +45,7 @@ export class RegisterUserUseCase implements AsyncCommandService<
 
     const result = await this.accounts.register(credentials);
     if (result.status === 'authenticated') {
-      await this.sessions.save(result.session);
-      const started: SessionStarted = {
-        type: 'SessionStarted',
-        userId: result.session.userId,
-      };
-      this.events.publish(started);
+      await startSession(result.session, this.sessions, this.events);
     }
     return Either.right(result);
   }

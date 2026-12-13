@@ -5,11 +5,6 @@ import type { PendingScore } from '@application/ports/pending-score-store';
 import type { GameId } from '@domain/progress/player-progress';
 
 import { AuthSessionMother, NOW } from '../auth-session/auth-session-mother';
-import {
-  type SessionState,
-  storedSessionFor,
-} from '../auth-session/session-state';
-import { InMemoryAuthSessionStore } from '../fakes/in-memory-auth-session-store';
 import { InMemoryPendingProgressSyncs } from '../fakes/in-memory-pending-progress-syncs';
 import {
   RecordingSubmission,
@@ -21,23 +16,16 @@ import { FinishedGameMother } from '../finish-game/finished-game-mother';
 
 /**
  * Testing API: the score outbox when a game finishes (CU-07 step 4, CU-13).
- * `given` records the session and how the submission ends; `when` enqueues
- * finished games from `FinishedGameMother` in a `ScoreSubmissionQueue` with
- * sequential ids and the clock at `NOW`; `then` checks the outbox and the
- * submissions started.
+ * `given` records how the submission ends; `when` enqueues finished games
+ * from `FinishedGameMother` in a `ScoreSubmissionQueue` with sequential ids
+ * and the clock at `NOW`; `then` checks the outbox and the submissions started.
  */
 export class ScoreSubmissionQueueTestAPI {
-  private session: Exclude<SessionState, 'expired'> = 'active';
   private end: SubmissionEnd = 'finishes';
   private readonly pending = new InMemoryPendingScoreStore();
   private submission: RecordingSubmission | undefined;
   private enqueued = false;
   private failure: unknown;
-
-  givenAGuest(): this {
-    this.session = 'none';
-    return this;
-  }
 
   /** The submission it starts never finishes, like a server that hangs. */
   givenTheSubmissionHangs(): this {
@@ -54,14 +42,14 @@ export class ScoreSubmissionQueueTestAPI {
     this.submission = new RecordingSubmission(this.end);
     const queue = new ScoreSubmissionQueue({
       pending: this.pending,
-      sessions: new InMemoryAuthSessionStore(storedSessionFor(this.session)),
       ids: new SequentialIdGenerator(),
       clock: { now: () => NOW },
       submit: this.submission,
     });
+    const userId = AuthSessionMother.aPlayer().userId;
     try {
       for (let game = 0; game < count; game += 1)
-        await queue.enqueue(FinishedGameMother.aFinishedGame());
+        await queue.enqueue(FinishedGameMother.aFinishedGame(), userId);
     } catch (error: unknown) {
       this.failure = error;
     }
@@ -101,22 +89,15 @@ export class ScoreSubmissionQueueTestAPI {
  * the sync outbox and whether the sync started.
  */
 export class ProgressSyncQueueTestAPI {
-  private session: Exclude<SessionState, 'expired'> = 'active';
   private readonly pending = new InMemoryPendingProgressSyncs();
   private readonly sync = new RecordingSync();
   private enqueued = false;
 
-  givenAGuest(): this {
-    this.session = 'none';
-    return this;
-  }
-
   async whenAGameOf(gameId: GameId): Promise<this> {
     await new ProgressSyncQueue({
       pending: this.pending,
-      sessions: new InMemoryAuthSessionStore(storedSessionFor(this.session)),
       sync: this.sync,
-    }).enqueue(gameId);
+    }).enqueue(gameId, AuthSessionMother.aPlayer().userId);
     this.enqueued = true;
     return this;
   }

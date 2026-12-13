@@ -8,9 +8,9 @@ import type {
  * Adapter for the API's `POST /scores` (`api-contracts.md` §5). Sends the
  * contract's body with the account's token and turns each answer into a
  * fixed result: `201`/`200` accepted (`200` means this `sessionId` was already
- * received), `422` implausible, `400` invalid; anything else, a timeout or no
- * network means retry later. The server's message is never read
- * (decision 22).
+ * received), `401` unauthorized, `422` implausible, `400` invalid; anything
+ * else, a timeout or no network means retry later. The server's message is
+ * never read (decision 22).
  */
 export class HttpScoreApi implements IScoreApi {
   constructor(
@@ -51,6 +51,7 @@ export class HttpScoreApi implements IScoreApi {
         },
       );
       if (response.ok) return 'accepted';
+      if (response.status === 401) return 'unauthorized';
       if (response.status === 422) return 'implausible';
       if (response.status === 400) return 'invalid';
       return 'retry-later';
