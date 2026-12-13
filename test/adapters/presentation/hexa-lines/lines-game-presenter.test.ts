@@ -1,111 +1,150 @@
-import { Either } from '@application/common/either';
-import type { FinishGameOutput } from '@application/use-cases/finish-game';
-import type { AsyncCommandService } from '@application/use-cases/use-case';
-import { Board } from '@domain/engine/board/board';
-import { BoardShape } from '@domain/engine/board/board-shape';
-import { GameEngine } from '@domain/engine/game/game-engine';
-import { Axis } from '@domain/engine/geometry/axis';
-import { FixedPieceSource } from '@domain/engine/pieces/fixed-piece-source';
-import { Piece } from '@domain/engine/pieces/piece';
-import {
-  PieceShape,
-  type PieceGeometry,
-} from '@domain/engine/pieces/piece-shape';
-import type { IPieceSource } from '@domain/engine/pieces/piece-source';
-import { Snapshot } from '@domain/engine/state/snapshot';
-import type { FinishedGameSummary } from '@domain/progress/progress-model';
-import {
-  LinesGameRules,
-  type LinesGameState,
-  type LinesRejectionReason,
-  type PlacePieceMove,
-} from '@domain/variants/hexa-lines/lines-game';
-import { LinesScoringPolicy } from '@domain/variants/hexa-lines/lines-scoring-policy';
-import type { LineCleared } from '@domain/variants/hexa-lines/resolve-lines';
+import { LinesPresenterTestAPI } from '@test/builders/game-presenters/lines-presenter-test-api';
 
-import { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines-game-presenter';
+describe.each(['hexagonal', 'two-cell line'] as const)(
+  'LinesGamePresenter with a line one cell short on a %s board',
+  (geometry) => {
+    let api: LinesPresenterTestAPI;
+
+    beforeEach(() => {
+      api = new LinesPresenterTestAPI().givenALineOneCellShort(geometry);
+    });
+
+    it('should_show_the_line_to_clear_without_changing_the_game_when_the_gap_is_previewed', () => {
+      // When
+      api.whenPreviewing(0, 'the gap');
+
+      // Then: the screen highlights the line, and the game is left as it was.
+      api
+        .thenThePreviewIs(true, ['the gap'], 'the line')
+        .thenTheGameIsUntouched()
+        .thenTheCellIsTaken('the gap', false);
+    });
+
+    it('should_clear_the_line_and_forget_its_slots_when_the_gap_is_filled', () => {
+      // When
+      api.whenPlacing(0, 'the gap');
+
+      // Then: the placed cell and the cleared line both score (RN-09, RN-11).
+      api
+        .thenTheAnswersWere(true)
+        .thenTheCountersAre({ lastClear: 1, streak: 1, score: 11 })
+        .thenTheCellIsTaken('the gap', false)
+        .thenTheSlotOf('the gap', undefined)
+        .thenTheSlotOf('the near end', undefined);
+    });
+
+    it('should_reset_the_last_clear_when_the_next_placement_clears_nothing', () => {
+      // When: the line was cleared, so the near end is free again.
+      api.whenPlacing(0, 'the gap').whenPlacing(1, 'the near end');
+
+      // Then
+      api.thenTheAnswersWere(true, true).thenTheCountersAre({ lastClear: 0 });
+    });
+  },
+);
 
 describe('LinesGamePresenter', () => {
-  it('should_preview_and_place_pieces_when_driven_by_a_non_hexagonal_coordinate', () => {
-    // Arrange
-    const left = { column: 0, key: () => '0' };
-    const right = { column: 1, key: () => '1' };
-    const axis = new Axis('row');
-    const geometry: PieceGeometry<typeof left> = {
-      origin: left,
-      directions: [],
-      axes: [axis],
-      rotationSteps: 1,
-      neighbour: () => {
-        throw new RangeError('No directions');
-      },
-      neighbours: () => [],
-      line: (coord, _axis, isInside) =>
-        isInside(coord) ? [left, right].filter(isInside) : [],
-      ring: (centre, radius) => (radius === 0 ? [centre] : []),
-      translate: (_coord, _from, to) => to,
-      rotate: (coord) => coord,
-    };
-    const unit = Piece.of(PieceShape.of('unit', [left], geometry));
-    const source: IPieceSource<Piece<typeof left>> = new FixedPieceSource([
-      unit,
-      unit,
-      unit,
-    ]);
-    const board = new Board<string, typeof left>(
-      BoardShape.of([left, right]),
-      geometry,
-    );
-    const state: LinesGameState<typeof left> = {
-      moveCount: 0,
-      score: 0,
-      streak: 0,
-      tray: source.draw(2),
-      source: Snapshot.of(source),
-    };
-    const game = GameEngine.start<
-      string,
-      typeof left,
-      PlacePieceMove<typeof left>,
-      LinesGameState<typeof left>,
-      LineCleared<typeof left>,
-      LinesRejectionReason
-    >({
-      board,
-      state,
-      rules: new LinesGameRules(new LinesScoringPolicy(), 2, 'teal'),
-      seed: 7,
-    });
-    const finishGame: AsyncCommandService<
-      FinishedGameSummary,
-      FinishGameOutput
-    > = {
-      execute: () => Promise.resolve(Either.left(new Error('not finished'))),
-    };
-    const presenter = new LinesGamePresenter(game, finishGame, {
-      now: () => 100,
-    });
+  let api: LinesPresenterTestAPI;
 
-    // Act
-    const preview = presenter.preview(0, left);
-    const placed = presenter.place(0, left);
+  beforeEach(() => {
+    api = new LinesPresenterTestAPI();
+  });
 
-    // Assert
-    expect(preview).toEqual({
-      valid: true,
-      cells: [left],
-      clearing: [],
+  it('should_keep_the_slot_of_each_placed_cell_when_no_line_clears', () => {
+    // Given
+    api.givenOnlyMonominoesAreDealt();
+
+    // When
+    api.whenPlacing(1, [0, 0]);
+
+    // Then
+    api
+      .thenTheAnswersWere(true)
+      .thenTheSlotOf([0, 0], 1)
+      .thenTheSlotOf([1, 0], undefined)
+      .thenTheCountersAre({ score: 1, lastClear: 0 });
+  });
+
+  it('should_refuse_the_preview_when_the_piece_leaves_the_board', () => {
+    // Given
+    api.givenOnlyMonominoesAreDealt();
+
+    // When
+    api.whenPreviewing(0, [5, 0]);
+
+    // Then
+    api.thenThePreviewIs(false, [[5, 0]], 'nothing');
+  });
+
+  it('should_preview_no_cells_when_the_tray_slot_does_not_exist', () => {
+    // Given
+    api.givenOnlyMonominoesAreDealt();
+
+    // When
+    api.whenPreviewing(5, [0, 0]);
+
+    // Then
+    api.thenThePreviewIs(false, [], 'nothing');
+  });
+
+  it('should_refuse_the_placement_when_the_cell_is_taken', () => {
+    // Given
+    api.givenOnlyMonominoesAreDealt();
+
+    // When
+    api.whenPlacing(0, [0, 0]).whenPlacing(1, [0, 0]);
+
+    // Then: the first piece keeps the cell.
+    api
+      .thenTheAnswersWere(true, false)
+      .thenTheSlotOf([0, 0], 0)
+      .thenTheCountersAre({ score: 1 });
+  });
+
+  it('should_finish_once_with_defeat_when_no_tray_piece_fits', () => {
+    // Given
+    api.givenOnlyPentominoesAreDealt();
+
+    // When
+    api
+      .whenTheGameIsAskedToFinish()
+      .whenTimePasses(6_000)
+      .whenPiecesArePlayedUntilNoneFits()
+      .whenTheGameIsAskedToFinish()
+      .whenTheGameIsAskedToFinish();
+
+    // Then
+    api
+      .thenTheGameWasNotOverWhenFirstAsked()
+      .thenEveryLaterAskGetsTheSameFinish()
+      .thenTheGameFinishedOnceAs({
+        gameId: 'hexa-lines',
+        levelId: null,
+        reason: 'defeat',
+        durationMs: 6_000,
+        seed: 42,
+      });
+  });
+
+  it('should_end_as_quit_with_the_score_so_far_when_the_player_quits_from_pause', () => {
+    // Given
+    api.givenOnlyMonominoesAreDealt();
+
+    // When
+    api
+      .whenPlacing(0, [0, 0])
+      .whenTimePasses(1_500)
+      .whenThePlayerQuitsFromPause();
+
+    // Then (CU-06 A5)
+    api.thenTheGameFinishedOnceAs({
+      gameId: 'hexa-lines',
+      levelId: null,
+      reason: 'quit',
+      score: 1,
+      moveCount: 1,
+      durationMs: 1_500,
+      seed: 42,
     });
-    expect(placed).toBe(true);
-    expect(presenter.view.board[0]?.occupied).toBe(true);
-    expect(presenter.placedSlot(left)).toBe(0);
-    expect(presenter.placedSlot(right)).toBeUndefined();
-    expect(presenter.view.score).toBe(1);
-    expect(presenter.place(1, right)).toBe(true);
-    expect(presenter.lastClear).toBe(1);
-    expect(presenter.view.streak).toBe(1);
-    expect(presenter.view.score).toBe(12);
-    expect(presenter.placedSlot(left)).toBeUndefined();
-    expect(presenter.placedSlot(right)).toBeUndefined();
   });
 });

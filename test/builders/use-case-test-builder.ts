@@ -1,4 +1,3 @@
-import { Either } from '@application/common/either';
 import type { IAccountLocalData } from '@application/ports/account-local-data';
 import type { IEventBus } from '@application/ports/event-bus';
 import type {
@@ -9,8 +8,6 @@ import type { ILogger } from '@application/ports/logger';
 import type { IProgressRepository } from '@application/ports/progress-repository';
 import type { IProgressSyncQueue } from '@application/ports/progress-sync-queue';
 import type { IScoreSubmissionQueue } from '@application/ports/score-submission-queue';
-import type { FinishGameOutput } from '@application/use-cases/finish-game';
-import type { AsyncCommandService } from '@application/use-cases/use-case';
 import type { GameId, PlayerProgress } from '@domain/progress/player-progress';
 import type { ProgressEvent } from '@domain/progress/progress-events';
 import type { FinishedGameSummary } from '@domain/progress/progress-model';
@@ -116,33 +113,4 @@ export class FakeLogger implements ILogger {
   error(message: string, context?: unknown): void {
     this.errors.push({ message, context });
   }
-}
-
-export function createFinishGameStub(output: Partial<FinishGameOutput> = {}): {
-  readonly finishGame: AsyncCommandService<
-    FinishedGameSummary,
-    FinishGameOutput
-  >;
-  readonly calls: FinishedGameSummary[];
-} {
-  const calls: FinishedGameSummary[] = [];
-  const finishGame: AsyncCommandService<FinishedGameSummary, FinishGameOutput> =
-    {
-      execute: (summary) => {
-        calls.push(summary);
-        return Promise.resolve(
-          Either.right({
-            score: summary.score,
-            seed: summary.seed,
-            reason: summary.reason,
-            isNewRecord: true,
-            stars: null,
-            unlockedLevelId: null,
-            saveFailed: false,
-            ...output,
-          }),
-        );
-      },
-    };
-  return { finishGame, calls };
 }
