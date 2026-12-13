@@ -1,7 +1,7 @@
 import type { GameResultViewModel } from '@adapters/presentation/game-result/game-result-view-model';
 import { GameResultPresenter } from '@adapters/presentation/game-result/game-result-presenter';
+import { LanguageTexts } from '@adapters/presentation/i18n/text-source';
 
-import { englishTexts } from '../language-test-builder';
 import {
   type GameResultOverrides,
   GameResultMother,
@@ -66,7 +66,7 @@ export class GameResultTestAPI {
   }
 
   whenTheResultIsPresented(): this {
-    const presenter = new GameResultPresenter(englishTexts());
+    const presenter = new GameResultPresenter(new LanguageTexts('en'));
     this.viewModel = presenter.present(GameResultMother[this.kind](this.data));
     return this;
   }
