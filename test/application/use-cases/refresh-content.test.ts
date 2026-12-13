@@ -159,4 +159,37 @@ describe('RefreshContentUseCase', () => {
     // Then
     api.thenNothingIsAnnounced().thenTheReportSays({ seedConfigsReplaced: 0 });
   });
+
+  it('should_cache_the_board_radius_when_the_server_answers', async () => {
+    // Given (#348): only Hexa Merge has a board config.
+    api
+      .givenAVariantWithOnlyASeed('hexa-lines')
+      .givenAVariantWithABoardConfig('hexa-merge')
+      .givenTheServerSendsTheBoardRadius(4);
+
+    // When
+    await api.whenTheContentIsRefreshed();
+
+    // Then
+    api
+      .thenItAsksForTheBoardConfigOfOnly('hexa-merge')
+      .thenTheRefreshIsAnnouncedFor('hexa-merge')
+      .thenTheReportSays({ boardConfigsReplaced: 1 });
+    await api.thenThePhoneCachesTheBoardRadius('hexa-merge', 4);
+  });
+
+  it('should_keep_the_cached_radius_when_the_server_is_unreachable', async () => {
+    // Given (CU-15 A1)
+    api
+      .givenAVariantWithABoardConfig('hexa-merge')
+      .givenThePhoneCachedTheBoardRadius('hexa-merge', 3)
+      .givenTheServerCannotBeReached();
+
+    // When
+    await api.whenTheContentIsRefreshed();
+
+    // Then
+    api.thenTheReportSays({ boardConfigsReplaced: 0, unreachable: 1 });
+    await api.thenThePhoneCachesTheBoardRadius('hexa-merge', 3);
+  });
 });

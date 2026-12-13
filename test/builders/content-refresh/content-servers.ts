@@ -1,3 +1,8 @@
+import type {
+  BoardConfigDownload,
+  IBoardConfigApi,
+} from '@application/ports/board-config-api';
+import type { IBoardConfigStore } from '@application/ports/board-config-store';
 import type { SeedSettingsEntry } from '@application/ports/admin-seed-config-repository';
 import type {
   ILevelCatalogApi,
@@ -62,6 +67,47 @@ export class ScriptedSeedConfigApi implements ISeedConfigApi {
         ? { status: 'ok', entries: this.entries }
         : { status: 'unavailable' },
     );
+  }
+}
+
+/**
+ * Fake: the API's `GET /board-config/{gameId}`. It answers `radius` while
+ * `reachable` and records the games it was asked for.
+ */
+export class ScriptedBoardConfigApi implements IBoardConfigApi {
+  readonly askedFor: GameId[] = [];
+
+  constructor(
+    private readonly radius: number,
+    private readonly reachable: boolean,
+  ) {}
+
+  fetch(gameId: GameId): Promise<BoardConfigDownload> {
+    this.askedFor.push(gameId);
+    return Promise.resolve(
+      this.reachable
+        ? { status: 'ok', radius: this.radius }
+        : { status: 'unavailable' },
+    );
+  }
+}
+
+/** Fake: the board radius cached on the phone, one per game. */
+export class InMemoryBoardConfigStore implements IBoardConfigStore {
+  private readonly byGame = new Map<GameId, number>();
+
+  holding(gameId: GameId, radius: number): void {
+    this.byGame.set(gameId, radius);
+  }
+
+  read(gameId: GameId): Promise<number | null> {
+    return Promise.resolve(this.byGame.get(gameId) ?? null);
+  }
+
+  replace(gameId: GameId, radius: number): Promise<boolean> {
+    if (this.byGame.get(gameId) === radius) return Promise.resolve(false);
+    this.byGame.set(gameId, radius);
+    return Promise.resolve(true);
   }
 }
 

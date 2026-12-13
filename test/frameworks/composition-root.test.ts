@@ -1,3 +1,4 @@
+import { SqliteBoardConfigStore } from '@adapters/persistence/sqlite-board-config-store';
 import { SqlitePendingProgressSyncStore } from '@adapters/persistence/sqlite-pending-progress-sync-store';
 import { SqliteProgressRepository } from '@adapters/persistence/sqlite-progress-repository';
 import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
@@ -1328,4 +1329,73 @@ it('should_keep_the_game_playable_and_log_the_event_type_when_a_wired_game_liste
       },
     ]),
   );
+});
+
+describe('Hexa Merge board radius (#348)', () => {
+  /** A hexagon of radius `r` has `3·r·(r + 1) + 1` cells. */
+  const cellsOf = (radius: number) => 3 * radius * (radius + 1) + 1;
+
+  it('should_start_merge_on_the_cached_radius_when_one_is_cached', async () => {
+    // Arrange: the content refresh cached radius 3.
+    const database = new NodeSqliteDatabase();
+    await new SqliteBoardConfigStore(new SqliteSchema(database)).replace(
+      'hexa-merge',
+      3,
+    );
+    const app = aWiredApp({ database, progressApi: new FakeProgressApi() });
+
+    // Act
+    const radius = await app.wiring.loadBoardRadius('hexa-merge');
+    const game = aMergeGameIn(app, 7, radius);
+
+    // Assert
+    expect(radius).toBe(3);
+    expect(game.view.board).toHaveLength(cellsOf(3));
+  });
+
+  it('should_start_merge_on_the_default_radius_when_nothing_is_cached', async () => {
+    // Arrange: the refresh never reached the server.
+    const app = aWiredApp({
+      database: new NodeSqliteDatabase(),
+      progressApi: new FakeProgressApi(),
+    });
+
+    // Act
+    const radius = await app.wiring.loadBoardRadius('hexa-merge');
+    const game = aMergeGameIn(app, 7, radius);
+
+    // Assert: DEFAULT_MERGE_BOARD_RADIUS, the board of the statement.
+    expect(radius).toBeUndefined();
+    expect(game.view.board).toHaveLength(cellsOf(2));
+  });
+
+  it('should_start_merge_on_the_default_radius_when_the_cache_fails', async () => {
+    // Arrange: a corrupt cached radius makes the store throw.
+    const info = jest
+      .spyOn(console, 'info')
+      .mockImplementation(() => undefined);
+    const error = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    const database = new NodeSqliteDatabase();
+    try {
+      await new SqliteSchema(database).open();
+      await database.run('INSERT INTO settings (key, value) VALUES (?, ?)', [
+        'board-config:hexa-merge',
+        'nine',
+      ]);
+      const app = aWiredApp({ database, progressApi: new FakeProgressApi() });
+
+      // Act
+      const radius = await app.wiring.loadBoardRadius('hexa-merge');
+      const game = aMergeGameIn(app, 7, radius);
+
+      // Assert: a game never fails to start because of the config.
+      expect(radius).toBeUndefined();
+      expect(game.view.board).toHaveLength(cellsOf(2));
+    } finally {
+      info.mockRestore();
+      error.mockRestore();
+    }
+  });
 });

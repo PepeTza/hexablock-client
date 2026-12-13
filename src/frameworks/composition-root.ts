@@ -12,6 +12,7 @@ import { HttpLeaderboardApi } from '@adapters/http/http-leaderboard-api';
 import { HttpLevelCatalogApi } from '@adapters/http/http-level-catalog-api';
 import { HttpProgressApi } from '@adapters/http/http-progress-api';
 import { HttpScoreApi } from '@adapters/http/http-score-api';
+import { HttpBoardConfigReader } from '@adapters/http/http-board-config-reader';
 import { HttpSeedConfigReader } from '@adapters/http/http-seed-config-reader';
 import { InMemoryEventBus } from '@adapters/events/in-memory-event-bus';
 import { CombinedLevelRepository } from '@adapters/persistence/combined-level-repository';
@@ -43,6 +44,7 @@ import type { ILanguageSettingStore } from '@application/ports/language-setting-
 import type { ILevelCatalogApi } from '@application/ports/level-catalog-api';
 import type { IPendingProgressSyncStore } from '@application/ports/pending-progress-sync-store';
 import type { ISeedConfigApi } from '@application/ports/seed-config-api';
+import type { IBoardConfigApi } from '@application/ports/board-config-api';
 import type { ISeedConfigRepository } from '@application/ports/seed-config-repository';
 import { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-presenter';
 import { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines-game-presenter';
@@ -81,6 +83,7 @@ import type { GameId } from '@domain/progress/player-progress';
 import { LoadLanguageUseCase } from '@application/use-cases/load-language';
 import type { IAudioPlayer } from '@application/ports/audio-player';
 import { LoadFixedSeedUseCase } from '@application/use-cases/load-fixed-seed';
+import { LoadBoardRadiusUseCase } from '@application/use-cases/load-board-radius';
 import { LoadLevelUseCase } from '@application/use-cases/load-level';
 import type { IAppActivity } from '@application/ports/app-activity';
 import {
@@ -233,6 +236,8 @@ export interface AppServiceDependencies {
   readonly seedConfigs?: ISeedConfigRepository;
   readonly levelApi?: ILevelCatalogApi;
   readonly seedConfigApi?: ISeedConfigApi;
+  /** The server's board config (#348); offline when no API URL is set. */
+  readonly boardConfigApi?: IBoardConfigApi;
   /** Validators of downloaded levels by variant (D-16, CU-15 A2). */
   readonly levelValidators?: ReadonlyMap<GameId, ILevelValidator>;
   readonly auth?: IAuthService & IAccountRegistration;
@@ -278,6 +283,11 @@ export interface VariantWiring {
     gameId: GameId,
     levelId: string,
   ) => Promise<LevelDefinition | undefined>;
+  /**
+   * The board radius the content refresh cached for the game (#348);
+   * `undefined`, the default board, when none is cached or it cannot be read.
+   */
+  readonly loadBoardRadius: (gameId: GameId) => Promise<number | undefined>;
   /** Audio playback adapter for move effects (RF-18). */
   readonly audioPlayer: IAudioPlayer;
   /** Reports listener errors to the app logger so a faulty listener never freezes a game. */
@@ -335,6 +345,11 @@ const OFFLINE_SEED_CONFIG: ISeedConfigApi = {
   fetch: () => Promise.resolve({ status: 'unavailable' }),
 };
 
+/** Used when no API URL is configured: the cached board radius stays. */
+const OFFLINE_BOARD_CONFIG: IBoardConfigApi = {
+  fetch: () => Promise.resolve({ status: 'unavailable' }),
+};
+
 /** Used when no API URL is configured: every leaderboard read is offline. */
 const OFFLINE_LEADERBOARD: ILeaderboardApi = {
   fetch: () => Promise.resolve({ status: 'unavailable' }),
@@ -363,6 +378,7 @@ export function appVariants({
   finishGame,
   createBoardProjection,
   loadFixedSeed,
+  loadBoardRadius,
   loadLevel,
   audioPlayer,
   onListenerError,
@@ -394,6 +410,7 @@ export function appVariants({
       screen: mergeGameScreen({
         start: startMergeWith(finishGame, onListenerError),
         loadSeed: () => loadFixedSeed(mergeFactory),
+        loadBoardRadius: () => loadBoardRadius(mergeFactory.gameId),
         createProjection: createBoardProjection,
       }),
       demo: () =>
@@ -483,10 +500,10 @@ export function startLinesWith(
 export function startMergeWith(
   finishGame: VariantWiring['finishGame'],
   onListenerError?: ListenerErrorHandler,
-): (seed?: number) => MergeGamePresenter<HexCoord> {
-  return (seed = Date.now() >>> 0) =>
+): (seed?: number, boardRadius?: number) => MergeGamePresenter<HexCoord> {
+  return (seed = Date.now() >>> 0, boardRadius) =>
     new MergeGamePresenter(
-      startMergeGame(seed, { onListenerError }),
+      startMergeGame(seed, { onListenerError, boardRadius }),
       finishGame,
       GAME_CLOCK,
     );
@@ -702,6 +719,20 @@ export function createAppServices(
       output: (seed) => ({ fixed: seed !== undefined }),
     },
   );
+  // A failing board radius lookup never blocks a game: it starts on the
+  // default board (#348).
+  const loadBoardRadius = new AsyncLoggingCommandServiceDecorator(
+    'LoadBoardRadius',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new LoadBoardRadiusUseCase(storage.boardConfigs),
+    ),
+    logger,
+    clock,
+    {
+      input: (gameId) => ({ gameId }),
+      output: (radius) => ({ cached: radius !== undefined }),
+    },
+  );
   // A failing level lookup is reported as no level: the screen says so.
   const loadLevel = new AsyncLoggingCommandServiceDecorator(
     'LoadLevel',
@@ -733,6 +764,13 @@ export function createAppServices(
       return outcome.fold(
         () => undefined,
         (level) => level,
+      );
+    },
+    loadBoardRadius: async (gameId) => {
+      const outcome = await loadBoardRadius.execute(gameId);
+      return outcome.fold(
+        () => undefined,
+        (radius) => radius,
       );
     },
     audioPlayer,
@@ -771,6 +809,8 @@ export function createAppServices(
     validators: deps.levelValidators ?? levelValidators,
     seedApi: deps.seedConfigApi ?? configuredSeedConfigApi(),
     seedConfigs: storage.seedConfigs,
+    boardApi: deps.boardConfigApi ?? configuredBoardConfigApi(),
+    boardConfigs: storage.boardConfigs,
     events,
     logger,
     clock,
@@ -1083,6 +1123,13 @@ function configuredSeedConfigApi(): ISeedConfigApi {
   return url === undefined
     ? OFFLINE_SEED_CONFIG
     : new HttpSeedConfigReader(url);
+}
+
+function configuredBoardConfigApi(): IBoardConfigApi {
+  const url = apiUrl();
+  return url === undefined
+    ? OFFLINE_BOARD_CONFIG
+    : new HttpBoardConfigReader(url);
 }
 
 interface SettingsWiringDeps {

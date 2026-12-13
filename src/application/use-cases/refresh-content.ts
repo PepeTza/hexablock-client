@@ -1,3 +1,4 @@
+import { BOARD_CONFIG_GAMES } from '@domain/content/board-config';
 import type { ContentRefreshed } from '@domain/content/content-events';
 import { LevelBuilder } from '@domain/content/level-builder';
 import type { LevelDefinition } from '@domain/content/level-definition';
@@ -6,6 +7,8 @@ import type { IVariantFactory } from '@domain/engine/game/variant-factory';
 import type { GameId } from '@domain/progress/player-progress';
 
 import { Either } from '../common/either';
+import type { IBoardConfigApi } from '../ports/board-config-api';
+import type { IBoardConfigStore } from '../ports/board-config-store';
 import type { IEventBus } from '../ports/event-bus';
 import type { ILevelCatalogApi } from '../ports/level-catalog-api';
 import type { ILevelStore } from '../ports/level-store';
@@ -20,6 +23,8 @@ export interface RefreshContentReport {
   /** Variants whose series stopped at an invalid level (CU-15 A2). */
   readonly seriesStopped: number;
   readonly seedConfigsReplaced: number;
+  /** Games whose cached board radius changed (#348). */
+  readonly boardConfigsReplaced: number;
   /** Downloads that could not reach the server (CU-15 A1). */
   readonly unreachable: number;
 }
@@ -42,6 +47,8 @@ export interface RefreshContentDeps {
   readonly validators: ReadonlyMap<GameId, ILevelValidator>;
   readonly seedApi: ISeedConfigApi;
   readonly seedConfigs: ISeedConfigStore;
+  readonly boardApi: IBoardConfigApi;
+  readonly boardConfigs: IBoardConfigStore;
   readonly events: IEventBus;
   readonly logger: ILogger;
 }
@@ -54,7 +61,9 @@ export interface RefreshContentDeps {
  * the valid levels before it are stored and the rest wait, because storing a
  * later one would leave it locked forever (A2). For each variant with a seed,
  * replaces the stored seed configuration with the downloaded one, which
- * applies from the next game (A3). Without network the phone keeps what it
+ * applies from the next game (A3). For each variant whose board size is
+ * server config (`BOARD_CONFIG_GAMES`, #348), caches the downloaded radius
+ * the same way. Without network the phone keeps what it
  * has (A1). Publishes `ContentRefreshed` when something changed (step 6).
  *
  * Which variants have levels or a seed comes from their factories, so a new
@@ -70,6 +79,7 @@ export class RefreshContentUseCase implements AsyncCommandService<
     let levelsStored = 0;
     let seriesStopped = 0;
     let seedConfigsReplaced = 0;
+    let boardConfigsReplaced = 0;
     let unreachable = 0;
     const changed = new Set<GameId>();
 
@@ -97,6 +107,16 @@ export class RefreshContentUseCase implements AsyncCommandService<
           }
         }
       }
+      if (BOARD_CONFIG_GAMES.includes(variant.gameId)) {
+        const download = await this.deps.boardApi.fetch(variant.gameId);
+        if (download.status === 'unavailable') unreachable += 1;
+        else if (
+          await this.deps.boardConfigs.replace(variant.gameId, download.radius)
+        ) {
+          boardConfigsReplaced += 1;
+          changed.add(variant.gameId);
+        }
+      }
     }
 
     if (changed.size > 0) {
@@ -110,6 +130,7 @@ export class RefreshContentUseCase implements AsyncCommandService<
       levelsStored,
       seriesStopped,
       seedConfigsReplaced,
+      boardConfigsReplaced,
       unreachable,
     });
   }

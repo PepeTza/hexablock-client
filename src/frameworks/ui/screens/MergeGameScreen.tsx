@@ -122,36 +122,51 @@ interface MergeGameViewProps<TCoord extends ICoord> {
 
 /** What the composition root gives the Hexa Merge screen (#241). */
 export interface MergeGameScreenWiring<TCoord extends ICoord> {
-  /** Starts a game with the seed, or a random one when there is none. */
-  readonly start: (seed?: number) => MergeGamePresenter<TCoord>;
+  /**
+   * Starts a game with the seed, or a random one when there is none, on the
+   * board radius, or the default board when there is none.
+   */
+  readonly start: (
+    seed?: number,
+    boardRadius?: number,
+  ) => MergeGamePresenter<TCoord>;
   /** The seed the admin fixed (RN-05), read before the game starts. */
   readonly loadSeed?: () => Promise<number | undefined>;
+  /** The board radius the server configured (#348), read before the game starts. */
+  readonly loadBoardRadius?: () => Promise<number | undefined>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
 }
 
 /**
- * Factory of the passive Hexa Merge screen: it loads the seed, starts the
+ * Factory of the passive Hexa Merge screen: it loads the seed and the board
+ * radius, starts the
  * game and renders `MergeGameView`. The typed presenter stays inside this
  * closure, so the `Variant` route only sees a `GameScreen` (#241, no casts).
  */
 export function mergeGameScreen<TCoord extends ICoord>({
   start,
   loadSeed,
+  loadBoardRadius,
   createProjection,
 }: MergeGameScreenWiring<TCoord>): GameScreen {
   return function MergeGameScreen({ navigation, route }: GameScreenProps) {
     const t = useMessages();
     const copy = arcillaCopy(useLanguage());
-    const [game, setGame] = useState(() => (loadSeed ? null : start()));
+    const loads = loadSeed !== undefined || loadBoardRadius !== undefined;
+    const [game, setGame] = useState(() => (loads ? null : start()));
 
     useEffect(() => {
-      if (!loadSeed) return;
+      if (!loads) return;
       let active = true;
-      void loadSeed()
-        .catch(() => undefined)
-        .then((seed) => {
-          if (active) setGame(start(seed));
-        });
+      // Each lookup falls back on its own, so neither blocks the game.
+      void Promise.all([
+        (loadSeed?.() ?? Promise.resolve(undefined)).catch(() => undefined),
+        (loadBoardRadius?.() ?? Promise.resolve(undefined)).catch(
+          () => undefined,
+        ),
+      ]).then(([seed, boardRadius]) => {
+        if (active) setGame(start(seed, boardRadius));
+      });
       return () => {
         active = false;
       };

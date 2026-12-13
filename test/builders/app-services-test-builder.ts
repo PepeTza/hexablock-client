@@ -61,15 +61,19 @@ export function aLinesGameIn(
   )(seed);
 }
 
-/** A Hexa Merge game with `seed`, started as the app starts it (`startMergeWith`). */
+/**
+ * A Hexa Merge game with `seed`, started as the app starts it
+ * (`startMergeWith`), on `boardRadius` or the default board.
+ */
 export function aMergeGameIn(
   app: WiredApp,
   seed: number,
+  boardRadius?: number,
 ): MergeGamePresenter<HexCoord> {
-  return startMergeWith(
-    app.wiring.finishGame,
-    app.wiring.onListenerError,
-  )(seed);
+  return startMergeWith(app.wiring.finishGame, app.wiring.onListenerError)(
+    seed,
+    boardRadius,
+  );
 }
 
 /** Builds `aWiredApp` with custom bundled Hexa Fit levels using an isolated factory. */
