@@ -8,6 +8,8 @@ import type {
 } from '@application/ports/leaderboard-api';
 import { isRecord } from '@domain/engine/guards/type-guards';
 
+import type { HttpClient } from './http-client';
+
 /**
  * Adapter for the API's `GET /leaderboard/{gameId}?levelId=`
  * (`api-contracts.md` §5, CU-14) and the translator between the two shapes
@@ -18,48 +20,28 @@ import { isRecord } from '@domain/engine/guards/type-guards';
  * messages are never read (decision 22).
  */
 export class HttpLeaderboardApi implements ILeaderboardApi {
-  constructor(
-    private readonly baseUrl: string,
-    private readonly request: (
-      url: string,
-      init?: RequestInit,
-    ) => Promise<Response> = (url, init) => fetch(url, init),
-    private readonly timeoutMs = 10000,
-  ) {}
+  constructor(private readonly client: HttpClient) {}
 
   async fetch(
     query: LeaderboardQuery,
     accessToken: string,
   ): Promise<LeaderboardFetchResult> {
-    const controller = new AbortController();
-    const deadline = setTimeout(() => controller.abort(), this.timeoutMs);
-    try {
-      const response = await this.request(this.urlOf(query), {
-        method: 'GET',
-        headers: { Authorization: 'Bearer ' + accessToken },
-        signal: controller.signal,
-      });
-      if (response.status === 401) return { status: 'unauthorized' };
-      if (response.status === 400 || response.status === 404)
-        return { status: 'not-found' };
-      if (!response.ok) return { status: 'unavailable' };
-      const body: unknown = await response.json().catch(() => null);
-      const table = fromContract(body);
-      return table === null
-        ? { status: 'unavailable' }
-        : { status: 'ok', table };
-    } catch {
-      return { status: 'unavailable' };
-    } finally {
-      clearTimeout(deadline);
-    }
+    const answer = await this.client.send({
+      method: 'GET',
+      path: this.pathOf(query),
+      accessToken,
+    });
+    if (answer.kind === 'unreachable') return { status: 'unavailable' };
+    if (answer.status === 401) return { status: 'unauthorized' };
+    if (answer.status === 400 || answer.status === 404)
+      return { status: 'not-found' };
+    if (!answer.ok) return { status: 'unavailable' };
+    const table = fromContract(answer.body);
+    return table === null ? { status: 'unavailable' } : { status: 'ok', table };
   }
 
-  private urlOf({ gameId, levelId }: LeaderboardQuery): string {
-    const path =
-      this.baseUrl.replace(/\/$/, '') +
-      '/leaderboard/' +
-      encodeURIComponent(gameId);
+  private pathOf({ gameId, levelId }: LeaderboardQuery): string {
+    const path = '/leaderboard/' + encodeURIComponent(gameId);
     return levelId === null
       ? path
       : path + '?levelId=' + encodeURIComponent(levelId);
@@ -94,14 +76,18 @@ function fromContract(value: unknown): LeaderboardTable | null {
   };
 }
 
+function isInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value);
+}
+
 function entryFromContract(value: unknown): LeaderboardEntry | null {
   if (!isRecord(value)) return null;
   const { rank, username, score, achievedAt } = value;
   const achieved = parseDate(achievedAt);
   if (
-    typeof rank !== 'number' ||
+    !isInteger(rank) ||
     typeof username !== 'string' ||
-    typeof score !== 'number' ||
+    !isInteger(score) ||
     achieved === null
   )
     return null;
@@ -111,7 +97,7 @@ function entryFromContract(value: unknown): LeaderboardEntry | null {
 function positionFromContract(value: unknown): LeaderboardPosition | null {
   if (!isRecord(value)) return null;
   const { rank, score } = value;
-  if (typeof rank !== 'number' || typeof score !== 'number') return null;
+  if (!isInteger(rank) || !isInteger(score)) return null;
   return { rank, score };
 }
 

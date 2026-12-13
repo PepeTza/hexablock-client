@@ -4,6 +4,8 @@ import type {
   ScoreSubmissionResult,
 } from '@application/ports/score-api';
 
+import type { HttpClient } from './http-client';
+
 /**
  * Adapter for the API's `POST /scores` (`api-contracts.md` §5). Sends the
  * contract's body with the account's token and turns each answer into a
@@ -13,52 +15,32 @@ import type {
  * never read (decision 22).
  */
 export class HttpScoreApi implements IScoreApi {
-  constructor(
-    private readonly baseUrl: string,
-    private readonly request: (
-      url: string,
-      init?: RequestInit,
-    ) => Promise<Response> = (url, init) => fetch(url, init),
-    private readonly timeoutMs = 10000,
-  ) {}
+  constructor(private readonly client: HttpClient) {}
 
   async submit(
     score: PendingScore,
     accessToken: string,
   ): Promise<ScoreSubmissionResult> {
-    const controller = new AbortController();
-    const deadline = setTimeout(() => controller.abort(), this.timeoutMs);
-    try {
-      const response = await this.request(
-        this.baseUrl.replace(/\/$/, '') + '/scores',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: 'Bearer ' + accessToken,
-          },
-          body: JSON.stringify({
-            sessionId: score.sessionId,
-            gameId: score.gameId,
-            levelId: score.levelId,
-            score: score.score,
-            seed: score.seed,
-            moveCount: score.moveCount,
-            durationMs: score.durationMs,
-            finishedAt: new Date(score.finishedAt).toISOString(),
-          }),
-          signal: controller.signal,
-        },
-      );
-      if (response.ok) return 'accepted';
-      if (response.status === 401) return 'unauthorized';
-      if (response.status === 422) return 'implausible';
-      if (response.status === 400) return 'invalid';
-      return 'retry-later';
-    } catch {
-      return 'retry-later';
-    } finally {
-      clearTimeout(deadline);
-    }
+    const answer = await this.client.send({
+      method: 'POST',
+      path: '/scores',
+      accessToken,
+      body: {
+        sessionId: score.sessionId,
+        gameId: score.gameId,
+        levelId: score.levelId,
+        score: score.score,
+        seed: score.seed,
+        moveCount: score.moveCount,
+        durationMs: score.durationMs,
+        finishedAt: new Date(score.finishedAt).toISOString(),
+      },
+    });
+    if (answer.kind === 'unreachable') return 'retry-later';
+    if (answer.ok) return 'accepted';
+    if (answer.status === 401) return 'unauthorized';
+    if (answer.status === 422) return 'implausible';
+    if (answer.status === 400) return 'invalid';
+    return 'retry-later';
   }
 }

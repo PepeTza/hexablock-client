@@ -11,9 +11,9 @@ import {
   type SavedLevel,
 } from '../player-progress/player-progress-mother';
 import {
-  BASE_URL,
   type ContractAnswer,
   HttpAdapterTestAPI,
+  httpClientFor,
   type Request,
 } from './http-adapter-test-api';
 
@@ -29,7 +29,10 @@ type ProgressAnswer =
   | { readonly holds: readonly ContractLevel[] }
   | 'another-game'
   | 'unreadable-answer'
-  | 'unreadable-list';
+  | 'unreadable-list'
+  | 'fractional-best-score'
+  | 'fractional-level-score'
+  | 'fractional-stars';
 
 const GAME = 'hexa-sort';
 
@@ -81,6 +84,18 @@ export class ProgressHttpTestAPI extends HttpAdapterTestAPI<
     return this.givenTheServerSends('unreadable-list');
   }
 
+  givenAFractionalBestScore(): this {
+    return this.givenTheServerSends('fractional-best-score');
+  }
+
+  givenAFractionalLevelScore(): this {
+    return this.givenTheServerSends('fractional-level-score');
+  }
+
+  givenAFractionalStars(): this {
+    return this.givenTheServerSends('fractional-stars');
+  }
+
   whenThePhonePushes(...levels: SavedLevel[]): Promise<this> {
     return this.call((request) =>
       this.adapter(request).push(
@@ -128,6 +143,25 @@ export class ProgressHttpTestAPI extends HttpAdapterTestAPI<
         status: 200,
         body: { progress: [{ gameId: GAME, levels: 'none' }] },
       };
+    if (answer === 'fractional-best-score')
+      return {
+        status: 200,
+        body: { ...progressContract(GAME, []), bestScore: 10.5 },
+      };
+    if (answer === 'fractional-level-score')
+      return {
+        status: 200,
+        body: progressContract(GAME, [
+          { levelId: 'sort-01', bestScore: 100.5, stars: null },
+        ]),
+      };
+    if (answer === 'fractional-stars')
+      return {
+        status: 200,
+        body: progressContract(GAME, [
+          { levelId: 'sort-01', bestScore: 100, stars: 2.5 },
+        ]),
+      };
     if ('holds' in answer)
       return {
         status: 200,
@@ -137,7 +171,7 @@ export class ProgressHttpTestAPI extends HttpAdapterTestAPI<
   }
 
   private adapter(request: Request): HttpProgressApi {
-    return new HttpProgressApi(BASE_URL, request);
+    return new HttpProgressApi(httpClientFor(request));
   }
 
   private token(): string {

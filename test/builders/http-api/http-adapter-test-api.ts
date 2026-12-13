@@ -1,3 +1,5 @@
+import { HttpClient } from '@adapters/http/http-client';
+
 import { AuthSessionMother } from '../auth-session/auth-session-mother';
 import {
   type ReceivedRequest,
@@ -7,11 +9,18 @@ import {
 /** Where the tests' API lives; every path is checked against it. */
 export const BASE_URL = 'https://api.test/api/v1/';
 
-/** Longer than any adapter's own timeout, so a silent server always times out. */
+/** Shared test deadline for HTTP adapters. */
+export const TEST_TIMEOUT_MS = 10_000;
+
+/** Longer than `TEST_TIMEOUT_MS`, so a silent server always times out. */
 const LONGER_THAN_EVERY_TIMEOUT_MS = 60_000;
 
 /** The function an adapter uses instead of `fetch`. */
 export type Request = RecordingHttpServer['request'];
+
+export function httpClientFor(request: Request): HttpClient {
+  return new HttpClient(BASE_URL, TEST_TIMEOUT_MS, request);
+}
 
 /**
  * How the server answers, as `given` records it: a bare status, a failed

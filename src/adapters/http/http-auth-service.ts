@@ -11,6 +11,8 @@ import type {
 import type { IClock } from '@application/ports/logger';
 import { isRecord } from '@domain/engine/guards/type-guards';
 
+import type { HttpClient } from './http-client';
+
 /**
  * Reads the `{ accessToken, expiresAt, user }` body of register and login.
  * A token that has already expired is no session.
@@ -42,12 +44,7 @@ export class HttpAuthService
   implements IAuthService, IAccountRegistration, ISessionRenewal
 {
   constructor(
-    private readonly baseUrl: string,
-    private readonly request: (
-      url: string,
-      init?: RequestInit,
-    ) => Promise<Response> = (url, init) => fetch(url, init),
-    private readonly timeoutMs = 10000,
+    private readonly client: HttpClient,
     private readonly clock: IClock = { now: Date.now },
   ) {}
 
@@ -60,29 +57,19 @@ export class HttpAuthService
   }
 
   async renew(accessToken: string): Promise<RenewSessionResult> {
-    const controller = new AbortController();
-    const deadline = setTimeout(() => controller.abort(), this.timeoutMs);
-    try {
-      const response = await this.request(
-        this.baseUrl.replace(/\/$/, '') + '/auth/refresh',
-        {
-          method: 'POST',
-          headers: { Authorization: 'Bearer ' + accessToken },
-          signal: controller.signal,
-        },
-      );
-      if (response.status === 401) return { status: 'unauthorized' };
-      if (!response.ok) return { status: 'unavailable' };
+    const answer = await this.client.send({
+      method: 'POST',
+      path: '/auth/refresh',
+      accessToken,
+    });
+    if (answer.kind === 'unreachable') return { status: 'unavailable' };
+    if (answer.status === 401) return { status: 'unauthorized' };
+    if (!answer.ok) return { status: 'unavailable' };
 
-      const session = readSession(await response.json(), this.clock.now());
-      return session === null
-        ? { status: 'unavailable' }
-        : { status: 'renewed', session };
-    } catch {
-      return { status: 'unavailable' };
-    } finally {
-      clearTimeout(deadline);
-    }
+    const session = readSession(answer.body, this.clock.now());
+    return session === null
+      ? { status: 'unavailable' }
+      : { status: 'renewed', session };
   }
 
   /** Posts the credentials; `onConflict` is what a `409` means for the endpoint. */
@@ -91,32 +78,21 @@ export class HttpAuthService
     credentials: Credentials,
     onConflict: TConflict,
   ): Promise<LoginResult | TConflict> {
-    const controller = new AbortController();
-    const deadline = setTimeout(() => controller.abort(), this.timeoutMs);
-    try {
-      const response = await this.request(
-        this.baseUrl.replace(/\/$/, '') + '/auth/' + endpoint,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(credentials),
-          signal: controller.signal,
-        },
-      );
-      if (response.status === 400) return { status: 'invalid-input' };
-      if (response.status === 401) return { status: 'invalid-credentials' };
-      if (response.status === 409) return onConflict;
-      if (response.status === 429) return { status: 'rate-limited' };
-      if (!response.ok) return { status: 'unavailable' };
+    const answer = await this.client.send({
+      method: 'POST',
+      path: '/auth/' + endpoint,
+      body: credentials,
+    });
+    if (answer.kind === 'unreachable') return { status: 'unavailable' };
+    if (answer.status === 400) return { status: 'invalid-input' };
+    if (answer.status === 401) return { status: 'invalid-credentials' };
+    if (answer.status === 409) return onConflict;
+    if (answer.status === 429) return { status: 'rate-limited' };
+    if (!answer.ok) return { status: 'unavailable' };
 
-      const session = readSession(await response.json(), this.clock.now());
-      return session === null
-        ? { status: 'unavailable' }
-        : { status: 'authenticated', session };
-    } catch {
-      return { status: 'unavailable' };
-    } finally {
-      clearTimeout(deadline);
-    }
+    const session = readSession(answer.body, this.clock.now());
+    return session === null
+      ? { status: 'unavailable' }
+      : { status: 'authenticated', session };
   }
 }
