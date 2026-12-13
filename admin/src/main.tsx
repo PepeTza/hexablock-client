@@ -9,6 +9,10 @@ import {
 } from '@application/aspects/logging-use-case-decorator';
 import type { LevelDraft } from '@application/ports/level-publisher';
 import type { IClock, ILogger } from '@application/ports/logger';
+import {
+  LoadBoardConfigUseCase,
+  SaveBoardConfigUseCase,
+} from '@application/use-cases/board-settings';
 import { CreateLevelUseCase } from '@application/use-cases/create-level';
 import { LoginUseCase } from '@application/use-cases/login';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
@@ -19,6 +23,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { App } from './App';
+import { HttpBoardConfigRepository } from './http-board-config-repository';
 import { HttpSeedConfigRepository } from './http-seed-config-repository';
 import { HttpAuthService } from './http-auth-service';
 import { HttpLevelPublisher } from './http-level-publisher';
@@ -96,6 +101,19 @@ createRoot(root).render(
             'SaveSeedConfig',
             new SaveSeedConfigUseCase(repository, PANEL_VARIANTS),
             { input: ({ target }) => ({ ...target }) },
+          ),
+        };
+      }}
+      boardSettingsFor={({ accessToken }) => {
+        const repository = new HttpBoardConfigRepository(apiUrl, accessToken);
+        return {
+          load: withAspects(
+            'LoadBoardConfig',
+            new LoadBoardConfigUseCase(repository),
+          ),
+          save: withAspects(
+            'SaveBoardConfig',
+            new SaveBoardConfigUseCase(repository),
           ),
         };
       }}

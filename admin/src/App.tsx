@@ -8,6 +8,7 @@ import { BoardShape } from '@domain/engine/board/board-shape';
 import { HexGeometry } from '@domain/engine/hex/hex-geometry';
 import { type FormEvent, useMemo, useState } from 'react';
 
+import { BoardSettings, type BoardSettingsServices } from './BoardSettings';
 import { FitLevelEditor, type FitLevelEditorServices } from './FitLevelEditor';
 import { SeedSettings, type SeedSettingsServices } from './SeedSettings';
 import {
@@ -29,6 +30,8 @@ interface AppProps {
   /** Forgets the session the login saved, when the admin signs out (#346). */
   readonly signOut: () => Promise<void>;
   readonly seedSettingsFor?: (session: AuthSession) => SeedSettingsServices;
+  /** The Hexa Merge board size, saved with the admin's token (#348). */
+  readonly boardSettingsFor?: (session: AuthSession) => BoardSettingsServices;
   readonly fitLevelEditorFor?: (session: AuthSession) => FitLevelEditorServices;
   /** The Sort editor's services, publishing with the admin's token (CU-17). */
   readonly sortLevelEditorFor?: (
@@ -40,6 +43,7 @@ export function App({
   login,
   signOut,
   seedSettingsFor,
+  boardSettingsFor,
   fitLevelEditorFor,
   sortLevelEditorFor,
 }: AppProps) {
@@ -92,6 +96,10 @@ export function App({
     () => (session ? seedSettingsFor?.(session) : null),
     [session, seedSettingsFor],
   );
+  const boardSettings = useMemo(
+    () => (session ? boardSettingsFor?.(session) : null),
+    [session, boardSettingsFor],
+  );
   const sortLevelEditor = useMemo(
     () => (session ? sortLevelEditorFor?.(session) : null),
     [session, sortLevelEditorFor],
@@ -127,6 +135,7 @@ export function App({
       {session ? (
         <div className="admin-content">
           {seedSettings && <SeedSettings {...seedSettings} />}
+          {boardSettings && <BoardSettings {...boardSettings} />}
           <FitLevelEditor
             accountKey={session.username}
             {...(fitLevelEditor ?? {})}
