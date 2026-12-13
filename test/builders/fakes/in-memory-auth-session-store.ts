@@ -1,14 +1,24 @@
 import type { AuthSession } from '@application/ports/auth-service';
-import type { IAuthSessionStore } from '@application/ports/auth-session-store';
+import {
+  type IAuthSessionStore,
+  isSessionExpired,
+} from '@application/ports/auth-session-store';
+import type { ISessionProvider } from '@application/ports/session-provider';
 
 /**
  * Fake: the phone's secure storage of the account session, kept in memory.
  * Reading it can fail, as a locked or corrupt keychain does.
  */
-export class InMemoryAuthSessionStore implements IAuthSessionStore {
+export class InMemoryAuthSessionStore
+  implements IAuthSessionStore, ISessionProvider
+{
   private loadError: Error | null = null;
 
-  constructor(private session: AuthSession | null = null) {}
+  /** `now` tells when a stored session expires; the real clock by default. */
+  constructor(
+    private session: AuthSession | null = null,
+    private readonly now: () => number = () => Date.now(),
+  ) {}
 
   failLoadingWith(error: Error): void {
     this.loadError = error;
@@ -27,6 +37,11 @@ export class InMemoryAuthSessionStore implements IAuthSessionStore {
   clear(): Promise<void> {
     this.session = null;
     return Promise.resolve();
+  }
+
+  async hasActiveSession(): Promise<boolean> {
+    const session = await this.load();
+    return session !== null && !isSessionExpired(session, this.now());
   }
 
   /** The session the phone keeps now, or `null`. */
