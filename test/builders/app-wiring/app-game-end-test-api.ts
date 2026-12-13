@@ -32,7 +32,7 @@ export class AppGameEndTestAPI extends AppTestAPI {
   /** A Hexa Lines game is played until no piece fits, and its end is asked for twice. */
   async whenTheSameLinesGameFinishesTwice(): Promise<this> {
     this.wire();
-    const game = this.startLinesGame();
+    const game = await this.startLinesGame();
     this.playLinesUntilNoPieceFits(game);
     const first = game.finishIfOver();
     const duplicate = game.finishIfOver();
@@ -45,7 +45,7 @@ export class AppGameEndTestAPI extends AppTestAPI {
   /** A few Hexa Lines pieces are placed, then the player pauses and quits. */
   async whenALinesGameIsQuitFromPause(): Promise<this> {
     this.wire();
-    const game = this.startLinesGame();
+    const game = await this.startLinesGame();
     for (let placed = 0; placed < PIECES_PLACED_BEFORE_QUITTING; placed += 1) {
       if (!this.placeFirstFittingLinesPiece(game)) {
         throw new Error('No place for the piece');
@@ -61,7 +61,7 @@ export class AppGameEndTestAPI extends AppTestAPI {
   /** A Hexa Merge game slides round the six directions until a merge scores, then the player quits. */
   async whenAMergeGameIsQuitFromPause(): Promise<this> {
     this.wire();
-    const game = this.startMergeGame();
+    const game = await this.startMergeGame();
     const directions = Object.values(HexDirection);
     for (let turn = 0; game.view.score === 0; turn += 1) {
       if (turn >= MOST_SLIDES_TO_SCORE) {
@@ -85,7 +85,7 @@ export class AppGameEndTestAPI extends AppTestAPI {
     this.progressBefore = await this.savedProgressOf('hexa-sort');
     const [first] = SORT_LEVELS;
     if (first === undefined) throw new Error('No bundled Sort level');
-    const game = this.startSortLevel(first);
+    const game = await this.startSortLevel(first);
     game.controls.pause();
     this.quitWell = (await game.controls.quit())?.isRight();
     return this;

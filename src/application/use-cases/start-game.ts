@@ -13,11 +13,8 @@ import type { GameId } from '@domain/progress/player-progress';
 import { Either } from '../common/either';
 import type { ILevelRepository } from '../ports/level-repository';
 import type { IProgressRepository } from '../ports/progress-repository';
-import type {
-  ISeedConfigRepository,
-  ISeedGenerator,
-} from '../ports/seed-config-repository';
-import { findFixedSeed } from './load-fixed-seed';
+import type { ISeedGenerator } from '../ports/seed-config-repository';
+import type { LoadFixedSeedInput } from './load-fixed-seed';
 import type { AsyncCommandService } from './use-case';
 
 /**
@@ -35,6 +32,8 @@ export interface StartGameInput<TOptions = undefined> {
 export interface StartGameOutput<TSession extends IGameSession = IGameSession> {
   readonly gameId: GameId;
   readonly levelId: string | null;
+  /** The whole level the game started, spec included; `null` without levels. */
+  readonly level: LevelDefinition | null;
   readonly seed: number | null;
   readonly engine: TSession;
 }
@@ -47,7 +46,14 @@ export interface StartGameDeps<
   readonly factory: IVariantFactory<TSession, TOptions>;
   readonly levels: ILevelRepository<LevelDefinition>;
   readonly progress: IProgressRepository;
-  readonly seedConfigs: ISeedConfigRepository;
+  /**
+   * The seed the admin fixed (RN-05, D-15), as the aspects wrap it: a failing
+   * lookup is a `Left` its own aspect logs, and never blocks the game.
+   */
+  readonly fixedSeed: AsyncCommandService<
+    LoadFixedSeedInput,
+    number | undefined
+  >;
   readonly seedGenerator: ISeedGenerator;
   /** Reported when a listener of the new game throws (RN-03). */
   readonly onListenerError?: ListenerErrorHandler;
@@ -99,6 +105,7 @@ export class StartGameUseCase<
     return Either.right({
       gameId,
       levelId: level?.id ?? null,
+      level: level ?? null,
       seed,
       engine,
     });
@@ -147,10 +154,11 @@ export class StartGameUseCase<
     variant: VariantSeedUsage,
     levelId: string | undefined,
   ): Promise<number> {
-    const fixed = await findFixedSeed(this.deps.seedConfigs, {
-      variant,
-      levelId,
-    });
+    const lookup = await this.deps.fixedSeed.execute({ variant, levelId });
+    const fixed = lookup.fold(
+      () => undefined,
+      (seed) => seed,
+    );
     return fixed ?? this.deps.seedGenerator.generate();
   }
 }

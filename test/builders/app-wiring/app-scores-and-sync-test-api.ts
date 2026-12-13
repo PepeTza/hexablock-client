@@ -137,7 +137,7 @@ export class AppScoresAndSyncTestAPI extends AppAccountTestAPI {
   }
 
   private async playAndFinishALinesGame(): Promise<void> {
-    const game = this.startLinesGame();
+    const game = await this.startLinesGame();
     this.playLinesUntilNoPieceFits(game);
     const finishing = game.finishIfOver();
     if (finishing === null) throw new Error('The game is not over');

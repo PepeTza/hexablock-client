@@ -53,31 +53,31 @@ describe('the audio of the composition root', () => {
     audio.thenTheAudioPlayerPlaysTheMusicAt(60);
   });
 
-  it('should_play_no_placement_sound_when_a_fit_piece_is_rotated', () => {
+  it('should_play_no_placement_sound_when_a_fit_piece_is_rotated', async () => {
     // Given the audio settings the app starts with
 
     // When
-    audio.whenAFitPieceIsRotated();
+    await audio.whenAFitPieceIsRotated();
 
     // Then
     audio.thenNoPlacementSoundPlayed();
   });
 
-  it('should_play_the_fit_placement_sound_when_a_fit_piece_is_placed', () => {
+  it('should_play_the_fit_placement_sound_when_a_fit_piece_is_placed', async () => {
     // Given the audio settings the app starts with
 
     // When
-    audio.whenAFitPieceIsPlaced();
+    await audio.whenAFitPieceIsPlaced();
 
     // Then
     audio.thenTheFitPlacementSoundPlayedTimes(1);
   });
 
-  it('should_play_the_fit_placement_sound_when_a_placed_fit_piece_is_moved', () => {
+  it('should_play_the_fit_placement_sound_when_a_placed_fit_piece_is_moved', async () => {
     // Given the audio settings the app starts with
 
     // When
-    audio.whenAFitPieceIsPlaced(true);
+    await audio.whenAFitPieceIsPlaced(true);
 
     // Then
     audio.thenTheFitPlacementSoundPlayedTimes(2);

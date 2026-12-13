@@ -81,13 +81,13 @@ export class AppGameSessionTestAPI extends AppTestAPI {
   }
 
   /** The player puts the app in the background and brings it back during a Hexa Lines game. */
-  whenTheAppGoesToTheBackgroundAndBack(): this {
+  async whenTheAppGoesToTheBackgroundAndBack(): Promise<this> {
     const appActivity = new FakeAppActivity();
     if (this.backgroundFails) {
       appActivity.failSubscribingWith(new Error('no app state'));
     }
     this.wire({ appActivity });
-    const game = this.startLinesGame();
+    const game = await this.startLinesGame();
     this.theApp().services.watchBackground(game.controls);
     appActivity.goTo('background');
     appActivity.goTo('foreground');
@@ -96,9 +96,9 @@ export class AppGameSessionTestAPI extends AppTestAPI {
   }
 
   /** Two Hexa Lines moves are played, each one telling the failing audio. */
-  whenTwoLinesMovesArePlayed(): this {
+  async whenTwoLinesMovesArePlayed(): Promise<this> {
     this.wireWithTheAudio();
-    const lines = this.startLinesGame();
+    const lines = await this.startLinesGame();
     this.movesApplied = [
       this.placeTheFirstMove(lines),
       this.placeTheFirstMove(lines),
@@ -107,9 +107,9 @@ export class AppGameSessionTestAPI extends AppTestAPI {
   }
 
   /** Two chips are placed on a Hexa Sort level, resolving the first one in between. */
-  whenTwoSortPlacementsArePlayed(): this {
+  async whenTwoSortPlacementsArePlayed(): Promise<this> {
     this.wireWithTheAudio();
-    const sort = this.startSortLevel(this.theFirst(SORT_LEVELS));
+    const sort = await this.startSortLevel(this.theFirst(SORT_LEVELS));
     const free = sort.view.board.find((cell) => cell.chips === null);
     if (free === undefined) throw new Error('Expected an empty Sort cell');
     const first = sort.place(free.coord);
@@ -123,9 +123,9 @@ export class AppGameSessionTestAPI extends AppTestAPI {
   }
 
   /** A Hexa Fit piece is placed and taken back. */
-  whenAFitPieceIsPlacedAndRemoved(): this {
+  async whenAFitPieceIsPlacedAndRemoved(): Promise<this> {
     this.wireWithTheAudio();
-    const fit = this.startFitLevel(this.theFirst(FIT_LEVELS));
+    const fit = await this.startFitLevel(this.theFirst(FIT_LEVELS));
     const placement = this.firstFitPlacement(fit);
     this.movesApplied = [
       fit.place(placement.pieceId, placement.coord),
@@ -148,7 +148,9 @@ export class AppGameSessionTestAPI extends AppTestAPI {
     await this.prepareTheCachedRadius();
     this.wire();
     this.radiusFound = await this.theApp().wiring.loadBoardRadius('hexa-merge');
-    this.mergeCells = this.startMergeGame(this.radiusFound).view.board.length;
+    this.mergeCells = (
+      await this.startMergeGame(this.radiusFound)
+    ).view.board.length;
     return this;
   }
 

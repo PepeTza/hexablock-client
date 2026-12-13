@@ -174,7 +174,8 @@ export class AppLevelsTestAPI extends AppTestAPI {
   async whenTheDownloadedSortLevelIsStarted(): Promise<this> {
     const [level] = await this.lookUpThePublishedLevels();
     if (level === undefined) throw new Error('The level was not found');
-    this.sortGame = this.startSortLevel(level);
+    await this.completeTheLevelsBefore(SORT_FACTORY.gameId, level);
+    this.sortGame = await this.startSortLevel(level);
     return this;
   }
 

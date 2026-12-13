@@ -2,6 +2,7 @@ import { Image as TrayArtwork } from 'expo-image';
 import trayArtwork from '../../../../assets/arcilla/undulating-tray.png';
 import { originFor } from '@adapters/presentation/board/board-layout';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
+import type { Either } from '@application/common/either';
 import { useFocusEffect } from '@react-navigation/native';
 import type {
   BoardPoint,
@@ -12,7 +13,6 @@ import type {
   FitGamePresenter,
   FitMoveRejectionReason,
 } from '@adapters/presentation/hexa-fit/fit-game-presenter';
-import type { LevelDefinition } from '@domain/content/level-definition';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { ICellRenderer } from '@adapters/presentation/board/cell-renderer';
 import type { PieceId } from '@domain/variants/hexa-fit/fit-state';
@@ -131,10 +131,13 @@ interface FitLayout<TCoord extends ICoord> {
 
 /** What the composition root gives the Hexa Fit screen (#241). */
 export interface FitGameScreenWiring<TCoord extends ICoord> {
-  /** Starts the level's spec; throws if the spec is invalid. */
-  readonly start: (level: LevelDefinition) => FitGamePresenter<TCoord>;
-  /** The chosen level, bundled or downloaded (RN-38), read before it starts. */
-  readonly loadLevel: (levelId: string) => Promise<LevelDefinition | undefined>;
+  /**
+   * Starts the level (CU-01); `Left` when it does not exist, is locked
+   * (RN-19, RN-25) or cannot start.
+   */
+  readonly start: (
+    levelId: string,
+  ) => Promise<Either<Error, FitGamePresenter<TCoord>>>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
   /** Colours of the pieces, by piece id; a default palette otherwise. */
   readonly piecePalette?: PiecePalette;
@@ -150,7 +153,6 @@ type Waiting = 'starting' | 'unavailable';
  */
 export function fitGameScreen<TCoord extends ICoord>({
   start,
-  loadLevel,
   createProjection,
   piecePalette = DEFAULT_PIECE_PALETTE,
 }: FitGameScreenWiring<TCoord>): GameScreen {
@@ -166,22 +168,17 @@ export function fitGameScreen<TCoord extends ICoord>({
       let active = true;
       setGame(null);
       setWaiting('starting');
-      void loadLevel(levelId)
-        .catch(() => undefined)
-        .then((level) => {
+      void start(levelId)
+        .then((started) => {
           if (!active) return;
-          if (level === undefined) {
-            setWaiting('unavailable');
-            return;
-          }
-          try {
-            setGame(start(level));
-          } catch (error) {
-            // A level that cannot start (an invalid spec, a bug) must not leave
-            // the screen on "Starting" forever: say it and log why.
-            console.error('The Hexa Fit level could not start', error);
-            setWaiting('unavailable');
-          }
+          if (started.isLeft()) setWaiting('unavailable');
+          else setGame(started.value);
+        })
+        .catch((error: unknown) => {
+          // A level that cannot start (an invalid spec, a bug) must not leave
+          // the screen on "Starting" forever: say it and log why.
+          console.error('The Hexa Fit level could not start', error);
+          if (active) setWaiting('unavailable');
         });
       return () => {
         active = false;

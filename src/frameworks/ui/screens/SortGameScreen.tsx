@@ -13,9 +13,9 @@ import type {
   SortTransferView,
 } from '@adapters/presentation/hexa-sort/sort-game-presenter';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
-import type { LevelDefinition } from '@domain/content/level-definition';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { ColorStack } from '@domain/variants/hexa-sort/color-stack';
+import type { Either } from '@application/common/either';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   useCallback,
@@ -184,15 +184,13 @@ export const sortCellRenderer: ICellRenderer<ColorStack> = {
 
 /** What the composition root gives the Hexa Sort screen (#241). */
 export interface SortGameScreenWiring<TCoord extends ICoord> {
-  /** Starts the level's spec with the seed, or a random one when there is none. */
+  /**
+   * Starts the level (CU-01) with the seed the admin fixed for it or a random
+   * one; `Left` when it does not exist, is locked (RN-19, RN-25) or cannot start.
+   */
   readonly start: (
-    level: LevelDefinition,
-    seed?: number,
-  ) => SortGamePresenter<TCoord>;
-  /** The chosen level, bundled or downloaded (RN-38), read before it starts. */
-  readonly loadLevel: (levelId: string) => Promise<LevelDefinition | undefined>;
-  /** The seed the admin fixed for the level (RN-05, D-15), read before it starts. */
-  readonly loadSeed: (levelId: string) => Promise<number | undefined>;
+    levelId: string,
+  ) => Promise<Either<Error, SortGamePresenter<TCoord>>>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
 }
 
@@ -200,15 +198,13 @@ export interface SortGameScreenWiring<TCoord extends ICoord> {
 type Waiting = 'starting' | 'unavailable';
 
 /**
- * Factory of the passive Hexa Sort screen: it loads the chosen level and its
- * seed, starts the level and renders it. The typed presenter stays inside
+ * Factory of the passive Hexa Sort screen: it starts the chosen level and
+ * renders it. The typed presenter stays inside
  * this closure, so the `Variant` route only sees a `GameScreen` (#241, no
  * casts).
  */
 export function sortGameScreen<TCoord extends ICoord>({
   start,
-  loadLevel,
-  loadSeed,
   createProjection,
 }: SortGameScreenWiring<TCoord>): GameScreen {
   return function SortGameScreen({ navigation, route }: GameScreenProps) {
@@ -223,24 +219,18 @@ export function sortGameScreen<TCoord extends ICoord>({
       let active = true;
       setGame(null);
       setWaiting('starting');
-      void Promise.all([
-        loadLevel(levelId).catch(() => undefined),
-        loadSeed(levelId).catch(() => undefined),
-      ]).then(([level, seed]) => {
-        if (!active) return;
-        if (level === undefined) {
-          setWaiting('unavailable');
-          return;
-        }
-        try {
-          setGame(start(level, seed));
-        } catch (error) {
+      void start(levelId)
+        .then((started) => {
+          if (!active) return;
+          if (started.isLeft()) setWaiting('unavailable');
+          else setGame(started.value);
+        })
+        .catch((error: unknown) => {
           // A level that cannot start (an invalid spec, a bug) must not leave
           // the screen on "Starting" forever: say it and log why.
           console.error('The Hexa Sort level could not start', error);
-          setWaiting('unavailable');
-        }
-      });
+          if (active) setWaiting('unavailable');
+        });
       return () => {
         active = false;
       };

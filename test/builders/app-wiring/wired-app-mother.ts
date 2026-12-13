@@ -67,12 +67,9 @@ export class WiredAppMother {
                     wiring.finishGame,
                     wiring.commands,
                     wiring.audioPlayer,
-                    fitFactory,
+                    wiring.startGame(fitFactory),
                     wiring.texts,
-                    wiring.onListenerError,
                   ),
-                  loadLevel: (levelId) =>
-                    wiring.loadLevel(fitFactory.gameId, levelId),
                   createProjection: wiring.createBoardProjection,
                 }),
               }

@@ -18,6 +18,7 @@ import type {
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { Tile } from '@domain/variants/hexa-merge/tile';
+import type { Either } from '@application/common/either';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -117,50 +118,47 @@ interface MergeGameViewProps<TCoord extends ICoord> {
 /** What the composition root gives the Hexa Merge screen (#241). */
 export interface MergeGameScreenWiring<TCoord extends ICoord> {
   /**
-   * Starts a game with the seed, or a random one when there is none, on the
-   * board radius, or the default board when there is none.
+   * Starts a game (CU-01) with the seed the admin fixed or a random one, on
+   * the board radius, or the default board when there is none.
    */
-  readonly start: (
-    seed?: number,
-    boardRadius?: number,
-  ) => MergeGamePresenter<TCoord>;
-  /** The seed the admin fixed (RN-05), read before the game starts. */
-  readonly loadSeed?: () => Promise<number | undefined>;
+  readonly start: (options: {
+    readonly boardRadius?: number;
+  }) => Promise<Either<Error, MergeGamePresenter<TCoord>>>;
   /** The board radius the server configured (#348), read before the game starts. */
   readonly loadBoardRadius?: () => Promise<number | undefined>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
 }
 
 /**
- * Factory of the passive Hexa Merge screen: it loads the seed and the board
- * radius, starts the
- * game and renders `MergeGameView`. The typed presenter stays inside this
+ * Factory of the passive Hexa Merge screen: it loads the board radius,
+ * starts the game and renders `MergeGameView`. The typed presenter stays inside this
  * closure, so the `Variant` route only sees a `GameScreen` (#241, no casts).
  */
 export function mergeGameScreen<TCoord extends ICoord>({
   start,
-  loadSeed,
   loadBoardRadius,
   createProjection,
 }: MergeGameScreenWiring<TCoord>): GameScreen {
   return function MergeGameScreen({ navigation, route }: GameScreenProps) {
     const insets = useSafeAreaInsets();
     const t = useMessages();
-    const loads = loadSeed !== undefined || loadBoardRadius !== undefined;
-    const [game, setGame] = useState(() => (loads ? null : start()));
+    const [game, setGame] = useState<MergeGamePresenter<TCoord> | null>(null);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
-      if (!loads) return;
       let active = true;
-      // Each lookup falls back on its own, so neither blocks the game.
-      void Promise.all([
-        (loadSeed?.() ?? Promise.resolve(undefined)).catch(() => undefined),
-        (loadBoardRadius?.() ?? Promise.resolve(undefined)).catch(
-          () => undefined,
-        ),
-      ]).then(([seed, boardRadius]) => {
-        if (active) setGame(start(seed, boardRadius));
-      });
+      // A failing radius lookup never blocks the game: the default board.
+      void (loadBoardRadius?.() ?? Promise.resolve(undefined))
+        .catch(() => undefined)
+        .then((boardRadius) => start({ boardRadius }))
+        .then((started) => {
+          if (!active) return;
+          if (started.isLeft()) setFailed(true);
+          else setGame(started.value);
+        })
+        .catch(() => {
+          if (active) setFailed(true);
+        });
       return () => {
         active = false;
       };
@@ -182,7 +180,7 @@ export function mergeGameScreen<TCoord extends ICoord>({
                   accessibilityLiveRegion="polite"
                   style={styles.waitingText}
                 >
-                  {t.merge.starting}
+                  {failed ? t.common.unexpected : t.merge.starting}
                 </Text>
               </View>
             </View>

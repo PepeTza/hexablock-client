@@ -57,7 +57,9 @@ export class AppLevelProgressTestAPI extends AppLevelsTestAPI {
 
   /** The Fit screen starts the level the server published. */
   async whenTheDownloadedFitLevelIsStarted(): Promise<this> {
-    this.fitGame = this.startFitLevel(await this.theDownloadedLevel());
+    const level = await this.theDownloadedLevel();
+    await this.completeTheLevelsBefore(FIT_FACTORY.gameId, level);
+    this.fitGame = await this.startFitLevel(level);
     return this;
   }
 
@@ -133,7 +135,8 @@ export class AppLevelProgressTestAPI extends AppLevelsTestAPI {
 
   /** Places the pieces of the level's solution, finishes, and lists the levels again. */
   private async playAndFinish(level: LevelDefinition): Promise<void> {
-    const game = this.startFitLevel(level);
+    await this.completeTheLevelsBefore(FIT_FACTORY.gameId, level);
+    const game = await this.startFitLevel(level);
     this.fitGame = game;
     // Both solutions put the first piece on the origin and the second beside it.
     for (const [piece, cell] of [
