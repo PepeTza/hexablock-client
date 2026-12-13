@@ -51,6 +51,7 @@ import {
   type SkiaPolygonCell,
 } from '../components/SkiaPolygonCanvas';
 import { useDragReturn } from '../components/use-drag-return';
+import { usePiecePickup } from '../components/use-piece-pickup';
 import { usePrefersReducedMotion } from '../components/use-prefers-reduced-motion';
 import { useBoardFeedbackMotion } from '../components/use-board-feedback-motion';
 import {
@@ -85,6 +86,8 @@ interface TrayPieceTargetProps {
   readonly size: number;
   readonly touchWidth: number;
   readonly selected: boolean;
+  readonly startPickup: (x: number, y: number) => void;
+  readonly finishPickup: () => void;
   readonly dragX: SharedValue<number>;
   readonly dragY: SharedValue<number>;
   readonly onSelect: () => void;
@@ -102,6 +105,8 @@ function TrayPieceTarget({
   selected,
   dragX,
   dragY,
+  startPickup,
+  finishPickup,
   onSelect,
   onDragStart,
   onDragMove,
@@ -148,6 +153,7 @@ function TrayPieceTarget({
           lastPreviewY.value = center.y;
           dragX.value = center.x;
           dragY.value = center.y;
+          startPickup(center.x, center.y);
           scheduleOnRN(notifyStart);
         })
         .onUpdate((event) => {
@@ -168,6 +174,7 @@ function TrayPieceTarget({
         })
         .onEnd((event) => {
           'worklet';
+          finishPickup();
           scheduleOnRN(
             notifyDrop,
             startX.value + event.translationX,
@@ -185,6 +192,8 @@ function TrayPieceTarget({
       center.y,
       dragX,
       dragY,
+      startPickup,
+      finishPickup,
       lastPreviewX,
       lastPreviewY,
       notifyCancel,
@@ -406,7 +415,21 @@ function LinesGameView<TCoord extends ICoord>({
   const [message, setMessage] = useLocalizedText((m) => m.lines.instructions);
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
-  const { cancelReturn, returnTo } = useDragReturn(dragX, dragY, reducedMotion);
+  const {
+    startPickup,
+    finishPickup,
+    visualX,
+    visualY,
+    rotation,
+    lift,
+    pickup,
+  } = usePiecePickup(dragX, dragY, reducedMotion);
+  const { cancelReturn, returnTo } = useDragReturn(
+    dragX,
+    dragY,
+    reducedMotion,
+    pickup,
+  );
   const unit = createProjection(ORIGIN, 1);
   const boardExtent = extentOf(
     view.board.map(({ coord }) => unit.centerOf(coord)),
@@ -557,6 +580,8 @@ function LinesGameView<TCoord extends ICoord>({
       }
     }
 
+    let trayDragScale = 1;
+    let trayDragOffset = ORIGIN;
     view.tray.forEach((cells, slot) => {
       if (cells === null) return;
       const bounds = extentOf(
@@ -579,6 +604,11 @@ function LinesGameView<TCoord extends ICoord>({
       const swatch = arcillaTileAt(slot);
       const scale = ARCILLA_GEOMETRY.tileScale;
       if (dragSlot === slot) {
+        trayDragScale = pieceSize / size;
+        trayDragOffset = {
+          x: -bounds.center.x * pieceSize,
+          y: -(bounds.center.y + 0.08) * pieceSize,
+        };
         for (const coord of cells) {
           canvasCells.push({
             corners: trayProjection.cornersOf(coord, scale),
@@ -630,6 +660,8 @@ function LinesGameView<TCoord extends ICoord>({
       trayCenter,
       canvasCells,
       floatingCells,
+      trayDragScale,
+      trayDragOffset,
     };
   }
 
@@ -689,6 +721,8 @@ function LinesGameView<TCoord extends ICoord>({
               trayCenter,
               canvasCells,
               floatingCells,
+              trayDragScale,
+              trayDragOffset,
             } = drawAt(size, edge, Math.max(0, availableHeight - height));
             const playHeight = availableHeight;
             return (
@@ -711,8 +745,13 @@ function LinesGameView<TCoord extends ICoord>({
                   height={playHeight}
                   cells={canvasCells}
                   floatingCells={floatingCells}
-                  dragX={dragX}
-                  dragY={dragY}
+                  dragX={visualX}
+                  dragY={visualY}
+                  dragRotation={rotation}
+                  dragLift={lift}
+                  dragProgress={pickup}
+                  dragStartScale={trayDragScale}
+                  dragStartOffset={trayDragOffset}
                 />
                 {clearing?.cells.map(({ coord, slot }, index) => {
                   const swatch = arcillaTileAt(slot);
@@ -787,6 +826,8 @@ function LinesGameView<TCoord extends ICoord>({
                         selected={selected === slot}
                         dragX={dragX}
                         dragY={dragY}
+                        startPickup={startPickup}
+                        finishPickup={finishPickup}
                         onSelect={() => {
                           setSelected(slot);
                           setMessage((m) => m.common.chooseCell);

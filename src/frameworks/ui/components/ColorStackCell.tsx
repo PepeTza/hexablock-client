@@ -8,7 +8,11 @@ import {
   arcillaTileAt,
 } from '../theme/arcilla-theme';
 import { BOARD_COLORS } from '../theme/board-colors';
-import { SkiaPolygonCanvas, type SkiaPolygonCell } from './SkiaPolygonCanvas';
+import {
+  SkiaPolygonCanvas,
+  type SkiaPolygonCell,
+  scalePolygon,
+} from './SkiaPolygonCanvas';
 
 /** Scale 1 draws the visible base size; chip scales are relative to it. */
 export type StackCornersAt = (
@@ -136,6 +140,7 @@ export function buildSortPlayAreaPolygons({
   draggingTray,
   cornersAt,
   offset = { x: 0, y: 0 },
+  trayScale = 1,
 }: {
   readonly boardCells: readonly SortPlayAreaCell[];
   readonly trayCenter: BoardPoint;
@@ -144,6 +149,7 @@ export function buildSortPlayAreaPolygons({
   readonly draggingTray: boolean;
   readonly cornersAt: StackCornersAt;
   readonly offset?: BoardPoint;
+  readonly trayScale?: number;
 }): SortPlayAreaPolygons {
   const shift = (point: BoardPoint): BoardPoint => ({
     x: point.x + offset.x,
@@ -168,8 +174,17 @@ export function buildSortPlayAreaPolygons({
     trayChips,
     cornersAt,
   );
-  if (!draggingTray) {
+  if (!draggingTray && trayScale === 1) {
     cells.push(...trayStackCells);
+  } else if (!draggingTray) {
+    cells.push(
+      ...trayStackCells.map((cell) => ({
+        ...cell,
+        corners: scalePolygon(cell.corners, trayScale, shiftedTrayCenter),
+        sideDepth:
+          cell.sideDepth === undefined ? undefined : cell.sideDepth * trayScale,
+      })),
+    );
   }
   return {
     cells,

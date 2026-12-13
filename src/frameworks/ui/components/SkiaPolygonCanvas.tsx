@@ -449,6 +449,12 @@ export interface SkiaPolygonCanvasProps {
   readonly floatingCells?: readonly SkiaPolygonCell[];
   readonly dragX?: SharedValue<number>;
   readonly dragY?: SharedValue<number>;
+  readonly dragRotation?: SharedValue<number>;
+  readonly dragLift?: SharedValue<number>;
+  readonly dragProgress?: SharedValue<number>;
+  readonly dragStartScale?: number;
+  readonly dragStartOffset?: BoardPoint;
+  readonly dragPivot?: BoardPoint;
   /** Preserve cell order using run-length batching for overlapping stacks. */
   readonly preserveOrder?: boolean;
 }
@@ -458,29 +464,56 @@ function FloatingPolygonGroup({
   shadows,
   dragX,
   dragY,
+  rotation,
+  lift,
+  pivot,
+  progress,
+  startScale = 1,
+  startOffset,
 }: {
   readonly layers: readonly SkiaPolygonLayer[];
   readonly shadows: readonly SkiaPolygonLayer[];
   readonly dragX: SharedValue<number>;
   readonly dragY: SharedValue<number>;
+  readonly rotation?: SharedValue<number>;
+  readonly lift?: SharedValue<number>;
+  readonly pivot?: BoardPoint;
+  readonly progress?: SharedValue<number>;
+  readonly startScale?: number;
+  readonly startOffset?: BoardPoint;
 }) {
   const transform = useDerivedValue(() => [
-    { translateX: dragX.value },
-    { translateY: dragY.value },
+    {
+      translateX:
+        dragX.value + (startOffset?.x ?? 0) * (1 - (progress?.value ?? 1)),
+    },
+    {
+      translateY:
+        dragY.value + (startOffset?.y ?? 0) * (1 - (progress?.value ?? 1)),
+    },
+  ]);
+  const tilt = useDerivedValue(() => [
+    { rotate: rotation?.value ?? 0 },
+    { scale: startScale + (1 - startScale) * (progress?.value ?? 1) },
+  ]);
+  const liftTransform = useDerivedValue(() => [
+    { translateY: lift?.value ?? -4 },
   ]);
   return (
     <Group transform={transform}>
-      {shadows.map(({ path }, index) => (
-        <Path key={index} path={path} color="#38201855" />
-      ))}
-      <Group transform={[{ translateY: -4 }]}>
-        {layers.map((layer, index) => (
-          <Path
-            key={`${index}-${layer.color}`}
-            path={layer.path}
-            color={layer.color}
-          />
+      <Group origin={pivot} transform={tilt}>
+        {shadows.map(({ path }, index) => (
+          <Path key={index} path={path} color="#38201855" />
         ))}
+        <Group transform={liftTransform}>
+          {layers.map((layer, index) => (
+            <Path
+              key={`${index}-${layer.color}`}
+              path={layer.path}
+              color={layer.color}
+            />
+          ))}
+        </Group>
       </Group>
     </Group>
   );
@@ -499,6 +532,12 @@ export function SkiaPolygonCanvas({
   floatingCells = [],
   dragX,
   dragY,
+  dragRotation,
+  dragLift,
+  dragPivot,
+  dragProgress,
+  dragStartScale,
+  dragStartOffset,
   preserveOrder = false,
 }: SkiaPolygonCanvasProps) {
   const layers = useMemo(
@@ -545,12 +584,20 @@ export function SkiaPolygonCanvas({
       {rotatingTrayPieces.map((piece) => (
         <RotatingTrayGroup key={piece.id} {...piece} />
       ))}
-      {dragX !== undefined && dragY !== undefined ? (
+      {floatingLayers.length > 0 &&
+      dragX !== undefined &&
+      dragY !== undefined ? (
         <FloatingPolygonGroup
           layers={floatingLayers}
           shadows={shadows}
           dragX={dragX}
           dragY={dragY}
+          rotation={dragRotation}
+          lift={dragLift}
+          pivot={dragPivot}
+          progress={dragProgress}
+          startScale={dragStartScale}
+          startOffset={dragStartOffset}
         />
       ) : null}
     </Canvas>

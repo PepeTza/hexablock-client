@@ -75,6 +75,7 @@ import {
   type SkiaPolygonCell,
 } from '../components/SkiaPolygonCanvas';
 import { useDragReturn } from '../components/use-drag-return';
+import { usePiecePickup } from '../components/use-piece-pickup';
 import { usePrefersReducedMotion } from '../components/use-prefers-reduced-motion';
 import { useBoardFeedbackMotion } from '../components/use-board-feedback-motion';
 import {
@@ -103,6 +104,7 @@ import { BOARD_COLORS } from '../theme/board-colors';
 const GAME_ID = 'hexa-sort';
 
 /** Cell scale within its slot so beveled rims remain crisp. */
+const SORT_TRAY_SCALE = 0.84;
 const CELL_SCALE = ARCILLA_GEOMETRY.cellScale;
 
 /** How long each cascade step stays on screen: animation timing only. */
@@ -349,14 +351,31 @@ function SortGameView<TCoord extends ICoord>({
   >(() => null);
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
-  const { cancelReturn, returnTo } = useDragReturn(dragX, dragY, reducedMotion);
+  const {
+    startPickup,
+    finishPickup,
+    visualX,
+    visualY,
+    rotation,
+    lift,
+    pickup,
+  } = usePiecePickup(dragX, dragY, reducedMotion);
+  const { cancelReturn, returnTo } = useDragReturn(
+    dragX,
+    dragY,
+    reducedMotion,
+    pickup,
+  );
   const [draggingTray, setDraggingTray] = useState(false);
   // Whether this drag lifted the stack: false when it began during a
   // cascade or after the game ended, so it moves and drops nothing (#293).
   const lifted = useSharedValue(false);
   const canDragShared = useSharedValue(!view.isResolving && !view.isOver);
   const trayCountStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: dragX.value }, { translateY: dragY.value }],
+    transform: [
+      { translateX: visualX.value },
+      { translateY: visualY.value + lift.value },
+    ],
   }));
 
   const clearTimers = useCallback(() => {
@@ -624,6 +643,9 @@ function SortGameView<TCoord extends ICoord>({
         .onStart(() => {
           lifted.value = canDragShared.value;
           if (!lifted.value) return;
+          dragX.value = 0;
+          dragY.value = 0;
+          startPickup(0, 0);
           sampledX.value = 0;
           sampledY.value = 0;
           scheduleOnRN(notifyStart);
@@ -644,6 +666,7 @@ function SortGameView<TCoord extends ICoord>({
         })
         .onEnd(({ translationX, translationY }, success) => {
           if (!lifted.value) return;
+          finishPickup();
           scheduleOnRN(notifyFinish, translationX, translationY, !success);
         })
         .onFinalize(() => {
@@ -654,6 +677,8 @@ function SortGameView<TCoord extends ICoord>({
       dragX,
       dragY,
       lifted,
+      startPickup,
+      finishPickup,
       notifyFinish,
       notifyPreview,
       notifyStart,
@@ -795,6 +820,7 @@ function SortGameView<TCoord extends ICoord>({
                 draggingTray,
                 cornersAt,
                 offset: bleed,
+                trayScale: SORT_TRAY_SCALE,
               });
 
             resolveDrop.current = (delta) => {
@@ -851,8 +877,16 @@ function SortGameView<TCoord extends ICoord>({
                     height={playHeight + bleed.y * 2}
                     cells={targetCells}
                     floatingCells={floatingCells}
-                    dragX={dragX}
-                    dragY={dragY}
+                    dragX={visualX}
+                    dragY={visualY}
+                    dragRotation={rotation}
+                    dragLift={lift}
+                    dragProgress={pickup}
+                    dragStartScale={SORT_TRAY_SCALE}
+                    dragPivot={{
+                      x: trayCenter.x + bleed.x,
+                      y: trayCenter.y + bleed.y,
+                    }}
                     preserveOrder
                   />
                 </View>

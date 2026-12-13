@@ -20,6 +20,8 @@ interface FitPieceTargetProps {
   readonly dragOrigin?: BoardPoint;
   readonly dragX?: SharedValue<number>;
   readonly dragY?: SharedValue<number>;
+  readonly startPickup?: (x: number, y: number) => void;
+  readonly finishPickup?: () => void;
   readonly onDragStart?: () => void;
   readonly onDrag?: (delta: BoardPoint) => void;
   readonly onDrop?: (delta: BoardPoint) => void;
@@ -36,6 +38,8 @@ export function FitPieceTarget({
   dragOrigin,
   dragX,
   dragY,
+  startPickup,
+  finishPickup,
   onDragStart,
   onDrag,
   onDrop,
@@ -72,6 +76,7 @@ export function FitPieceTarget({
           started.value = true;
           if (dragX) dragX.value = originX + translationX;
           if (dragY) dragY.value = originY + translationY;
+          startPickup?.(originX, originY);
           scheduleOnRN(notifyStart);
           scheduleOnRN(notifyMove, translationX, translationY);
         })
@@ -83,6 +88,7 @@ export function FitPieceTarget({
         })
         .onEnd(({ translationX, translationY }, success) => {
           'worklet';
+          finishPickup?.();
           if (success) scheduleOnRN(notifyDrop, translationX, translationY);
         })
         .onFinalize((_event, success) => {
@@ -94,6 +100,8 @@ export function FitPieceTarget({
       canDrag,
       dragX,
       dragY,
+      startPickup,
+      finishPickup,
       notifyCancel,
       notifyDrop,
       notifyMove,

@@ -47,6 +47,7 @@ import {
   type RotatingTrayPiece,
 } from '../components/SkiaPolygonCanvas';
 import { useDragReturn } from '../components/use-drag-return';
+import { usePiecePickup } from '../components/use-piece-pickup';
 import { usePrefersReducedMotion } from '../components/use-prefers-reduced-motion';
 import { useBoardFeedbackMotion } from '../components/use-board-feedback-motion';
 import {
@@ -297,7 +298,21 @@ function FitGameView<TCoord extends ICoord>({
   const previewKey = useRef<string | null>(null);
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
-  const { cancelReturn, returnTo } = useDragReturn(dragX, dragY, reducedMotion);
+  const {
+    startPickup,
+    finishPickup,
+    visualX,
+    visualY,
+    rotation,
+    lift,
+    pickup,
+  } = usePiecePickup(dragX, dragY, reducedMotion);
+  const { cancelReturn, returnTo } = useDragReturn(
+    dragX,
+    dragY,
+    reducedMotion,
+    pickup,
+  );
   const [message, setMessage] = useLocalizedText((m) => m.fit.instructions);
   const unit = createProjection({ x: 0, y: 0 }, 1);
   const figure = extentOf(
@@ -559,10 +574,11 @@ function FitGameView<TCoord extends ICoord>({
                 rotation,
                 pivot,
                 baseProjection,
-                trayProjection: createProjection(center, pieceSize),
+                pieceSize,
               };
             });
             const canvasCells: SkiaPolygonCell[] = [];
+            let trayDragScale = 1;
             const floatingCells: SkiaPolygonCell[] = [];
             const landingCells: SkiaPolygonCell[] = [];
             const addFloatingCell = (
@@ -640,15 +656,17 @@ function FitGameView<TCoord extends ICoord>({
               rotation,
               pivot,
               baseProjection,
-              trayProjection,
+              pieceSize,
             } of tray) {
               if (id === draggedPiece) {
+                trayDragScale = pieceSize / size;
+                const flightProjection = createProjection(center, size);
                 for (const cell of cells) {
                   addFloatingCell(
                     id,
-                    trayProjection.centerOf(cell),
+                    flightProjection.centerOf(cell),
                     center,
-                    trayProjection,
+                    flightProjection,
                   );
                 }
               } else {
@@ -691,8 +709,12 @@ function FitGameView<TCoord extends ICoord>({
                   cells={canvasCells}
                   rotatingTrayPieces={rotatingTrayPieces}
                   floatingCells={floatingCells}
-                  dragX={dragX}
-                  dragY={dragY}
+                  dragX={visualX}
+                  dragY={visualY}
+                  dragRotation={rotation}
+                  dragLift={lift}
+                  dragProgress={pickup}
+                  dragStartScale={trayDragScale}
                 />
                 {landingCells.length > 0 && (
                   <Animated.View
@@ -731,6 +753,8 @@ function FitGameView<TCoord extends ICoord>({
                     dragOrigin={origin}
                     dragX={dragX}
                     dragY={dragY}
+                    startPickup={startPickup}
+                    finishPickup={finishPickup}
                     onDragStart={() => {
                       playPlacementHaptics('grab');
                       cancelReturn();
@@ -772,6 +796,8 @@ function FitGameView<TCoord extends ICoord>({
                     dragOrigin={center}
                     dragX={dragX}
                     dragY={dragY}
+                    startPickup={startPickup}
+                    finishPickup={finishPickup}
                     onDragStart={() => {
                       playPlacementHaptics('grab');
                       cancelReturn();
