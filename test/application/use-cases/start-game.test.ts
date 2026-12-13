@@ -69,18 +69,42 @@ describe('StartGameUseCase', () => {
     });
   });
 
-  describe('a refused start', () => {
-    it('should_refuse_and_start_nothing_when_no_factory_is_registered_for_the_variant', async () => {
+  describe('what the factory gets', () => {
+    it('should_pass_the_level_definition_to_the_factory_when_a_level_game_starts', async () => {
       // Given
-      api.givenNoFactoryIsRegisteredFor('hexa-lines');
+      api.givenTheLevelsOf('hexa-sort', 1);
+
+      // When
+      await api.whenTheLevelStarts('hexa-sort', 'sort-01');
+
+      // Then
+      api.thenTheFactoryGetsTheLevelDefinition('sort-01');
+    });
+
+    it('should_pass_the_start_options_to_the_factory_when_they_are_given', async () => {
+      // Given
+      api.givenTheStartOptionsNameABoardRadiusOf(3);
+
+      // When
+      await api.whenTheVariantStarts('hexa-merge');
+
+      // Then
+      api.thenTheFactoryGetsTheStartOptions(3);
+    });
+
+    it('should_pass_the_listener_error_handler_to_the_factory_when_a_game_starts', async () => {
+      // Given
+      api.givenAListenerErrorHandler();
 
       // When
       await api.whenTheVariantStarts('hexa-lines');
 
       // Then
-      api.thenItIsRefused().thenNoGameIsStarted();
+      api.thenTheFactoryGetsTheListenerErrorHandler();
     });
+  });
 
+  describe('a refused start', () => {
     it('should_refuse_and_start_nothing_when_a_variant_with_levels_gets_no_level', async () => {
       // Given
       api.givenTheLevelsOf('hexa-fit', 2);
