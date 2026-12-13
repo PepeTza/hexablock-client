@@ -2692,6 +2692,15 @@ One entry per significant use. Copy the template.
 - **Team modifications:** the owner approved applying all three gate 4 `review` subagent findings (`retrySave` deduplication, presenter `unsavedResult`/retry coverage across all four variants, and splitting/recording the rejected `FinishGameOnce` command tests) in a separate commit.
 - **Lessons / limitations:** the gate 4 `review` subagent caught that retrying `FinishGameOnce` after `saveFailed: true` would re-enqueue the score and re-publish the game-end event without an explicit `retrySave` flag; runtime UI overlay behavior was verified by TypeScript/presenters rather than an interactive UI runner.
 
+### 2026-12-13 — Serialized progress updates and transactional reads (issue #332)
+
+- **Tool / model:** Antigravity (`Gemini 4 Neon`), with a separate read-only `review` subagent at gate 4.
+- **Issue / PR:** #332.
+- **Prompt (paraphrase):** implement issue #332 following the 4-gate harness workflow in an isolated worktree, decide how to serialize progress updates in gate 1, and resolve gate 4 review findings before opening the PR.
+- **Result:** introduced `ProgressUpdateQueue` shared by `FinishGameUseCase`, `SyncProgressUseCase` and `PullProgressUseCase` (wired in `composition-root.ts`), generalized `ISqlDatabase.transaction<T>` and `ExpoSqliteDatabase.transaction<T>`, wrapped both `SqliteProgressRepository.findByGame` queries in a single transaction, serialized `NodeSqliteDatabase` turns for concurrent `Promise.all` reads, and added use-case, adapter and framework concurrency tests.
+- **Team modifications:** chose Option 1 (`ProgressUpdateQueue`) at gate 1 so `FinishGameUseCase`'s local save + outbox enqueue and `SyncProgressUseCase`'s merge + save + outbox removal are mutually exclusive without changing `IProgressRepository`; after gate 4 review, updated `InMemoryProgressRepository.onNthRead` and `ProgressSyncTestAPI` to yield microtasks so both race tests fail if `ProgressUpdateQueue` is removed.
+- **Lessons / limitations:** the gate 4 `review` subagent caught that synchronous `onNthRead` hooks let `SyncProgress`/`PullProgress` save ahead of `FinishGameUseCase`'s deeper async chain, making the new race tests pass even without serialization; additionally, running `SqliteProgressRepository.findByGame` inside a transaction exposed that `NodeSqliteDatabase` needed per-turn queuing to handle `LoadProgressSummaryUseCase`'s concurrent `Promise.all` reads.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
