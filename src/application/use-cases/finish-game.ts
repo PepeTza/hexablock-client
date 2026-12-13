@@ -16,7 +16,7 @@ import { ProgressUpdateQueue } from '../common/progress-update-queue';
 import type { IEventBus } from '../ports/event-bus';
 import type { ILogger } from '../ports/logger';
 import type { IProgressRepository } from '../ports/progress-repository';
-import type { ISessionProvider } from '../ports/session-provider';
+import type { IAuthSessionStore } from '../ports/auth-session-store';
 import type { IProgressSyncQueue } from '../ports/progress-sync-queue';
 import type { IScoreSubmissionQueue } from '../ports/score-submission-queue';
 import type { AsyncCommandService } from './use-case';
@@ -43,7 +43,7 @@ export interface FinishGameOutput {
 export interface FinishGameDeps {
   readonly factories: VariantFactoryRegistry;
   readonly progress: IProgressRepository;
-  readonly sessions: ISessionProvider;
+  readonly sessions: Pick<IAuthSessionStore, 'loadActive'>;
   readonly scoreQueue: IScoreSubmissionQueue;
   readonly progressSyncQueue: IProgressSyncQueue;
   readonly eventBus: IEventBus;
@@ -83,8 +83,9 @@ export class FinishGameUseCase implements AsyncCommandService<
   ): Promise<Either<Error, FinishGameOutput>> {
     const { gameId, retrySave = false } = summary;
     const progressModel = this.deps.factories.get(gameId).createProgressModel();
-    const { evaluation, hasSession, read, saved } =
-      await this.progressUpdates.run(gameId, async () => {
+    const { evaluation, session, read, saved } = await this.progressUpdates.run(
+      gameId,
+      async () => {
         const readResult = await this.attempt<ReadProgressResult>(
           'Failed to read saved progress',
           gameId,
@@ -119,31 +120,33 @@ export class FinishGameUseCase implements AsyncCommandService<
         const activeSession = await this.attempt(
           'Failed to check the account session',
           gameId,
-          () => this.deps.sessions.hasActiveSession(),
-          false,
+          () => this.deps.sessions.loadActive(),
+          null,
         );
         // Only what was saved is synced; otherwise old progress would be sent.
-        if (activeSession && wasSaved) {
+        if (activeSession !== null && wasSaved) {
           await this.attempt(
             'Failed to queue progress sync',
             gameId,
-            () => this.deps.progressSyncQueue.enqueue(gameId),
+            () =>
+              this.deps.progressSyncQueue.enqueue(gameId, activeSession.userId),
             undefined,
           );
         }
         return {
           evaluation: evaluated,
-          hasSession: activeSession,
+          session: activeSession,
           read: readResult,
           saved: wasSaved,
         };
-      });
+      },
+    );
 
-    if (hasSession && !retrySave && evaluation.shouldSubmitScore) {
+    if (session !== null && !retrySave && evaluation.shouldSubmitScore) {
       await this.attempt(
         'Failed to queue score submission',
         gameId,
-        () => this.deps.scoreQueue.enqueue(summary),
+        () => this.deps.scoreQueue.enqueue(summary, session.userId),
         undefined,
       );
     }

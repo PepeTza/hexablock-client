@@ -56,6 +56,24 @@ describe('SubmitPendingScoresUseCase', () => {
     await api.thenTheOutboxHolds('player');
   });
 
+  it('should_stop_at_the_first_rejected_token_and_keep_remaining_scores_when_the_server_answers_unauthorized', async () => {
+    // Given (CU-11 A5)
+    api
+      .givenAQueuedScoreOfThePlayer()
+      .givenAQueuedScoreOfThePlayer()
+      .givenTheServerAnswers('unauthorized', 'accepted');
+
+    // When
+    await api.whenTheScoresAreSent();
+
+    // Then
+    api
+      .thenTheReportIs({ sent: 0, dropped: 0, kept: 2 })
+      .thenTheServerReceivedCalls(1)
+      .thenTheLeaderboardTookNothing();
+    await api.thenTheOutboxHolds('player', 'player');
+  });
+
   it.each(['none', 'expired'] as const)(
     'should_keep_every_score_when_the_session_is_%s',
     async (session) => {

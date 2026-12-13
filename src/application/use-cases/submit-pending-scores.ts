@@ -1,7 +1,6 @@
 import { Either } from '../common/either';
-import { isSessionExpired } from '../ports/auth-session-store';
 import type { IAuthSessionStore } from '../ports/auth-session-store';
-import type { IClock, ILogger } from '../ports/logger';
+import type { ILogger } from '../ports/logger';
 import type { IPendingScoreStore } from '../ports/pending-score-store';
 import type { IScoreApi } from '../ports/score-api';
 import type { AsyncCommandService } from './use-case';
@@ -17,8 +16,7 @@ export interface SubmitPendingScoresReport {
 export interface SubmitPendingScoresDeps {
   readonly pending: IPendingScoreStore;
   readonly api: IScoreApi;
-  readonly sessions: Pick<IAuthSessionStore, 'load'>;
-  readonly clock: IClock;
+  readonly sessions: Pick<IAuthSessionStore, 'loadActive'>;
   readonly logger: ILogger;
 }
 
@@ -26,9 +24,11 @@ export interface SubmitPendingScoresDeps {
  * CU-13 submit score: sends the queued scores of the logged-in account, one
  * by one, and removes those the server settled. Accepted scores and those
  * rejected as implausible (`422`, not told to the player, RN-43) or malformed
- * (`400`, logged) leave the queue; the rest stay for a later attempt (A2, A3).
- * Without an active session nothing is sent; another account's scores wait
- * for that account (#74: logout settles them, RN-42).
+ * (`400`, logged) leave the queue; a rejected token (`401`) stops the run and
+ * keeps every remaining score queued until the next login (CU-11 A5); the
+ * rest stay for a later attempt (A2, A3). Without an active session nothing is
+ * sent; another account's scores wait for that account (#74: logout settles
+ * them, RN-42).
  *
  * Runs one at a time: a call made while another is sending waits for it and
  * then reads the queue again, so finishing a game and logging in at the same
@@ -50,8 +50,8 @@ export class SubmitPendingScoresUseCase implements AsyncCommandService<
 
   private async submitAll(): Promise<Either<Error, SubmitPendingScoresReport>> {
     const queued = await this.deps.pending.list();
-    const session = await this.deps.sessions.load();
-    if (session === null || isSessionExpired(session, this.deps.clock.now()))
+    const session = await this.deps.sessions.loadActive();
+    if (session === null)
       return Either.right({ sent: 0, dropped: 0, kept: queued.length });
 
     let sent = 0;
@@ -59,6 +59,7 @@ export class SubmitPendingScoresUseCase implements AsyncCommandService<
     for (const score of queued) {
       if (score.userId !== session.userId) continue;
       const result = await this.deps.api.submit(score, session.accessToken);
+      if (result === 'unauthorized') break;
       if (result === 'retry-later') continue;
       if (result === 'invalid')
         this.deps.logger.warn('Score dropped: rejected as malformed', {
