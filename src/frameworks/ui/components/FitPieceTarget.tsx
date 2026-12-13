@@ -11,6 +11,8 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { type SharedValue, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+const PREVIEW_STEP = 8;
+
 interface FitPieceTargetProps {
   readonly label: string;
   readonly hint?: string;
@@ -47,6 +49,8 @@ export function FitPieceTarget({
   children,
 }: FitPieceTargetProps) {
   const started = useSharedValue(false);
+  const previewX = useSharedValue(0);
+  const previewY = useSharedValue(0);
   const callbacks = useRef({ onDragStart, onDrag, onDrop, onCancel });
   useLayoutEffect(() => {
     callbacks.current = { onDragStart, onDrag, onDrop, onCancel };
@@ -77,6 +81,8 @@ export function FitPieceTarget({
           if (dragX) dragX.value = originX + translationX;
           if (dragY) dragY.value = originY + translationY;
           startPickup?.(originX, originY);
+          previewX.value = translationX;
+          previewY.value = translationY;
           scheduleOnRN(notifyStart);
           scheduleOnRN(notifyMove, translationX, translationY);
         })
@@ -84,7 +90,16 @@ export function FitPieceTarget({
           'worklet';
           if (dragX) dragX.value = originX + translationX;
           if (dragY) dragY.value = originY + translationY;
-          scheduleOnRN(notifyMove, translationX, translationY);
+          // Keep the piece at the finger while sampling the board highlight.
+          if (
+            Math.abs(translationX - previewX.value) +
+              Math.abs(translationY - previewY.value) >=
+            PREVIEW_STEP
+          ) {
+            previewX.value = translationX;
+            previewY.value = translationY;
+            scheduleOnRN(notifyMove, translationX, translationY);
+          }
         })
         .onEnd(({ translationX, translationY }, success) => {
           'worklet';
@@ -108,6 +123,8 @@ export function FitPieceTarget({
       notifyStart,
       originX,
       originY,
+      previewX,
+      previewY,
       started,
     ],
   );
