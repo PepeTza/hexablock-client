@@ -116,6 +116,7 @@ export class MergePresenterTestAPI extends GamePresenterTestAPI<MergeScreen> {
   // THEN
   /** What each slide or undo answered, in order. */
   thenTheAnswersWere(...answers: boolean[]): this {
+    this.presenter();
     expect(this.answers).toEqual(answers);
     return this;
   }
@@ -141,6 +142,7 @@ export class MergePresenterTestAPI extends GamePresenterTestAPI<MergeScreen> {
   }
 
   thenTheTilesTravel(...travel: Travel[]): this {
+    this.presenter();
     expect(this.travel).toEqual(travel);
     return this;
   }
@@ -152,12 +154,19 @@ export class MergePresenterTestAPI extends GamePresenterTestAPI<MergeScreen> {
 
   /** The feedback after each slide or undo, in order. */
   thenTheFeedbackWas(...feedback: Feedback[]): this {
+    this.presenter();
     expect(this.feedback).toEqual(feedback);
     return this;
   }
 
   protected start(): MergeScreen {
+    if (this.position !== 'any' && this.overrides.tiles !== undefined) {
+      throw new Error(`The ${this.position} has its own tiles`);
+    }
     if (this.position === 'square line') {
+      if (this.overrides.seed !== undefined) {
+        throw new Error('The square line has its own seed');
+      }
       const line = MergeLineMother.aNumberLine({
         geometry: 'square',
         length: SQUARE_LINE_LENGTH,

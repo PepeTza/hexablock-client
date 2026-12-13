@@ -200,7 +200,7 @@ describe('SortGamePresenter', () => {
       .thenTheScreenShows({ isResolving: false, moveCount: 0 });
   });
 
-  it('should_finish_once_with_the_level_when_the_game_is_over', () => {
+  it('should_finish_once_with_the_level_when_the_game_is_over', async () => {
     // Given: one goal wins, and the tray's run completes the tower.
     api.givenTheGoalTarget(1).givenAStackOn('east', 'tower for the tray');
 
@@ -214,7 +214,7 @@ describe('SortGamePresenter', () => {
 
     // Then: the game ends only once the cascade was shown, and is finished
     // exactly once, for its level.
-    api
+    await api
       .thenTheGameWasNotOverWhenFirstAsked()
       .thenEveryLaterAskGetsTheSameFinish()
       .thenTheScreenShows({ isOver: true })
@@ -223,7 +223,8 @@ describe('SortGamePresenter', () => {
         levelId: LEVEL_ID,
         reason: 'victory',
         moveCount: 1,
-      });
+      })
+      .thenTheFinishSucceeded();
   });
 
   it('should_end_as_quit_with_the_level_when_the_player_quits_from_pause', () => {

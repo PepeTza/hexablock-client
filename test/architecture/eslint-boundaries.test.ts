@@ -259,7 +259,7 @@ describe('layer boundaries', () => {
   it('should_report_error_when_src_imports_test_by_alias', () => {
     // Arrange
     const code =
-      "import { HexaMergeTestBuilder } from '@test/builders/hexa-merge-test-builder';";
+      "import { MergeGameMother } from '@test/builders/merge-game/merge-game-mother';";
 
     // Act
     const domainErrors = lint('src/domain/engine/board/board.ts', code);
@@ -280,7 +280,7 @@ describe('layer boundaries', () => {
   it('should_report_error_when_frameworks_import_test_by_relative_path', () => {
     // Arrange
     const code =
-      "import { HexaMergeTestBuilder } from '../../test/builders/hexa-merge-test-builder';";
+      "import { MergeGameMother } from '../../test/builders/merge-game/merge-game-mother';";
 
     // Act
     const errors = lint('src/frameworks/composition-root.ts', code);

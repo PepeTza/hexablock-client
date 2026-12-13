@@ -1,4 +1,5 @@
 import { LinesPresenterTestAPI } from '@test/builders/game-presenters/lines-presenter-test-api';
+import { DEFAULT_SEED } from '@test/builders/lines-game/lines-game-mother';
 
 describe.each(['hexagonal', 'two-cell line'] as const)(
   'LinesGamePresenter with a line one cell short on a %s board',
@@ -122,7 +123,7 @@ describe('LinesGamePresenter', () => {
         levelId: null,
         reason: 'defeat',
         durationMs: 6_000,
-        seed: 42,
+        seed: DEFAULT_SEED,
       });
   });
 
@@ -144,7 +145,7 @@ describe('LinesGamePresenter', () => {
       score: 1,
       moveCount: 1,
       durationMs: 1_500,
-      seed: 42,
+      seed: DEFAULT_SEED,
     });
   });
 });

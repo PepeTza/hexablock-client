@@ -134,6 +134,7 @@ export class FitPresenterTestAPI extends TranslatingPresenterTestAPI<
   thenThePreviewsWere(
     ...previews: (readonly [boolean, readonly FitTarget[]])[]
   ): this {
+    this.presenter();
     expect(this.previews).toEqual(
       previews.map(([valid, cells]) => ({
         valid,

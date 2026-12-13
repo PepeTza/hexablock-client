@@ -95,6 +95,15 @@ export abstract class GamePresenterTestAPI<
     return this;
   }
 
+  /** Every finish the screen got answers with success (CU-07). */
+  async thenTheFinishSucceeded(): Promise<this> {
+    const finishing = this.finishes.filter((ask) => ask !== null);
+    expect(finishing.length).toBeGreaterThan(0);
+    const outcomes = await Promise.all(finishing);
+    outcomes.forEach((outcome) => expect(outcome.isRight()).toBe(true));
+    return this;
+  }
+
   /** The game was finished exactly once, with this summary. */
   thenTheGameFinishedOnceAs(summary: Partial<FinishedGameSummary>): this {
     this.presenter();
