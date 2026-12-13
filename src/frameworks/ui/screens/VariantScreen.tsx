@@ -1,5 +1,5 @@
 import type { GameResultInput } from '@adapters/presentation/game-result/game-result-view-model';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -39,7 +39,16 @@ export function VariantScreen({ navigation, route }: GameScreenProps) {
     levelId: route.params.levelId,
     key: 0,
   });
-  const [result, setResult] = useState<GameResultInput | null>(null);
+  const [result, setResult] = useState<{
+    readonly input: GameResultInput;
+    readonly onRetrySave?: () => void;
+  } | null>(null);
+  const presentResult = useCallback(
+    (input: GameResultInput, onRetrySave?: () => void) => {
+      setResult({ input, onRetrySave });
+    },
+    [],
+  );
   function startGame(levelId: string | null) {
     setAttempt((current) => ({ levelId, key: current.key + 1 }));
     setResult(null);
@@ -47,7 +56,7 @@ export function VariantScreen({ navigation, route }: GameScreenProps) {
 
   if (GameScreen !== undefined) {
     return (
-      <GameResultOverlayContext.Provider value={setResult}>
+      <GameResultOverlayContext.Provider value={presentResult}>
         <View style={styles.container}>
           <View
             style={styles.board}
@@ -69,7 +78,8 @@ export function VariantScreen({ navigation, route }: GameScreenProps) {
           {result !== null && (
             <ResultOverlay
               navigation={navigation}
-              result={result}
+              result={result.input}
+              onRetrySave={result.onRetrySave}
               onStartGame={startGame}
             />
           )}
@@ -119,10 +129,12 @@ export function VariantScreen({ navigation, route }: GameScreenProps) {
 function ResultOverlay({
   navigation,
   result,
+  onRetrySave,
   onStartGame,
 }: {
   readonly navigation: GameScreenProps['navigation'];
   readonly result: GameResultInput;
+  readonly onRetrySave?: () => void;
   readonly onStartGame: (levelId: string | null) => void;
 }) {
   const reducedMotion = useReducedMotion();
@@ -155,6 +167,7 @@ function ResultOverlay({
       <GameResultContent
         navigation={navigation}
         resultInput={result}
+        onRetrySave={onRetrySave}
         onStartGame={onStartGame}
       />
     </Animated.View>

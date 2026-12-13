@@ -25,6 +25,10 @@ import {
 import type { Messages } from '../i18n/messages';
 import { LanguageTexts, type ITextSource } from '../i18n/text-source';
 
+import {
+  FinishGameOnce,
+  unsavedFinishOutput,
+} from '../game-session/finish-game-once';
 import { GameSessionControls } from '../game-session/game-session-controls';
 
 export type SortMoveRejectionReason = MoveRejectionReason<SortRejectionReason>;
@@ -110,21 +114,19 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
   /** Pause, resume and quit (CU-06). */
   readonly controls: GameSessionControls;
   private readonly playClock: PlayClock;
-  private result: Promise<Either<Error, FinishGameOutput>> | null = null;
+  private readonly finishOnce: FinishGameOnce;
 
   constructor(
     private readonly game: SortGameSession<TCoord>,
     private readonly levelId: string,
     /** Goals the level asks for (RN-24), shown next to the counter. */
     private readonly goalTarget: number,
-    private readonly finishGame: AsyncCommandService<
-      FinishedGameSummary,
-      FinishGameOutput
-    >,
+    finishGame: AsyncCommandService<FinishedGameSummary, FinishGameOutput>,
     clock: IClock,
     private readonly texts: ITextSource = new LanguageTexts(),
   ) {
     this.playClock = new PlayClock(game, clock);
+    this.finishOnce = new FinishGameOnce(finishGame);
     this.controls = new GameSessionControls(game, () =>
       this.finish(summarizeSortQuit(game, levelId, this.playClock.elapsedMs)),
     );
@@ -201,7 +203,7 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
     this.game.resolutionDone();
   }
 
-  /** Finishes the game once, when it is over (CU-07). */
+  /** Finishes the game once, or retries after a failed save (CU-07). */
   finishIfOver(): Promise<Either<Error, FinishGameOutput>> | null {
     const summary = summarizeSortGame(
       this.game,
@@ -212,12 +214,21 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
     return this.finish(summary);
   }
 
-  /** Runs CU-07 once, whether the game ended or the player quit. */
+  /** Played result marked unsaved, for when `finishIfOver` returns `Left` or rejects. */
+  unsavedResult(): FinishGameOutput | null {
+    const summary = summarizeSortGame(
+      this.game,
+      this.levelId,
+      this.playClock.elapsedMs,
+    );
+    return summary === null ? null : unsavedFinishOutput(summary);
+  }
+
+  /** Runs CU-07 once, or retries after a failed save, whether ended or quit. */
   private finish(
     summary: FinishedGameSummary,
   ): Promise<Either<Error, FinishGameOutput>> {
-    this.result ??= this.finishGame.execute(summary);
-    return this.result;
+    return this.finishOnce.execute(summary);
   }
 
   private cells(): SortCell<TCoord>[] {

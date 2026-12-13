@@ -29,6 +29,7 @@ export const ENGLISH: Messages = {
     restart: 'Restart',
     settings: 'Settings',
     quit: 'Quit to menu',
+    quitAnyway: 'Leave anyway',
   },
   navigation: {
     settings: 'Settings',
@@ -90,6 +91,7 @@ export const ENGLISH: Messages = {
     stars: (stars, max) => `Stars: ${stars} / ${max}`,
     seed: (seed) => `Seed: ${seed}`,
     saveFailed: 'Progress could not be saved on this device.',
+    retrySave: 'Retry saving',
     nextLevel: 'Next level',
     retry: 'Retry',
     newGame: 'New game',

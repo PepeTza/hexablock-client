@@ -57,7 +57,10 @@ import {
 import { fitTrayFootprint } from '../layout/fit-tray-footprint';
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import { useGameResultOverlay } from '../navigation/game-result-overlay-context';
+import {
+  resolveFinishOutcome,
+  useGameResultOverlay,
+} from '../navigation/game-result-overlay-context';
 import type {
   GameScreen,
   GameScreenProps,
@@ -277,19 +280,28 @@ function FitGameView<TCoord extends ICoord>({
     return () => clearTimeout(timer);
   }, [landing]);
   const [result, setResult] = useState<FinishGameOutput | null>(null);
+  const [message, setMessage] = useLocalizedText((m) => m.fit.instructions);
+  const runFinish = useCallback(() => {
+    resolveFinishOutcome(game, setResult, () =>
+      setMessage((m) => m.fit.resultNotLoaded),
+    );
+  }, [game, setMessage]);
   const showResult = useGameResultOverlay();
   useFocusEffect(
     useCallback(() => {
       if (result !== null && landing === null) {
-        showResult({
-          gameId: GAME_ID,
-          // A proper name, never translated: Retry reuses it as the title.
-          variantName: 'Hexa Fit',
-          levelId: game.levelId,
-          result,
-        });
+        showResult(
+          {
+            gameId: GAME_ID,
+            // A proper name, never translated: Retry reuses it as the title.
+            variantName: 'Hexa Fit',
+            levelId: game.levelId,
+            result,
+          },
+          result.saveFailed ? runFinish : undefined,
+        );
       }
-    }, [game.levelId, landing, showResult, result]),
+    }, [game.levelId, landing, result, runFinish, showResult]),
   );
   const [selected, setSelected] = useState<PieceId | null>(null);
   const [draggedPiece, setDraggedPiece] = useState<PieceId | null>(null);
@@ -298,7 +310,6 @@ function FitGameView<TCoord extends ICoord>({
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
   const { cancelReturn, returnTo } = useDragReturn(dragX, dragY, reducedMotion);
-  const [message, setMessage] = useLocalizedText((m) => m.fit.instructions);
   const unit = createProjection({ x: 0, y: 0 }, 1);
   const figure = extentOf(
     view.board.map(({ coord }) => unit.centerOf(coord)),
@@ -343,18 +354,7 @@ function FitGameView<TCoord extends ICoord>({
     setMessage((m) =>
       keepSelection ? m.common.chooseCell : m.fit.instructions,
     );
-    const finish = game.finishIfOver();
-    if (finish !== null) {
-      void finish
-        .then((outcome) => {
-          if (outcome.kind === 'left') {
-            setMessage((m) => m.fit.resultNotLoaded);
-            return;
-          }
-          setResult(outcome.value);
-        })
-        .catch(() => setMessage((m) => m.fit.resultNotLoaded));
-    }
+    runFinish();
   }
 
   function select(id: PieceId | null) {
