@@ -8,6 +8,7 @@ import { MERGE_DEMO_SCRIPT } from '@adapters/presentation/hexa-merge/merge-demo-
 import { FIT_DEMO_SCRIPT } from '@adapters/presentation/hexa-fit/fit-demo-script';
 import { SORT_DEMO_SCRIPT } from '@adapters/presentation/hexa-sort/sort-demo-script';
 import { HttpAuthService } from '@adapters/http/http-auth-service';
+import { HttpClient } from '@adapters/http/http-client';
 import { HttpLeaderboardApi } from '@adapters/http/http-leaderboard-api';
 import { HttpLevelCatalogApi } from '@adapters/http/http-level-catalog-api';
 import { HttpProgressApi } from '@adapters/http/http-progress-api';
@@ -482,6 +483,9 @@ const OFFLINE_LEADERBOARD: ILeaderboardApi = {
   fetch: () => Promise.resolve({ status: 'unavailable' }),
 };
 
+/** Shared deadline for every API request (`api-contracts.md`). */
+const API_TIMEOUT_MS = 10_000;
+
 /** Short cache interval for the leaderboard aspect (CU-14, 1 minute). */
 const LEADERBOARD_CACHE_TTL_MS = 60_000;
 
@@ -857,9 +861,13 @@ export function createAppServices(
     logger,
     clock,
   });
+  const httpClient = configuredHttpClient();
   const { scoreQueue, submitPendingScores } = createScoreQueue(
     pendingScores,
-    deps.scoreApi ?? configuredScoreApi(),
+    deps.scoreApi ??
+      (httpClient === undefined
+        ? OFFLINE_SCORES
+        : new HttpScoreApi(httpClient)),
     deps.ids ?? new ExpoCryptoIdGenerator(),
     authSessions,
     logger,
@@ -870,7 +878,10 @@ export function createAppServices(
     createProgressSync(
       pendingProgressSyncs,
       progress,
-      deps.progressApi ?? configuredProgressApi(),
+      deps.progressApi ??
+        (httpClient === undefined
+          ? OFFLINE_PROGRESS
+          : new HttpProgressApi(httpClient)),
       deps.delay ?? new TimeoutDelay(),
       authSessions,
       progressUpdates,
@@ -893,7 +904,9 @@ export function createAppServices(
     clock,
     { output: (result) => ({ ...result }) },
   );
-  const auth = deps.auth ?? configuredAuthService();
+  const auth =
+    deps.auth ??
+    (httpClient === undefined ? OFFLINE_AUTH : new HttpAuthService(httpClient));
   // CU-11 automatic renewal (RNF-10): keeps only the status in logs (decision 22).
   const renewSession = new AsyncLoggingCommandServiceDecorator(
     'RenewSession',
@@ -914,7 +927,10 @@ export function createAppServices(
     texts,
   );
   const { leaderboard, clearLeaderboardCache } = createLeaderboardPresenter(
-    deps.leaderboardApi ?? configuredLeaderboardApi(),
+    deps.leaderboardApi ??
+      (httpClient === undefined
+        ? OFFLINE_LEADERBOARD
+        : new HttpLeaderboardApi(httpClient)),
     authSessions,
     loadLevels,
     logger,
@@ -1034,12 +1050,24 @@ export function createAppServices(
   const variants = registrations.map(({ factory }) => factory);
   const refreshContent = createContentRefresh({
     variants,
-    levelApi: deps.levelApi ?? configuredLevelApi(),
+    levelApi:
+      deps.levelApi ??
+      (httpClient === undefined
+        ? OFFLINE_LEVELS
+        : new HttpLevelCatalogApi(httpClient)),
     levels: storage.levels,
     validators: deps.levelValidators ?? levelValidators,
-    seedApi: deps.seedConfigApi ?? configuredSeedConfigApi(),
+    seedApi:
+      deps.seedConfigApi ??
+      (httpClient === undefined
+        ? OFFLINE_SEED_CONFIG
+        : new HttpSeedConfigReader(httpClient)),
     seedConfigs: storage.seedConfigs,
-    boardApi: deps.boardConfigApi ?? configuredBoardConfigApi(),
+    boardApi:
+      deps.boardConfigApi ??
+      (httpClient === undefined
+        ? OFFLINE_BOARD_CONFIG
+        : new HttpBoardConfigReader(httpClient)),
     boardConfigs: storage.boardConfigs,
     events,
     logger,
@@ -1340,25 +1368,6 @@ function createContentRefresh({
   );
 }
 
-function configuredLevelApi(): ILevelCatalogApi {
-  const url = apiUrl();
-  return url === undefined ? OFFLINE_LEVELS : new HttpLevelCatalogApi(url);
-}
-
-function configuredSeedConfigApi(): ISeedConfigApi {
-  const url = apiUrl();
-  return url === undefined
-    ? OFFLINE_SEED_CONFIG
-    : new HttpSeedConfigReader(url);
-}
-
-function configuredBoardConfigApi(): IBoardConfigApi {
-  const url = apiUrl();
-  return url === undefined
-    ? OFFLINE_BOARD_CONFIG
-    : new HttpBoardConfigReader(url);
-}
-
 interface SettingsWiringDeps {
   readonly languageStore: ILanguageSettingStore;
   readonly audioStore: IAudioSettingsStore;
@@ -1508,29 +1517,9 @@ function createSettings({
   };
 }
 
-function configuredLeaderboardApi(): ILeaderboardApi {
-  const url = apiUrl();
-  return url === undefined ? OFFLINE_LEADERBOARD : new HttpLeaderboardApi(url);
-}
-
-function configuredProgressApi(): IProgressApi {
-  const url = apiUrl();
-  return url === undefined ? OFFLINE_PROGRESS : new HttpProgressApi(url);
-}
-
-function apiUrl(): string | undefined {
+function configuredHttpClient(): HttpClient | undefined {
   const url: unknown = process.env.EXPO_PUBLIC_API_URL;
-  return typeof url === 'string' && url.length > 0 ? url : undefined;
-}
-
-function configuredAuthService(): IAuthService &
-  IAccountRegistration &
-  ISessionRenewal {
-  const url = apiUrl();
-  return url === undefined ? OFFLINE_AUTH : new HttpAuthService(url);
-}
-
-function configuredScoreApi(): IScoreApi {
-  const url = apiUrl();
-  return url === undefined ? OFFLINE_SCORES : new HttpScoreApi(url);
+  return typeof url === 'string' && url.length > 0
+    ? new HttpClient(url, API_TIMEOUT_MS)
+    : undefined;
 }

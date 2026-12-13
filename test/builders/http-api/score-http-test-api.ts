@@ -4,9 +4,9 @@ import type { ScoreSubmissionResult } from '@application/ports/score-api';
 import { AuthSessionMother } from '../auth-session/auth-session-mother';
 import { PendingScoreMother } from '../score-submission/pending-score-mother';
 import {
-  BASE_URL,
   type ContractAnswer,
   HttpAdapterTestAPI,
+  httpClientFor,
 } from './http-adapter-test-api';
 
 /**
@@ -21,7 +21,7 @@ export class ScoreHttpTestAPI extends HttpAdapterTestAPI<ScoreSubmissionResult> 
 
   whenTheScoreIsSent(): Promise<this> {
     return this.call((request) =>
-      new HttpScoreApi(BASE_URL, request).submit(
+      new HttpScoreApi(httpClientFor(request)).submit(
         PendingScoreMother.aScoreOfThePlayer(),
         AuthSessionMother.aPlayer().accessToken,
       ),

@@ -20,6 +20,17 @@ describe('HttpBoardConfigReader', () => {
       .thenTheRequestWas('GET', 'board-config/hexa-merge');
   });
 
+  it('should_encode_the_game_id_in_the_request_path', async () => {
+    // Given
+    api.givenTheServerSendsTheRadius('hexa/merge', 4);
+
+    // When
+    await api.whenTheBoardConfigIsDownloaded('hexa/merge');
+
+    // Then
+    api.thenTheRequestWas('GET', 'board-config/hexa%2Fmerge');
+  });
+
   it('should_report_unavailable_when_the_server_answers_an_error', async () => {
     // Given
     api.givenTheServerAnswers(500);

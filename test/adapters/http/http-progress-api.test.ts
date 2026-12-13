@@ -103,6 +103,24 @@ describe('HttpProgressApi', () => {
       // Then
       api.thenTheAnswerIs('retry-later');
     });
+
+    it.each([
+      ['bestScore', () => api.givenAFractionalBestScore()],
+      ['level bestScore', () => api.givenAFractionalLevelScore()],
+      ['stars', () => api.givenAFractionalStars()],
+    ] as const)(
+      'should_return_retry_later_when_%s_is_not_an_integer',
+      async (_field, setup) => {
+        // Given
+        setup();
+
+        // When
+        await api.whenThePhonePushes();
+
+        // Then
+        api.thenTheAnswerIs('retry-later');
+      },
+    );
   });
 
   describe('pull', () => {

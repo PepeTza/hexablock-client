@@ -2,7 +2,10 @@ import type {
   ILevelCatalogApi,
   LevelDownload,
 } from '@application/ports/level-catalog-api';
+import { isRecord } from '@domain/engine/guards/type-guards';
 import type { GameId } from '@domain/progress/player-progress';
+
+import type { HttpClient } from './http-client';
 
 /**
  * Adapter for the API's public `GET /levels/{gameId}?after={order}`
@@ -12,42 +15,22 @@ import type { GameId } from '@domain/progress/player-progress';
  * cannot be read is `unavailable`, and the phone keeps what it has (A1).
  */
 export class HttpLevelCatalogApi implements ILevelCatalogApi {
-  constructor(
-    private readonly baseUrl: string,
-    private readonly request: (
-      url: string,
-      init?: RequestInit,
-    ) => Promise<Response> = (url, init) => fetch(url, init),
-    private readonly timeoutMs = 10000,
-  ) {}
+  constructor(private readonly client: HttpClient) {}
 
   async fetchAfter(gameId: GameId, after: number): Promise<LevelDownload> {
-    const controller = new AbortController();
-    const deadline = setTimeout(() => controller.abort(), this.timeoutMs);
-    try {
-      const response = await this.request(
-        this.baseUrl.replace(/\/$/, '') +
-          '/levels/' +
-          encodeURIComponent(gameId) +
-          '?after=' +
-          String(after),
-        { method: 'GET', signal: controller.signal },
-      );
-      if (!response.ok) return { status: 'unavailable' };
-      const body: unknown = await response.json().catch(() => null);
-      if (
-        typeof body !== 'object' ||
-        body === null ||
-        !('levels' in body) ||
-        !Array.isArray(body.levels)
-      )
-        return { status: 'unavailable' };
-      const levels: readonly unknown[] = body.levels;
-      return { status: 'ok', levels };
-    } catch {
+    const answer = await this.client.send({
+      method: 'GET',
+      path:
+        '/levels/' +
+        encodeURIComponent(gameId) +
+        '?after=' +
+        encodeURIComponent(String(after)),
+    });
+    if (answer.kind === 'unreachable' || !answer.ok)
       return { status: 'unavailable' };
-    } finally {
-      clearTimeout(deadline);
-    }
+    if (!isRecord(answer.body) || !Array.isArray(answer.body.levels))
+      return { status: 'unavailable' };
+    const levels: readonly unknown[] = answer.body.levels;
+    return { status: 'ok', levels };
   }
 }

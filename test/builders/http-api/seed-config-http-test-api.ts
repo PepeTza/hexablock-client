@@ -4,9 +4,9 @@ import type { SeedConfig } from '@domain/content/seed-config';
 import type { GameId } from '@domain/progress/player-progress';
 
 import {
-  BASE_URL,
   type ContractAnswer,
   HttpAdapterTestAPI,
+  httpClientFor,
   type Request,
 } from './http-adapter-test-api';
 
@@ -22,12 +22,11 @@ type SeedAnswer =
 
 /**
  * Testing API: `HttpSeedConfigReader` (`GET /seed-config/{gameId}`). `given`
- * records the configuration the server sends; `when` looks up one game's or
- * level's seed, or downloads every entry; `then` checks the seed or the
- * download.
+ * records the configuration the server sends; `when` downloads every entry;
+ * `then` checks the download.
  */
 export class SeedConfigHttpTestAPI extends HttpAdapterTestAPI<
-  SeedConfig | null | SeedConfigDownload,
+  SeedConfigDownload,
   SeedAnswer
 > {
   constructor() {
@@ -45,23 +44,15 @@ export class SeedConfigHttpTestAPI extends HttpAdapterTestAPI<
     return this.givenTheServerSends({ gameId, levels });
   }
 
-  whenTheSeedIsLookedUp(gameId: GameId, levelId?: string): Promise<this> {
-    return this.call((request) =>
-      this.adapter(request).findSeedConfig(gameId, levelId),
-    );
-  }
-
   whenTheSeedsAreDownloaded(gameId: GameId): Promise<this> {
     return this.call((request) => this.adapter(request).fetch(gameId));
   }
 
-  thenTheSeedIs(seed: number | 'random'): this {
-    expect(this.theResult()).toEqual(configOf(seed));
-    return this;
-  }
-
-  thenThereIsNoSeed(): this {
-    expect(this.theResult()).toBeNull();
+  thenTheFixedSeedDownloadIs(value: number): this {
+    expect(this.theResult()).toEqual({
+      status: 'ok',
+      entries: [{ levelId: null, config: { mode: 'fixed', value } }],
+    });
     return this;
   }
 
@@ -91,7 +82,7 @@ export class SeedConfigHttpTestAPI extends HttpAdapterTestAPI<
   }
 
   private adapter(request: Request): HttpSeedConfigReader {
-    return new HttpSeedConfigReader(BASE_URL, request);
+    return new HttpSeedConfigReader(httpClientFor(request));
   }
 }
 

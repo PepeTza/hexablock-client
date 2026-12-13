@@ -8,9 +8,9 @@ import type {
 
 import { AuthSessionMother, NOW } from '../auth-session/auth-session-mother';
 import {
-  BASE_URL,
   type ContractAnswer,
   HttpAdapterTestAPI,
+  httpClientFor,
   type Request,
 } from './http-adapter-test-api';
 
@@ -127,9 +127,7 @@ export class AuthHttpTestAPI extends HttpAdapterTestAPI<
   /** The clock matters only when a session is sent; otherwise the adapter's own. */
   private adapter(request: Request): HttpAuthService {
     return new HttpAuthService(
-      BASE_URL,
-      request,
-      undefined,
+      httpClientFor(request),
       this.theAnswerSent() === null ? undefined : { now: () => NOW },
     );
   }

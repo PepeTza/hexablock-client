@@ -4,9 +4,9 @@ import type { GameId } from '@domain/progress/player-progress';
 
 import { LevelDataMother } from '../level-builder/level-data-mother';
 import {
-  BASE_URL,
   type ContractAnswer,
   HttpAdapterTestAPI,
+  httpClientFor,
 } from './http-adapter-test-api';
 
 /** A level of this order, or an answer without the level list. */
@@ -37,7 +37,7 @@ export class LevelCatalogHttpTestAPI extends HttpAdapterTestAPI<
     gameId: GameId = 'hexa-sort',
   ): Promise<this> {
     return this.call((request) =>
-      new HttpLevelCatalogApi(BASE_URL, request).fetchAfter(gameId, after),
+      new HttpLevelCatalogApi(httpClientFor(request)).fetchAfter(gameId, after),
     );
   }
 
