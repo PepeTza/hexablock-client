@@ -13,6 +13,7 @@ import type {
 export class InMemoryScoreServer implements IScoreApi {
   private readonly accepted: string[] = [];
   private answered = 0;
+  private readonly waiters: { count: number; resolve: () => void }[] = [];
 
   constructor(
     private readonly accountToken: string,
@@ -26,14 +27,28 @@ export class InMemoryScoreServer implements IScoreApi {
     if (accessToken !== this.accountToken)
       return Promise.resolve('retry-later');
     this.answered += 1;
+    this.wakeWaiters();
     const index = Math.min(this.answered, this.results.length) - 1;
     const result = this.results[index] ?? 'accepted';
     if (result === 'accepted') this.accepted.push(score.sessionId);
     return Promise.resolve(result);
   }
 
+  /** Resolves once the server answered `count` scores of the account, without timers. */
+  untilAnswered(count: number): Promise<void> {
+    if (this.answered >= count) return Promise.resolve();
+    return new Promise((resolve) => this.waiters.push({ count, resolve }));
+  }
+
   /** The session ids of every score the leaderboard took, in order. */
   acceptedSessionIds(): readonly string[] {
     return [...this.accepted];
+  }
+
+  private wakeWaiters(): void {
+    for (const waiter of this.waiters.splice(0)) {
+      if (this.answered >= waiter.count) waiter.resolve();
+      else this.waiters.push(waiter);
+    }
   }
 }
