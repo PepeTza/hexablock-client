@@ -69,6 +69,8 @@ export class SortPresenterTestAPI extends TranslatingPresenterTestAPI<
   private overrides: SortGameOverrides = {};
   private readonly stacks: { cell: SortCell; stack: SortStackKind }[] = [];
   private readonly placements: SortPlacementView<ICoord>[] = [];
+  /** What the view gained with each placement: goals and score. */
+  private readonly gains: { goals: number; points: number }[] = [];
   private trayBefore: readonly number[] | undefined;
 
   // GIVEN
@@ -92,8 +94,13 @@ export class SortPresenterTestAPI extends TranslatingPresenterTestAPI<
     for (const cell of cells) {
       this.played((presenter) => {
         this.trayBefore ??= presenter.view.tray;
+        const before = presenter.view;
         const placement = presenter.place(cell);
         this.placements.push(placement);
+        this.gains.push({
+          goals: presenter.view.goals - before.goals,
+          points: presenter.view.score - before.score,
+        });
         this.rejected(placement.kind === 'rejected' ? placement.reason : null);
       });
     }
@@ -184,6 +191,22 @@ export class SortPresenterTestAPI extends TranslatingPresenterTestAPI<
         clearedAt: undefined,
       }),
     );
+    return this;
+  }
+
+  /**
+   * The last placement says how many goals it completed (the combo the
+   * screen shows) and the points it added, the same the view gained.
+   */
+  thenThePlacementCompletedGoals(goals: number): this {
+    this.presenter();
+    const placement = this.placements.at(-1);
+    expect(placement?.kind).toBe('placed');
+    if (placement?.kind !== 'placed') return this;
+    expect({ goals: placement.goals, points: placement.points }).toEqual(
+      this.gains.at(-1),
+    );
+    expect(placement.goals).toBe(goals);
     return this;
   }
 

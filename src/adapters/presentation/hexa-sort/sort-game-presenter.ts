@@ -15,7 +15,10 @@ import type {
   AsyncCommandService,
   CommandService,
 } from '@application/use-cases/use-case';
-import type { MoveRejectionReason } from '@domain/engine/game/session-states';
+import type {
+  MoveRejectionReason,
+  MoveResult,
+} from '@domain/engine/game/session-states';
 import type { GameEngine } from '@domain/engine/game/game-engine';
 import { PlayClock } from '@domain/engine/game/play-clock';
 import type { IClock } from '@domain/engine/time/clock';
@@ -96,11 +99,17 @@ export interface SortStepView<TCoord extends ICoord> {
 }
 
 /**
- * What a placement did: the steps of its cascade, or the reason the session
- * rejected it, so the screen never guesses.
+ * What a placement did: the steps of its cascade, the goals it completed
+ * (RN-23, the combo the screen shows) and the points it added, or the reason
+ * the session rejected it, so the screen never guesses.
  */
 export type SortPlacementView<TCoord extends ICoord> =
-  | { readonly kind: 'placed'; readonly steps: readonly SortStepView<TCoord>[] }
+  | {
+      readonly kind: 'placed';
+      readonly steps: readonly SortStepView<TCoord>[];
+      readonly goals: number;
+      readonly points: number;
+    }
   | {
       readonly kind: 'rejected';
       readonly reason: SortMoveRejectionReason;
@@ -126,8 +135,13 @@ export interface SortGameViewModel<TCoord extends ICoord> {
 export interface SortGameCommands<TCoord extends ICoord> {
   readonly pause: CommandService<PauseGameInput, PauseGameOutput>;
   readonly apply: CommandService<
-    ApplyMoveInput<PlaceStackMove<TCoord>, SortGameState, SortRejectionReason>,
-    ApplyMoveOutput<SortGameState, SortRejectionReason>
+    ApplyMoveInput<
+      PlaceStackMove<TCoord>,
+      SortGameState,
+      SortRejectionReason,
+      SortEvent<TCoord>
+    >,
+    ApplyMoveOutput<SortGameState, SortRejectionReason, SortEvent<TCoord>>
   >;
 }
 
@@ -203,29 +217,21 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
   place(cell: TCoord): SortPlacementView<TCoord> {
     const before = this.cells();
     const stack = this.game.state.tray;
-    const events: SortEvent<TCoord>[] = [];
-    const stopListening = this.game.subscribe((event) => {
-      if (event.type === 'StackMerged' || event.type === 'GoalCompleted') {
-        events.push(event);
-      }
-    });
-    const output = this.commands.apply.execute({
-      gameId: 'hexa-sort',
-      engine: this.game,
-      move: { cell },
-    });
-    stopListening();
-    const rejection = output.fold<SortMoveRejectionReason | null>(
-      () => 'unexpected',
-      ({ result }) => (result.kind === 'rejected' ? result.reason : null),
-    );
-    if (rejection !== null) {
+    const result = this.commands.apply
+      .execute({ gameId: 'hexa-sort', engine: this.game, move: { cell } })
+      .fold<MoveResult<SortRejectionReason, SortEvent<TCoord>> | null>(
+        () => null,
+        (output) => output.result,
+      );
+    if (result === null || result.kind === 'rejected') {
+      const rejection = result?.reason ?? 'unexpected';
       return {
         kind: 'rejected',
         reason: rejection,
         message: this.rejectionMessage(rejection),
       };
     }
+    const { events, points } = result;
     // Frame 0 is the placement; frame i + 1 is the board after event i.
     const steps = cascadeFrames(before, { cell, stack }, events).map(
       (frame, index) => {
@@ -237,7 +243,10 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
         };
       },
     );
-    return { kind: 'placed', steps };
+    const goals = events.filter(
+      (event) => event.type === 'GoalCompleted',
+    ).length;
+    return { kind: 'placed', steps, goals, points };
   }
 
   /** The screen finished showing the cascade: input is accepted again. */

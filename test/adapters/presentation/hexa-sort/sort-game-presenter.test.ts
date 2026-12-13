@@ -166,7 +166,8 @@ describe('SortGamePresenter', () => {
     // chips come from and go to, so the screen can animate them.
     api
       .thenTheFirstStepShowsTheTrayOn('centre')
-      .thenTheTrayColourMoves('east', 'centre', 1);
+      .thenTheTrayColourMoves('east', 'centre', 1)
+      .thenThePlacementCompletedGoals(0);
   });
 
   it('should_show_the_tower_cleared_after_its_chips_move_when_a_placement_completes_a_goal', () => {
@@ -180,7 +181,8 @@ describe('SortGamePresenter', () => {
     // cleared as a step of its own, so the screen can show both (RN-23).
     api
       .thenTheTrayRunMovesAt(1, 'centre', 'east')
-      .thenTheGoalIsClearedAt(2, 'east');
+      .thenTheGoalIsClearedAt(2, 'east')
+      .thenThePlacementCompletedGoals(1);
   });
 
   it('should_reject_the_placement_with_its_reason_when_the_cell_is_taken', () => {

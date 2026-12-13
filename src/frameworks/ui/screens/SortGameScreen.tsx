@@ -440,7 +440,6 @@ function SortGameView<TCoord extends ICoord>({
   const place = useCallback(
     (coord: TCoord) => {
       if (game.view.isResolving || game.view.isOver) return false;
-      const before = game.view;
       const placement = game.place(coord);
       if (placement.kind === 'rejected') {
         triggerReject();
@@ -450,9 +449,7 @@ function SortGameView<TCoord extends ICoord>({
       triggerPlace();
       clearTimers();
       setCleared(null);
-      const { steps } = placement;
-      const after = game.view;
-      const goals = after.goals - before.goals;
+      const { steps, goals, points } = placement;
       let completed = 0;
       const celebrateColumn = () => {
         completed++;
@@ -469,7 +466,7 @@ function SortGameView<TCoord extends ICoord>({
                   ? '¡Columna completada! ×1'
                   : 'Stack cleared! ×1'
                 : `Combo ×${completed}`,
-          points: last ? after.score - before.score : undefined,
+          points: last ? points : undefined,
           accent: ARCILLA_COLORS.reward.sortAccent,
           chainStep: completed,
           durationMs: last ? 1080 : 480,
