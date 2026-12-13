@@ -770,7 +770,8 @@ and seed configuration are public (guests receive them too).
 3. *Client:* builds each level with the **Builder** and validates it.
 4. *Client:* stores the valid levels on the device.
 5. *Client:* downloads the seed configuration (`GET /seed-config/{gameId}`)
-   and replaces the previous one.
+   and replaces the previous one, and the board radius of each game whose
+   board size is server config (`GET /board-config/{gameId}`, #348).
 6. "Content refreshed" is emitted and level selection refreshes.
 
 **Alternative flows**
@@ -779,8 +780,8 @@ and seed configuration are public (guests receive them too).
 - **A2. A new level arrives invalid:** only the valid levels before it are
   stored and the error is logged; storing a later one would leave it locked
   forever.
-- **A3. The seed configuration changes during a game:** it applies from the
-  next game.
+- **A3. The seed configuration or the board radius changes during a game:**
+  it applies from the next game.
 
 **Result:** the device has the latest levels and seed configuration.
 
@@ -808,8 +809,12 @@ and seed configuration are public (guests receive them too).
   games read the stored copy (`ISeedConfigRepository`, CU-01 step 4), so a
   game never waits for the network; with nothing stored it plays random
   (A3 of CU-01).
+- The board radius is cached per game (`IBoardConfigStore`, one row of the
+  `settings` table, #348) and a Hexa Merge game reads the cached copy next
+  to its seed; with nothing cached, or a cache that cannot be read, it
+  starts on the default board (`DEFAULT_MERGE_BOARD_RADIUS`).
 - `ContentRefreshed` is published when something changed (new levels, or a
-  seed configuration that differs from the stored one); level selection
+  seed configuration or board radius that differs from the stored one); level selection
   subscribes through `AppServices.onContentRefreshed` (Observer).
 
 ---
