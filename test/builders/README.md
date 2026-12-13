@@ -152,22 +152,14 @@ The flat files in this folder (`*-test-builder.ts`, …) predate the
 three-level structure. Each layer's migration moves the files it uses into
 a topic folder or `fakes/`; until then, do not add new flat files.
 
-`sort-variant-factory-test-builder.ts` only re-exports
-the Sort level that `composition-root.test.ts` still reads; it goes away
-with the frameworks migration. `content-test-builder.ts` keeps only the
-level data and fakes that `composition-root.test.ts` reads, and
-`node-sqlite-database.ts` only re-exports the fake from `fakes/` for it;
-the frameworks migration removes both.
-`seed-settings-test-builder.ts` keeps only the seed variant and fake of
-`composition-root.test.ts`. `audio-test-builder.ts` and
-`language-test-builder.ts` keep only what `composition-root.test.ts` reads;
+`node-sqlite-database.ts` only re-exports the fake from `fakes/` for
+`composition-root.test.ts`; the frameworks migration removes it.
+`audio-test-builder.ts` keeps only what `composition-root.test.ts` reads;
 write new tests with `audio-settings/`, `language/` and `app-presenters/`.
 
 `game-session-test-builder.ts` only re-exports `FakeClock`,
 `FakeAppActivity` and `RecordingFinishGame` from `fakes/` for
-`composition-root.test.ts`, and `demo-test-builder.ts` only
-re-exports `playThrough` from `demo-replay/` for `composition-root.test.ts`; those
-migrations remove both.
+`composition-root.test.ts`; that migration removes it.
 
 `auth-test-builder.ts`, `score-test-builder.ts`,
 `progress-sync-test-builder.ts` and `leaderboard-test-builder.ts` keep only
