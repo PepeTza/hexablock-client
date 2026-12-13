@@ -779,7 +779,7 @@ export function createAppServices(
   const levelValidators = new Map<GameId, ILevelValidator>();
   for (const registration of registrations) {
     const { factory, screen, levelValidator, demo } = registration;
-    factories.register(factory.gameId, factory);
+    factories.register(factory);
     gameScreens.register(factory.gameId, screen);
     if (demo !== undefined) menuDemos.register(factory.gameId, demo);
     bundledLevels.set(factory.gameId, registration.bundledLevels ?? []);

@@ -165,7 +165,7 @@ export class StartGameTestAPI {
       if (this.unregistered.has(variant)) continue;
       const factory = new RecordingVariantFactory(variant, usage);
       this.factories.set(variant, factory);
-      registry.register(variant, factory);
+      registry.register(factory);
     }
     this.outcome = await new StartGameUseCase({
       factories: registry,

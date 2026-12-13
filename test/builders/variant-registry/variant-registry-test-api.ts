@@ -49,10 +49,7 @@ export class VariantRegistryTestAPI {
   whenRegistering(gameId: string): this {
     const registry = this.ready();
     try {
-      registry.register(
-        gameId,
-        VariantFactoryMother.aVariantFactory({ gameId }),
-      );
+      registry.register(VariantFactoryMother.aVariantFactory({ gameId }));
     } catch (error) {
       this.failure = error;
     }
@@ -106,7 +103,7 @@ export class VariantRegistryTestAPI {
     for (const gameId of this.registeredIds) {
       const factory = VariantFactoryMother.aVariantFactory({ gameId });
       this.factories.set(gameId, factory);
-      registry.register(gameId, factory);
+      registry.register(factory);
     }
     this.registry = registry;
     return registry;
