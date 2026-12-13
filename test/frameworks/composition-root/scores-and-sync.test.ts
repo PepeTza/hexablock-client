@@ -42,4 +42,14 @@ describe('what the composition root sends for the account', () => {
     // Then
     account.thenTheServerHoldsTheQueuedProgress();
   });
+
+  it('should_renew_the_active_session_when_the_app_opens', async () => {
+    // Given an active session stored on the phone
+
+    // When
+    await account.whenTheAppOpensWithARenewableSession();
+
+    // Then
+    account.thenTheSessionWasRenewed();
+  });
 });

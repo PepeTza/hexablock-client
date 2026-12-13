@@ -3,8 +3,10 @@ import type {
   Credentials,
   IAccountRegistration,
   IAuthService,
+  ISessionRenewal,
   LoginResult,
   RegisterResult,
+  RenewSessionResult,
 } from '@application/ports/auth-service';
 import type { IClock } from '@application/ports/logger';
 import { isRecord } from '@domain/engine/guards/type-guards';
@@ -30,13 +32,15 @@ function readSession(data: unknown, now: number): AuthSession | null {
 }
 
 /**
- * Adapter for the API's `POST /auth/register` and `POST /auth/login`
- * (`api-contracts.md` §3). Each HTTP answer becomes a fixed status; the
- * server's `message` is never read, so the player never sees it
- * (decision 22). No network, a timeout or any unexpected answer is
+ * Adapter for the API's `POST /auth/register`, `POST /auth/login` and
+ * `POST /auth/refresh` (`api-contracts.md` §3). Each HTTP answer becomes a
+ * fixed status; the server's `message` is never read, so the player never
+ * sees it (decision 22). No network, a timeout or any unexpected answer is
  * `unavailable`, and the game carries on as a guest (RN-32).
  */
-export class HttpAuthService implements IAuthService, IAccountRegistration {
+export class HttpAuthService
+  implements IAuthService, IAccountRegistration, ISessionRenewal
+{
   constructor(
     private readonly baseUrl: string,
     private readonly request: (
@@ -53,6 +57,32 @@ export class HttpAuthService implements IAuthService, IAccountRegistration {
 
   register(credentials: Credentials): Promise<RegisterResult> {
     return this.send('register', credentials, { status: 'username-taken' });
+  }
+
+  async renew(accessToken: string): Promise<RenewSessionResult> {
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), this.timeoutMs);
+    try {
+      const response = await this.request(
+        this.baseUrl.replace(/\/$/, '') + '/auth/refresh',
+        {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + accessToken },
+          signal: controller.signal,
+        },
+      );
+      if (response.status === 401) return { status: 'unauthorized' };
+      if (!response.ok) return { status: 'unavailable' };
+
+      const session = readSession(await response.json(), this.clock.now());
+      return session === null
+        ? { status: 'unavailable' }
+        : { status: 'renewed', session };
+    } catch {
+      return { status: 'unavailable' };
+    } finally {
+      clearTimeout(deadline);
+    }
   }
 
   /** Posts the credentials; `onConflict` is what a `409` means for the endpoint. */
