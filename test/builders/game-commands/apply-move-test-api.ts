@@ -14,7 +14,7 @@ const THE_CELL = cell(0, 0);
 const A_TAKEN_CELL_VALUE = 7;
 
 /**
- * Testing API: applying a move (CU-03). `given` records the board the number
+ * Testing API: applying a move (CU-02). `given` records the board the number
  * game is played on and whether the cell is already taken; `when` starts the
  * game with `GameSessionMother`, replays that and runs `ApplyMoveUseCase`;
  * `then` checks the result, the state and the status it returns.
