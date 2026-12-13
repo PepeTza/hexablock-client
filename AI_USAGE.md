@@ -2728,6 +2728,15 @@ One entry per significant use. Copy the template.
 - **Team modifications:** PepeTza made the design checks and decisions at gate 1: he approved the options for StartGame and RN-06 and the split into two PRs. Opus corrected the generated code in review: a silent `.catch` on the seed lookup was replaced by the injected wrapped `LoadFixedSeed` service so the failure is logged; `LoadLevelUseCase` was removed instead of left without callers; the screens re-run the finish check after a pause, like Sort.
 - **Lessons / limitations:** mutation checks showed the new tests detect regressions: changing the `StartGame` log name and disabling the lock check failed 3 new tests, and putting `resolutionDone` back in the Lines `place()` failed the resolving test. No automated test renders the screens, so the timer, pause and unmount paths are not covered.
 
+### 2026-12-13 — A move returns what it produced, PR A (issue #310)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (`claude-opus-5-5`) planned, wrote most of the code and reviewed; Claude Sonnet subagents read the code for the plan and wrote the engine and domain events.
+- **Issue / PR:** #310 (PR A of three).
+- **Prompt (paraphrase):** implement issue #310 following the 4-gate harness workflow: one way to report what a move produced, the end of a game and its sounds; PR A covers the move results.
+- **Result:** the applied `MoveResult` and `ApplyMoveOutput` list the variant events of that move; Hexa Lines emits `LinesResolved` (combo and streak) and Hexa Merge emits `TileMoved` for every tile from the same pass that merges; `mergeTiles` returns the travels instead of taking `onTravel`; one `HighScoreProgress` with `beatsHighScore` replaces two identical progress models; the Lines, Merge and Sort presenters return combo, streak, goals, points and whether the move first beat the saved high score, loaded at start; the screens stop reading `last*` getters, subtracting views and loading the high score; Sort no longer subscribes around a move.
+- **Team modifications:** PepeTza made the design checks and decisions at gate 1: move results instead of getters, the end of a game as a returned result, sounds carried in results, three PRs, and the Lines notice showing only the combo of one placement (RN-09). Opus corrected the generated code in review: `TileMoved` must also report tiles that stay and carry the tile, because the Merge screen draws the whole board from it while animating; assertions loosened to `toMatchObject` were made strict again.
+- **Lessons / limitations:** mutation checks showed the new tests detect regressions: an empty event list failed 2 engine and use-case tests, `>=` in the record rule failed 2 presenter tests, and Sort reporting 0 points failed 1 test. No automated test renders the screens, so the notice and sound timing are checked by playing the web build.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
