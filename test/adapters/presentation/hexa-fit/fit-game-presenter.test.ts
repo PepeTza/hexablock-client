@@ -264,4 +264,21 @@ describe('FitGamePresenter', () => {
     // Then (RN-07: the clock stops while paused)
     api.thenTheGameFinishedOnceAs({ reason: 'victory', durationMs: 5_000 });
   });
+
+  it('should_retry_finish_and_provide_unsaved_result_when_first_finish_returns_left', async () => {
+    // Given
+    api.givenTheFigure('one cell', 'single').givenTheFirstFinishFails();
+
+    // When
+    api
+      .whenPlacing(0, 'first cell')
+      .whenTheGameIsAskedToFinish()
+      .whenAskingForUnsavedResult();
+    await api.whenRetryingFinish();
+
+    // Then
+    api
+      .thenTheUnsavedResultMatchesTheGame({ reason: 'victory', seed: null })
+      .thenTheRetrySucceededAfterAttempts(2);
+  });
 });

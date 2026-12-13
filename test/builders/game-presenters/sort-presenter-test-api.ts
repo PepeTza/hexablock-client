@@ -252,6 +252,7 @@ export class SortPresenterTestAPI extends TranslatingPresenterTestAPI<
       place: (cell) => presenter.place(coordOf(cell)),
       resolutionDone: () => presenter.resolutionDone(),
       finishIfOver: () => presenter.finishIfOver(),
+      unsavedResult: () => presenter.unsavedResult(),
       rejectionMessage: (reason) => presenter.rejectionMessage(reason),
     };
   }

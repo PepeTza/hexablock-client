@@ -297,6 +297,24 @@ describe('FinishGameUseCase', () => {
         .thenLevelCompletedIsPublishedWithStars(3);
     });
 
+    it('should_skip_score_queue_and_end_event_when_retrying_local_save', async () => {
+      // Given
+      const api = new FinishGameTestAPI()
+        .givenALoggedInPlayer()
+        .givenRetryingLocalSave();
+
+      // When
+      await api.whenTheGameFinishes();
+
+      // Then: saves and queues progress sync without duplicating score or end event.
+      api
+        .thenTheResultIsMarkedSaved()
+        .thenTheNewProgressIsSaved()
+        .thenTheProgressIsQueuedForSync()
+        .thenNoScoreIsQueued()
+        .thenNoEndEventIsPublished();
+    });
+
     it('should_still_return_the_result_marked_unsaved_when_saving_fails', async () => {
       // Given
       const api = new FinishGameTestAPI().givenSavingFails();

@@ -20,6 +20,11 @@ import type { IProgressSyncQueue } from '../ports/progress-sync-queue';
 import type { IScoreSubmissionQueue } from '../ports/score-submission-queue';
 import type { AsyncCommandService } from './use-case';
 
+/** Command handled by `FinishGameUseCase`; `retrySave` skips re-submitting score/events. */
+export type FinishGameCommand = FinishedGameSummary & {
+  readonly retrySave?: boolean;
+};
+
 /** Result data returned to the victory or defeat screen (CU-07, RF-16). */
 export interface FinishGameOutput {
   readonly score: number;
@@ -58,17 +63,19 @@ type ReadProgressResult =
  * queueing progress sync and queueing score submission all run through
  * `attempt` (CU-07 A3): if any fails, a warning is logged and the result is
  * still returned (marked `saveFailed: true` when reading or saving failed).
+ * When `retrySave` is `true`, score submission and end-event publication are
+ * skipped so retrying a failed local save never duplicates them.
  */
 export class FinishGameUseCase implements AsyncCommandService<
-  FinishedGameSummary,
+  FinishGameCommand,
   FinishGameOutput
 > {
   constructor(private readonly deps: FinishGameDeps) {}
 
   async execute(
-    summary: FinishedGameSummary,
+    summary: FinishGameCommand,
   ): Promise<Either<Error, FinishGameOutput>> {
-    const { gameId } = summary;
+    const { gameId, retrySave = false } = summary;
     const progressModel = this.deps.factories.get(gameId).createProgressModel();
     const read = await this.attempt<ReadProgressResult>(
       'Failed to read saved progress',
@@ -112,7 +119,7 @@ export class FinishGameUseCase implements AsyncCommandService<
           undefined,
         );
       }
-      if (evaluation.shouldSubmitScore) {
+      if (!retrySave && evaluation.shouldSubmitScore) {
         await this.attempt(
           'Failed to queue score submission',
           gameId,
@@ -122,7 +129,9 @@ export class FinishGameUseCase implements AsyncCommandService<
       }
     }
 
-    this.deps.eventBus.publish(this.endEvent(summary, evaluation));
+    if (!retrySave) {
+      this.deps.eventBus.publish(this.endEvent(summary, evaluation));
+    }
 
     return Either.right({
       score: summary.score,

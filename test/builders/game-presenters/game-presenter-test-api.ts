@@ -15,6 +15,7 @@ type Finishing = Promise<Either<Error, FinishGameOutput>> | null;
 export interface FinishingPresenter {
   readonly controls: GameSessionControls;
   finishIfOver(): Finishing;
+  unsavedResult(): FinishGameOutput | null;
 }
 
 /** A presenter that also turns a rejected move into text (RNF-09). */
@@ -37,12 +38,20 @@ export abstract class GamePresenterTestAPI<
   protected readonly clock = new FakeClock();
   protected readonly finishGame = new RecordingFinishGame();
   private paused = false;
+  private failFirstFinish = false;
   private current: TPresenter | undefined;
   private readonly finishes: Finishing[] = [];
+  private retryOutcome: Either<Error, FinishGameOutput> | null | undefined;
+  private unsaved: FinishGameOutput | null | undefined;
 
   // GIVEN
   givenTheGameIsPaused(): this {
     this.paused = true;
+    return this;
+  }
+
+  givenTheFirstFinishFails(): this {
+    this.failFirstFinish = true;
     return this;
   }
 
@@ -70,6 +79,21 @@ export abstract class GamePresenterTestAPI<
     return this.played((presenter) =>
       this.finishes.push(presenter.finishIfOver()),
     );
+  }
+
+  whenAskingForUnsavedResult(): this {
+    return this.played((presenter) => {
+      this.unsaved = presenter.unsavedResult();
+    });
+  }
+
+  async whenRetryingFinish(): Promise<this> {
+    const previous = this.finishes.at(-1);
+    if (previous !== undefined && previous !== null) {
+      await previous;
+    }
+    this.retryOutcome = await this.presenter().finishIfOver();
+    return this;
   }
 
   whenThePlayerQuitsFromPause(): this {
@@ -119,12 +143,39 @@ export abstract class GamePresenterTestAPI<
     return this;
   }
 
+  thenTheUnsavedResultMatchesTheGame(
+    expected: Partial<FinishGameOutput>,
+  ): this {
+    expect(this.unsaved).toEqual(
+      expect.objectContaining({
+        ...expected,
+        isNewRecord: false,
+        stars: null,
+        unlockedLevelId: null,
+        saveFailed: true,
+      }),
+    );
+    return this;
+  }
+
+  thenTheRetrySucceededAfterAttempts(count: number): this {
+    expect(this.finishGame.finished).toHaveLength(count);
+    expect(this.retryOutcome?.isRight()).toBe(true);
+    if (this.retryOutcome?.isRight()) {
+      expect(this.retryOutcome.value.saveFailed).toBe(false);
+    }
+    return this;
+  }
+
   /** Builds the game and its presenter from what the `given` recorded. */
   protected abstract start(): TPresenter;
 
   /** Runs `act` on the presenter, starting the game the first time. */
   protected played(act: (presenter: TPresenter) => unknown): this {
     if (this.current === undefined) {
+      if (this.failFirstFinish) {
+        this.finishGame.failNextWithLeft(new Error('finish failed'));
+      }
       this.current = this.start();
       if (this.paused) this.current.controls.pause();
     }

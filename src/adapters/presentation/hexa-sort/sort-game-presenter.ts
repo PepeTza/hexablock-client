@@ -1,5 +1,8 @@
 import type { Either } from '@application/common/either';
-import type { FinishGameOutput } from '@application/use-cases/finish-game';
+import type {
+  FinishGameCommand,
+  FinishGameOutput,
+} from '@application/use-cases/finish-game';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 import type { MoveRejectionReason } from '@domain/engine/game/session-states';
 import type { GameEngine } from '@domain/engine/game/game-engine';
@@ -121,7 +124,7 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
     private readonly levelId: string,
     /** Goals the level asks for (RN-24), shown next to the counter. */
     private readonly goalTarget: number,
-    finishGame: AsyncCommandService<FinishedGameSummary, FinishGameOutput>,
+    finishGame: AsyncCommandService<FinishGameCommand, FinishGameOutput>,
     clock: IClock,
     private readonly texts: ITextSource = new LanguageTexts(),
   ) {

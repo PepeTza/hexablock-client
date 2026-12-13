@@ -214,4 +214,21 @@ describe('MergeGamePresenter', () => {
       .thenTheScreenShows({ score: 4 })
       .thenTheTileAt(2, 0, 4);
   });
+
+  it('should_retry_finish_and_provide_unsaved_result_when_first_finish_returns_left', async () => {
+    // Given
+    api.givenTheSeed(99).givenOneMoveFromDefeat().givenTheFirstFinishFails();
+
+    // When
+    api
+      .whenSlidingEast()
+      .whenTheGameIsAskedToFinish()
+      .whenAskingForUnsavedResult();
+    await api.whenRetryingFinish();
+
+    // Then
+    api
+      .thenTheUnsavedResultMatchesTheGame({ reason: 'defeat', seed: 99 })
+      .thenTheRetrySucceededAfterAttempts(2);
+  });
 });

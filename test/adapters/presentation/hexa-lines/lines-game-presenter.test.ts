@@ -148,4 +148,24 @@ describe('LinesGamePresenter', () => {
       seed: DEFAULT_SEED,
     });
   });
+
+  it('should_retry_finish_and_provide_unsaved_result_when_first_finish_returns_left', async () => {
+    // Given
+    api.givenOnlyPentominoesAreDealt().givenTheFirstFinishFails();
+
+    // When
+    api
+      .whenPiecesArePlayedUntilNoneFits()
+      .whenTheGameIsAskedToFinish()
+      .whenAskingForUnsavedResult();
+    await api.whenRetryingFinish();
+
+    // Then
+    api
+      .thenTheUnsavedResultMatchesTheGame({
+        reason: 'defeat',
+        seed: DEFAULT_SEED,
+      })
+      .thenTheRetrySucceededAfterAttempts(2);
+  });
 });
