@@ -3,10 +3,21 @@ import type { GameId } from '@domain/progress/player-progress';
 
 import { AuthSessionMother, NOW } from '../auth-session/auth-session-mother';
 
+type Entry = LeaderboardTable['entries'][number];
+
 interface BuildData {
   readonly gameId: GameId;
   readonly levelId: string | null;
+  readonly entries?: readonly Entry[];
+  readonly me?: LeaderboardTable['me'];
 }
+
+const ANA: Entry = {
+  rank: 1,
+  username: 'ana',
+  score: 15230,
+  achievedAt: NOW - 3600_000,
+};
 
 /**
  * Object Mother (test data): a leaderboard table as the server sends it
@@ -24,23 +35,55 @@ export class LeaderboardTableMother {
     return LeaderboardTableMother.build({ gameId, levelId });
   }
 
+  /** A global table whose top leaves the player out, at rank 74. */
+  static aTableWithThePlayerOutsideTheTop(gameId: GameId): LeaderboardTable {
+    return LeaderboardTableMother.build({
+      gameId,
+      levelId: null,
+      entries: [ANA],
+      me: { rank: 74, score: 1200 },
+    });
+  }
+
+  /** A global table where the player has no score yet. */
+  static aTableWithoutTheirScore(gameId: GameId): LeaderboardTable {
+    return LeaderboardTableMother.build({
+      gameId,
+      levelId: null,
+      entries: [ANA],
+      me: null,
+    });
+  }
+
+  /** A global table nobody has scored in yet. */
+  static anEmptyTable(gameId: GameId): LeaderboardTable {
+    return LeaderboardTableMother.build({
+      gameId,
+      levelId: null,
+      entries: [],
+      me: null,
+    });
+  }
+
   private static build(data: BuildData): LeaderboardTable {
-    if (data.gameId.trim() === '' || data.levelId?.trim() === '') {
+    const entries = data.entries ?? [
+      ANA,
+      {
+        rank: 2,
+        username: AuthSessionMother.aPlayer().username,
+        score: 8120,
+        achievedAt: NOW - 1800_000,
+      },
+    ];
+    const ranked = entries.every((entry, index) => entry.rank === index + 1);
+    if (data.gameId.trim() === '' || data.levelId?.trim() === '' || !ranked) {
       throw new Error('LeaderboardTableMother: refused an invalid table');
     }
     return {
       gameId: data.gameId,
       levelId: data.levelId,
-      entries: [
-        { rank: 1, username: 'ana', score: 15230, achievedAt: NOW - 3600_000 },
-        {
-          rank: 2,
-          username: AuthSessionMother.aPlayer().username,
-          score: 8120,
-          achievedAt: NOW - 1800_000,
-        },
-      ],
-      me: { rank: 2, score: 8120 },
+      entries,
+      me: data.me === undefined ? { rank: 2, score: 8120 } : data.me,
       generatedAt: NOW,
     };
   }
