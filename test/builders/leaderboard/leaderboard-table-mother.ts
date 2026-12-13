@@ -12,6 +12,12 @@ interface BuildData {
   readonly me?: LeaderboardTable['me'];
 }
 
+/** The rank of the player in the default table. */
+export const PLAYER_RANK = 2;
+
+/** The rank of the player in the table that leaves them out of its top. */
+export const PLAYER_RANK_OUTSIDE_THE_TOP = 74;
+
 const ANA: Entry = {
   rank: 1,
   username: 'ana',
@@ -41,7 +47,7 @@ export class LeaderboardTableMother {
       gameId,
       levelId: null,
       entries: [ANA],
-      me: { rank: 74, score: 1200 },
+      me: { rank: PLAYER_RANK_OUTSIDE_THE_TOP, score: 1200 },
     });
   }
 
@@ -69,7 +75,7 @@ export class LeaderboardTableMother {
     const entries = data.entries ?? [
       ANA,
       {
-        rank: 2,
+        rank: PLAYER_RANK,
         username: AuthSessionMother.aPlayer().username,
         score: 8120,
         achievedAt: NOW - 1800_000,
@@ -83,7 +89,7 @@ export class LeaderboardTableMother {
       gameId: data.gameId,
       levelId: data.levelId,
       entries,
-      me: data.me === undefined ? { rank: 2, score: 8120 } : data.me,
+      me: data.me === undefined ? { rank: PLAYER_RANK, score: 8120 } : data.me,
       generatedAt: NOW,
     };
   }

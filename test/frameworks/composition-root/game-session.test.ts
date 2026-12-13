@@ -8,6 +8,10 @@ describe('a game on screen in the composition root', () => {
     session = new AppGameSessionTestAPI();
   });
 
+  afterEach(() => {
+    session.close();
+  });
+
   it('should_pause_the_game_on_screen_when_the_app_goes_to_the_background', () => {
     // Given the app watching the game on screen
 
@@ -105,7 +109,7 @@ describe('a game on screen in the composition root', () => {
     await session.whenAMergeGameStarts();
 
     // Then
-    session.thenTheBoardIsTheCachedRadiusOne();
+    session.thenTheBoardHasTheCachedRadius();
   });
 
   it('should_start_merge_on_the_default_radius_when_nothing_is_cached', async () => {

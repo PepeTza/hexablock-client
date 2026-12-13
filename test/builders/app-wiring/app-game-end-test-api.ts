@@ -6,14 +6,15 @@ import { SORT_LEVELS } from '@frameworks/sort-levels';
 
 import { AppTestAPI } from './app-test-api';
 
-/** The most slides a Hexa Merge game takes to score its first merge. */
+/**
+ * The most slides a Hexa Merge game takes to score its first merge: a bound
+ * tied to `MERGE_SEED`, not a rule. A game that needs more fails the test
+ * with a clear error, so a change of seed or rules is noticed, not hidden.
+ */
 const MOST_SLIDES_TO_SCORE = 60;
 
 /** The pieces a Hexa Lines game places before the player pauses and quits. */
-const SLOTS_PLACED_BEFORE_QUITTING = [0, 1];
-
-/** What a quit game still answers once it is over. */
-type QuitGame = () => unknown;
+const PIECES_PLACED_BEFORE_QUITTING = 2;
 
 /**
  * Testing API: how a game ends in the app (CU-06, CU-07). `when` plays a
@@ -25,7 +26,7 @@ export class AppGameEndTestAPI extends AppTestAPI {
   private finishedWell: boolean | undefined;
   private scoreBeforeQuitting = 0;
   private quitWell: boolean | undefined;
-  private finishAfterQuit: QuitGame | undefined;
+  private finishedAfterQuitting: unknown;
   private progressBefore: PlayerProgress | null = null;
 
   /** A Hexa Lines game is played until no piece fits, and its end is asked for twice. */
@@ -45,17 +46,15 @@ export class AppGameEndTestAPI extends AppTestAPI {
   async whenALinesGameIsQuitFromPause(): Promise<this> {
     this.wire();
     const game = this.startLinesGame();
-    for (const slot of SLOTS_PLACED_BEFORE_QUITTING) {
-      const anchor = game.view.board.find(
-        ({ coord }) => game.preview(slot, coord).valid,
-      )?.coord;
-      if (anchor === undefined) throw new Error('No place for the piece');
-      if (!game.place(slot, anchor)) throw new Error('The piece was refused');
+    for (let placed = 0; placed < PIECES_PLACED_BEFORE_QUITTING; placed += 1) {
+      if (!this.placeFirstFittingLinesPiece(game)) {
+        throw new Error('No place for the piece');
+      }
     }
     this.scoreBeforeQuitting = game.view.score;
     game.controls.pause();
     this.quitWell = (await game.controls.quit())?.isRight();
-    this.finishAfterQuit = () => game.finishIfOver();
+    this.finishedAfterQuitting = game.finishIfOver();
     return this;
   }
 
@@ -64,18 +63,19 @@ export class AppGameEndTestAPI extends AppTestAPI {
     this.wire();
     const game = this.startMergeGame();
     const directions = Object.values(HexDirection);
-    for (
-      let turn = 0;
-      game.view.score === 0 && turn < MOST_SLIDES_TO_SCORE;
-      turn += 1
-    ) {
+    for (let turn = 0; game.view.score === 0; turn += 1) {
+      if (turn >= MOST_SLIDES_TO_SCORE) {
+        throw new Error(
+          `No merge scored in ${MOST_SLIDES_TO_SCORE} slides: raise the bound or change the seed`,
+        );
+      }
       const direction = directions[turn % directions.length];
       if (direction !== undefined) game.slide(direction);
     }
     this.scoreBeforeQuitting = game.view.score;
     game.controls.pause();
     this.quitWell = (await game.controls.quit())?.isRight();
-    this.finishAfterQuit = () => game.finishIfOver();
+    this.finishedAfterQuitting = game.finishIfOver();
     return this;
   }
 
@@ -92,12 +92,14 @@ export class AppGameEndTestAPI extends AppTestAPI {
   }
 
   thenTheGameFinishedWithAResult(): this {
+    this.theApp();
     expect(this.finishedWell).toBe(true);
     return this;
   }
 
   /** The app logged the end once, with the variant and the reason only. */
   thenTheEndWasLoggedOnce(): this {
+    this.theApp();
     const entries = this.logger
       .entries()
       .filter(({ message }) => message === 'FinishGame executed');
@@ -114,17 +116,19 @@ export class AppGameEndTestAPI extends AppTestAPI {
   async thenTheScoreIsSavedAsTheRecordWithoutAResult(
     gameId: GameId,
   ): Promise<this> {
+    this.theApp();
     expect(this.scoreBeforeQuitting).toBeGreaterThan(0);
     expect(this.quitWell).toBe(true);
     expect((await this.savedProgressOf(gameId))?.highScore).toBe(
       this.scoreBeforeQuitting,
     );
-    expect(this.finishAfterQuit?.()).toBeNull();
+    expect(this.finishedAfterQuitting).toBeNull();
     return this;
   }
 
   /** CU-07 A1: quitting a level neither completes nor unlocks one. */
   async thenTheSavedProgressIsTheSameAsBefore(gameId: GameId): Promise<this> {
+    this.theApp();
     expect(this.quitWell).toBe(true);
     expect(await this.savedProgressOf(gameId)).toEqual(this.progressBefore);
     return this;

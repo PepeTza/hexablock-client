@@ -1,4 +1,4 @@
-import type { PlayerProgress } from '@domain/progress/player-progress';
+import type { GameId, PlayerProgress } from '@domain/progress/player-progress';
 
 import { RecordingAuthServer } from '../account/recording-auth-server';
 import { InMemoryProgressServer } from '../fakes/in-memory-progress-server';
@@ -14,14 +14,13 @@ import { AppAccountTestAPI, CREDENTIALS } from './app-account-test-api';
  * `then` reads what the servers took.
  */
 export class AppScoresAndSyncTestAPI extends AppAccountTestAPI {
-  private readonly progressServer = new InMemoryProgressServer(
-    this.player.accessToken,
-  );
   private scoreAnswers: ConstructorParameters<typeof InMemoryScoreServer>[1] = [
     'accepted',
   ];
+  private gameQueuedBefore: GameId | undefined;
   private queuedBefore: PlayerProgress | undefined;
-  private scoreServer = new InMemoryScoreServer(this.player.accessToken);
+  private scoreServer: InMemoryScoreServer | undefined;
+  private progressServer: InMemoryProgressServer | undefined;
 
   /** The score server cannot be reached the first time and takes the score the second. */
   givenTheScoreServerIsUnreachableAtFirst(): this {
@@ -31,75 +30,110 @@ export class AppScoresAndSyncTestAPI extends AppAccountTestAPI {
 
   /** The phone saved Hexa Lines progress in an earlier launch and could not send it. */
   givenLinesProgressQueuedInAnEarlierLaunch(): this {
-    this.queuedBefore = PlayerProgressMother.aPlayerProgress({
-      gameId: 'hexa-lines',
-    });
+    this.gameQueuedBefore = 'hexa-lines';
     return this;
   }
 
   /** The player finishes a game with the server unreachable, then logs in again. */
   async whenThePlayerLogsInAgainAfterFinishingAGame(): Promise<this> {
-    this.scoreServer = new InMemoryScoreServer(
+    const scoreServer = new InMemoryScoreServer(
       this.player.accessToken,
       this.scoreAnswers,
     );
+    this.scoreServer = scoreServer;
     this.wire({
       authSessions: this.sessionsOf(this.player),
-      scoreApi: this.scoreServer,
+      scoreApi: scoreServer,
       auth: new RecordingAuthServer(
         { status: 'authenticated', session: this.player },
         { status: 'authenticated', session: this.player },
       ),
     });
     await this.playAndFinishALinesGame();
-    await this.scoreServer.untilAnswered(1);
+    await this.orFailAfterAWhile(
+      scoreServer.untilAnswered(1),
+      'The score server never answered',
+    );
     await this.theApp().services.account.login(CREDENTIALS);
-    await this.scoreServer.untilAnswered(2);
+    await this.orFailAfterAWhile(
+      scoreServer.untilAnswered(2),
+      'The score server never answered the second time',
+    );
     return this;
   }
 
   /** The player finishes a Hexa Lines game and the app sends the progress. */
   async whenTheAccountFinishesAGame(): Promise<this> {
+    const progressServer = this.aProgressServer();
     this.wire({
       authSessions: this.sessionsOf(this.player),
-      progressApi: this.progressServer,
+      progressApi: progressServer,
       scoreApi: new InMemoryScoreServer(this.player.accessToken),
     });
     await this.playAndFinishALinesGame();
-    await this.progressServer.untilPushesAnswered(1);
+    await this.orFailAfterAWhile(
+      progressServer.untilPushesAnswered(1),
+      'The progress server never answered the push',
+    );
     return this;
   }
 
   /** The app opens and sends what the phone had queued. */
   async whenTheAppOpens(): Promise<this> {
+    const progressServer = this.aProgressServer();
     this.wire({
       authSessions: this.sessionsOf(this.player),
-      progressApi: this.progressServer,
+      progressApi: progressServer,
     });
-    if (this.queuedBefore !== undefined) {
+    if (this.gameQueuedBefore !== undefined) {
+      this.queuedBefore = PlayerProgressMother.aPlayerProgress({
+        gameId: this.gameQueuedBefore,
+      });
       await this.saveAndQueueOnThePhone(this.queuedBefore);
     }
     this.theApp().services.onAppOpen();
-    await this.progressServer.untilPushesAnswered(1);
+    await this.orFailAfterAWhile(
+      progressServer.untilPushesAnswered(1),
+      'The progress server never answered the push',
+    );
     return this;
   }
 
   /** The score went to the server twice with the same session id, and the second time it was taken. */
   thenTheQueuedScoreWasTakenOnTheSecondTry(): this {
-    expect(this.scoreServer.acceptedSessionIds()).toEqual(['score-1']);
+    expect(this.theScoreServer().acceptedSessionIds()).toEqual(['score-1']);
     return this;
   }
 
   thenTheServerHoldsTheProgressOfTheGame(): this {
-    expect(this.progressServer.progressOf('hexa-lines')).not.toBeNull();
+    expect(this.theProgressServer().progressOf('hexa-lines')).not.toBeNull();
     return this;
   }
 
   thenTheServerHoldsTheQueuedProgress(): this {
-    expect(this.progressServer.progressOf('hexa-lines')).toEqual(
+    expect(this.theProgressServer().progressOf('hexa-lines')).toEqual(
       this.queuedBefore,
     );
     return this;
+  }
+
+  private aProgressServer(): InMemoryProgressServer {
+    this.progressServer = new InMemoryProgressServer(this.player.accessToken);
+    return this.progressServer;
+  }
+
+  private theScoreServer(): InMemoryScoreServer {
+    if (this.scoreServer === undefined) {
+      throw new Error(`${this.constructor.name}: call a when…() method first`);
+    }
+    return this.scoreServer;
+  }
+
+  private theProgressServer(): InMemoryProgressServer {
+    if (this.progressServer === undefined) {
+      throw new Error(`${this.constructor.name}: call a when…() method first`);
+    }
+    return this.progressServer;
   }
 
   private async playAndFinishALinesGame(): Promise<void> {

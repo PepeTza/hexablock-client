@@ -37,10 +37,13 @@ import { type WiredApp, WiredAppMother } from './wired-app-mother';
 const LINES_SEED = 7;
 
 /** The seed of every Hexa Merge game the app tests play. */
-export const MERGE_SEED = 7;
+const MERGE_SEED = 7;
 
 /** The seed of every Hexa Sort level the app tests start. */
 const SORT_SEED = 7;
+
+/** How long, in real time, a test waits for the app before it fails. */
+const MOST_MILLISECONDS_TO_WAIT = 1000;
 
 /** The token of no account: the servers the app talks to never get a guest's. */
 const NO_ACCOUNT_TOKEN = 'no-account';
@@ -172,24 +175,57 @@ export abstract class AppTestAPI {
   }
 
   /**
+   * Places the first piece of the tray that fits anywhere on the board, and
+   * tells whether one did. A placement the game refuses after its own
+   * preview said it fits is a broken test, not a result.
+   */
+  protected placeFirstFittingLinesPiece(
+    game: LinesGamePresenter<HexCoord>,
+  ): boolean {
+    const { board, tray } = game.view;
+    const candidate = tray
+      .flatMap((piece, slot) =>
+        piece === null ? [] : board.map(({ coord }) => ({ coord, slot })),
+      )
+      .find(({ coord, slot }) => game.preview(slot, coord).valid);
+    if (candidate === undefined) return false;
+    if (!game.place(candidate.slot, candidate.coord)) {
+      throw new Error('The game refused a placement its preview allowed');
+    }
+    return true;
+  }
+
+  /**
    * Places the first piece that fits, turn after turn, until none of the
-   * pieces in the tray fits anywhere, and tells how many it placed. A placement the game refuses after its
-   * own preview said it fits is a broken test, not a result.
+   * pieces in the tray fits anywhere, and tells how many it placed.
    */
   protected playLinesUntilNoPieceFits(
     game: LinesGamePresenter<HexCoord>,
   ): number {
-    for (let placements = 0; ; placements += 1) {
-      const { board, tray } = game.view;
-      const candidate = tray
-        .flatMap((piece, slot) =>
-          piece === null ? [] : board.map(({ coord }) => ({ coord, slot })),
-        )
-        .find(({ coord, slot }) => game.preview(slot, coord).valid);
-      if (candidate === undefined) return placements;
-      if (!game.place(candidate.slot, candidate.coord)) {
-        throw new Error('The game refused a placement its preview allowed');
-      }
+    let placements = 0;
+    while (this.placeFirstFittingLinesPiece(game)) placements += 1;
+    return placements;
+  }
+
+  /**
+   * Waits for `waiting` in real time and fails with `message` if it takes
+   * longer than a second, instead of hanging until Jest's own timeout.
+   */
+  protected async orFailAfterAWhile<T>(
+    waiting: Promise<T>,
+    message: string,
+  ): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tooLate = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(message)),
+        MOST_MILLISECONDS_TO_WAIT,
+      );
+    });
+    try {
+      return await Promise.race([waiting, tooLate]);
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -200,14 +236,17 @@ export abstract class AppTestAPI {
       services.onContentRefreshed(resolve);
     });
     services.onAppOpen();
-    await refreshed;
+    await this.orFailAfterAWhile(
+      refreshed,
+      'The app never said its content was refreshed',
+    );
   }
 
   /** Opens the app for a refresh that fires no event, and waits until it has run. */
   protected async openingTheAppWithoutARefreshEvent(): Promise<void> {
     const ran = this.logger.untilLogged('RefreshContent executed');
     this.theApp().services.onAppOpen();
-    await ran;
+    await this.orFailAfterAWhile(ran, 'The app never ran RefreshContent');
   }
 
   private theFitFactory(): FitVariantFactory {
