@@ -888,6 +888,7 @@ function SortGameView<TCoord extends ICoord>({
                       y: trayCenter.y + bleed.y,
                     }}
                     preserveOrder
+                    disjointBaseCount={cellsTopToBottom.length}
                   />
                 </View>
                 <View

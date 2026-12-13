@@ -227,3 +227,22 @@ it('keeps tower height and trims invisible horizontal margins on phones', () => 
   expect(sortCanvasOffset(360, 320, 90)).toEqual({ x: 32, y: 90 });
   expect(sortCanvasOffset(1024, 480, 90)).toEqual({ x: 90, y: 90 });
 });
+
+it('batches disjoint Sort bases while keeping the exact stack paint order', () => {
+  const { cells } = buildSortPlayAreaPolygons({
+    boardCells: Array.from({ length: 12 }, (_, index) => ({
+      point: { x: index * 60, y: 30 },
+      chips: index === 0 ? [0, 1, 0] : null,
+    })),
+    trayCenter: { x: 150, y: 200 },
+    trayChips: [2, 0],
+    cellSize: 20,
+    cornersAt,
+    draggingTray: false,
+  });
+  const bases = buildPolygonLayers(cells.slice(0, 12));
+  const stacks = buildOrderedPolygonLayers(cells.slice(12));
+  expect(
+    buildOrderedPolygonLayers(cells, 12).map((layer) => layer.color),
+  ).toEqual([...bases, ...stacks].map((layer) => layer.color));
+});

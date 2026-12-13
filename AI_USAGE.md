@@ -2690,3 +2690,6 @@ Codex derived 720 px previews and lossless front frames from the existing WebPs,
 
 ### 2026-12-12 — Android profiling and optimizations (Codex)
 Codex measured Android frame and memory counters, staged native audio effects, combined level map drawing and bounded the Sort canvas. Expo Go initialized seven players instead of nineteen. Lower graphics memory did not establish fewer late frames. Tested on Android 16 and local Chromium/WebKit. The installed APK predates these follow-up changes.
+
+### 2026-12-12 — Sort drag profiling (Codex)
+Codex used a fixed seed in temporary Expo Go builds to compare identical stacks, grouped disjoint board recesses and added an ordering regression test. The earlier APK spike was not reproduced in Expo Go. Placement timing remained mixed.

@@ -377,7 +377,14 @@ export function buildPolygonLayers(
  */
 export function buildOrderedPolygonLayers(
   cells: readonly SkiaPolygonCell[],
+  disjointBaseCount = 0,
 ): readonly SkiaPolygonLayer[] {
+  if (disjointBaseCount > 0) {
+    return [
+      ...buildPolygonLayers(cells.slice(0, disjointBaseCount)),
+      ...buildOrderedPolygonLayers(cells.slice(disjointBaseCount)),
+    ];
+  }
   const layers: SkiaPolygonLayer[] = [];
   let currentColor: string | null = null;
   let builder: PolygonPathBuilder | null = null;
@@ -457,6 +464,8 @@ export interface SkiaPolygonCanvasProps {
   readonly dragPivot?: BoardPoint;
   /** Preserve cell order using run-length batching for overlapping stacks. */
   readonly preserveOrder?: boolean;
+  /** Leading board recesses never overlap and can share paths by color. */
+  readonly disjointBaseCount?: number;
 }
 
 function FloatingPolygonGroup({
@@ -539,13 +548,14 @@ export function SkiaPolygonCanvas({
   dragStartScale,
   dragStartOffset,
   preserveOrder = false,
+  disjointBaseCount = 0,
 }: SkiaPolygonCanvasProps) {
   const layers = useMemo(
     () =>
       preserveOrder
-        ? buildOrderedPolygonLayers(cells)
+        ? buildOrderedPolygonLayers(cells, disjointBaseCount)
         : buildPolygonLayers(cells),
-    [cells, preserveOrder],
+    [cells, preserveOrder, disjointBaseCount],
   );
   const floatingLayers = useMemo(
     () =>
