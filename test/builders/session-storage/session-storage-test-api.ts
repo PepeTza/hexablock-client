@@ -3,6 +3,7 @@ import type {
   SqlRow,
   SqlValue,
 } from '@adapters/persistence/sql-database';
+import { SqliteBoardConfigStore } from '@adapters/persistence/sqlite-board-config-store';
 import { SqliteLevelStore } from '@adapters/persistence/sqlite-level-store';
 import { SqlitePendingProgressSyncStore } from '@adapters/persistence/sqlite-pending-progress-sync-store';
 import { SqlitePendingScoreStore } from '@adapters/persistence/sqlite-pending-score-store';
@@ -112,6 +113,10 @@ export class SessionStorageTestAPI {
   private resolvedSeed: SeedConfig | null | undefined;
   private firstReplaceChanged: boolean | undefined;
   private secondReplaceChanged: boolean | undefined;
+  private firstRadiusChanged: boolean | undefined;
+  private secondRadiusChanged: boolean | undefined;
+  private cachedRadius: number | null | undefined;
+  private radiusThroughStorage: number | null | undefined;
   private initialScores: readonly PendingScore[] = [];
   private remainingScoresAfterRemove: readonly PendingScore[] = [];
   private initialSyncs: readonly PendingProgressSync[] = [];
@@ -234,6 +239,16 @@ export class SessionStorageTestAPI {
     this.fitLevels = await storage.levels.findByGame('hexa-fit');
     this.linesLevels = await storage.levels.findByGame('hexa-lines');
     this.resolvedSeed = await storage.seedConfigs.findSeedConfig('hexa-fit');
+
+    this.firstRadiusChanged = await storage.boardConfigs.replace(
+      'hexa-merge',
+      4,
+    );
+    this.secondRadiusChanged = await storage.boardConfigs.replace(
+      'hexa-merge',
+      4,
+    );
+    this.cachedRadius = await storage.boardConfigs.read('hexa-merge');
   }
 
   async whenReadingLevelsTwiceAfterFirstFailure(): Promise<void> {
@@ -278,6 +293,11 @@ export class SessionStorageTestAPI {
     });
     await storage.languageSettings.save('es');
     await storage.audioSettings.save(SAMPLE_AUDIO);
+    this.firstRadiusChanged = await storage.boardConfigs.replace(
+      'hexa-merge',
+      4,
+    );
+    this.radiusThroughStorage = await storage.boardConfigs.read('hexa-merge');
 
     const schema = this.ensureSchema();
     this.loadedProgress = await new SqliteProgressRepository(schema).findByGame(
@@ -291,6 +311,9 @@ export class SessionStorageTestAPI {
     this.initialSyncs = await new SqlitePendingProgressSyncStore(schema).list();
     this.loadedLanguage = await new SqliteSettingsStore(schema).load();
     this.loadedAudio = await new SqliteAudioSettingsStore(schema).load();
+    this.cachedRadius = await new SqliteBoardConfigStore(schema).read(
+      'hexa-merge',
+    );
   }
 
   async thenOutboxesKeepItemsUntilLogoutClearsAccountData(): Promise<void> {
@@ -356,6 +379,9 @@ export class SessionStorageTestAPI {
     expect(this.resolvedSeed).toEqual(FIXED_SEED);
     expect(this.firstReplaceChanged).toBe(true);
     expect(this.secondReplaceChanged).toBe(false);
+    expect(this.cachedRadius).toBe(4);
+    expect(this.firstRadiusChanged).toBe(true);
+    expect(this.secondRadiusChanged).toBe(false);
     expect(this.ensureStorage().sessionOnly()).toBe(true);
   }
 
@@ -380,6 +406,9 @@ export class SessionStorageTestAPI {
     expect(this.fitLevels.map((level) => level.id)).toEqual(['level-1']);
     expect(this.firstReplaceChanged).toBe(true);
     expect(this.resolvedSeed).toEqual(FIXED_SEED);
+    expect(this.firstRadiusChanged).toBe(true);
+    expect(this.cachedRadius).toBe(4);
+    expect(this.radiusThroughStorage).toBe(4);
     expect(this.initialScores).toHaveLength(1);
     expect(this.initialSyncs.map((item) => item.gameId)).toEqual(['hexa-sort']);
     expect(this.loadedLanguage).toBe('es');
@@ -416,6 +445,7 @@ export class SessionStorageTestAPI {
         progress: new SqliteProgressRepository(schema),
         levels: new SqliteLevelStore(schema),
         seedConfigs: new SqliteSeedConfigStore(schema),
+        boardConfigs: new SqliteBoardConfigStore(schema),
         pendingScores: new SqlitePendingScoreStore(schema),
         pendingProgressSyncs: new SqlitePendingProgressSyncStore(schema),
         languageSettings: new SqliteSettingsStore(schema),

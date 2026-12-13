@@ -1,6 +1,7 @@
 import type { IAccountLocalData } from '@application/ports/account-local-data';
 import type { SeedSettingsEntry } from '@application/ports/admin-seed-config-repository';
 import type { IAudioSettingsStore } from '@application/ports/audio-settings-store';
+import type { IBoardConfigStore } from '@application/ports/board-config-store';
 import type { ILanguageSettingStore } from '@application/ports/language-setting-store';
 import type { ILevelRepository } from '@application/ports/level-repository';
 import type { ILevelStore } from '@application/ports/level-store';
@@ -48,6 +49,7 @@ export interface PersistedLocalStores {
   readonly levels: ILevelStore &
     Pick<ILevelRepository<LevelDefinition>, 'findByGame'>;
   readonly seedConfigs: ISeedConfigStore & ISeedConfigRepository;
+  readonly boardConfigs: IBoardConfigStore;
   readonly pendingScores: IPendingScoreStore & IAccountLocalData;
   readonly pendingProgressSyncs: IPendingProgressSyncStore & IAccountLocalData;
   readonly languageSettings: ILanguageSettingStore;
@@ -71,8 +73,8 @@ type SessionGate = () => Promise<boolean>;
 /**
  * Selects persistent SQLite or a coherent in-memory session fallback for every
  * local store (D-24, RN-42). Once a recognized OPFS/WebKit open failure puts
- * the session in memory, all seven stores use session memory so progress,
- * outboxes, downloaded levels, seeds, settings and `LogoutUseCase` keep working.
+ * the session in memory, all eight stores use session memory so progress,
+ * outboxes, downloaded levels, seeds, board configs, settings and `LogoutUseCase` keep working.
  */
 export function createSessionStorage({
   open,
@@ -105,6 +107,7 @@ export function createSessionStorage({
     progress: createProgressStore(sessionOnly, persisted.progress),
     levels: createLevelStore(sessionOnly, persisted.levels),
     seedConfigs: createSeedConfigStore(sessionOnly, persisted.seedConfigs),
+    boardConfigs: createBoardConfigStore(sessionOnly, persisted.boardConfigs),
     pendingScores: createPendingScoreStore(
       sessionOnly,
       persisted.pendingScores,
@@ -291,6 +294,25 @@ function createPendingSyncStore(
       for (const [key, item] of byKey.entries()) {
         if (item.userId === userId) byKey.delete(key);
       }
+    },
+  };
+}
+
+function createBoardConfigStore(
+  sessionOnly: SessionGate,
+  persisted: IBoardConfigStore,
+): IBoardConfigStore {
+  const byGame = new Map<GameId, number>();
+  return {
+    async read(gameId) {
+      if (!(await sessionOnly())) return persisted.read(gameId);
+      return byGame.get(gameId) ?? null;
+    },
+    async replace(gameId, radius) {
+      if (!(await sessionOnly())) return persisted.replace(gameId, radius);
+      if (byGame.get(gameId) === radius) return false;
+      byGame.set(gameId, radius);
+      return true;
     },
   };
 }
