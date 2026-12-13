@@ -5,14 +5,11 @@ import type {
 } from '@application/ports/seed-config-api';
 import type { ISeedConfigRepository } from '@application/ports/seed-config-repository';
 import { isSeedValue, type SeedConfig } from '@domain/content/seed-config';
+import { isRecord } from '@domain/engine/guards/type-guards';
 import type { GameId } from '@domain/progress/player-progress';
 
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function readConfig(value: unknown): SeedConfig | null {
-  if (!record(value)) return null;
+  if (!isRecord(value)) return null;
   if (value.mode === 'random' && !Object.hasOwn(value, 'value'))
     return { mode: 'random' };
   return value.mode === 'fixed' && isSeedValue(value.value)
@@ -31,7 +28,7 @@ function readEntries(
   gameId: GameId,
   data: unknown,
 ): readonly SeedSettingsEntry[] | null {
-  if (!record(data) || data.gameId !== gameId) return null;
+  if (!isRecord(data) || data.gameId !== gameId) return null;
   if (!Object.hasOwn(data, 'levels')) {
     const config = readConfig(data.config);
     return config === null ? null : [{ levelId: null, config }];
@@ -40,7 +37,7 @@ function readEntries(
   const levels: readonly unknown[] = data.levels;
   const entries: SeedSettingsEntry[] = [];
   for (const entry of levels) {
-    if (!record(entry) || typeof entry.levelId !== 'string') return null;
+    if (!isRecord(entry) || typeof entry.levelId !== 'string') return null;
     const config = readConfig(entry.config);
     if (config === null) return null;
     entries.push({ levelId: entry.levelId, config });
