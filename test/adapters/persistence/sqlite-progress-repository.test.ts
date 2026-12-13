@@ -76,6 +76,22 @@ describe('SqliteProgressRepository', () => {
     api.thenTheLoadedProgressIs('a-fit-progress');
   });
 
+  it('should_read_high_score_and_levels_in_one_transaction_when_loading_progress', async () => {
+    // Given
+    api.givenTheSavedProgress('a-fit-progress');
+
+    // When: another progress save arrives right after the progress header read.
+    await api.whenProgressIsLoadedWhileSaving(
+      'hexa-fit',
+      'a-later-fit-progress',
+    );
+
+    // Then: the read returns the consistent old snapshot, and the new save persists after it.
+    api
+      .thenTheLoadedProgressIs('a-fit-progress')
+      .thenThePhoneHolds('a-later-fit-progress');
+  });
+
   it('should_keep_the_previous_progress_when_a_save_fails_halfway', async () => {
     // Given
     api

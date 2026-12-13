@@ -56,6 +56,7 @@ import {
   LoggingCommandServiceDecorator,
 } from '@application/aspects/logging-use-case-decorator';
 import { AsyncRetryCommandServiceDecorator } from '@application/aspects/retry-decorator';
+import { ProgressUpdateQueue } from '@application/common/progress-update-queue';
 import { ChangeLanguageUseCase } from '@application/use-cases/change-language';
 import {
   type FinishGameCommand,
@@ -614,6 +615,7 @@ export function createAppServices(
     logger,
     clock,
   );
+  const progressUpdates = new ProgressUpdateQueue();
   const { progressSyncQueue, syncProgress, syncProgressOnce, pullProgress } =
     createProgressSync(
       pendingProgressSyncs,
@@ -621,6 +623,7 @@ export function createAppServices(
       deps.progressApi ?? configuredProgressApi(),
       deps.delay ?? new TimeoutDelay(),
       authSessions,
+      progressUpdates,
       logger,
       clock,
     );
@@ -672,6 +675,7 @@ export function createAppServices(
     scoreQueue,
     progressSyncQueue,
     eventBus: events,
+    progressUpdates,
     logger,
     clock,
   });
@@ -917,6 +921,7 @@ function createProgressSync(
   api: IProgressApi,
   delay: IDelay,
   sessions: IAuthSessionStore,
+  progressUpdates: ProgressUpdateQueue,
   logger: ILogger,
   clock: IClock,
 ): {
@@ -933,6 +938,7 @@ function createProgressSync(
     sessions,
     clock,
     logger,
+    progressUpdates,
   });
   const syncProgress = new AsyncLoggingCommandServiceDecorator(
     'SyncProgress',
@@ -967,6 +973,7 @@ function createProgressSync(
         clock,
         gameIds: MENU_VARIANTS.map((variant) => variant.gameId),
         sync: syncProgress,
+        progressUpdates,
       }),
     ),
     logger,

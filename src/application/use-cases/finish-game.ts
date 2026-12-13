@@ -12,6 +12,7 @@ import type {
 } from '@domain/progress/progress-model';
 
 import { Either } from '../common/either';
+import { ProgressUpdateQueue } from '../common/progress-update-queue';
 import type { IEventBus } from '../ports/event-bus';
 import type { ILogger } from '../ports/logger';
 import type { IProgressRepository } from '../ports/progress-repository';
@@ -47,6 +48,7 @@ export interface FinishGameDeps {
   readonly progressSyncQueue: IProgressSyncQueue;
   readonly eventBus: IEventBus;
   readonly logger: ILogger;
+  readonly progressUpdates?: ProgressUpdateQueue;
 }
 
 type ReadProgressResult =
@@ -70,63 +72,80 @@ export class FinishGameUseCase implements AsyncCommandService<
   FinishGameCommand,
   FinishGameOutput
 > {
-  constructor(private readonly deps: FinishGameDeps) {}
+  private readonly progressUpdates: ProgressUpdateQueue;
+
+  constructor(private readonly deps: FinishGameDeps) {
+    this.progressUpdates = deps.progressUpdates ?? new ProgressUpdateQueue();
+  }
 
   async execute(
     summary: FinishGameCommand,
   ): Promise<Either<Error, FinishGameOutput>> {
     const { gameId, retrySave = false } = summary;
     const progressModel = this.deps.factories.get(gameId).createProgressModel();
-    const read = await this.attempt<ReadProgressResult>(
-      'Failed to read saved progress',
-      gameId,
-      async () => ({
-        ok: true,
-        progress:
-          (await this.deps.progress.findByGame(gameId)) ??
-          emptyProgress(gameId),
-      }),
-      { ok: false },
-    );
-    const evaluation = this.evaluate(read, progressModel, gameId, summary);
+    const { evaluation, hasSession, read, saved } =
+      await this.progressUpdates.run(gameId, async () => {
+        const readResult = await this.attempt<ReadProgressResult>(
+          'Failed to read saved progress',
+          gameId,
+          async () => ({
+            ok: true,
+            progress:
+              (await this.deps.progress.findByGame(gameId)) ??
+              emptyProgress(gameId),
+          }),
+          { ok: false },
+        );
+        const evaluated = this.evaluate(
+          readResult,
+          progressModel,
+          gameId,
+          summary,
+        );
 
-    const { progress } = evaluation;
-    const saved =
-      progress !== null &&
-      (await this.attempt(
-        'Failed to save progress locally',
+        const { progress } = evaluated;
+        const wasSaved =
+          progress !== null &&
+          (await this.attempt(
+            'Failed to save progress locally',
+            gameId,
+            async () => {
+              await this.deps.progress.save(progress);
+              return true;
+            },
+            false,
+          ));
+
+        const activeSession = await this.attempt(
+          'Failed to check the account session',
+          gameId,
+          () => this.deps.sessions.hasActiveSession(),
+          false,
+        );
+        // Only what was saved is synced; otherwise old progress would be sent.
+        if (activeSession && wasSaved) {
+          await this.attempt(
+            'Failed to queue progress sync',
+            gameId,
+            () => this.deps.progressSyncQueue.enqueue(gameId),
+            undefined,
+          );
+        }
+        return {
+          evaluation: evaluated,
+          hasSession: activeSession,
+          read: readResult,
+          saved: wasSaved,
+        };
+      });
+
+    if (hasSession && !retrySave && evaluation.shouldSubmitScore) {
+      await this.attempt(
+        'Failed to queue score submission',
         gameId,
-        async () => {
-          await this.deps.progress.save(progress);
-          return true;
-        },
-        false,
-      ));
-
-    const hasSession = await this.attempt(
-      'Failed to check the account session',
-      gameId,
-      () => this.deps.sessions.hasActiveSession(),
-      false,
-    );
-    if (hasSession) {
-      // Only what was saved is synced; otherwise old progress would be sent.
-      if (saved) {
-        await this.attempt(
-          'Failed to queue progress sync',
-          gameId,
-          () => this.deps.progressSyncQueue.enqueue(gameId),
-          undefined,
-        );
-      }
-      if (!retrySave && evaluation.shouldSubmitScore) {
-        await this.attempt(
-          'Failed to queue score submission',
-          gameId,
-          () => this.deps.scoreQueue.enqueue(summary),
-          undefined,
-        );
-      }
+        () => this.deps.scoreQueue.enqueue(summary),
+        undefined,
+      );
     }
 
     if (!retrySave) {
@@ -143,7 +162,7 @@ export class FinishGameUseCase implements AsyncCommandService<
       ...(evaluation.nextLevelId === undefined
         ? {}
         : { nextLevelId: evaluation.nextLevelId }),
-      saveFailed: !read.ok || (progress !== null && !saved),
+      saveFailed: !read.ok || (evaluation.progress !== null && !saved),
     });
   }
 

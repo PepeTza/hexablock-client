@@ -150,6 +150,21 @@ describe('SyncProgressUseCase', () => {
     await api.thenTheLinesHighScoreOnThePhoneIs(1800);
   });
 
+  it('should_keep_the_new_record_and_entry_queued_when_a_game_finishes_between_reread_and_save', async () => {
+    // Given: a game finishes with 900 while the sync is between re-read and save.
+    api
+      .givenTheLinesHighScoreOnThePhone(100)
+      .givenQueuedForThePlayer('hexa-lines')
+      .givenAGameFinishesBetweenRereadAndSave(900);
+
+    // When
+    await api.whenTheProgressIsSynced();
+
+    // Then: 900 is kept and stays queued to sync.
+    api.thenTheOutboxHolds({ owner: 'player', gameId: 'hexa-lines' });
+    await api.thenTheLinesHighScoreOnThePhoneIs(900);
+  });
+
   it('should_wait_for_the_running_sync_when_called_twice', async () => {
     // Given
     api

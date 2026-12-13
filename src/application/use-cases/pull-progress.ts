@@ -2,6 +2,7 @@ import type { GameId } from '@domain/progress/player-progress';
 import { mergeProgress } from '@domain/progress/player-progress';
 
 import { Either } from '../common/either';
+import { ProgressUpdateQueue } from '../common/progress-update-queue';
 import type { IAuthSessionStore } from '../ports/auth-session-store';
 import { isSessionExpired } from '../ports/auth-session-store';
 import type { IClock } from '../ports/logger';
@@ -27,6 +28,7 @@ export interface PullProgressDeps {
   /** The variants the app knows, so each one's local progress is queued. */
   readonly gameIds: readonly GameId[];
   readonly sync: AsyncCommandService<void, SyncProgressReport>;
+  readonly progressUpdates?: ProgressUpdateQueue;
 }
 
 /**
@@ -41,7 +43,11 @@ export class PullProgressUseCase implements AsyncCommandService<
   void,
   PullProgressReport
 > {
-  constructor(private readonly deps: PullProgressDeps) {}
+  private readonly progressUpdates: ProgressUpdateQueue;
+
+  constructor(private readonly deps: PullProgressDeps) {
+    this.progressUpdates = deps.progressUpdates ?? new ProgressUpdateQueue();
+  }
 
   async execute(): Promise<Either<Error, PullProgressReport>> {
     const session = await this.deps.sessions.load();
@@ -52,10 +58,12 @@ export class PullProgressUseCase implements AsyncCommandService<
     const answer = await this.deps.api.pull(session.accessToken);
     if (answer.status === 'ok') {
       for (const remote of answer.progress) {
-        const local = await this.deps.progress.findByGame(remote.gameId);
-        await this.deps.progress.save(
-          local === null ? remote : mergeProgress(local, remote),
-        );
+        await this.progressUpdates.run(remote.gameId, async () => {
+          const local = await this.deps.progress.findByGame(remote.gameId);
+          await this.deps.progress.save(
+            local === null ? remote : mergeProgress(local, remote),
+          );
+        });
         pulled += 1;
       }
     }
