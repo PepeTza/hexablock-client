@@ -1,0 +1,328 @@
+# Module 3: Client Application Use Cases (31) & AOP Decorators (8)
+# 100% of client use cases implement CommandService (5 sync) or AsyncCommandService (26 async).
+# Strictly 1 class or 1 interface per UML box.
+grid-columns: 1
+grid-gap: 35
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 40
+  }
+}
+
+classes: {
+  mod_app: {
+    style: {
+      fill: "#F5F3FF"
+      stroke: "#8B5CF6"
+      stroke-dash: 5
+      border-radius: 10
+      font-color: "#14243A"
+    }
+  }
+  sub_group: {
+    style: {
+      fill: "#FAF5FF"
+      stroke: "#A78BFA"
+      stroke-dash: 3
+      border-radius: 8
+      font-color: "#14243A"
+    }
+  }
+  cls_app: {
+    shape: class
+  }
+  cls_iface: {
+    shape: class
+  }
+  implements: {
+    style: {
+      stroke: "#243447"
+      stroke-dash: 4
+    }
+    target-arrowhead: {
+      shape: triangle
+      style.filled: false
+    }
+  }
+}
+
+sync_zone: "Synchronous Command Contract (5 Use Cases + 2 AOP Decorators)" {
+  class: mod_app
+  direction: right
+
+  CommandService: "«interface»\nCommandService<TCommand, TResult = void>" {
+    class: cls_iface
+    "+execute(command)": "Either<Error, TResult>"
+  }
+
+  sync_aop: "Sync AOP Decorators (src/application/aspects)" {
+    class: sub_group
+    grid-columns: 2
+    grid-gap: 20
+    LoggingCommandServiceDecorator: "LoggingCommandServiceDecorator" {
+      class: cls_app
+      "-decorate": CommandService
+      "-logger": ILogger
+      "+execute(command)": "Either<Error, TResult>"
+    }
+    ExceptionHandlingCommandServiceDecorator: "ExceptionHandlingCommandServiceDecorator" {
+      class: cls_app
+      "-decorate": CommandService
+      "+execute(command)": "Either<Error, TResult>"
+    }
+  }
+
+  sync_uc: "Sync Use Cases (src/application/use-cases)" {
+    class: sub_group
+    grid-columns: 3
+    grid-gap: 20
+    ApplyMoveUseCase: "ApplyMoveUseCase<TMove, TState, TReason>" {
+      class: cls_app
+      "-session": "IGameSession<TMove, TState, TReason>"
+      "+execute(cmd)": "Either<ApplyMoveError, ApplyMoveOutput>"
+    }
+    UndoMoveUseCase: "UndoMoveUseCase<TState>" {
+      class: cls_app
+      "-session": "IUndoableSession<TState>"
+      "+execute(cmd)": "Either<Error, UndoMoveOutput>"
+    }
+    RedoMoveUseCase: "RedoMoveUseCase<TState>" {
+      class: cls_app
+      "-session": "IUndoableSession<TState>"
+      "+execute(cmd)": "Either<Error, RedoMoveOutput>"
+    }
+    PauseGameUseCase: "PauseGameUseCase" {
+      class: cls_app
+      "-session": IGameSession
+      "+execute()": "Either<Error, void>"
+    }
+    PauseOnBackgroundUseCase: "PauseOnBackgroundUseCase" {
+      class: cls_app
+      "-appActivity": IAppActivity
+      "-pause": PauseGameUseCase
+      "+execute()": "Either<Error, void>"
+    }
+  }
+
+  sync_aop -> CommandService: "all 2 implement & wrap" {class: implements}
+  sync_uc -> CommandService: "all 5 implement" {class: implements}
+}
+
+async_zone: "Asynchronous Command Contract (26 Use Cases + 6 AOP Decorators)" {
+  class: mod_app
+  direction: right
+
+  AsyncCommandService: "«interface»\nAsyncCommandService<TCommand, TResult = void>" {
+    class: cls_iface
+    "+execute(command)": "Promise<Either<Error, TResult>>"
+  }
+
+  async_aop: "Async AOP Decorators (src/application/aspects)" {
+    class: sub_group
+    grid-columns: 3
+    grid-gap: 20
+    AsyncLoggingCommandServiceDecorator: "AsyncLoggingCommandServiceDecorator" {
+      class: cls_app
+      "-decorate": AsyncCommandService
+      "-logger": ILogger
+      "+execute(command)": "Promise<Either<Error, TResult>>"
+    }
+    AsyncExceptionHandlingCommandServiceDecorator: "AsyncExceptionHandlingCommandServiceDecorator" {
+      class: cls_app
+      "-decorate": AsyncCommandService
+      "+execute(command)": "Promise<Either<Error, TResult>>"
+    }
+    AsyncAuthorizationCommandServiceDecorator: "AsyncAuthorizationCommandServiceDecorator" {
+      class: cls_app
+      "-decorate": AsyncCommandService
+      "+execute(command)": "Promise<Either<Error, TResult>>"
+    }
+    AsyncCachingCommandServiceDecorator: "AsyncCachingCommandServiceDecorator" {
+      class: cls_app
+      "-decorate": AsyncCommandService
+      "-policy": CachePolicy
+      "+execute(command)": "Promise<Either<Error, TResult>>"
+    }
+    AsyncCoalescingCommandServiceDecorator: "AsyncCoalescingCommandServiceDecorator" {
+      class: cls_app
+      "-decorate": AsyncCommandService
+      "+execute(command)": "Promise<Either<Error, TResult>>"
+    }
+    AsyncRetryCommandServiceDecorator: "AsyncRetryCommandServiceDecorator" {
+      class: cls_app
+      "-decorate": AsyncCommandService
+      "-policy": RetryPolicy
+      "+execute(command)": "Promise<Either<Error, TResult>>"
+    }
+  }
+
+  gameplay_progress: "Gameplay & Progress (7)" {
+    class: sub_group
+    grid-columns: 3
+    grid-gap: 18
+    StartGameUseCase: "StartGameUseCase" {
+      class: cls_app
+      "-factories": VariantFactoryRegistry
+      "+execute(cmd)": "Promise<Either>"
+    }
+    FinishGameUseCase: "FinishGameUseCase" {
+      class: cls_app
+      "-progress": IProgressRepository
+      "-pendingScores": IPendingScoreStore
+      "+execute(cmd)": "Promise<Either>"
+    }
+    SubmitPendingScoresUseCase: "SubmitPendingScoresUseCase" {
+      class: cls_app
+      "-pending": IPendingScoreStore
+      "-scoreApi": IScoreApi
+      "+execute(cmd)": "Promise<Either>"
+    }
+    SyncProgressUseCase: "SyncProgressUseCase" {
+      class: cls_app
+      "-progress": IProgressRepository
+      "-progressApi": IProgressApi
+      "+execute(cmd)": "Promise<Either>"
+    }
+    PullProgressUseCase: "PullProgressUseCase" {
+      class: cls_app
+      "-sync": AsyncCommandService
+      "-progressApi": IProgressApi
+      "+execute(cmd)": "Promise<Either>"
+    }
+    LoadProgressSummaryUseCase: "LoadProgressSummaryUseCase" {
+      class: cls_app
+      "-progress": IProgressRepository
+      "+execute(cmd)": "Promise<Either>"
+    }
+    GetLeaderboardUseCase: "GetLeaderboardUseCase" {
+      class: cls_app
+      "-leaderboardApi": ILeaderboardApi
+      "+execute(cmd)": "Promise<Either>"
+    }
+  }
+
+  auth: "Account & Auth (4)" {
+    class: sub_group
+    grid-columns: 2
+    grid-gap: 18
+    LoginUseCase: "LoginUseCase" {
+      class: cls_app
+      "-authService": IAuthService
+      "-sessionStore": IAuthSessionStore
+      "+execute(cmd)": "Promise<Either>"
+    }
+    RegisterUserUseCase: "RegisterUserUseCase" {
+      class: cls_app
+      "-registration": IAccountRegistration
+      "-sessionStore": IAuthSessionStore
+      "+execute(cmd)": "Promise<Either>"
+    }
+    LogoutUseCase: "LogoutUseCase" {
+      class: cls_app
+      "-sessionStore": IAuthSessionStore
+      "-localData": IAccountLocalData
+      "+execute()": "Promise<Either>"
+    }
+    RenewSessionUseCase: "RenewSessionUseCase" {
+      class: cls_app
+      "-renewal": ISessionRenewal
+      "-sessionStore": IAuthSessionStore
+      "+execute(cmd)": "Promise<Either>"
+    }
+  }
+
+  levels_config: "Levels, Seed & Board Config (9)" {
+    class: sub_group
+    grid-columns: 3
+    grid-gap: 18
+    RefreshContentUseCase: "RefreshContentUseCase" {
+      class: cls_app
+      "-catalogApi": ILevelCatalogApi
+      "-levelStore": ILevelStore
+      "+execute(cmd)": "Promise<Either>"
+    }
+    LoadLevelsUseCase: "LoadLevelsUseCase" {
+      class: cls_app
+      "-levels": ILevelRepository
+      "+execute(cmd)": "Promise<Either>"
+    }
+    CreateLevelUseCase: "CreateLevelUseCase" {
+      class: cls_app
+      "-publisher": ILevelPublisher
+      "+execute(cmd)": "Promise<Either>"
+    }
+    LoadFixedSeedUseCase: "LoadFixedSeedUseCase" {
+      class: cls_app
+      "-seedStore": ISeedConfigStore
+      "+execute(cmd)": "Promise<Either>"
+    }
+    LoadBoardRadiusUseCase: "LoadBoardRadiusUseCase" {
+      class: cls_app
+      "-boardStore": IBoardConfigStore
+      "+execute(cmd)": "Promise<Either>"
+    }
+    LoadSeedConfigsUseCase: "LoadSeedConfigsUseCase" {
+      class: cls_app
+      "-adminRepo": IAdminSeedConfigRepository
+      "+execute(cmd)": "Promise<Either>"
+    }
+    SaveSeedConfigUseCase: "SaveSeedConfigUseCase" {
+      class: cls_app
+      "-adminRepo": IAdminSeedConfigRepository
+      "+execute(cmd)": "Promise<Either>"
+    }
+    LoadBoardConfigUseCase: "LoadBoardConfigUseCase" {
+      class: cls_app
+      "-adminRepo": IAdminBoardConfigRepository
+      "+execute(cmd)": "Promise<Either>"
+    }
+    SaveBoardConfigUseCase: "SaveBoardConfigUseCase" {
+      class: cls_app
+      "-adminRepo": IAdminBoardConfigRepository
+      "+execute(cmd)": "Promise<Either>"
+    }
+  }
+
+  settings_locale: "Audio, Language & Haptics (6)" {
+    class: sub_group
+    grid-columns: 3
+    grid-gap: 18
+    LoadAudioSettingsUseCase: "LoadAudioSettingsUseCase" {
+      class: cls_app
+      "-audioStore": IAudioSettingsStore
+      "+execute(cmd)": "Promise<Either>"
+    }
+    UpdateAudioSettingsUseCase: "UpdateAudioSettingsUseCase" {
+      class: cls_app
+      "-audioStore": IAudioSettingsStore
+      "+execute(cmd)": "Promise<Either>"
+    }
+    LoadLanguageUseCase: "LoadLanguageUseCase" {
+      class: cls_app
+      "-languageStore": ILanguageSettingStore
+      "+execute(cmd)": "Promise<Either>"
+    }
+    ChangeLanguageUseCase: "ChangeLanguageUseCase" {
+      class: cls_app
+      "-languageStore": ILanguageSettingStore
+      "+execute(cmd)": "Promise<Either>"
+    }
+    LoadPlacementHapticsUseCase: "LoadPlacementHapticsUseCase" {
+      class: cls_app
+      "-hapticsStore": IHapticsSettingStore
+      "+execute(cmd)": "Promise<Either>"
+    }
+    UpdatePlacementHapticsUseCase: "UpdatePlacementHapticsUseCase" {
+      class: cls_app
+      "-hapticsStore": IHapticsSettingStore
+      "+execute(cmd)": "Promise<Either>"
+    }
+  }
+
+  async_aop -> AsyncCommandService: "all 6 implement & wrap" {class: implements}
+  gameplay_progress -> AsyncCommandService: "all 7 implement" {class: implements}
+  auth -> AsyncCommandService: "all 4 implement" {class: implements}
+  levels_config -> AsyncCommandService: "all 9 implement" {class: implements}
+  settings_locale -> AsyncCommandService: "all 6 implement" {class: implements}
+}

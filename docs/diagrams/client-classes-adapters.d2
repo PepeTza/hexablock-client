@@ -1,0 +1,463 @@
+# Modules 4 & 5: Client Presenters, Output Ports & Driven Adapters
+# Strictly 1 class or 1 interface per UML box.
+direction: right
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 40
+  }
+}
+
+classes: {
+  mod_adapter: {
+    style: {
+      fill: "#EFF6FF"
+      stroke: "#6096D8"
+      stroke-dash: 5
+      border-radius: 10
+      font-color: "#14243A"
+    }
+  }
+  mod_sub: {
+    style: {
+      fill: "#F8FAFC"
+      stroke: "#94A3B8"
+      stroke-dash: 3
+      border-radius: 8
+      font-color: "#14243A"
+    }
+  }
+  cls_adapter: {
+    shape: class
+  }
+  cls_framework: {
+    shape: class
+  }
+  cls_iface: {
+    shape: class
+  }
+  implements: {
+    style: {
+      stroke: "#243447"
+      stroke-dash: 4
+    }
+    target-arrowhead: {
+      shape: triangle
+      style.filled: false
+    }
+  }
+  uses: {
+    style: {
+      stroke: "#243447"
+      stroke-dash: 4
+    }
+  }
+}
+
+presentation: "Module 4 · Presentation Adapters & UI Registry (src/adapters/presentation + src/frameworks)" {
+  class: mod_adapter
+  label.near: top-left
+
+  game_presenters: "Game Presenters" {
+    class: mod_sub
+    LinesGamePresenter: "LinesGamePresenter<TCoord>" {
+      class: cls_adapter
+      "-controls": GameSessionControls
+      "-playClock": PlayClock
+      "+place(piece, coord)": void
+      "+undo()": boolean
+      "+redo()": boolean
+    }
+    FitGamePresenter: "FitGamePresenter<TCoord>" {
+      class: cls_adapter
+      "-controls": GameSessionControls
+      "-finishOnce": FinishGameOnce
+      "+place(piece, coord)": void
+      "+undo()": boolean
+      "+redo()": boolean
+    }
+    SortGamePresenter: "SortGamePresenter<TCoord>" {
+      class: cls_adapter
+      "-controls": GameSessionControls
+      "-playClock": PlayClock
+      "+placeStack(slot, coord)": void
+      "+finishIfOver()": Promise
+    }
+    MergeGamePresenter: "MergeGamePresenter<TCoord>" {
+      class: cls_adapter
+      "-controls": GameSessionControls
+      "-playClock": PlayClock
+      "+slide(direction)": void
+      "+undo()": boolean
+    }
+  }
+
+  session_helpers: "Session & Demo Helpers" {
+    class: mod_sub
+    GameSessionControls: "GameSessionControls" {
+      class: cls_adapter
+      "-startGame": AsyncCommandService
+      "-applyMove": CommandService
+      "-undoMove": CommandService
+      "-redoMove": CommandService
+      "+start(opts)": Promise
+      "+apply(move)": Either
+    }
+    FinishGameOnce: "FinishGameOnce" {
+      class: cls_adapter
+      "-finishGame": AsyncCommandService
+      "-done": boolean
+      "+run(summary)": Promise
+    }
+    GameResultPresenter: "GameResultPresenter" {
+      class: cls_adapter
+      "-texts": ITextSource
+      "+formatSummary(result)": ResultView
+    }
+    DemoReplay: "DemoReplay<TCell, TCoord, TMove, TState>" {
+      class: cls_adapter
+      "-game": GameEngine
+      "-renderer": ICellRenderer
+      "+step()": "CellView[]"
+      "+reset()": void
+    }
+    MenuDemoRegistry: "MenuDemoRegistry" {
+      class: cls_adapter
+      "-demos": "Map<GameId, DemoScript>"
+      "+register(id, demo)": void
+      "+get(id)": DemoScript
+    }
+  }
+
+  app_presenters: "App Presenters, Projection & UI" {
+    class: mod_sub
+    AccountPresenter: "AccountPresenter" {
+      class: cls_adapter
+      "-login": AsyncCommandService
+      "-register": AsyncCommandService
+      "-syncProgress": AsyncCommandService
+      "+signIn()": Promise
+      "+register()": Promise
+      "+signOut()": Promise
+    }
+    LeaderboardPresenter: "LeaderboardPresenter" {
+      class: cls_adapter
+      "-getLeaderboard": AsyncCommandService
+      "+load(gameId, filter)": Promise
+    }
+    SettingsPresenter: "SettingsPresenter" {
+      class: cls_adapter
+      "-audio": AsyncCommandService
+      "-language": AsyncCommandService
+      "-haptics": AsyncCommandService
+      "+setVolume(v)": Promise
+      "+setLanguage(code)": Promise
+    }
+    MainMenuPresenter: "MainMenuPresenter" {
+      class: cls_adapter
+      "-loadProgress": AsyncCommandService
+      "-refreshContent": AsyncCommandService
+      "+loadOverview()": Promise
+    }
+    HexBoardProjection: "HexBoardProjection" {
+      class: cls_adapter
+      "-cellSize": number
+      "+toPixel(coord)": Point
+      "+fromPixel(x, y)": HexCoord
+    }
+    LanguageTexts: "LanguageTexts" {
+      class: cls_adapter
+      "-locale": LanguageCode
+      "+t(key, params)": string
+    }
+    GameScreenRegistry: "GameScreenRegistry" {
+      class: cls_framework
+      "-screens": "Map<GameId, GameScreen>"
+      "+register(id, screen)": void
+      "+screenFor(id)": GameScreen
+    }
+  }
+
+  game_presenters.LinesGamePresenter -> session_helpers.GameSessionControls: "uses" {class: uses}
+  game_presenters.FitGamePresenter -> session_helpers.GameSessionControls: "uses" {class: uses}
+  game_presenters.FitGamePresenter -> session_helpers.FinishGameOnce: "uses" {class: uses}
+  game_presenters.SortGamePresenter -> session_helpers.GameSessionControls: "uses" {class: uses}
+  game_presenters.MergeGamePresenter -> session_helpers.GameSessionControls: "uses" {class: uses}
+}
+
+persistence_adapters: "Module 5A · Local Persistence, Settings & Seed Ports ↔ Adapters" {
+  class: mod_adapter
+  label.near: top-left
+
+  IProgressRepository: "«interface»\nIProgressRepository" {
+    class: cls_iface
+    "+findByGame(id)": "Promise<Progress>"
+    "+save(progress)": "Promise<void>"
+  }
+  SqliteProgressRepository: "SqliteProgressRepository" {
+    class: cls_adapter
+    "-db": ISqlDatabase
+  }
+  SqliteProgressRepository -> IProgressRepository {class: implements}
+
+  ILevelRepository: "«interface»\nILevelRepository" {
+    class: cls_iface
+    "+findAll(id)": "Promise<Level[]>"
+    "+findById(id)": "Promise<Level>"
+  }
+  CombinedLevelRepository: "CombinedLevelRepository" {
+    class: cls_adapter
+    "-bundled": BundledLevels
+    "-store": SqliteLevelStore
+  }
+  CombinedLevelRepository -> ILevelRepository {class: implements}
+
+  ILevelStore: "«interface»\nILevelStore" {
+    class: cls_iface
+    "+save(levels)": "Promise<void>"
+    "+listByGame(id)": "Promise<Level[]>"
+  }
+  SqliteLevelStore: "SqliteLevelStore" {
+    class: cls_adapter
+    "-db": ISqlDatabase
+  }
+  SqliteLevelStore -> ILevelStore {class: implements}
+
+  IPendingScoreStore: "«interface»\nIPendingScoreStore" {
+    class: cls_iface
+    "+enqueue(score)": "Promise<void>"
+    "+drainAll()": "Promise<PendingScore[]>"
+  }
+  SqlitePendingScoreStore: "SqlitePendingScoreStore" {
+    class: cls_adapter
+    "-db": ISqlDatabase
+  }
+  InMemoryPendingScoreStore: "InMemoryPendingScoreStore" {
+    class: cls_adapter
+    "-queue": "PendingScore[]"
+  }
+  SqlitePendingScoreStore -> IPendingScoreStore {class: implements}
+  InMemoryPendingScoreStore -> IPendingScoreStore {class: implements}
+
+  IPendingProgressSyncStore: "«interface»\nIPendingProgressSyncStore" {
+    class: cls_iface
+    "+markDirty(id)": "Promise<void>"
+    "+clear(id)": "Promise<void>"
+  }
+  SqlitePendingProgressSyncStore: "SqlitePendingProgressSyncStore" {
+    class: cls_adapter
+    "-db": ISqlDatabase
+  }
+  SqlitePendingProgressSyncStore -> IPendingProgressSyncStore {class: implements}
+
+  ISeedConfigStore: "«interface»\nISeedConfigStore" {
+    class: cls_iface
+    "+get(target)": "Promise<SeedConfig>"
+    "+save(seedConfig)": "Promise<void>"
+  }
+  SqliteSeedConfigStore: "SqliteSeedConfigStore" {
+    class: cls_adapter
+    "-db": ISqlDatabase
+  }
+  SqliteSeedConfigStore -> ISeedConfigStore {class: implements}
+
+  IBoardConfigStore: "«interface»\nIBoardConfigStore" {
+    class: cls_iface
+    "+get(gameId)": "Promise<BoardConfig>"
+    "+save(boardConfig)": "Promise<void>"
+  }
+  SqliteBoardConfigStore: "SqliteBoardConfigStore" {
+    class: cls_adapter
+    "-db": ISqlDatabase
+  }
+  SqliteBoardConfigStore -> IBoardConfigStore {class: implements}
+
+  IAudioSettingsStore: "«interface»\nIAudioSettingsStore" {
+    class: cls_iface
+    "+load()": "Promise<AudioSettings>"
+    "+save(settings)": "Promise<void>"
+  }
+  SqliteAudioSettingsStore: "SqliteAudioSettingsStore" {
+    class: cls_adapter
+    "-db": ISqlDatabase
+  }
+  SqliteAudioSettingsStore -> IAudioSettingsStore {class: implements}
+
+  ILanguageSettingStore: "«interface»\nILanguageSettingStore" {
+    class: cls_iface
+    "+load()": "Promise<LanguageCode>"
+    "+save(lang)": "Promise<void>"
+  }
+  SqliteSettingsStore: "SqliteSettingsStore" {
+    class: cls_adapter
+    "-db": ISqlDatabase
+  }
+  SqliteSettingsStore -> ILanguageSettingStore {class: implements}
+
+  IHapticsSettingStore: "«interface»\nIHapticsSettingStore" {
+    class: cls_iface
+    "+load()": "Promise<boolean>"
+    "+save(enabled)": "Promise<void>"
+  }
+  SqliteHapticsSettingStore: "SqliteHapticsSettingStore" {
+    class: cls_adapter
+    "-db": ISqlDatabase
+  }
+  SqliteHapticsSettingStore -> IHapticsSettingStore {class: implements}
+
+  IEventBus: "«interface»\nIEventBus" {
+    class: cls_iface
+    "+publish(ev)": void
+    "+subscribe(handler)": "() => void"
+  }
+  InMemoryEventBus: "InMemoryEventBus" {
+    class: cls_adapter
+    "-handlers": Map
+  }
+  InMemoryEventBus -> IEventBus {class: implements}
+
+  ISeedGenerator: "«interface»\nISeedGenerator" {
+    class: cls_iface
+    "+nextSeed()": number
+  }
+  ClockSeedGenerator: "ClockSeedGenerator" {
+    class: cls_adapter
+    "-clock": IClock
+  }
+  ClockSeedGenerator -> ISeedGenerator {class: implements}
+}
+
+remote_framework_adapters: "Module 5B · Auth, HTTP APIs & Layer 4 Platform Drivers" {
+  class: mod_adapter
+  label.near: top-left
+  direction: right
+
+  HttpClient: "HttpClient" {
+    class: cls_adapter
+    "-baseUrl": string
+    "-timeoutMs": number
+    "+request(req)": "Promise<T>"
+  }
+
+  adapters_col: "Auth, HTTP & Framework Adapters" {
+    class: mod_sub
+    HttpAuthService: "HttpAuthService" {
+      class: cls_adapter
+      "-client": HttpClient
+    }
+    HttpProgressApi: "HttpProgressApi" {
+      class: cls_adapter
+      "-client": HttpClient
+    }
+    HttpScoreApi: "HttpScoreApi" {
+      class: cls_adapter
+      "-client": HttpClient
+    }
+    HttpLeaderboardApi: "HttpLeaderboardApi" {
+      class: cls_adapter
+      "-client": HttpClient
+    }
+    HttpLevelCatalogApi: "HttpLevelCatalogApi" {
+      class: cls_adapter
+      "-client": HttpClient
+    }
+    HttpSeedConfigReader: "HttpSeedConfigReader" {
+      class: cls_adapter
+      "-client": HttpClient
+    }
+    HttpBoardConfigReader: "HttpBoardConfigReader" {
+      class: cls_adapter
+      "-client": HttpClient
+    }
+    SecureStoreAuthSessionStore: "SecureStoreAuthSessionStore" {
+      class: cls_adapter
+      "-storage": SecureStore
+      "-clock": IClock
+    }
+    ExpoSqliteDatabase: "ExpoSqliteDatabase" {
+      class: cls_framework
+      "-db": "expo-sqlite"
+    }
+    ExpoAudioPlayer: "ExpoAudioPlayer" {
+      class: cls_framework
+      "-player": "expo-audio"
+    }
+    ReactNativeAppActivity: "ReactNativeAppActivity" {
+      class: cls_framework
+      "-appState": AppState
+    }
+  }
+
+  ports_col: "Remote & Driver Output Ports" {
+    class: mod_sub
+    IAuthService: "«interface»\nIAuthService" {
+      class: cls_iface
+      "+login(creds)": "Promise<AuthSession>"
+      "+register(creds)": "Promise<AuthSession>"
+      "+renew(token)": "Promise<AuthSession>"
+    }
+    IProgressApi: "«interface»\nIProgressApi" {
+      class: cls_iface
+      "+push(p)": "Promise<void>"
+      "+pull()": "Promise<Progress[]>"
+    }
+    IScoreApi: "«interface»\nIScoreApi" {
+      class: cls_iface
+      "+submitScore(claim)": "Promise<ScoreResult>"
+    }
+    ILeaderboardApi: "«interface»\nILeaderboardApi" {
+      class: cls_iface
+      "+getLeaderboard(gameId)": "Promise<LeaderboardTable>"
+    }
+    ILevelCatalogApi: "«interface»\nILevelCatalogApi" {
+      class: cls_iface
+      "+fetchLevels(since)": "Promise<Level[]>"
+    }
+    ISeedConfigApi: "«interface»\nISeedConfigApi" {
+      class: cls_iface
+      "+fetchSeedConfigs()": "Promise<SeedConfig[]>"
+    }
+    IBoardConfigApi: "«interface»\nIBoardConfigApi" {
+      class: cls_iface
+      "+fetchBoardConfig(id)": "Promise<BoardConfig>"
+    }
+    IAuthSessionStore: "«interface»\nIAuthSessionStore" {
+      class: cls_iface
+      "+save(session)": "Promise<void>"
+      "+clear()": "Promise<void>"
+      "+loadActive()": "Promise<AuthSession | null>"
+    }
+    ISqlDatabase: "«interface»\nISqlDatabase" {
+      class: cls_iface
+      "+transaction(fn)": "Promise<T>"
+    }
+    IAudioPlayer: "«interface»\nIAudioPlayer" {
+      class: cls_iface
+      "+play(cue)": void
+    }
+    IAppActivity: "«interface»\nIAppActivity" {
+      class: cls_iface
+      "+onBackground(cb)": "() => void"
+    }
+  }
+
+  adapters_col.HttpAuthService -> ports_col.IAuthService {class: implements}
+  adapters_col.HttpProgressApi -> ports_col.IProgressApi {class: implements}
+  adapters_col.HttpScoreApi -> ports_col.IScoreApi {class: implements}
+  adapters_col.HttpLeaderboardApi -> ports_col.ILeaderboardApi {class: implements}
+  adapters_col.HttpLevelCatalogApi -> ports_col.ILevelCatalogApi {class: implements}
+  adapters_col.HttpSeedConfigReader -> ports_col.ISeedConfigApi {class: implements}
+  adapters_col.HttpBoardConfigReader -> ports_col.IBoardConfigApi {class: implements}
+  adapters_col.SecureStoreAuthSessionStore -> ports_col.IAuthSessionStore {class: implements}
+  adapters_col.ExpoSqliteDatabase -> ports_col.ISqlDatabase {class: implements}
+  adapters_col.ExpoAudioPlayer -> ports_col.IAudioPlayer {class: implements}
+  adapters_col.ReactNativeAppActivity -> ports_col.IAppActivity {class: implements}
+
+  HttpClient <- adapters_col.HttpAuthService: "uses" {class: uses}
+  HttpClient <- adapters_col.HttpProgressApi: "uses" {class: uses}
+  HttpClient <- adapters_col.HttpScoreApi: "uses" {class: uses}
+  HttpClient <- adapters_col.HttpLeaderboardApi: "uses" {class: uses}
+  HttpClient <- adapters_col.HttpLevelCatalogApi: "uses" {class: uses}
+  HttpClient <- adapters_col.HttpSeedConfigReader: "uses" {class: uses}
+  HttpClient <- adapters_col.HttpBoardConfigReader: "uses" {class: uses}
+}

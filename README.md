@@ -1,11 +1,12 @@
 # HexaBlock Suite
 
-<!-- Badges: added when CI is set up (build status, tests, coverage). -->
+[![CI](https://github.com/PepeTza/hexablock-client/actions/workflows/ci.yml/badge.svg)](https://github.com/PepeTza/hexablock-client/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
 
-> **Status:** iteration I0 (foundations). The Expo app with strict TypeScript,
-> ESLint, Prettier, Jest and commit hooks is in place; the generic engine starts
-> in I1. See [`docs/implementation-plan.md`](./docs/implementation-plan.md).
+> **Status:** the generic engine, the four variants (Hexa Lines, Hexa Fit,
+> Hexa Sort and Hexa Merge), the admin web panel and the architecture and class
+> diagrams are implemented and covered by tests. See
+> [`docs/implementation-plan.md`](./docs/implementation-plan.md).
 
 ## Description
 
@@ -23,16 +24,9 @@ Accounts, progress sync, leaderboards and level content are served by the
 
 ## Demo / Screenshots
 
-_Coming soon: screenshots or GIFs of the four variants._
-
-To play the offline Hexa Fit demo, select **Hexa Fit** in the mobile menu.
-Drag a piece onto the figure, or select it and tap a cell. Select a placed
-piece to rotate or remove it, or drag it to another position. Undo and redo
-restore the pieces and move counter. The clock stops when the figure is complete.
-
-The demo uses a three-cell figure and sample star thresholds. Progress is
-held in memory for the current app session. Published levels, level selection
-and restart persistence are tracked in issues #84, #90 and #40.
+| Hexa Lines | Hexa Fit | Hexa Sort | Hexa Merge |
+|---|---|---|---|
+| <img src="./docs/screenshots/hexa-lines.png" alt="Hexa Lines: pieces placed on the board to clear lines" width="200"> | <img src="./docs/screenshots/hexa-fit.png" alt="Hexa Fit: pieces to fill the figure" width="200"> | <img src="./docs/screenshots/hexa-sort.png" alt="Hexa Sort: stacks of tiles and the next stack" width="200"> | <img src="./docs/screenshots/hexa-merge.png" alt="Hexa Merge: numbered tiles that merge when slid" width="200"> |
 
 ## Architecture
 
@@ -42,6 +36,24 @@ dependencies pointing toward application and domain. See
 [diagram sources](./docs/diagrams/README.md).
 
 ![Four client layers with inward dependencies. The admin panel imports application and domain directly.](./docs/diagrams/client-layers.svg)
+
+The classes of each part, in UML notation:
+
+**Generic engine** ([source](./docs/diagrams/client-classes-engine.d2))
+
+![Classes of the generic engine](./docs/diagrams/client-classes-engine.svg)
+
+**Variants** ([source](./docs/diagrams/client-classes-variants.d2))
+
+![Classes of the four variants](./docs/diagrams/client-classes-variants.svg)
+
+**Application** ([source](./docs/diagrams/client-classes-application.d2))
+
+![Classes of the application layer](./docs/diagrams/client-classes-application.svg)
+
+**Adapters** ([source](./docs/diagrams/client-classes-adapters.d2))
+
+![Classes of the adapters](./docs/diagrams/client-classes-adapters.svg)
 
 ## Generic Engine
 
