@@ -39,4 +39,14 @@ describe('AsyncCoalescingCommandServiceDecorator', () => {
     // Then
     api.thenTheUseCaseRanTimes(2).thenEveryCallerGetsTheAnswerOfRun(2);
   });
+
+  it('should_run_one_more_pass_when_a_call_arrives_right_after_the_last_pass_ended', async () => {
+    // Given (#330): a game finished offline right as the sync ends.
+
+    // When
+    await api.whenALateCallArrivesAtEachMomentAfterTheLastPass(10);
+
+    // Then
+    api.thenTheUseCaseRanTimesAtEveryMoment(2);
+  });
 });
