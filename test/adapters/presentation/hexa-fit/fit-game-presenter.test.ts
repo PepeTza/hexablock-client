@@ -219,6 +219,36 @@ describe('FitGamePresenter', () => {
       .thenTheCellShows('first cell', undefined);
   });
 
+  it('should_play_the_landing_when_a_piece_is_placed_or_moved_and_the_move_sound_when_it_is_removed', () => {
+    // When
+    api
+      .whenPlacing(0, 'first cell')
+      .whenPlacing(0, 'second cell')
+      .whenRemoving(0);
+
+    // Then (RF-18)
+    api.thenTheMovesSounded('fit-place', 'fit-place', 'move');
+  });
+
+  it('should_play_nothing_when_a_piece_is_rotated', () => {
+    // Given
+    api.givenTheFigure('the pair footprint and its turn', 'pair');
+
+    // When
+    api.whenRotating(0);
+
+    // Then
+    api.thenTheMovesSounded(null);
+  });
+
+  it('should_play_nothing_when_the_placement_is_refused', () => {
+    // When
+    api.whenPlacing(0, 'outside the figure');
+
+    // Then
+    api.thenTheMovesSounded();
+  });
+
   it('should_keep_counting_the_time_when_a_move_is_undone', async () => {
     // Given
     api.givenTheFigure('two cells', 'single', 'single');
@@ -292,6 +322,17 @@ describe('FitGamePresenter', () => {
         seed: null,
       })
       .thenTheScreenWasToldTheResultOnce();
+  });
+
+  it('should_play_no_end_sound_when_a_level_is_won', async () => {
+    // Given
+    api.givenTheFigure('one cell', 'single');
+
+    // When
+    api.whenPlacing(0, 'first cell');
+
+    // Then (D-26): only a defeat has a sound.
+    await api.thenTheEndSounded(null);
   });
 
   it('should_leave_the_paused_time_out_of_the_score_when_a_level_is_paused', () => {

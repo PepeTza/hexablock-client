@@ -138,7 +138,7 @@ export class AppLevelProgressTestAPI extends AppLevelsTestAPI {
       [0, HexCoord.ORIGIN],
       [1, new HexCoord(1, 0)],
     ] as const) {
-      if (game.place(piece, cell) !== null) {
+      if (game.place(piece, cell).kind === 'rejected') {
         throw new Error('The game refused a piece of the solution');
       }
       game.resolutionDone();

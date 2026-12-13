@@ -35,6 +35,16 @@ describe.each(['hexagonal', 'two-cell line'] as const)(
         .thenTheSlotOf('the near end', undefined);
     });
 
+    it('should_play_the_landing_and_one_note_per_cleared_line_when_the_gap_is_filled', () => {
+      // When
+      api.whenPlacing(0, 'the gap');
+
+      // Then (RF-18)
+      api.thenTheLastPlacementWas({
+        sounds: { place: 'move', lines: ['combo-piano-1'], record: null },
+      });
+    });
+
     it('should_report_no_combo_and_no_streak_when_the_next_placement_clears_nothing', () => {
       // When: the line was cleared, so the near end is free again.
       api.whenPlacing(0, 'the gap').whenPlacing(1, 'the near end');
@@ -93,6 +103,19 @@ describe('LinesGamePresenter', () => {
 
     // Then: 1 only ties the record; 2 beats it; 3 is not announced again.
     api.thenTheRecordWasAnnouncedOn(false, true, false);
+  });
+
+  it('should_play_the_record_jingle_with_the_placement_that_beats_the_high_score', () => {
+    // Given
+    api.givenOnlyMonominoesAreDealt().givenTheSavedHighScoreIs(1);
+
+    // When
+    api.whenPlacing(0, [0, 0]).whenPlacing(1, [1, 0]);
+
+    // Then (RF-18): no line cleared, so no note.
+    api.thenTheLastPlacementWas({
+      sounds: { place: 'move', lines: [], record: 'new-record' },
+    });
   });
 
   it('should_not_announce_a_record_when_the_high_score_is_unknown', () => {
@@ -197,6 +220,17 @@ describe('LinesGamePresenter', () => {
       .thenTheScreenWasToldTheResultOnce();
   });
 
+  it('should_play_the_defeat_with_the_result_when_no_tray_piece_fits', async () => {
+    // Given
+    api.givenOnlyPentominoesAreDealt();
+
+    // When
+    api.whenPiecesArePlayedUntilNoneFits();
+
+    // Then (D-26)
+    await api.thenTheEndSounded('defeat');
+  });
+
   it('should_not_tell_the_screen_anything_when_the_game_goes_on', async () => {
     // Given
     api.givenOnlyMonominoesAreDealt();
@@ -245,5 +279,17 @@ describe('LinesGamePresenter', () => {
         reason: 'defeat',
         seed: DEFAULT_SEED,
       });
+  });
+
+  it('should_play_the_defeat_only_once_when_the_retry_saves_the_result', async () => {
+    // Given
+    api.givenOnlyPentominoesAreDealt().givenTheFirstFinishFails();
+
+    // When
+    api.whenPiecesArePlayedUntilNoneFits();
+    await api.whenRetryingFinish();
+
+    // Then: the saved result arrives silent.
+    await api.thenTheEndSounded('defeat', null);
   });
 });

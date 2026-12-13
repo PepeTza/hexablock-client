@@ -1,3 +1,4 @@
+import type { AudioEffectCue } from '@application/ports/audio-player';
 import type {
   FinishGameCommand,
   FinishGameOutput,
@@ -53,6 +54,14 @@ import {
  */
 export type FitMoveRejectionReason =
   MoveRejectionReason<FitRejectionReason> | 'unexpected';
+
+/**
+ * What a Fit action did: applied, with the sound the screen plays as the
+ * piece lands (RF-18, `null` for none), or rejected with its reason.
+ */
+export type FitMoveOutcome =
+  | { readonly kind: 'applied'; readonly sound: AudioEffectCue | null }
+  | { readonly kind: 'rejected'; readonly reason: FitMoveRejectionReason };
 
 export type FitGameSession<TCoord extends ICoord> = GameEngine<
   PieceId,
@@ -169,16 +178,18 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
     return messages.fit.moveRejected[reason];
   }
 
-  place(pieceId: PieceId, anchor: TCoord): FitMoveRejectionReason | null {
-    return this.apply(this.placement(pieceId, anchor));
+  /** Places a tray piece, or moves a placed one, with the landing sound. */
+  place(pieceId: PieceId, anchor: TCoord): FitMoveOutcome {
+    return this.apply(this.placement(pieceId, anchor), 'fit-place');
   }
 
-  rotate(pieceId: PieceId): FitMoveRejectionReason | null {
-    return this.apply({ kind: 'rotate', pieceId, rotationSteps: 1 });
+  /** Turns a piece; turning makes no sound. */
+  rotate(pieceId: PieceId): FitMoveOutcome {
+    return this.apply({ kind: 'rotate', pieceId, rotationSteps: 1 }, null);
   }
 
-  remove(pieceId: PieceId): FitMoveRejectionReason | null {
-    return this.apply({ kind: 'remove', pieceId });
+  remove(pieceId: PieceId): FitMoveOutcome {
+    return this.apply({ kind: 'remove', pieceId }, 'move');
   }
 
   undo(): void {
@@ -206,15 +217,18 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
     return { kind: placed ? 'relocate' : 'place', pieceId, anchor };
   }
 
-  private apply(move: FitMove<TCoord>): FitMoveRejectionReason | null {
+  private apply(
+    move: FitMove<TCoord>,
+    sound: AudioEffectCue | null,
+  ): FitMoveOutcome {
     return this.commands.apply
       .execute({ gameId: 'hexa-fit', engine: this.game, move })
-      .fold<FitMoveRejectionReason | null>(
-        () => 'unexpected',
-        ({ result }) => {
-          if (result.kind === 'rejected') return result.reason;
-          return null;
-        },
+      .fold<FitMoveOutcome>(
+        () => ({ kind: 'rejected', reason: 'unexpected' }),
+        ({ result }) =>
+          result.kind === 'rejected'
+            ? { kind: 'rejected', reason: result.reason }
+            : { kind: 'applied', sound },
       );
   }
 }

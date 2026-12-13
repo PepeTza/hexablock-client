@@ -11,7 +11,7 @@ import type {
 } from '@adapters/presentation/board/board-projection';
 import type {
   FitGamePresenter,
-  FitMoveRejectionReason,
+  FitMoveOutcome,
 } from '@adapters/presentation/hexa-fit/fit-game-presenter';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { ICellRenderer } from '@adapters/presentation/board/cell-renderer';
@@ -67,6 +67,7 @@ import {
   arcillaVariantTheme,
 } from '../theme/arcilla-theme';
 import { BOARD_COLORS } from '../theme/board-colors';
+import { useServices } from '../services/ServicesContext';
 
 const GAME_ID = 'hexa-fit';
 
@@ -249,6 +250,7 @@ function FitGameView<TCoord extends ICoord>({
   onRestart,
 }: FitGameViewProps<TCoord>) {
   const t = useMessages();
+  const { audioPlayer } = useServices();
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(GAME_ID);
   const { boardMotionStyle, triggerPlace, triggerReject } =
@@ -269,7 +271,14 @@ function FitGameView<TCoord extends ICoord>({
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   const [message, setMessage] = useLocalizedText((m) => m.fit.instructions);
   // The game tells when the level is won (after the last move or on resume).
-  useEffect(() => game.onFinished(setResult), [game]);
+  useEffect(
+    () =>
+      game.onFinished((finished, sound) => {
+        if (sound) audioPlayer.playEffect(sound);
+        setResult(finished);
+      }),
+    [audioPlayer, game],
+  );
   const retryFinish = useCallback(() => game.retryFinish(), [game]);
   // RN-06: the move stays `resolving` until its landing ends.
   const resolutionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -338,7 +347,7 @@ function FitGameView<TCoord extends ICoord>({
   }
 
   function run(
-    action: () => FitMoveRejectionReason | null | void,
+    action: () => FitMoveOutcome | void,
     keepSelection = false,
     placement?: PieceId,
     returnOrigin?: BoardPoint,
@@ -348,15 +357,17 @@ function FitGameView<TCoord extends ICoord>({
       else clearDrag();
       return;
     }
-    const reason = action();
-    if (reason) {
+    const outcome = action();
+    if (outcome?.kind === 'rejected') {
       setPreview(null);
       if (returnOrigin) returnTo(returnOrigin, clearDrag);
       else clearDrag();
       triggerReject();
-      setMessage((m) => game.rejectionMessage(reason, m));
+      setMessage((m) => game.rejectionMessage(outcome.reason, m));
       return;
     }
+    if (outcome?.kind === 'applied' && outcome.sound)
+      audioPlayer.playEffect(outcome.sound);
     clearDrag();
     triggerPlace(placement !== undefined);
     if (placement !== undefined && !reducedMotion) {

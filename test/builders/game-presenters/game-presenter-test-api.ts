@@ -1,4 +1,5 @@
 import type { DomainEvent } from '@domain/engine/events/domain-event';
+import type { AudioEffectCue } from '@application/ports/audio-player';
 import type { Either } from '@application/common/either';
 import { UnexpectedError } from '@application/common/unexpected-error';
 import type {
@@ -44,7 +45,9 @@ type Finishing = Promise<Either<Error, FinishGameOutput>> | null;
 export interface FinishingPresenter {
   readonly controls: GameSessionControls;
   /** Observer: the result once the game ended on its own. */
-  onFinished(listener: (result: FinishGameOutput) => void): () => void;
+  onFinished(
+    listener: (result: FinishGameOutput, sound: AudioEffectCue | null) => void,
+  ): () => void;
   retryFinish(): void;
   /** The screen finished showing the last move's resolution (RN-06). */
   resolutionDone(): void;
@@ -86,6 +89,8 @@ export abstract class GamePresenterTestAPI<
   private readonly quits: Finishing[] = [];
   /** What the screen was told, in order, through `onFinished`. */
   private readonly results: FinishGameOutput[] = [];
+  /** The sound that came with each result. */
+  private readonly endSounds: (AudioEffectCue | null)[] = [];
 
   // GIVEN
   givenTheGameIsPaused(): this {
@@ -150,6 +155,14 @@ export abstract class GamePresenterTestAPI<
     await settled();
     expect(this.results).toHaveLength(1);
     expect(this.results[0]?.saveFailed).toBe(false);
+    return this;
+  }
+
+  /** The sound that came with each result the screen was told, in order. */
+  async thenTheEndSounded(...sounds: (AudioEffectCue | null)[]): Promise<this> {
+    this.presenter();
+    await settled();
+    expect(this.endSounds).toEqual(sounds);
     return this;
   }
 
@@ -257,7 +270,10 @@ export abstract class GamePresenterTestAPI<
         this.finishGame.failNextWithLeft(new Error('finish failed'));
       }
       this.current = this.start();
-      this.current.onFinished((result) => this.results.push(result));
+      this.current.onFinished((result, sound) => {
+        this.results.push(result);
+        this.endSounds.push(sound);
+      });
       if (this.paused) this.current.controls.pause();
     }
     act(this.current);

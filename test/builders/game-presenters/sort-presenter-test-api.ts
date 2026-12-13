@@ -2,7 +2,9 @@ import {
   SortGamePresenter,
   type SortGameViewModel,
   type SortMoveRejectionReason,
+  type SortChipClick,
   type SortPlacementView,
+  type SortSounds,
 } from '@adapters/presentation/hexa-sort/sort-game-presenter';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { SortRejectionReason } from '@domain/variants/hexa-sort/sort-game';
@@ -207,6 +209,26 @@ export class SortPresenterTestAPI extends TranslatingPresenterTestAPI<
       this.gains.at(-1),
     );
     expect(placement.goals).toBe(goals);
+    return this;
+  }
+
+  /** The sounds of the last placement besides the chip clicks (RF-18). */
+  thenThePlacementSounded(sounds: SortSounds): this {
+    this.presenter();
+    const placement = this.placements.at(-1);
+    expect(placement?.kind).toBe('placed');
+    if (placement?.kind !== 'placed') return this;
+    expect(placement.sounds).toEqual(sounds);
+    return this;
+  }
+
+  /** The clicks the transfer of step `step` plays as its chips land. */
+  thenTheTransferAtClicked(step: number, ...clicks: SortChipClick[]): this {
+    this.presenter();
+    const placement = this.placements.at(-1);
+    expect(placement?.kind).toBe('placed');
+    if (placement?.kind !== 'placed') return this;
+    expect(placement.steps[step]?.transfer?.clicks).toEqual(clicks);
     return this;
   }
 

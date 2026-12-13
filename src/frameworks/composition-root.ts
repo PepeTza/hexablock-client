@@ -440,8 +440,6 @@ export interface VariantWiring {
   readonly startGame: <TSession extends IGameSession, TOptions = undefined>(
     factory: IVariantFactory<TSession, TOptions>,
   ) => StartGameService<TSession, TOptions>;
-  /** Audio playback adapter for move effects (RF-18). */
-  readonly audioPlayer: IAudioPlayer;
   /** Reports listener errors to the app logger so a faulty listener never freezes a game. */
   readonly onListenerError: ListenerErrorHandler;
   readonly texts: ITextSource;
@@ -537,7 +535,6 @@ export function appVariants({
   loadBoardRadius,
   loadHighScore,
   startGame,
-  audioPlayer,
   onListenerError,
   texts,
 }: VariantWiring): readonly VariantRegistration[] {
@@ -559,7 +556,6 @@ export function appVariants({
         start: startLinesWith(
           finishGame,
           commands,
-          audioPlayer,
           startGame(linesFactory),
           () => loadHighScore(linesFactory.gameId),
         ),
@@ -602,13 +598,7 @@ export function appVariants({
       bundledLevels: FIT_LEVELS,
       levelValidator: createHexFitLevelValidator(),
       screen: fitGameScreen({
-        start: startFitWith(
-          finishGame,
-          commands,
-          audioPlayer,
-          startGame(fitFactory),
-          texts,
-        ),
+        start: startFitWith(finishGame, commands, startGame(fitFactory), texts),
         createProjection: createBoardProjection,
       }),
       demo: () =>
@@ -629,7 +619,6 @@ export function appVariants({
         start: startSortWith(
           finishGame,
           commands,
-          audioPlayer,
           startGame(SORT_FACTORY),
           texts,
         ),
@@ -669,7 +658,6 @@ export type StartGameService<
 export function startLinesWith(
   finishGame: VariantWiring['finishGame'],
   commands: GameCommandServices,
-  audioPlayer: IAudioPlayer,
   startGame: StartGameService<LinesSession>,
   loadHighScore: () => Promise<number | undefined> = () =>
     Promise.resolve(undefined),
@@ -684,7 +672,7 @@ export function startLinesWith(
     return started.map(
       ({ engine }) =>
         new LinesGamePresenter(
-          withMoveAudio(engine, audioPlayer),
+          engine,
           finishGame,
           linesCommands,
           GAME_CLOCK,
@@ -736,7 +724,6 @@ export function startMergeWith(
 export function startFitWith(
   finishGame: VariantWiring['finishGame'],
   commands: GameCommandServices,
-  audioPlayer: IAudioPlayer,
   startGame: StartGameService<FitSession>,
   texts?: ITextSource,
 ): (levelId: string) => Promise<Either<Error, FitGamePresenter<HexCoord>>> {
@@ -751,7 +738,7 @@ export function startFitWith(
     return started.map(
       ({ engine }) =>
         new FitGamePresenter(
-          withMoveAudio(engine, audioPlayer, true),
+          engine,
           levelId,
           finishGame,
           fitCommands,
@@ -770,7 +757,6 @@ export function startFitWith(
 export function startSortWith(
   finishGame: VariantWiring['finishGame'],
   commands: GameCommandServices,
-  audioPlayer: IAudioPlayer,
   startGame: StartGameService<SortSession>,
   texts?: ITextSource,
 ): (levelId: string) => Promise<Either<Error, SortGamePresenter<HexCoord>>> {
@@ -783,7 +769,7 @@ export function startSortWith(
     return started.map(
       ({ engine, level }) =>
         new SortGamePresenter(
-          withMoveAudio(engine, audioPlayer),
+          engine,
           levelId,
           SORT_FACTORY.readLevel(level).goalTarget,
           finishGame,
@@ -1074,7 +1060,6 @@ export function createAppServices(
       );
     },
     loadHighScore,
-    audioPlayer,
     onListenerError,
   });
   // Each variant brings its own data: bundled levels and level validator.
@@ -1449,32 +1434,6 @@ function isAudioSettings(value: unknown): value is AudioSettings {
   );
 }
 
-function withMoveAudio<TSession extends Pick<IGameSession, 'subscribe'>>(
-  session: TSession,
-  audio: IAudioPlayer,
-  fitPlacementSound = false,
-): TSession {
-  session.subscribe((event) => {
-    if (event.type !== 'MoveApplied') return;
-    const move = 'move' in event ? event.move : undefined;
-    if (
-      typeof move === 'object' &&
-      move !== null &&
-      'kind' in move &&
-      move.kind === 'rotate'
-    )
-      return;
-    const placedFitPiece =
-      fitPlacementSound &&
-      typeof move === 'object' &&
-      move !== null &&
-      'kind' in move &&
-      (move.kind === 'place' || move.kind === 'relocate');
-    audio.playEffect(placedFitPiece ? 'fit-place' : 'move');
-  });
-  return session;
-}
-
 /**
  * Wires language and audio settings (CU-09, HU05, HU06): loading them on
  * startup and updating them from settings, with logging and exception handling.
@@ -1588,10 +1547,6 @@ function createSettings({
   events.subscribe('AudioSettingsChanged', (event) => {
     if ('settings' in event && isAudioSettings(event.settings))
       settings.setAudioSettings(event.settings);
-  });
-  events.subscribe('GameFinished', (event) => {
-    if ('reason' in event && event.reason === 'defeat')
-      audio.playEffect('defeat');
   });
   return {
     settings,

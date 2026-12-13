@@ -42,7 +42,6 @@ import {
   GameplayRewardNotice,
   useGameplayReward,
 } from '../components/GameplayRewardNotice';
-import { playComboSound } from '../components/combo-sound';
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
 import {
   ArcillaRestartButton,
@@ -366,12 +365,7 @@ function LinesGameView<TCoord extends ICoord>({
   const t = useMessages();
   const isSpanish = useLanguage() === 'es';
   const { audioPlayer } = useServices();
-  const { reward, showReward } = useGameplayReward();
-  useEffect(() => {
-    if (reward?.record) audioPlayer.playEffect('new-record');
-    if (reward?.chainStep !== undefined)
-      playComboSound(audioPlayer, reward.chainStep);
-  }, [audioPlayer, reward]);
+  const { reward, showReward } = useGameplayReward(audioPlayer);
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(GAME_ID);
   const { boardMotionStyle, triggerPlace, triggerReject } =
@@ -401,7 +395,14 @@ function LinesGameView<TCoord extends ICoord>({
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   const [message, setMessage] = useLocalizedText((m) => m.lines.instructions);
   // The game tells when it ended (after the last move or on resume).
-  useEffect(() => game.onFinished(setResult), [game]);
+  useEffect(
+    () =>
+      game.onFinished((finished, sound) => {
+        if (sound) audioPlayer.playEffect(sound);
+        setResult(finished);
+      }),
+    [audioPlayer, game],
+  );
   const retryFinish = useCallback(() => game.retryFinish(), [game]);
   // RN-06: the move stays `resolving` until its animation ends.
   const resolutionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -494,7 +495,8 @@ function LinesGameView<TCoord extends ICoord>({
     }
     clearDrag();
     const nextView = game.view;
-    const { combo, points, newRecord } = placement;
+    const { combo, points, newRecord, sounds } = placement;
+    audioPlayer.playEffect(sounds.place);
     triggerPlace(combo === 0);
     if (combo > 0) {
       playPlacementHaptics('reward');
@@ -511,7 +513,7 @@ function LinesGameView<TCoord extends ICoord>({
           }
           return {
             title,
-            chainStep,
+            sound: sounds.lines[index],
             points: last ? points : undefined,
             accent: ARCILLA_COLORS.reward.linesAccent,
             durationMs: last ? 880 : 510,
@@ -523,6 +525,7 @@ function LinesGameView<TCoord extends ICoord>({
       showReward({
         title: isSpanish ? '¡Nuevo récord!' : 'New record!',
         record: true,
+        sound: sounds.record,
         accent: ARCILLA_COLORS.reward.recordAccent,
       });
     }

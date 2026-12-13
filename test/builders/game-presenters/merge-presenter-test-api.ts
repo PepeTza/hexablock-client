@@ -5,7 +5,9 @@ import {
   type MergeGameCommands,
   type MergeGameViewModel,
   type MergeSlide,
+  type MergeSounds,
 } from '@adapters/presentation/hexa-merge/merge-game-presenter';
+import type { AudioEffectCue } from '@application/ports/audio-player';
 import type { Direction } from '@domain/engine/geometry/direction';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import { HexDirection } from '@domain/engine/hex/hex-geometry';
@@ -20,8 +22,8 @@ import { MergeLineMother } from '../merge-game/merge-line-mother';
 /** What the screen shows after an action, without the board. */
 type Counters = Omit<MergeGameViewModel<ICoord>, 'board'>;
 
-/** The merge feedback the screen plays: combo count and sound level. */
-type Feedback = Readonly<{ combo: number; sound: number }>;
+/** The merge feedback the screen plays: combo count and the combo's piano note. */
+type Feedback = Readonly<{ combo: number; note: AudioEffectCue | null }>;
 
 /** A tile's travel in a slide, as `[from key, to key, value]`. */
 type Travel = readonly [string, string, number];
@@ -163,12 +165,20 @@ export class MergePresenterTestAPI extends GamePresenterTestAPI<MergeScreen> {
     return this;
   }
 
+  /** The sounds the last slide asks the screen to play. */
+  thenTheLastSlideSounded(sounds: MergeSounds): this {
+    expect(this.lastSlide().sounds).toEqual(sounds);
+    return this;
+  }
+
   /** The feedback of each applied slide, in order. */
   thenTheFeedbackWas(...feedback: Feedback[]): this {
     this.presenter();
     expect(
       this.slides.flatMap((slide) =>
-        slide === null ? [] : [{ combo: slide.combo, sound: slide.sound }],
+        slide === null
+          ? []
+          : [{ combo: slide.combo, note: slide.sounds.combo }],
       ),
     ).toEqual(feedback);
     return this;

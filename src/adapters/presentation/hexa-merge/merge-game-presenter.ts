@@ -2,6 +2,7 @@ import type {
   FinishGameCommand,
   FinishGameOutput,
 } from '@application/use-cases/finish-game';
+import type { AudioEffectCue } from '@application/ports/audio-player';
 import type {
   ApplyMoveInput,
   ApplyMoveOutput,
@@ -42,6 +43,7 @@ import type { SlideMove } from '@domain/variants/hexa-merge/slide-tiles';
 import type { Tile } from '@domain/variants/hexa-merge/tile';
 
 import type { GameSessionControls } from '../game-session/game-session-controls';
+import { comboNote, recordSound } from '../game-session/game-sounds';
 import {
   GameSessionFrame,
   type FinishedListener,
@@ -68,13 +70,24 @@ export interface MergeSlide<TCoord extends ICoord> {
   readonly travels: readonly MergeTileTravel<TCoord>[];
   /** The cells where a merge left a new tile. */
   readonly merged: readonly TCoord[];
-  /** The combo of this slide and the piano note it plays (RN-29). */
+  /** The combo of this slide (RN-29). */
   readonly combo: number;
-  readonly sound: number;
   /** Points this slide added to the score. */
   readonly points: number;
   /** This slide is the first of the game to beat the saved high score. */
   readonly newRecord: boolean;
+  /** What the screen plays, each when it shows that part (RF-18). */
+  readonly sounds: MergeSounds;
+}
+
+/** The sounds of one slide; a slide has no sound of its own. */
+export interface MergeSounds {
+  /** When the merged tiles pop, after the tiles travel. */
+  readonly merge: AudioEffectCue | null;
+  /** The combo's piano note, with the pop. */
+  readonly combo: AudioEffectCue | null;
+  /** With the new-record notice. */
+  readonly record: AudioEffectCue | null;
 }
 
 /** Read-only cell snapshot rendered by the Hexa Merge view. */
@@ -204,13 +217,18 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
       this.comboRules,
     );
     this.fusionStreak = feedback.nextStreak;
+    const newRecord = this.beatsRecordNow();
     return {
       travels,
       merged,
       combo: feedback.combo,
-      sound: feedback.sound,
       points,
-      newRecord: this.beatsRecordNow(),
+      newRecord,
+      sounds: {
+        merge: merged.length > 0 ? 'merge-pop' : null,
+        combo: comboNote(feedback.sound),
+        record: recordSound(newRecord),
+      },
     };
   }
 

@@ -185,6 +185,30 @@ describe('SortGamePresenter', () => {
       .thenThePlacementCompletedGoals(1);
   });
 
+  it('should_click_low_for_a_single_chip_and_play_only_the_landing_when_a_placement_merges', () => {
+    // Given
+    api.givenAStackOn('east', 'matching');
+
+    // When
+    api.whenPlacingOn('centre');
+
+    // Then (RF-18)
+    api
+      .thenTheTransferAtClicked(1, { chip: 0, sound: 'sort-chip-low' })
+      .thenThePlacementSounded({ place: 'move', goals: [] });
+  });
+
+  it('should_play_one_note_per_goal_when_a_placement_completes_a_goal', () => {
+    // Given
+    api.givenAStackOn('east', 'tower for the tray');
+
+    // When
+    api.whenPlacingOn('centre');
+
+    // Then (RF-18)
+    api.thenThePlacementSounded({ place: 'move', goals: ['combo-piano-1'] });
+  });
+
   it('should_reject_the_placement_with_its_reason_when_the_cell_is_taken', () => {
     // Given
     api.givenAStackOn('east', 'two of another colour');

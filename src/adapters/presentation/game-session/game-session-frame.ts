@@ -1,4 +1,5 @@
 import type { Either } from '@application/common/either';
+import type { AudioEffectCue } from '@application/ports/audio-player';
 import type {
   FinishGameCommand,
   FinishGameOutput,
@@ -17,6 +18,7 @@ import type { GameId } from '@domain/progress/player-progress';
 import type { FinishedGameSummary } from '@domain/progress/progress-model';
 
 import { FinishGameOnce, unsavedFinishOutput } from './finish-game-once';
+import { finishSound } from './game-sounds';
 import {
   GameSessionControls,
   type PausableSession,
@@ -33,8 +35,14 @@ export interface GameSummaries {
   quit(durationMs: number): FinishedGameSummary;
 }
 
-/** Receives the result of a game that ended on its own (CU-07). */
-export type FinishedListener = (result: FinishGameOutput) => void;
+/**
+ * Receives the result of a game that ended on its own (CU-07) and the sound
+ * the screen plays when it shows it (RF-18), or `null` for none.
+ */
+export type FinishedListener = (
+  result: FinishGameOutput,
+  sound: AudioEffectCue | null,
+) => void;
 
 /**
  * What every game presenter shares (CU-06, CU-07), in one place: the play
@@ -87,7 +95,7 @@ export class GameSessionFrame {
    */
   onFinished(listener: FinishedListener): () => void {
     this.listeners.add(listener);
-    if (this.result !== null) listener(this.result);
+    if (this.result !== null) listener(this.result, null);
     return () => {
       this.listeners.delete(listener);
     };
@@ -112,7 +120,9 @@ export class GameSessionFrame {
   }
 
   private deliver(result: FinishGameOutput): void {
+    // The sound plays once, with the first result; a retry only saves.
+    const sound = this.result === null ? finishSound(result.reason) : null;
     this.result = result;
-    this.listeners.forEach((listener) => listener(result));
+    this.listeners.forEach((listener) => listener(result, sound));
   }
 }
