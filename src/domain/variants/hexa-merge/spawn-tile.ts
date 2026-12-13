@@ -5,20 +5,20 @@ import type {
   IRandomSource,
   WeightedEntry,
 } from '../../engine/random/random-source';
+import { DEFAULT_MERGE_RULES } from './merge-rules-config';
 import { Tile } from './tile';
 
 /**
- * Default weighted pool for new Hexa Merge tiles (RN-28, RN-44): 90 % twos
- * and 10 % fours. This ratio follows Gabriele Cirulli's 2048
- * (https://github.com/gabrielecirulli/2048, MIT); the code is our own.
+ * Default weighted pool for new Hexa Merge tiles (RN-28, RN-44), loaded
+ * from `merge-rules.json` (90 % twos and 10 % fours, following Gabriele
+ * Cirulli's 2048, MIT; the code is our own).
  */
-export const DEFAULT_MERGE_SPAWN_WEIGHTS: readonly WeightedEntry<Tile>[] = [
-  { item: new Tile(2), weight: 90 },
-  { item: new Tile(4), weight: 10 },
-];
+export const DEFAULT_MERGE_SPAWN_WEIGHTS: readonly WeightedEntry<Tile>[] =
+  DEFAULT_MERGE_RULES.spawnWeights;
 
 /** Default number of starting tiles placed on non-border cells (RN-44). */
-export const DEFAULT_MERGE_INITIAL_TILE_COUNT = 2;
+export const DEFAULT_MERGE_INITIAL_TILE_COUNT =
+  DEFAULT_MERGE_RULES.initialTileCount;
 
 /** Observer event (RF-06): a new `tile` appeared at `cell`. */
 export interface TileSpawned<

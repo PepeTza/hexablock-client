@@ -1,0 +1,16 @@
+{
+  "boardRadius": 2,
+  "initialTileCount": 2,
+  "targetTile": 2048,
+  "undoAllowance": 1,
+  "spawnWeights": [
+    { "value": 2, "weight": 90 },
+    { "value": 4, "weight": 10 }
+  ],
+  "combo": {
+    "largeFusionValue": 128,
+    "streakComboMin": 2,
+    "fusionsComboMin": 3,
+    "comboSoundMin": 3
+  }
+}

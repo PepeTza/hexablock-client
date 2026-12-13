@@ -14,6 +14,8 @@ import {
 } from '@domain/engine/pieces/piece-shape';
 import { Snapshot } from '@domain/engine/state/snapshot';
 import {
+  FILLED_CELL,
+  type LinesCell,
   LinesGameRules,
   type LinesGameState,
   type LinesRejectionReason,
@@ -43,7 +45,7 @@ export interface LinesPosition<
 > {
   readonly geometry: TName;
   readonly game: GameEngine<
-    string,
+    LinesCell,
     TCoord,
     PlacePieceMove<TCoord>,
     LinesGameState<TCoord>,
@@ -80,7 +82,6 @@ const HEX_RADIUS = 4;
 const TRAY_SIZE = 3;
 /** Enough monominoes for the tray and one refill. */
 const MONOMINOES_DEALT = 2 * TRAY_SIZE;
-const PLACED_COLOR = 'teal';
 const SEED = 7;
 
 /**
@@ -165,7 +166,7 @@ export class LinesPositionMother {
     if (lines.length !== position.lines.length) {
       throw new Error('LinesPositionMother: refused a gap outside a line');
     }
-    const board = new Board<string, TCoord>(
+    const board = new Board<LinesCell, TCoord>(
       BoardShape.of(position.cells),
       position.geometry,
     );
@@ -173,7 +174,7 @@ export class LinesPositionMother {
     lines.flat().forEach((cell) => cleared.set(cell.key(), cell));
     [...cleared.values(), ...position.survivors]
       .filter((cell) => cell.key() !== gapKey)
-      .forEach((cell) => board.place(cell, PLACED_COLOR));
+      .forEach((cell) => board.place(cell, FILLED_CELL));
 
     const source: IPieceSource<Piece<TCoord>> = new FixedPieceSource(
       Array.from({ length: MONOMINOES_DEALT }, () =>
@@ -189,11 +190,7 @@ export class LinesPositionMother {
         tray: source.draw(TRAY_SIZE),
         source: Snapshot.of(source),
       },
-      rules: new LinesGameRules<TCoord>(
-        new LinesScoringPolicy(),
-        TRAY_SIZE,
-        PLACED_COLOR,
-      ),
+      rules: new LinesGameRules<TCoord>(new LinesScoringPolicy(), TRAY_SIZE),
       seed: SEED,
     });
     const firstLine = lines[0] ?? [];
@@ -208,8 +205,8 @@ export class LinesPositionMother {
   }
 }
 
-function hexBoard(geometry: HexGeometry): Board<string, HexCoord> {
-  return new Board<string, HexCoord>(
+function hexBoard(geometry: HexGeometry): Board<LinesCell, HexCoord> {
+  return new Board<LinesCell, HexCoord>(
     BoardShape.ofRadius(geometry, HEX_RADIUS),
     geometry,
   );

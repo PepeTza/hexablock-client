@@ -18,6 +18,13 @@ import { SeededRandom } from '../../engine/random/seeded-random';
 import { Snapshot } from '../../engine/state/snapshot';
 import { createLinesPieceSource } from './lines-piece-source';
 import {
+  DEFAULT_LINES_BOARD_RADIUS,
+  DEFAULT_LINES_CELL_POINTS,
+  DEFAULT_LINES_LINE_POINTS,
+  DEFAULT_LINES_STREAK_BONUS,
+  DEFAULT_LINES_TRAY_SIZE,
+} from './lines-rules-config';
+import {
   LinesScoringPolicy,
   type LinesResolution,
 } from './lines-scoring-policy';
@@ -27,6 +34,10 @@ import {
   type LinesState,
 } from './resolve-lines';
 
+/** Neutral domain cell marker: presentation decides how an occupied cell looks. */
+export const FILLED_CELL = 'filled' as const;
+export type LinesCell = typeof FILLED_CELL;
+
 export interface LinesGameOptions {
   readonly listeners?: readonly EventListener[];
   readonly onListenerError?: ListenerErrorHandler;
@@ -34,8 +45,9 @@ export interface LinesGameOptions {
   readonly boardShape?: BoardShape<HexCoord>;
   readonly boardRadius?: number;
   readonly traySize?: number;
-  readonly placedColor?: string;
-  /** Overrides the positional weights when both are supplied. */
+  readonly cellPoints?: number;
+  readonly linePoints?: number;
+  readonly streakBonus?: number;
   readonly weights?: ReadonlyMap<string, number>;
 }
 
@@ -56,7 +68,7 @@ export type LinesRejectionReason = 'empty-slot' | 'piece-does-not-fit';
 export class LinesGameRules<
   TCoord extends ICoord = HexCoord,
 > extends SourcedGameRules<
-  string,
+  LinesCell,
   TCoord,
   PlacePieceMove<TCoord>,
   LinesGameState<TCoord>,
@@ -68,13 +80,12 @@ export class LinesGameRules<
   constructor(
     scoring: LinesScoringPolicy,
     private readonly traySize: number,
-    private readonly placedColor: string,
   ) {
     super(scoring);
   }
 
   protected validate(
-    board: Board<string, TCoord>,
+    board: Board<LinesCell, TCoord>,
     state: LinesGameState<TCoord>,
     move: PlacePieceMove<TCoord>,
   ): LinesRejectionReason | null {
@@ -86,17 +97,17 @@ export class LinesGameRules<
   }
 
   protected apply(
-    board: Board<string, TCoord>,
+    board: Board<LinesCell, TCoord>,
     state: LinesGameState<TCoord>,
     move: PlacePieceMove<TCoord>,
   ): void {
     this.pieceFor(state, move)
       .cellsAt(move.anchor)
-      .forEach((cell) => board.place(cell, this.placedColor));
+      .forEach((cell) => board.place(cell, FILLED_CELL));
   }
 
   protected resolveWith(
-    board: Board<string, TCoord>,
+    board: Board<LinesCell, TCoord>,
     state: LinesGameState<TCoord>,
     move: PlacePieceMove<TCoord>,
     source: IPieceSource<Piece<TCoord>>,
@@ -116,7 +127,7 @@ export class LinesGameRules<
   }
 
   protected evaluateEnd(
-    board: Board<string, TCoord>,
+    board: Board<LinesCell, TCoord>,
     state: LinesGameState<TCoord>,
   ): 'defeat' | null {
     const canPlay = state.tray.some(
@@ -140,7 +151,7 @@ export class LinesGameRules<
 }
 
 function fitsAt<TCoord extends ICoord>(
-  board: Board<string, TCoord>,
+  board: Board<LinesCell, TCoord>,
   piece: Piece<TCoord>,
   anchor: TCoord,
 ): boolean {
@@ -152,28 +163,29 @@ function fitsAt<TCoord extends ICoord>(
 /** Start a Lines session with an empty board and the first seeded tray. */
 export function createLinesGame(
   seed: number,
-  weights?: ReadonlyMap<string, number>,
   {
     listeners,
     onListenerError,
     boardShape,
-    boardRadius = 4,
-    traySize = 3,
-    placedColor = 'blue',
-    weights: shapeWeights = weights,
+    boardRadius = DEFAULT_LINES_BOARD_RADIUS,
+    traySize = DEFAULT_LINES_TRAY_SIZE,
+    cellPoints = DEFAULT_LINES_CELL_POINTS,
+    linePoints = DEFAULT_LINES_LINE_POINTS,
+    streakBonus = DEFAULT_LINES_STREAK_BONUS,
+    weights,
   }: LinesGameOptions = {},
 ) {
   if (!Number.isSafeInteger(traySize) || traySize < 1) {
     throw new RangeError('The Lines tray size must be a positive integer');
   }
   const geometry = new HexGeometry();
-  const board = new Board<string, HexCoord>(
+  const board = new Board<LinesCell, HexCoord>(
     boardShape ?? BoardShape.ofRadius(geometry, boardRadius),
     geometry,
   );
   const source: IPieceSource<Piece<HexCoord>> = createLinesPieceSource(
     new SeededRandom(seed),
-    shapeWeights,
+    weights,
   );
   const state: LinesGameState = {
     moveCount: 0,
@@ -185,7 +197,10 @@ export function createLinesGame(
   return GameEngine.start({
     board,
     state,
-    rules: new LinesGameRules(new LinesScoringPolicy(), traySize, placedColor),
+    rules: new LinesGameRules(
+      new LinesScoringPolicy(cellPoints, linePoints, streakBonus),
+      traySize,
+    ),
     seed,
     listeners,
     onListenerError,

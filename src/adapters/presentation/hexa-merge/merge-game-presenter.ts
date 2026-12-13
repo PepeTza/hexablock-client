@@ -20,6 +20,11 @@ import type {
   MergeRejectionReason,
   MergeState,
 } from '@domain/variants/hexa-merge/merge-rules';
+import {
+  DEFAULT_MERGE_RULES,
+  evaluateMergeCombo,
+  type MergeComboRules,
+} from '@domain/variants/hexa-merge/merge-rules-config';
 import { mergeTiles } from '@domain/variants/hexa-merge/merge-tiles';
 import type { SlideMove } from '@domain/variants/hexa-merge/slide-tiles';
 import type { Tile } from '@domain/variants/hexa-merge/tile';
@@ -73,13 +78,14 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
     private readonly game: MergeGameSession<TCoord>,
     finishGame: AsyncCommandService<FinishGameCommand, FinishGameOutput>,
     clock: IClock,
+    private readonly comboRules: MergeComboRules = DEFAULT_MERGE_RULES.combo,
   ) {
     this.playClock = new PlayClock(game, clock);
     this.finishOnce = new FinishGameOnce(finishGame);
     game.subscribe((event) => {
       if (event.type === 'TileMerged') {
         this.mergedCells.push(event.cell);
-        if (event.tile.value >= 128) this.hasLargeFusion = true;
+        this.mergedValues.push(event.tile.value);
       }
     });
     this.controls = new GameSessionControls(game, () =>
@@ -88,7 +94,7 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
   }
 
   private fusionStreak = 0;
-  private hasLargeFusion = false;
+  private mergedValues: number[] = [];
   private mergeFeedback = { combo: 0, sound: 0 };
 
   get lastMergeFeedback(): Readonly<{ combo: number; sound: number }> {
@@ -119,19 +125,16 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
 
   slide(direction: Direction): boolean {
     this.mergedCells = [];
-    this.hasLargeFusion = false;
+    this.mergedValues = [];
     const result = this.game.applyMove({ direction });
     if (result.kind !== 'applied') return false;
-    const fusions = this.mergedCells.length;
-    this.fusionStreak = fusions === 0 ? 0 : this.fusionStreak + 1;
-    const combo = Math.max(
-      this.fusionStreak >= 2 ? this.fusionStreak : 0,
-      fusions >= 3 ? fusions : 0,
+    const feedback = evaluateMergeCombo(
+      this.mergedValues,
+      this.fusionStreak,
+      this.comboRules,
     );
-    this.mergeFeedback = {
-      combo,
-      sound: combo >= 3 ? combo : this.hasLargeFusion ? Math.max(1, combo) : 0,
-    };
+    this.fusionStreak = feedback.nextStreak;
+    this.mergeFeedback = { combo: feedback.combo, sound: feedback.sound };
     this.game.resolutionDone();
     return true;
   }

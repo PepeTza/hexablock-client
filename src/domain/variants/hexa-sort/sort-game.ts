@@ -25,6 +25,7 @@ import {
   type SortResolution,
 } from './resolve-cascade';
 import { DEFAULT_CLEAR_AT } from './sort-rules';
+import { DEFAULT_SORT_RULES } from './sort-rules-config';
 import { SortScoringPolicy } from './sort-scoring-policy';
 import { SortStackSource, type SortTrayConfig } from './sort-stack-source';
 
@@ -143,6 +144,8 @@ class SortGameRules<TCoord extends ICoord> extends SourcedGameRules<
 }
 
 export interface SortGameOptions {
+  readonly clearAt?: number;
+  readonly chipPoints?: number;
   readonly listeners?: readonly EventListener[];
   readonly onListenerError?: ListenerErrorHandler;
 }
@@ -184,8 +187,10 @@ export function createSortGame<TCoord extends ICoord>(
     board,
     state,
     rules: new SortGameRules<TCoord>(
-      new SortScoringPolicy(),
-      DEFAULT_CLEAR_AT,
+      new SortScoringPolicy(
+        options.chipPoints ?? DEFAULT_SORT_RULES.chipPoints,
+      ),
+      options.clearAt ?? DEFAULT_CLEAR_AT,
       setup.goalTarget,
     ),
     seed,

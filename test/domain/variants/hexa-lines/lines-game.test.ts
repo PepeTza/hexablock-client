@@ -25,7 +25,6 @@ describe('Hexa Lines game session', () => {
       const api = new LinesGameTestAPI()
         .givenABoardOfRadius(1)
         .givenATrayOf(2)
-        .givenPlacedPiecesAreColoured('red')
         .givenOnlyMonominoesAreDealt();
 
       // When
@@ -34,7 +33,7 @@ describe('Hexa Lines game session', () => {
       // Then
       api
         .thenTheBoardHasCells(7)
-        .thenTheCellHoldsTheColour(0, 0, 'red')
+        .thenTheCellIsOccupied(0, 0)
         .thenTheMovesPlayedAre(2)
         .thenTheTrayIsFull(2);
     });
@@ -370,6 +369,18 @@ describe('LinesScoringPolicy (D-08)', () => {
 
     // Then
     api.thenThePointsAre(26);
+  });
+
+  it('should_change_the_score_when_a_configured_streak_bonus_is_passed', () => {
+    // Given: streak 3 with default bonus (0.5) would earn 4 + 10 * 1 * 2 = 24;
+    // with streakBonus = 1 it earns 4 + 10 * 1 * (1 + 1 * 2) = 34.
+    const api = new LinesScoringTestAPI().givenTheStreakBonus(1);
+
+    // When
+    api.whenAPlacementIsScored(4, 1, 3);
+
+    // Then
+    api.thenThePointsAre(34);
   });
 });
 

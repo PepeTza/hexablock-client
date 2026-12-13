@@ -399,7 +399,7 @@ export function appVariants({
       }),
       demo: () =>
         new DemoReplay(
-          (seed) => createLinesGame(seed, undefined, { onListenerError }),
+          (seed) => createLinesGame(seed, { onListenerError }),
           LINES_DEMO_SCRIPT,
           linesCellRenderer,
           unit,
@@ -484,10 +484,7 @@ export function startLinesWith(
 ): (seed?: number) => LinesGamePresenter<HexCoord> {
   return (seed = Date.now() >>> 0) =>
     new LinesGamePresenter(
-      withMoveAudio(
-        createLinesGame(seed, undefined, { onListenerError }),
-        audioPlayer,
-      ),
+      withMoveAudio(createLinesGame(seed, { onListenerError }), audioPlayer),
       finishGame,
       GAME_CLOCK,
     );

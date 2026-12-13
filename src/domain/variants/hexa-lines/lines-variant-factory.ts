@@ -13,6 +13,10 @@ import {
   type LinesRejectionReason,
   type PlacePieceMove,
 } from './lines-game';
+import {
+  loadLinesRuleConfig,
+  type LinesRuleConfig,
+} from './lines-rules-config';
 
 /** Strategy: only replace a saved high score when the new score is greater. */
 class LinesProgressModel implements IProgressModel {
@@ -38,9 +42,21 @@ export class LinesVariantFactory implements IVariantFactory<
   readonly usesSeed = true;
   readonly usesLevels = false;
 
+  constructor(
+    private readonly rules: LinesRuleConfig = loadLinesRuleConfig(),
+  ) {}
+
   createEngine({ seed, listeners, onListenerError }: VariantStartContext) {
     if (seed === null) throw new RangeError('Hexa Lines requires a seed');
-    return createLinesGame(seed, undefined, { listeners, onListenerError });
+    return createLinesGame(seed, {
+      boardRadius: this.rules.boardRadius,
+      traySize: this.rules.traySize,
+      cellPoints: this.rules.cellPoints,
+      linePoints: this.rules.linePoints,
+      streakBonus: this.rules.streakBonus,
+      listeners,
+      onListenerError,
+    });
   }
 
   createProgressModel() {

@@ -14,6 +14,7 @@ import type {
 } from './sort-game';
 import type { SortLevelSpec } from './sort-level-validator';
 import { SortProgressModel } from './sort-progress-model';
+import { loadSortRuleConfig, type SortRuleConfig } from './sort-rules-config';
 
 /** Where a level sits in the order: all the factory needs to find the next. */
 type LevelPlace = Pick<LevelDefinition, 'id' | 'order'>;
@@ -55,7 +56,10 @@ export class SortVariantFactory implements IVariantFactory<
    * @param levels the levels bundled with the app; the next level after a
    * win is the one with the following `order` among them.
    */
-  constructor(private readonly levels: readonly LevelPlace[]) {}
+  constructor(
+    private readonly levels: readonly LevelPlace[],
+    private readonly rules: SortRuleConfig = loadSortRuleConfig(),
+  ) {}
 
   /**
    * The setup of a level, read with the game's validator. Levels are checked
@@ -93,7 +97,11 @@ export class SortVariantFactory implements IVariantFactory<
     spec: SortLevelSpec<HexCoord>,
     options?: SortGameOptions,
   ) {
-    return createHexSortGame(seed, spec, options);
+    return createHexSortGame(seed, spec, {
+      clearAt: this.rules.clearAt,
+      chipPoints: this.rules.chipPoints,
+      ...options,
+    });
   }
 
   createProgressModel() {

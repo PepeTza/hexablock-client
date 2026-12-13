@@ -12,6 +12,7 @@ import { HexGeometry } from '../../engine/hex/hex-geometry';
 import type { WeightedEntry } from '../../engine/random/random-source';
 import { SeededRandom } from '../../engine/random/seeded-random';
 import { Snapshot } from '../../engine/state/snapshot';
+import { DEFAULT_MERGE_RULES } from './merge-rules-config';
 import {
   DEFAULT_MERGE_TARGET_TILE,
   MergeRules,
@@ -32,13 +33,12 @@ import { Tile } from './tile';
 
 /**
  * The board radius used when the game options give none. The size is data
- * the game receives when it starts (RNF-01); this is the only place of its
- * default.
+ * the game receives when it starts (RNF-01), loaded from `merge-rules.json`.
  */
-export const DEFAULT_MERGE_BOARD_RADIUS = 2;
+export const DEFAULT_MERGE_BOARD_RADIUS = DEFAULT_MERGE_RULES.boardRadius;
 
 /** Default undo steps allowed per applied move in Hexa Merge (RN-31). */
-export const DEFAULT_MERGE_UNDO_ALLOWANCE = 1;
+export const DEFAULT_MERGE_UNDO_ALLOWANCE = DEFAULT_MERGE_RULES.undoAllowance;
 
 export type InitialMergeTile = readonly [HexCoord, Tile];
 
