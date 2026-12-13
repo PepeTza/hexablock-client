@@ -6,11 +6,8 @@ import {
   type SeedTarget,
 } from '@application/ports/admin-seed-config-repository';
 import { isSeedValue, type SeedConfig } from '@domain/content/seed-config';
+import { isRecord } from '@domain/engine/guards/type-guards';
 import type { GameId } from '@domain/progress/player-progress';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function parseConfig(value: unknown): SeedConfig | null {
   if (!isRecord(value)) return null;

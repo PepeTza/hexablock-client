@@ -6,6 +6,7 @@ import type {
 import { BoardShape } from '../../engine/board/board-shape';
 import type { IBoardGeometry } from '../../engine/geometry/board-geometry';
 import type { ICoord } from '../../engine/geometry/coord';
+import { isRecord } from '../../engine/guards/type-guards';
 import type { PieceCatalog } from '../../engine/pieces/piece-catalog';
 import { Piece } from '../../engine/pieces/piece';
 import { solveFitFigure, type FitSolutionPlacement } from './fit-solver';
@@ -45,10 +46,6 @@ function invalid(field: string, message: string) {
   return { valid: false as const, errors: [{ field, message }] };
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /** Validates the proposed Fit v1 payload and searches for a cover (RN-13). */
 export class FitLevelValidator<
   TCoord extends ICoord,
@@ -79,7 +76,7 @@ export class FitLevelValidator<
 
   /** Reads a Fit v1 spec into its typed figure, pieces and star thresholds. */
   readSpec(spec: unknown): FitSpecReading<TCoord> {
-    if (!isObject(spec)) {
+    if (!isRecord(spec)) {
       return invalid('spec', 'Expected a JSON object');
     }
     if (
@@ -131,7 +128,7 @@ export class FitLevelValidator<
         'Total piece area must equal the figure area',
       );
     }
-    if (!isObject(starThresholds) || Object.keys(starThresholds).length !== 2) {
+    if (!isRecord(starThresholds) || Object.keys(starThresholds).length !== 2) {
       return invalid('spec.starThresholds', 'Expected two score thresholds');
     }
     const { twoStars, threeStars } = starThresholds;
