@@ -2,6 +2,7 @@ import type {
   FinishGameCommand,
   FinishGameOutput,
 } from '@application/use-cases/finish-game';
+import type { AudioEffectCue } from '@application/ports/audio-player';
 import type {
   ApplyMoveInput,
   ApplyMoveOutput,
@@ -40,6 +41,7 @@ import type { Messages } from '../i18n/messages';
 import { LanguageTexts, type ITextSource } from '../i18n/text-source';
 
 import type { GameSessionControls } from '../game-session/game-session-controls';
+import { comboNotes } from '../game-session/game-sounds';
 import {
   GameSessionFrame,
   type FinishedListener,
@@ -82,7 +84,23 @@ export interface SortTransferView<TCoord extends ICoord> {
   readonly to: TCoord;
   /** The moved run, bottom to top. */
   readonly chips: readonly number[];
+  /** The clicks the screen plays as chips land, rising in pitch (RF-18). */
+  readonly clicks: readonly SortChipClick[];
 }
+
+/** One click of a transfer: the chip (index in `chips`) it plays with. */
+export interface SortChipClick {
+  readonly chip: number;
+  readonly sound: AudioEffectCue;
+}
+
+/** At most this many clicks per transfer, so a tall run does not rattle. */
+const MAX_CLICKS = 8;
+const CHIP_PITCHES = [
+  'sort-chip-low',
+  'sort-chip-mid',
+  'sort-chip-high',
+] as const;
 
 /**
  * One step of a cascade: the board after it and, for a transfer, the chips
@@ -106,12 +124,21 @@ export type SortPlacementView<TCoord extends ICoord> =
       readonly steps: readonly SortStepView<TCoord>[];
       readonly goals: number;
       readonly points: number;
+      readonly sounds: SortSounds;
     }
   | {
       readonly kind: 'rejected';
       readonly reason: SortMoveRejectionReason;
       readonly message: string;
     };
+
+/** The sounds of a placement besides the chip clicks of each transfer. */
+export interface SortSounds {
+  /** As the stack lands. */
+  readonly place: AudioEffectCue;
+  /** One rising note per completed goal, with its notice. */
+  readonly goals: readonly AudioEffectCue[];
+}
 
 /** Read-only view model rendered by `SortGameScreen`. */
 export interface SortGameViewModel<TCoord extends ICoord> {
@@ -245,7 +272,13 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
     const goals = events.filter(
       (event) => event.type === 'GoalCompleted',
     ).length;
-    return { kind: 'placed', steps, goals, points };
+    return {
+      kind: 'placed',
+      steps,
+      goals,
+      points,
+      sounds: { place: 'move', goals: comboNotes(goals) },
+    };
   }
 
   /** The screen finished showing the cascade: input is accepted again. */
@@ -290,5 +323,20 @@ function toTransferView<TCoord extends ICoord>(
     from: event.from,
     to: event.to,
     chips: Array<number>(event.count).fill(event.color),
+    clicks: chipClicks(event.count),
   };
+}
+
+/**
+ * The clicks of a run of `count` chips: up to `MAX_CLICKS`, spread over the
+ * run from its first to its last chip, the pitch rising in three steps.
+ */
+function chipClicks(count: number): SortChipClick[] {
+  const clicks = Math.min(count, MAX_CLICKS);
+  return Array.from({ length: clicks }, (_, index) => ({
+    chip: clicks === 1 ? 0 : Math.round((index * (count - 1)) / (clicks - 1)),
+    sound:
+      CHIP_PITCHES[Math.floor((index * CHIP_PITCHES.length) / clicks)] ??
+      'sort-chip-high',
+  }));
 }

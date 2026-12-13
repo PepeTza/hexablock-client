@@ -52,7 +52,6 @@ import {
   GameplayRewardNotice,
   useGameplayReward,
 } from '../components/GameplayRewardNotice';
-import { playComboSound } from '../components/combo-sound';
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
 import {
   ArcillaProgressBar,
@@ -315,11 +314,7 @@ function SortGameView<TCoord extends ICoord>({
   const t = useMessages();
   const isSpanish = useLanguage() === 'es';
   const { audioPlayer } = useServices();
-  const { reward, showReward } = useGameplayReward();
-  useEffect(() => {
-    if (reward?.chainStep !== undefined)
-      playComboSound(audioPlayer, reward.chainStep);
-  }, [audioPlayer, reward]);
+  const { reward, showReward } = useGameplayReward(audioPlayer);
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(GAME_ID);
   const { width: windowWidth } = useWindowDimensions();
@@ -390,7 +385,14 @@ function SortGameView<TCoord extends ICoord>({
   useEffect(() => clearTimers, [clearTimers]);
 
   // The game tells when it ended (after the last cascade or on resume).
-  useEffect(() => game.onFinished(setResult), [game]);
+  useEffect(
+    () =>
+      game.onFinished((finished, sound) => {
+        if (sound) audioPlayer.playEffect(sound);
+        setResult(finished);
+      }),
+    [audioPlayer, game],
+  );
   const retryFinish = useCallback(() => game.retryFinish(), [game]);
   // The result waits while the last goal's reward is still shown.
   const [holdingResult, setHoldingResult] = useState(false);
@@ -442,7 +444,8 @@ function SortGameView<TCoord extends ICoord>({
       triggerPlace();
       clearTimers();
       setCleared(null);
-      const { steps, goals, points } = placement;
+      const { steps, goals, points, sounds } = placement;
+      audioPlayer.playEffect(sounds.place);
       let completed = 0;
       const celebrateColumn = () => {
         completed++;
@@ -461,7 +464,7 @@ function SortGameView<TCoord extends ICoord>({
                 : `Combo ×${completed}`,
           points: last ? points : undefined,
           accent: ARCILLA_COLORS.reward.sortAccent,
-          chainStep: completed,
+          sound: sounds.goals[completed - 1],
           durationMs: last ? 1080 : 480,
         });
       };
@@ -528,23 +531,12 @@ function SortGameView<TCoord extends ICoord>({
             easing: Easing.linear,
           });
         });
-        const pitches = [
-          'sort-chip-low',
-          'sort-chip-mid',
-          'sort-chip-high',
-        ] as const;
-        const clicks = Math.min(transfer.chips.length, 8);
-        for (let i = 0; i < clicks; i++) {
-          const chip =
-            clicks === 1
-              ? 0
-              : Math.round((i * (transfer.chips.length - 1)) / (clicks - 1));
+        // Each click sounds as its chip lands, at the end of its flight.
+        for (const { chip, sound } of transfer.clicks) {
           const { end } = sortChipFlightWindow(chip, transfer.chips.length);
-          const pitch = pitches[Math.min(2, Math.floor((i * 3) / clicks))];
-          if (pitch !== undefined)
-            at(start + Math.round(end * duration), () =>
-              audioPlayer.playEffect(pitch),
-            );
+          at(start + Math.round(end * duration), () =>
+            audioPlayer.playEffect(sound),
+          );
         }
         at(start + duration, () =>
           setShown({ board: step.board, flight: null }),

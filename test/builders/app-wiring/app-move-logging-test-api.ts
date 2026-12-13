@@ -155,7 +155,7 @@ export class AppMoveLoggingTestAPI extends AppTestAPI {
   private fitPlace(game: FitGamePresenter<HexCoord>): void {
     for (const { id } of game.view.tray) {
       for (const { coord } of game.view.board) {
-        if (game.place(id, coord) === null) {
+        if (game.place(id, coord).kind === 'applied') {
           game.resolutionDone();
           return;
         }

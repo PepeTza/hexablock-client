@@ -35,7 +35,7 @@ describe('a game on screen in the composition root', () => {
 
   it('should_log_the_event_type_when_a_wired_game_listener_throws', async () => {
     // Given
-    session.givenTheAudioFailsOnEveryEffect();
+    session.givenAGameListenerFailsOnEveryEvent();
 
     // When
     await session.whenTwoLinesMovesArePlayed();
@@ -46,7 +46,7 @@ describe('a game on screen in the composition root', () => {
 
   it('should_keep_a_lines_game_playable_when_a_wired_game_listener_throws', async () => {
     // Given
-    session.givenTheAudioFailsOnEveryEffect();
+    session.givenAGameListenerFailsOnEveryEvent();
 
     // When
     await session.whenTwoLinesMovesArePlayed();
@@ -57,7 +57,7 @@ describe('a game on screen in the composition root', () => {
 
   it('should_keep_a_sort_level_playable_when_a_wired_game_listener_throws', async () => {
     // Given
-    session.givenTheAudioFailsOnEveryEffect();
+    session.givenAGameListenerFailsOnEveryEvent();
 
     // When
     await session.whenTwoSortPlacementsArePlayed();
@@ -68,7 +68,7 @@ describe('a game on screen in the composition root', () => {
 
   it('should_keep_a_fit_level_playable_when_a_wired_game_listener_throws', async () => {
     // Given
-    session.givenTheAudioFailsOnEveryEffect();
+    session.givenAGameListenerFailsOnEveryEvent();
 
     // When
     await session.whenAFitPieceIsPlacedAndRemoved();

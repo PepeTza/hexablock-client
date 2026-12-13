@@ -38,7 +38,6 @@ import {
   GameplayRewardNotice,
   useGameplayReward,
 } from '../components/GameplayRewardNotice';
-import { playComboSound } from '../components/combo-sound';
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
 import {
   ArcillaButton,
@@ -225,7 +224,7 @@ function MergeGameView<TCoord extends ICoord>({
   const t = useMessages();
   const isSpanish = useLanguage() === 'es';
   const { audioPlayer } = useServices();
-  const { reward, showReward } = useGameplayReward();
+  const { reward, showReward } = useGameplayReward(audioPlayer);
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(GAME_ID);
   const { boardMotionStyle, triggerReject } = useBoardFeedbackMotion();
@@ -253,7 +252,14 @@ function MergeGameView<TCoord extends ICoord>({
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   const [message, setMessage] = useLocalizedText((m) => m.merge.instructions);
   // The game tells when it ended (after the last move or on resume).
-  useEffect(() => game.onFinished(setResult), [game]);
+  useEffect(
+    () =>
+      game.onFinished((finished, sound) => {
+        if (sound) audioPlayer.playEffect(sound);
+        setResult(finished);
+      }),
+    [audioPlayer, game],
+  );
   const retryFinish = useCallback(() => game.retryFinish(), [game]);
 
   const showResult = useGameResultOverlay();
@@ -292,17 +298,15 @@ function MergeGameView<TCoord extends ICoord>({
       const {
         merged: mergedCells,
         combo,
-        sound,
         points,
         newRecord: record,
+        sounds,
       } = slid;
       function celebrate() {
         playPlacementHaptics(combo >= 2 || record ? 'reward' : 'place');
-        if (mergedCells.length > 0) {
-          setMerged(mergedCells);
-          audioPlayer.playEffect('merge-pop');
-        }
-        if (sound > 0) playComboSound(audioPlayer, sound);
+        if (mergedCells.length > 0) setMerged(mergedCells);
+        if (sounds.merge) audioPlayer.playEffect(sounds.merge);
+        if (sounds.combo) audioPlayer.playEffect(sounds.combo);
         if (combo >= 2) {
           showReward({
             title: `Combo ×${combo}`,
@@ -315,9 +319,10 @@ function MergeGameView<TCoord extends ICoord>({
             showReward({
               title: isSpanish ? '¡Nuevo récord!' : 'New record!',
               record: true,
+              sound: sounds.record,
               accent: ARCILLA_COLORS.reward.recordAccent,
             });
-          if (sound > 0 && combo < 2) {
+          if (sounds.combo && combo < 2) {
             // A single large fusion has no combo badge to space the two sounds.
             recordTimer.current = setTimeout(announceRecord, 1100);
           } else {
@@ -379,10 +384,6 @@ function MergeGameView<TCoord extends ICoord>({
       if (!canceled) handleSwipe(translationX, translationY);
     },
   });
-
-  useEffect(() => {
-    if (reward?.record) audioPlayer.playEffect('new-record');
-  }, [audioPlayer, reward]);
 
   // Merge moves values between a fixed set of cells throughout a session.
   const coordinates = useMemo(

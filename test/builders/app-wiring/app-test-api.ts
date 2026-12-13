@@ -12,8 +12,13 @@ import type { Either } from '@application/common/either';
 import { LinesVariantFactory } from '@domain/variants/hexa-lines/lines-variant-factory';
 import { MergeVariantFactory } from '@domain/variants/hexa-merge/merge-variant-factory';
 import { FitVariantFactory } from '@domain/variants/hexa-fit/fit-variant-factory';
+import type {
+  IGameSession,
+  IVariantFactory,
+} from '@domain/engine/game/variant-factory';
 import {
   type AppServiceDependencies,
+  type StartGameService,
   startFitWith,
   startLinesWith,
   startMergeWith,
@@ -138,14 +143,23 @@ export abstract class AppTestAPI {
     });
   }
 
+  /** The app's CU-01 service for `factory`; a subclass may wrap it. */
+  protected startServiceFor<
+    TSession extends IGameSession,
+    TOptions = undefined,
+  >(
+    factory: IVariantFactory<TSession, TOptions>,
+  ): StartGameService<TSession, TOptions> {
+    return this.theApp().wiring.startGame(factory);
+  }
+
   protected async startLinesGame(): Promise<LinesGamePresenter<HexCoord>> {
     const { wiring } = this.theApp();
     return this.presenterOf(
       await startLinesWith(
         wiring.finishGame,
         wiring.commands,
-        wiring.audioPlayer,
-        wiring.startGame(new LinesVariantFactory()),
+        this.startServiceFor(new LinesVariantFactory()),
       )(),
     );
   }
@@ -159,7 +173,7 @@ export abstract class AppTestAPI {
       await startMergeWith(
         wiring.finishGame,
         wiring.commands,
-        wiring.startGame(new MergeVariantFactory()),
+        this.startServiceFor(new MergeVariantFactory()),
       )({ boardRadius }),
     );
   }
@@ -211,8 +225,7 @@ export abstract class AppTestAPI {
     return startSortWith(
       wiring.finishGame,
       wiring.commands,
-      wiring.audioPlayer,
-      wiring.startGame(SORT_FACTORY),
+      this.startServiceFor(SORT_FACTORY),
       wiring.texts,
     )(levelId);
   }
@@ -232,8 +245,7 @@ export abstract class AppTestAPI {
     return startFitWith(
       wiring.finishGame,
       wiring.commands,
-      wiring.audioPlayer,
-      wiring.startGame(this.theFitFactory()),
+      this.startServiceFor(this.theFitFactory()),
       wiring.texts,
     )(levelId);
   }

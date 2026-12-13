@@ -9,6 +9,11 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import type {
+  AudioEffectCue,
+  IAudioPlayer,
+} from '@application/ports/audio-player';
+
 import { ARCILLA_COLORS } from '../theme/arcilla-theme';
 import { usePrefersReducedMotion } from './ReducedMotionContext';
 
@@ -17,37 +22,41 @@ export interface GameplayReward {
   readonly points?: number;
   readonly accent: string;
   readonly record?: boolean;
-  readonly chainStep?: number;
+  /** Played when the notice appears; the presenter chose it. */
+  readonly sound?: AudioEffectCue | null;
   readonly durationMs?: number;
 }
 
 const NOTICE_MS = 1380;
 
-export function useGameplayReward() {
+/** Shows reward notices one after another, playing each one's sound. */
+export function useGameplayReward(audio: Pick<IAudioPlayer, 'playEffect'>) {
   const [reward, setReward] = useState<
     (GameplayReward & { readonly id: number }) | null
   >(null);
   const serial = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pending = useRef<readonly GameplayReward[]>([]);
-  const advance = useCallback(function next() {
-    const [item, ...rest] = pending.current;
-    pending.current = rest;
-    if (item === undefined) {
-      timer.current = undefined;
-      setReward(null);
-      return;
-    }
-    setReward({ ...item, id: ++serial.current });
-    timer.current = setTimeout(next, item.durationMs ?? NOTICE_MS);
-  }, []);
+  const advance = useCallback(
+    function next() {
+      const [item, ...rest] = pending.current;
+      pending.current = rest;
+      if (item === undefined) {
+        timer.current = undefined;
+        setReward(null);
+        return;
+      }
+      setReward({ ...item, id: ++serial.current });
+      if (item.sound) audio.playEffect(item.sound);
+      timer.current = setTimeout(next, item.durationMs ?? NOTICE_MS);
+    },
+    [audio],
+  );
   const showReward = useCallback(
     (...items: GameplayReward[]) => {
       // Keep a pending record visible even when a fast swipe earns another combo.
       pending.current = [
-        ...pending.current.filter(
-          (item) => item.record || item.chainStep !== undefined,
-        ),
+        ...pending.current.filter((item) => item.record || Boolean(item.sound)),
         ...items,
       ];
       if (timer.current === undefined) advance();

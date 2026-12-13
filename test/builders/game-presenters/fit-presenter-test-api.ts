@@ -1,4 +1,8 @@
-import { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-presenter';
+import {
+  FitGamePresenter,
+  type FitMoveOutcome,
+} from '@adapters/presentation/hexa-fit/fit-game-presenter';
+import type { AudioEffectCue } from '@application/ports/audio-player';
 import { HexCoord } from '@domain/engine/hex/hex-coord';
 import type { FitRejectionReason } from '@domain/variants/hexa-fit/fit-rules';
 import type { PieceId } from '@domain/variants/hexa-fit/fit-state';
@@ -31,7 +35,8 @@ interface Preview {
  * CU-07). `given` records the figure and the tray's pieces;
  * `when` starts the hexagonal game from `FitGameMother` behind its presenter
  * and places, drags, rotates, removes, undoes and redoes pieces, recording
- * each rejection; `then` checks the view, the previews and the time played.
+ * each rejection and sound; `then` checks the view, the previews, the
+ * sounds and the time played.
  */
 export class FitPresenterTestAPI extends TranslatingPresenterTestAPI<
   FitRejectionReason,
@@ -41,6 +46,7 @@ export class FitPresenterTestAPI extends TranslatingPresenterTestAPI<
   private pieces: readonly FitPieceShape[] = ['single', 'single', 'single'];
   private cells: ReadonlyMap<FitCell, HexCoord> = new Map();
   private readonly previews: Preview[] = [];
+  private readonly sounds: (AudioEffectCue | null)[] = [];
 
   // GIVEN
   /** A figure the Mother draws and the tray's pieces, in order. */
@@ -54,7 +60,7 @@ export class FitPresenterTestAPI extends TranslatingPresenterTestAPI<
   /** Places the piece and the screen finishes showing the move (RN-06). */
   whenPlacing(piece: PieceId, target: FitTarget): this {
     return this.played((presenter) => {
-      this.rejected(presenter.place(piece, this.coordOf(target)));
+      this.recorded(presenter.place(piece, this.coordOf(target)));
       presenter.resolutionDone();
     });
   }
@@ -65,7 +71,7 @@ export class FitPresenterTestAPI extends TranslatingPresenterTestAPI<
     target: FitTarget,
   ): this {
     return this.played((presenter) =>
-      this.rejected(presenter.place(piece, this.coordOf(target))),
+      this.recorded(presenter.place(piece, this.coordOf(target))),
     );
   }
 
@@ -79,14 +85,14 @@ export class FitPresenterTestAPI extends TranslatingPresenterTestAPI<
 
   whenRotating(piece: PieceId): this {
     return this.played((presenter) => {
-      this.rejected(presenter.rotate(piece));
+      this.recorded(presenter.rotate(piece));
       presenter.resolutionDone();
     });
   }
 
   whenRemoving(piece: PieceId): this {
     return this.played((presenter) => {
-      this.rejected(presenter.remove(piece));
+      this.recorded(presenter.remove(piece));
       presenter.resolutionDone();
     });
   }
@@ -100,6 +106,12 @@ export class FitPresenterTestAPI extends TranslatingPresenterTestAPI<
   }
 
   // THEN
+  /** The sound of each applied move, in order (`null` for a silent one). */
+  thenTheMovesSounded(...sounds: (AudioEffectCue | null)[]): this {
+    expect(this.sounds).toEqual(sounds);
+    return this;
+  }
+
   thenTheElapsedTimeIs(ms: number): this {
     expect(this.presenter().durationMs).toBe(ms);
     return this;
@@ -184,6 +196,12 @@ export class FitPresenterTestAPI extends TranslatingPresenterTestAPI<
       this.clock,
       this.texts,
     );
+  }
+
+  /** Keeps the sound of an applied move and the reason of a rejected one. */
+  private recorded(outcome: FitMoveOutcome): void {
+    if (outcome.kind === 'applied') this.sounds.push(outcome.sound);
+    this.rejected(outcome.kind === 'rejected' ? outcome.reason : null);
   }
 
   private coordOf(target: FitTarget): HexCoord {

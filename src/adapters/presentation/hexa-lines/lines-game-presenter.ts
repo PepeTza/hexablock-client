@@ -2,6 +2,7 @@ import type {
   FinishGameCommand,
   FinishGameOutput,
 } from '@application/use-cases/finish-game';
+import type { AudioEffectCue } from '@application/ports/audio-player';
 import type {
   ApplyMoveInput,
   ApplyMoveOutput,
@@ -29,6 +30,7 @@ import {
 import type { LinesEvent } from '@domain/variants/hexa-lines/resolve-lines';
 
 import type { GameSessionControls } from '../game-session/game-session-controls';
+import { comboNotes, recordSound } from '../game-session/game-sounds';
 import {
   GameSessionFrame,
   type FinishedListener,
@@ -75,6 +77,18 @@ export interface LinesPlacement {
   readonly points: number;
   /** This placement is the first of the game to beat the saved high score. */
   readonly newRecord: boolean;
+  /** What the screen plays, each when it shows that part (RF-18). */
+  readonly sounds: LinesSounds;
+}
+
+/** The sounds of one placement, in the order the screen shows them. */
+export interface LinesSounds {
+  /** As the piece lands. */
+  readonly place: AudioEffectCue;
+  /** One rising note per cleared line, with its notice. */
+  readonly lines: readonly AudioEffectCue[];
+  /** With the new-record notice. */
+  readonly record: AudioEffectCue | null;
 }
 
 /** Presenter: exposes Lines board, tray and session actions independently of board geometry. */
@@ -163,7 +177,18 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
     for (const event of events) {
       if (event.type === 'LinesResolved') ({ combo, streak } = event);
     }
-    return { combo, streak, points, newRecord: this.beatsRecordNow() };
+    const newRecord = this.beatsRecordNow();
+    return {
+      combo,
+      streak,
+      points,
+      newRecord,
+      sounds: {
+        place: 'move',
+        lines: comboNotes(combo),
+        record: recordSound(newRecord),
+      },
+    };
   }
 
   /** True only for the first move whose score beats the high score. */

@@ -10,6 +10,11 @@ import { FIT_LEVELS } from '@frameworks/fit-levels';
 import { SORT_LEVELS } from '@frameworks/sort-levels';
 import type { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines-game-presenter';
 import type { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-presenter';
+import type {
+  IGameSession,
+  IVariantFactory,
+} from '@domain/engine/game/variant-factory';
+import type { StartGameService } from '@frameworks/composition-root';
 
 import { FakeAppActivity } from '../fakes/fake-app-activity';
 import { AppTestAPI } from './app-test-api';
@@ -35,9 +40,9 @@ const cellsOf = (radius: number): number =>
  * app's own wiring; `then` checks the games and what the app logged.
  */
 export class AppGameSessionTestAPI extends AppTestAPI {
-  private audioFails = false;
+  private listenerFails = false;
   private backgroundFails = false;
-  private audioFailure: Error | undefined;
+  private readonly listenerFailure = new Error('a game listener failed');
   private readonly cachedRadius = DEFAULT_MERGE_BOARD_RADIUS + 1;
   private corruptHighScore = false;
   private cacheTheRadius = false;
@@ -49,8 +54,9 @@ export class AppGameSessionTestAPI extends AppTestAPI {
   private mergeCells = 0;
   private movesApplied: readonly unknown[] = [];
 
-  givenTheAudioFailsOnEveryEffect(): this {
-    this.audioFails = true;
+  /** A listener of every game the app starts throws on every event. */
+  givenAGameListenerFailsOnEveryEvent(): this {
+    this.listenerFails = true;
     return this;
   }
 
@@ -95,9 +101,9 @@ export class AppGameSessionTestAPI extends AppTestAPI {
     return this;
   }
 
-  /** Two Hexa Lines moves are played, each one telling the failing audio. */
+  /** Two Hexa Lines moves are played, each one telling the game's listeners. */
   async whenTwoLinesMovesArePlayed(): Promise<this> {
-    this.wireWithTheAudio();
+    this.wire();
     const lines = await this.startLinesGame();
     this.movesApplied = [
       this.placeTheFirstMove(lines),
@@ -108,7 +114,7 @@ export class AppGameSessionTestAPI extends AppTestAPI {
 
   /** Two chips are placed on a Hexa Sort level, resolving the first one in between. */
   async whenTwoSortPlacementsArePlayed(): Promise<this> {
-    this.wireWithTheAudio();
+    this.wire();
     const sort = await this.startSortLevel(this.theFirst(SORT_LEVELS));
     const free = sort.view.board.find((cell) => cell.chips === null);
     if (free === undefined) throw new Error('Expected an empty Sort cell');
@@ -124,12 +130,12 @@ export class AppGameSessionTestAPI extends AppTestAPI {
 
   /** A Hexa Fit piece is placed and taken back. */
   async whenAFitPieceIsPlacedAndRemoved(): Promise<this> {
-    this.wireWithTheAudio();
+    this.wire();
     const fit = await this.startFitLevel(this.theFirst(FIT_LEVELS));
     const placement = this.firstFitPlacement(fit);
     const placed = fit.place(placement.pieceId, placement.coord);
     fit.resolutionDone();
-    this.movesApplied = [placed, fit.remove(placement.pieceId)];
+    this.movesApplied = [placed.kind, fit.remove(placement.pieceId).kind];
     return this;
   }
 
@@ -179,7 +185,7 @@ export class AppGameSessionTestAPI extends AppTestAPI {
 
   thenTheFitPlacementAndRemovalWereApplied(): this {
     this.theApp();
-    expect(this.movesApplied).toEqual([null, null]);
+    expect(this.movesApplied).toEqual(['applied', 'applied']);
     return this;
   }
 
@@ -189,7 +195,7 @@ export class AppGameSessionTestAPI extends AppTestAPI {
     expect(this.logger.entries()).toContainEqual({
       level: 'error',
       message: 'Game listener failed',
-      context: { type, error: String(this.audioFailure) },
+      context: { type, error: String(this.listenerFailure) },
     });
     return this;
   }
@@ -220,13 +226,27 @@ export class AppGameSessionTestAPI extends AppTestAPI {
     return this;
   }
 
-  /** The app, with the audio failing on every effect if the given said so. */
-  private wireWithTheAudio(): void {
-    if (this.audioFails) {
-      this.audioFailure = new Error('audio playback failed');
-      this.audioPlayer.failPlayingEffectsWith(this.audioFailure);
-    }
-    this.wire();
+  /**
+   * The app's CU-01 service, wrapped so each game it starts gets a listener
+   * that throws, when the given said so.
+   */
+  protected override startServiceFor<
+    TSession extends IGameSession,
+    TOptions = undefined,
+  >(
+    factory: IVariantFactory<TSession, TOptions>,
+  ): StartGameService<TSession, TOptions> {
+    const start = super.startServiceFor(factory);
+    if (!this.listenerFails) return start;
+    return {
+      execute: async (command) =>
+        (await start.execute(command)).map((started) => {
+          started.engine.subscribe(() => {
+            throw this.listenerFailure;
+          });
+          return started;
+        }),
+    };
   }
 
   private placeTheFirstMove(lines: LinesGamePresenter<HexCoord>): boolean {
