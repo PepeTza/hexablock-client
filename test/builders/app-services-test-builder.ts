@@ -3,9 +3,7 @@ import type { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines
 import type { MergeGamePresenter } from '@adapters/presentation/hexa-merge/merge-game-presenter';
 import type { SortGamePresenter } from '@adapters/presentation/hexa-sort/sort-game-presenter';
 import type { LevelDefinition } from '@domain/content/level-definition';
-import type { ILevelValidator } from '@domain/content/level-validator';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
-import type { GameId } from '@domain/progress/player-progress';
 import { FitVariantFactory } from '@domain/variants/hexa-fit/fit-variant-factory';
 import { FIT_FACTORY } from '@frameworks/fit-levels';
 import {
@@ -20,7 +18,6 @@ import {
   type VariantRegistration,
   type VariantWiring,
 } from '@frameworks/composition-root';
-import { fitGameScreen } from '@frameworks/ui/screens/FitGameScreen';
 
 /** The app built from `deps`, with the variants it registered and the wiring they got. */
 export interface WiredApp {
@@ -76,40 +73,6 @@ export function aMergeGameIn(
   );
 }
 
-/** Builds `aWiredApp` with custom bundled Hexa Fit levels using an isolated factory. */
-export function aWiredAppWithFitLevels(
-  deps: AppServiceDependencies,
-  fitLevels: readonly LevelDefinition[],
-): { readonly app: WiredApp; readonly fitFactory: FitVariantFactory } {
-  const fitFactory = new FitVariantFactory(fitLevels);
-  const app = aWiredApp({
-    ...deps,
-    variants: (wiring) =>
-      appVariants(wiring).map((registration) =>
-        registration.factory.gameId === 'hexa-fit'
-          ? {
-              ...registration,
-              factory: fitFactory,
-              bundledLevels: fitLevels,
-              screen: fitGameScreen({
-                start: startFitWith(
-                  wiring.finishGame,
-                  wiring.audioPlayer,
-                  fitFactory,
-                  wiring.texts,
-                  wiring.onListenerError,
-                ),
-                loadLevel: (levelId) =>
-                  wiring.loadLevel(fitFactory.gameId, levelId),
-                createProjection: wiring.createBoardProjection,
-              }),
-            }
-          : registration,
-      ),
-  });
-  return { app, fitFactory };
-}
-
 /** A Hexa Fit level, started as the app starts it (`startFitWith`). */
 export function aFitGameIn(
   app: WiredApp,
@@ -137,35 +100,4 @@ export function aSortGameIn(
     app.wiring.texts,
     app.wiring.onListenerError,
   )(level, seed);
-}
-
-/** What a test variant brings to the app besides its id. */
-export interface TestVariantOptions {
-  readonly bundledLevels?: readonly LevelDefinition[];
-  readonly levelValidator?: ILevelValidator;
-}
-
-/**
- * A level-based fifth variant registered only for the test, with no game
- * behind it: its engine and progress model are never used by the tests that
- * register it (levels and content refresh), so asking for them fails loudly.
- */
-export function aLevelBasedVariant(
-  gameId: GameId,
-  options: TestVariantOptions = {},
-): VariantRegistration {
-  const unused = (): never => {
-    throw new Error(`The test variant ${gameId} is never played`);
-  };
-  return {
-    factory: {
-      gameId,
-      usesSeed: false,
-      usesLevels: true,
-      createEngine: unused,
-      createProgressModel: unused,
-    },
-    screen: () => null,
-    ...options,
-  };
 }
