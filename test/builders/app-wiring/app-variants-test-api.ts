@@ -34,16 +34,13 @@ export class AppVariantsTestAPI extends AppTestAPI {
   }
 
   whenTheAppIsWired(): this {
-    this.wire(
-      this.onlyAVariantWithoutADemo
-        ? { variants: () => [WiredAppMother.aLevelBasedVariant()] }
-        : {},
-    );
+    this.wireTheApp();
     return this;
   }
 
   /** Two players of each registered demo, and a second lap of the first one after its loop. */
   whenEachDemoIsPlayedTwice(): this {
+    this.wireTheApp();
     this.runs = this.registeredDemos().map((demo) => {
       const player = demo();
       const first = playThrough(player);
@@ -109,6 +106,14 @@ export class AppVariantsTestAPI extends AppTestAPI {
       this.theApp().services.menuDemos.demoFor(THE_TEST_VARIANT),
     ).toBeUndefined();
     return this;
+  }
+
+  private wireTheApp(): void {
+    this.wire(
+      this.onlyAVariantWithoutADemo
+        ? { variants: () => [WiredAppMother.aLevelBasedVariant()] }
+        : {},
+    );
   }
 
   /** Whatever demos the app registers. */

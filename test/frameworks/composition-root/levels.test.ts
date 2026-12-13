@@ -7,6 +7,10 @@ describe('the levels of the composition root', () => {
     levels = new AppLevelsTestAPI();
   });
 
+  afterEach(() => {
+    levels.close();
+  });
+
   it('should_list_every_bundled_sort_level_when_sort_levels_are_loaded', async () => {
     // Given the levels bundled with the app
 
@@ -32,7 +36,7 @@ describe('the levels of the composition root', () => {
     levels.givenTheServerPublishesASortLevelAfterTheBundledOnes();
 
     // When
-    await levels.whenTheAppOpens();
+    await levels.whenTheAppOpensAndStoresLevels();
     await levels.whenTheDownloadedSortLevelIsStarted();
 
     // Then
@@ -46,7 +50,7 @@ describe('the levels of the composition root', () => {
       .givenTheServerPublishesASortLevelWithNoGoals();
 
     // When
-    await levels.whenTheAppOpens();
+    await levels.whenTheAppOpensAndStoresLevels();
     await levels.whenThePublishedLevelsAreLookedUp();
 
     // Then
@@ -69,7 +73,7 @@ describe('the levels of the composition root', () => {
     levels.givenTheServerPublishesASortLevelForTheSecondOrder();
 
     // When
-    await levels.whenTheAppOpens();
+    await levels.whenTheAppOpensAndStoresLevels();
     await levels.whenTheLevelsAreLoaded('sort');
 
     // Then
@@ -81,7 +85,7 @@ describe('the levels of the composition root', () => {
     levels.givenTheServerPublishesAFitLevel(1);
 
     // When
-    await levels.whenTheAppOpens();
+    await levels.whenTheAppOpensAndStoresLevels();
     await levels.whenTheLevelsAreLoaded('fit');
 
     // Then
@@ -93,7 +97,7 @@ describe('the levels of the composition root', () => {
     levels.givenTheServerPublishesAFitLevel(3, false);
 
     // When
-    await levels.whenTheAppOpens();
+    await levels.whenTheAppOpensAndStoresNothing();
     await levels.whenTheLevelsAreLoaded('fit');
 
     // Then
@@ -117,7 +121,7 @@ describe('the levels of the composition root', () => {
       .givenTheServerPublishesALevelOfTheFifthVariant(2);
 
     // When
-    await levels.whenTheAppOpens();
+    await levels.whenTheAppOpensAndStoresLevels();
     await levels.whenTheLevelsAreLoaded('quest');
 
     // Then
@@ -131,7 +135,7 @@ describe('the levels of the composition root', () => {
       .givenTheServerPublishesALevelOfTheFifthVariant(1);
 
     // When
-    await levels.whenTheAppOpens();
+    await levels.whenTheAppOpensAndStoresNothing();
     await levels.whenTheLevelsAreLoaded('quest');
 
     // Then

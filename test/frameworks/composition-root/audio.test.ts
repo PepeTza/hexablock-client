@@ -7,6 +7,10 @@ describe('the audio of the composition root', () => {
     audio = new AppAudioTestAPI();
   });
 
+  afterEach(() => {
+    audio.close();
+  });
+
   it('should_load_persisted_audio_settings_and_apply_them_when_the_app_opens', async () => {
     // Given
     audio.givenThePlayerMutedMusicInAnEarlierLaunch();

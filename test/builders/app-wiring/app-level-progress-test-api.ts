@@ -3,13 +3,14 @@ import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import { LevelBuilder } from '@domain/content/level-builder';
 import type { LevelDefinition } from '@domain/content/level-definition';
 import { HexCoord } from '@domain/engine/hex/hex-coord';
+import { FIT_FACTORY } from '@frameworks/fit-levels';
 
 import {
   A_SECOND_FIT_SPEC,
   type BundledOrder,
   FitLevelMother,
 } from '../fit-game/fit-level-mother';
-import { AppLevelsTestAPI } from './app-levels-test-api';
+import { AppLevelsTestAPI, DOWNLOADED_STARS } from './app-levels-test-api';
 import type { WiredApp } from './wired-app-mother';
 
 /** How a level shows in the selection. */
@@ -45,7 +46,7 @@ export class AppLevelProgressTestAPI extends AppLevelsTestAPI {
   async whenTheFitLevelIsFinished(order: BundledOrder): Promise<this> {
     const { wiring } = this.theAppIfWired() ?? this.wireTheApp();
     const level = await wiring.loadLevel(
-      'hexa-fit',
+      FIT_FACTORY.gameId,
       theBundledFitLevel(order).id,
     );
     if (level === undefined) throw new Error(`Fit level ${order} not found`);
@@ -104,8 +105,15 @@ export class AppLevelProgressTestAPI extends AppLevelsTestAPI {
   }
 
   /** The downloaded thresholds, not the bundled ones, decide the stars (RN-19). */
-  thenTheFinishRewardsAtLeastTwoStars(): this {
-    expect(this.theFinish().stars).toBeGreaterThanOrEqual(2);
+  thenTheFinishRewardsTheStarsOfTheDownloadedThresholds(): this {
+    const { score, stars } = this.theFinish();
+    expect(score).toBeGreaterThanOrEqual(DOWNLOADED_STARS.twoStars);
+    expect(score).toBeLessThan(DOWNLOADED_STARS.threeStars);
+    expect(stars).toBe(2);
+    // The bundled thresholds of that order would give this same score three stars.
+    expect(score).toBeGreaterThanOrEqual(
+      A_SECOND_FIT_SPEC.starThresholds.threeStars,
+    );
     return this;
   }
 

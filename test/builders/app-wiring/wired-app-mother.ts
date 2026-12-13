@@ -43,7 +43,11 @@ export class WiredAppMother {
     return WiredAppMother.build(deps);
   }
 
-  /** The app whose Hexa Fit has only `fitLevels` bundled, on a factory of its own. */
+  /**
+   * The app whose Hexa Fit has only `fitLevels` bundled, on a factory of its own.
+   * It mirrors how `appVariants` registers Hexa Fit (src/frameworks/composition-root.ts)
+   * and must follow it if that wiring changes.
+   */
   static anAppWithFitLevels(
     deps: AppServiceDependencies,
     fitLevels: readonly LevelDefinition[],
