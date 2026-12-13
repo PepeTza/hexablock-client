@@ -112,7 +112,7 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
   }
 
   get view() {
-    const { board, state, canUndo, canRedo } = this.game;
+    const { board, state, canUndo, canRedo, status } = this.game;
     return {
       board: board.shape.coords.map((coord) => ({
         coord,
@@ -128,7 +128,13 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
       moveCount: state.moveCount,
       canUndo,
       canRedo,
+      isResolving: status === 'resolving',
     };
+  }
+
+  /** The screen finished showing the resolution (RN-06): input is accepted again. */
+  resolutionDone(): void {
+    this.game.resolutionDone();
   }
 
   get durationMs(): number {
@@ -224,7 +230,6 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
         () => 'unexpected',
         ({ result }) => {
           if (result.kind === 'rejected') return result.reason;
-          this.game.resolutionDone();
           return null;
         },
       );

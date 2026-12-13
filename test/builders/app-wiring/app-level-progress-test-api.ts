@@ -141,6 +141,7 @@ export class AppLevelProgressTestAPI extends AppLevelsTestAPI {
       if (game.place(piece, cell) !== null) {
         throw new Error('The game refused a piece of the solution');
       }
+      game.resolutionDone();
     }
     const finishing = game.finishIfOver();
     if (finishing === null) throw new Error('The level is not over');

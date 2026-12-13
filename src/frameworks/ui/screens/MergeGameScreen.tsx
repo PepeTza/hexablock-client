@@ -252,14 +252,17 @@ function MergeGameView<TCoord extends ICoord>({
   const travelProgress = useSharedValue(0);
   const motionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recordTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingSwipe = useRef<(() => void) | null>(null);
 
   useEffect(
     () => () => {
-      if (motionTimer.current !== null) clearTimeout(motionTimer.current);
+      if (motionTimer.current !== null) {
+        clearTimeout(motionTimer.current);
+        motionTimer.current = null;
+        game.resolutionDone();
+      }
       if (recordTimer.current !== null) clearTimeout(recordTimer.current);
     },
-    [],
+    [game],
   );
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   const [message, setMessage] = useLocalizedText((m) => m.merge.instructions);
@@ -268,6 +271,10 @@ function MergeGameView<TCoord extends ICoord>({
       setMessage((m) => m.common.resultNotSaved),
     );
   }, [game, setMessage]);
+
+  // Pausing mid-animation drops the lock (D-22): on resume the game may
+  // have ended, and the timer's own check ran while it was paused.
+  useEffect(() => game.controls.onPauseChange(runFinish), [game, runFinish]);
 
   const showResult = useGameResultOverlay();
   useFocusEffect(
@@ -288,13 +295,10 @@ function MergeGameView<TCoord extends ICoord>({
 
   const handleSwipe = useCallback(
     function swipe(dx: number, dy: number) {
-      if (game.view.isOver) return;
+      // RN-06: swipes are ignored while the last move is being shown.
+      if (game.view.isOver || game.view.isResolving) return;
       const direction = resolveHexSwipeDirection(dx, dy);
       if (direction === null) return;
-      if (motionTimer.current !== null) {
-        pendingSwipe.current = () => swipe(dx, dy);
-        return;
-      }
       const previousScore = game.view.score;
       const applied = reducedMotion
         ? game.slide(direction)
@@ -347,7 +351,10 @@ function MergeGameView<TCoord extends ICoord>({
         }
       }
       if (reducedMotion) {
+        game.resolutionDone();
+        setView(game.view);
         celebrate();
+        runFinish();
       } else {
         setTravel(applied);
         travelProgress.value = 0;
@@ -356,15 +363,14 @@ function MergeGameView<TCoord extends ICoord>({
           easing: Easing.out(Easing.cubic),
         });
         motionTimer.current = setTimeout(() => {
-          const nextSwipe = pendingSwipe.current;
-          pendingSwipe.current = null;
           motionTimer.current = null;
+          game.resolutionDone();
+          setView(game.view);
           setTravel(null);
           celebrate();
-          nextSwipe?.();
+          runFinish();
         }, 265);
       }
-      runFinish();
     },
     [
       audioPlayer,
@@ -380,10 +386,7 @@ function MergeGameView<TCoord extends ICoord>({
   );
 
   const handleUndo = useCallback(() => {
-    if (!game.undo()) return;
-    if (motionTimer.current !== null) clearTimeout(motionTimer.current);
-    motionTimer.current = null;
-    pendingSwipe.current = null;
+    if (game.view.isResolving || !game.undo()) return;
     setTravel(null);
     setMerged([]);
     setView(game.view);

@@ -70,7 +70,10 @@ export class AppGameEndTestAPI extends AppTestAPI {
         );
       }
       const direction = directions[turn % directions.length];
-      if (direction !== undefined) game.slide(direction);
+      if (direction !== undefined) {
+        game.slide(direction);
+        game.resolutionDone();
+      }
     }
     this.scoreBeforeQuitting = game.view.score;
     game.controls.pause();

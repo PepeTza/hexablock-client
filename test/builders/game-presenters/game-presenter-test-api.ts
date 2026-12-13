@@ -44,6 +44,8 @@ export interface FinishingPresenter {
   readonly controls: GameSessionControls;
   finishIfOver(): Finishing;
   unsavedResult(): FinishGameOutput | null;
+  /** The screen finished showing the last move's resolution (RN-06). */
+  resolutionDone(): void;
 }
 
 /** A presenter that also turns a rejected move into text (RNF-09). */
@@ -103,6 +105,11 @@ export abstract class GamePresenterTestAPI<
   /** Time passes on a started game. */
   whenTimePasses(ms: number): this {
     return this.played(() => this.clock.advance(ms));
+  }
+
+  /** The screen finished showing the last move's resolution (RN-06). */
+  whenTheResolutionIsShown(): this {
+    return this.played((presenter) => presenter.resolutionDone());
   }
 
   whenThePlayerPauses(): this {

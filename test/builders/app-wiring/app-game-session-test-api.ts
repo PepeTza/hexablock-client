@@ -127,10 +127,9 @@ export class AppGameSessionTestAPI extends AppTestAPI {
     this.wireWithTheAudio();
     const fit = await this.startFitLevel(this.theFirst(FIT_LEVELS));
     const placement = this.firstFitPlacement(fit);
-    this.movesApplied = [
-      fit.place(placement.pieceId, placement.coord),
-      fit.remove(placement.pieceId),
-    ];
+    const placed = fit.place(placement.pieceId, placement.coord);
+    fit.resolutionDone();
+    this.movesApplied = [placed, fit.remove(placement.pieceId)];
     return this;
   }
 

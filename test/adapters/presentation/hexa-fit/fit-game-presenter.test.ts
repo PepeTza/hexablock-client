@@ -119,6 +119,31 @@ describe('FitGamePresenter', () => {
       .thenTheScreenShows({ moveCount: 1, canUndo: true, canRedo: false });
   });
 
+  it('should_ignore_the_next_move_when_the_previous_one_is_still_resolving', () => {
+    // When: the screen has not finished showing the first move.
+    api
+      .whenPlacingBeforeTheResolutionIsShown(0, 'first cell')
+      .whenPlacingBeforeTheResolutionIsShown(1, 'second cell');
+
+    // Then: RN-06
+    api
+      .thenTheMoveIsRefusedWith('resolving')
+      .thenThePlacedPiecesAre([0, 'first cell']);
+  });
+
+  it('should_accept_the_next_move_when_the_resolution_is_done', () => {
+    // When
+    api
+      .whenPlacingBeforeTheResolutionIsShown(0, 'first cell')
+      .whenTheResolutionIsShown()
+      .whenPlacingBeforeTheResolutionIsShown(1, 'second cell');
+
+    // Then
+    api
+      .thenTheMoveIsAccepted()
+      .thenThePlacedPiecesAre([0, 'first cell'], [1, 'second cell']);
+  });
+
   it('should_leave_the_game_unchanged_when_the_move_command_fails_unexpectedly', () => {
     // Given
     api.givenTheMoveCommandsFailUnexpectedly();

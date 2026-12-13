@@ -276,6 +276,26 @@ function FitGameView<TCoord extends ICoord>({
       setMessage((m) => m.fit.resultNotLoaded),
     );
   }, [game, setMessage]);
+  // RN-06: the move stays `resolving` until its landing ends.
+  const resolutionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const finishResolution = useCallback(() => {
+    resolutionTimer.current = null;
+    game.resolutionDone();
+    setView(game.view);
+    runFinish();
+  }, [game, runFinish]);
+  useEffect(
+    () => () => {
+      if (resolutionTimer.current === null) return;
+      clearTimeout(resolutionTimer.current);
+      resolutionTimer.current = null;
+      game.resolutionDone();
+    },
+    [game],
+  );
+  // Pausing mid-animation drops the lock (D-22): on resume the game may
+  // have ended, and the timer's own check ran while it was paused.
+  useEffect(() => game.controls.onPauseChange(runFinish), [game, runFinish]);
   const showResult = useGameResultOverlay();
   useFocusEffect(
     useCallback(() => {
@@ -332,6 +352,11 @@ function FitGameView<TCoord extends ICoord>({
     placement?: PieceId,
     returnOrigin?: BoardPoint,
   ) {
+    if (game.view.isResolving) {
+      if (returnOrigin) returnTo(returnOrigin, clearDrag);
+      else clearDrag();
+      return;
+    }
     const reason = action();
     if (reason) {
       setPreview(null);
@@ -350,15 +375,16 @@ function FitGameView<TCoord extends ICoord>({
         duration: 155,
         easing: Easing.out(Easing.cubic),
       });
+      resolutionTimer.current = setTimeout(finishResolution, 240);
     } else {
       setLanding(null);
+      finishResolution();
     }
     setView(game.view);
     if (!keepSelection) setSelected(null);
     setMessage((m) =>
       keepSelection ? m.common.chooseCell : m.fit.instructions,
     );
-    runFinish();
   }
 
   function select(id: PieceId | null) {
