@@ -1,244 +1,170 @@
-import {
-  ExpoAudioPlayer,
-  type NativeAudioHandle,
-} from '@frameworks/audio/expo-audio-player';
-import { anAudioSettings } from '@test/builders/audio-test-builder';
-
-class FakeNativeAudioHandle implements NativeAudioHandle {
-  loop = false;
-  protected isMuted = false;
-  get muted(): boolean {
-    return this.isMuted;
-  }
-  set muted(value: boolean) {
-    this.isMuted = value;
-  }
-  volume = 1;
-  playing = false;
-  playCount = 0;
-  pauseCount = 0;
-  seekTargets: number[] = [];
-  removed = false;
-
-  constructor(readonly source: unknown) {}
-
-  play(): void {
-    this.playing = true;
-    this.playCount++;
-  }
-
-  pause(): void {
-    this.playing = false;
-    this.pauseCount++;
-  }
-
-  seekTo(seconds: number): Promise<void> {
-    this.seekTargets.push(seconds);
-    return Promise.resolve();
-  }
-
-  remove(): void {
-    this.removed = true;
-  }
-}
-
-function flushMicrotasks(): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, 0);
-  });
-}
+import { ExpoAudioPlayerTestAPI } from '@test/builders/native-audio/expo-audio-player-test-api';
 
 describe('ExpoAudioPlayer', () => {
-  it('should_loop_music_and_mute_or_pause_according_to_settings', async () => {
-    // Arrange
-    const created: FakeNativeAudioHandle[] = [];
-    const player = new ExpoAudioPlayer(() =>
-      Promise.resolve((source) => {
-        const handle = new FakeNativeAudioHandle(source);
-        created.push(handle);
-        return handle;
-      }),
-    );
+  it('should_loop_and_play_the_music_when_music_is_enabled', async () => {
+    // Given
+    const api = new ExpoAudioPlayerTestAPI().givenTheDefaultSettings();
 
-    // Act
-    player.applySettings(
-      anAudioSettings({ musicEnabled: true, soundEffectsEnabled: false }),
-    );
-    await flushMicrotasks();
-    const music = created[0];
-    const effects = created.slice(1);
-    const playedWhileOn = music?.playing;
+    // When
+    await api.whenTheSettingsAreApplied();
 
-    player.applySettings(
-      anAudioSettings({ musicEnabled: false, soundEffectsEnabled: true }),
-    );
-
-    // Assert
-    expect(created).toHaveLength(19);
-    expect(playedWhileOn).toBe(true);
-    expect(music?.loop).toBe(true);
-    expect(music?.muted).toBe(true);
-    expect(music?.playing).toBe(false);
-    expect(music?.pauseCount).toBe(1);
-    expect(effects.every((each) => each.muted === false)).toBe(true);
-    player.dispose();
-    expect(created.every((each) => each.removed)).toBe(true);
+    // Then
+    api.thenTheMusicLoopsAndPlays();
   });
 
-  it('changes the volume of the playing soundtrack without starting it over', async () => {
-    const created: FakeNativeAudioHandle[] = [];
-    const player = new ExpoAudioPlayer(() =>
-      Promise.resolve((source) => {
-        const handle = new FakeNativeAudioHandle(source);
-        created.push(handle);
-        return handle;
-      }),
-    );
-    player.applySettings(anAudioSettings({ musicEnabled: true }));
-    await flushMicrotasks();
-    const music = created[0];
-    const initialPlayCount = music?.playCount;
+  it('should_mute_and_pause_the_music_when_music_is_turned_off', async () => {
+    // Given
+    const api = new ExpoAudioPlayerTestAPI()
+      .givenTheDefaultSettings()
+      .givenTheMusicIsLaterTurnedOff();
 
-    player.applySettings({
-      ...anAudioSettings({ musicEnabled: true }),
-      musicVolume: 25,
-    });
-    expect(music?.volume).toBe(0.25);
-    player.applySettings({
-      ...anAudioSettings({ musicEnabled: true }),
-      musicVolume: 65,
-    });
-    expect(music?.volume).toBe(0.65);
-    expect(music?.playing).toBe(true);
-    expect(music?.playCount).toBe(initialPlayCount);
-    player.dispose();
+    // When
+    await api.whenTheSettingsAreApplied();
+
+    // Then
+    api.thenTheMusicIsMutedAndPaused();
   });
 
-  it('sets gain after unmuting because Android can restore the previous gain', async () => {
-    class AndroidHandle extends FakeNativeAudioHandle {
-      override get muted(): boolean {
-        return this.isMuted;
-      }
-      override set muted(value: boolean) {
-        this.isMuted = value;
-        this.volume = value ? 0 : 1;
-      }
-    }
-    const players: AndroidHandle[] = [];
-    const player = new ExpoAudioPlayer(() =>
-      Promise.resolve((source) => {
-        const handle = new AndroidHandle(source);
-        players.push(handle);
-        return handle;
-      }),
-    );
-    player.applySettings({
-      ...anAudioSettings({ musicEnabled: false }),
-      musicVolume: 0,
-    });
-    await flushMicrotasks();
-    player.applySettings({
-      ...anAudioSettings({ musicEnabled: true }),
-      musicVolume: 0,
-    });
-    expect(players[0]?.volume).toBe(0);
-    expect(players[0]?.playing).toBe(false);
-    player.dispose();
+  it('should_release_every_player_when_the_player_is_disposed', async () => {
+    // Given
+    const api = new ExpoAudioPlayerTestAPI().givenTheDefaultSettings();
+
+    // When
+    await api.whenThePlayerIsDisposed();
+
+    // Then
+    api.thenEveryPlayerWasReleased();
   });
 
-  it('adjusts effects independently of the music volume', async () => {
-    const handles: FakeNativeAudioHandle[] = [];
-    const player = new ExpoAudioPlayer(() =>
-      Promise.resolve((source) => {
-        const handle = new FakeNativeAudioHandle(source);
-        handles.push(handle);
-        return handle;
-      }),
-    );
-    player.applySettings({
-      ...anAudioSettings(),
-      musicVolume: 35,
-      effectsVolume: 25,
-    });
-    await flushMicrotasks();
-    expect(handles[0]?.volume).toBe(0.35);
-    expect(handles.slice(1).every((handle) => handle.volume === 0.25)).toBe(
-      true,
-    );
-    player.applySettings({
-      ...anAudioSettings(),
-      musicVolume: 35,
-      effectsVolume: 0,
-    });
-    expect(handles[0]?.volume).toBe(0.35);
-    expect(handles.slice(1).every((handle) => handle.volume === 0)).toBe(true);
-    player.dispose();
+  it('should_create_no_players_when_disposed_before_they_load', async () => {
+    // Given
+    const api = new ExpoAudioPlayerTestAPI().givenTheDefaultSettings();
+
+    // When
+    await api.whenTheSettingsAreAppliedAndItIsDisposedBeforeTheyLoad();
+
+    // Then
+    api.thenNoPlayerWasCreated();
   });
 
-  it('plays the earned star tones in distinct players and respects effects mute', async () => {
-    const created: FakeNativeAudioHandle[] = [];
-    const player = new ExpoAudioPlayer(() =>
-      Promise.resolve((source) => {
-        const handle = new FakeNativeAudioHandle(source);
-        created.push(handle);
-        return handle;
-      }),
-    );
-    player.applySettings(anAudioSettings({ soundEffectsEnabled: true }));
-    await flushMicrotasks();
-    player.playEffect('star-one');
-    player.playEffect('star-two');
-    await flushMicrotasks();
-    expect(created.slice(4, 7).map((handle) => handle.playCount)).toEqual([
-      1, 1, 0,
-    ]);
-    player.applySettings(anAudioSettings({ soundEffectsEnabled: false }));
-    player.playEffect('star-three');
-    await flushMicrotasks();
-    expect(created[6]?.playCount).toBe(0);
-    player.dispose();
+  it('should_stay_silent_and_release_the_players_when_creating_one_fails', async () => {
+    // Given
+    const api = new ExpoAudioPlayerTestAPI()
+      .givenTheDefaultSettings()
+      .givenCreatingAPlayerFails();
+
+    // When
+    await api.whenTheSettingsAreAppliedAndAnEffectPlays();
+
+    // Then
+    api.thenItStaysSilent().thenEveryPlayerWasReleased();
   });
 
-  it('should_rewind_and_play_effect_when_sound_effects_are_enabled_and_skip_when_muted', async () => {
-    // Arrange
-    const created: FakeNativeAudioHandle[] = [];
-    const player = new ExpoAudioPlayer(() =>
-      Promise.resolve((source) => {
-        const handle = new FakeNativeAudioHandle(source);
-        created.push(handle);
-        return handle;
-      }),
-    );
-    player.applySettings(
-      anAudioSettings({ soundEffectsEnabled: true, musicEnabled: false }),
-    );
-    await flushMicrotasks();
-    const moveHandle = created[1];
+  it('should_change_the_music_volume_without_starting_it_over_when_the_volume_changes', async () => {
+    // Given
+    const api = new ExpoAudioPlayerTestAPI()
+      .givenTheDefaultSettings()
+      .givenTheMusicVolumeIsLater(65);
 
-    // Act
-    player.playEffect('move');
-    await flushMicrotasks();
-    player.applySettings(
-      anAudioSettings({ soundEffectsEnabled: false, musicEnabled: false }),
-    );
-    player.playEffect('move');
-    await flushMicrotasks();
+    // When
+    await api.whenTheSettingsAreApplied();
 
-    // Assert
-    expect(moveHandle?.seekTargets).toEqual([0]);
-    expect(moveHandle?.playCount).toBe(1);
+    // Then
+    api.thenTheMusicVolumeIsTheChosenOne().thenTheMusicWasNotStartedAgain();
+  });
+
+  it('should_pause_the_music_without_muting_it_when_its_volume_is_zero', async () => {
+    // Given
+    const api = new ExpoAudioPlayerTestAPI()
+      .givenTheDefaultSettings()
+      .givenTheMusicVolumeIsLater(0);
+
+    // When
+    await api.whenTheSettingsAreApplied();
+
+    // Then
+    api.thenTheMusicIsPausedButNotMuted();
+  });
+
+  it('should_keep_the_music_gain_when_unmuting_restores_the_previous_gain', async () => {
+    // Given
+    const api = new ExpoAudioPlayerTestAPI()
+      .givenAnAndroidPhone()
+      .givenTheMusicIsOffAtVolume(0)
+      .givenTheMusicIsLaterTurnedOn();
+
+    // When
+    await api.whenTheSettingsAreApplied();
+
+    // Then
+    api.thenTheMusicVolumeIsTheChosenOne().thenTheMusicIsPausedButNotMuted();
+  });
+
+  it('should_adjust_the_effects_volume_when_the_music_volume_is_different', async () => {
+    // Given
+    const api = new ExpoAudioPlayerTestAPI().givenTheVolumes(35, 25);
+
+    // When
+    await api.whenTheSettingsAreApplied();
+
+    // Then
+    api.thenTheMusicVolumeIsTheChosenOne().thenTheEffectsVolumeIsTheChosenOne();
+  });
+
+  it('should_play_each_effect_on_its_own_player_when_sound_effects_are_enabled', async () => {
+    // Given
+    const api = new ExpoAudioPlayerTestAPI().givenTheDefaultSettings();
+
+    // When
+    await api.whenEveryEffectPlays();
+
+    // Then
+    api.thenEachEffectPlayedOnItsOwnPlayer();
+  });
+
+  it('should_rewind_and_play_an_effect_when_sound_effects_are_enabled', async () => {
+    // Given
+    const api = new ExpoAudioPlayerTestAPI().givenTheDefaultSettings();
+
+    // When
+    await api.whenAnEffectPlays();
+
+    // Then
+    api.thenTheEffectRewoundAndPlayed();
+  });
+
+  it('should_play_no_effect_when_sound_effects_are_disabled', async () => {
+    // Given
+    const api = new ExpoAudioPlayerTestAPI().givenOnlyTheMusicIsOn();
+
+    // When
+    await api.whenAnEffectPlays();
+
+    // Then
+    api.thenNoEffectPlayed();
+  });
+
+  it('should_play_no_effect_when_the_effects_volume_is_zero', async () => {
+    // Given
+    const api = new ExpoAudioPlayerTestAPI().givenTheEffectsAreOnAtVolumeZero();
+
+    // When
+    await api.whenAnEffectPlays();
+
+    // Then
+    api.thenNoEffectPlayed();
   });
 
   it('should_degrade_silently_when_native_audio_module_is_unavailable', async () => {
-    // Arrange
-    const player = new ExpoAudioPlayer(() => Promise.resolve(null));
+    // Given
+    const api = new ExpoAudioPlayerTestAPI()
+      .givenTheDefaultSettings()
+      .givenNativeAudioIsUnavailable();
 
-    // Act & Assert
-    expect(() => {
-      player.applySettings(anAudioSettings());
-      player.playEffect('victory');
-    }).not.toThrow();
-    await flushMicrotasks();
-    player.dispose();
+    // When
+    await api.whenTheSettingsAreAppliedAndAnEffectPlays();
+
+    // Then
+    api.thenItStaysSilent();
   });
 });

@@ -1,158 +1,107 @@
-import type { SqlRow } from '@adapters/persistence/sql-database';
-import {
-  ExpoSqliteDatabase,
-  type SqliteConnection,
-} from '@frameworks/storage/expo-sqlite-database';
-
-/** Records what reaches the phone's database, in order. */
-class FakeConnection implements SqliteConnection {
-  readonly log: string[] = [];
-  failNext = false;
-
-  runAsync(sql: string): Promise<unknown> {
-    if (this.failNext) {
-      this.failNext = false;
-      return Promise.reject(new Error('database is locked'));
-    }
-    this.log.push(sql);
-    return Promise.resolve(undefined);
-  }
-
-  getAllAsync(sql: string): Promise<SqlRow[]> {
-    this.log.push(sql);
-    return Promise.resolve([]);
-  }
-
-  async withTransactionAsync(task: () => Promise<void>): Promise<void> {
-    this.log.push('BEGIN');
-    await task();
-    this.log.push('COMMIT');
-  }
-}
+import { ExpoSqliteDatabaseTestAPI } from '@test/builders/phone-storage/expo-sqlite-database-test-api';
 
 describe('ExpoSqliteDatabase', () => {
-  it('should_run_a_write_after_the_transaction_when_it_arrives_during_one', async () => {
-    // Arrange
-    const connection = new FakeConnection();
-    const database = new ExpoSqliteDatabase(() => Promise.resolve(connection));
-    let saveIsOpen = (): void => undefined;
-    let finishSave = (): void => undefined;
-    const opened = new Promise<void>((resolve) => {
-      saveIsOpen = resolve;
-    });
-    const released = new Promise<void>((resolve) => {
-      finishSave = resolve;
-    });
-    const saving = database.transaction(async (tx) => {
-      await tx.run('UPDATE progress');
-      saveIsOpen();
-      await released;
-      await tx.run('INSERT INTO level_progress');
-    });
+  it('should_not_open_the_file_when_the_database_is_created', () => {
+    // Given
+    const api = new ExpoSqliteDatabaseTestAPI();
 
-    // Act: a score is queued while the save is still open.
-    await opened;
-    const queuing = database.run('INSERT INTO pending_scores');
-    finishSave();
-    await Promise.all([saving, queuing]);
+    // When
+    api.whenTheDatabaseIsCreated();
 
-    // Assert
-    expect(connection.log).toEqual([
-      'BEGIN',
-      'UPDATE progress',
-      'INSERT INTO level_progress',
-      'COMMIT',
-      'INSERT INTO pending_scores',
-    ]);
+    // Then
+    api.thenTheFileWasNotOpenedYet();
   });
 
-  it('should_run_the_next_statement_when_the_previous_one_failed', async () => {
-    // Arrange
-    const connection = new FakeConnection();
-    const database = new ExpoSqliteDatabase(() => Promise.resolve(connection));
-    connection.failNext = true;
+  it('should_open_the_file_once_when_several_statements_run', async () => {
+    // Given
+    const api = new ExpoSqliteDatabaseTestAPI();
 
-    // Act
-    const failed = database.run('INSERT INTO progress');
-    const next = database.all('SELECT * FROM progress');
+    // When
+    await api.whenSeveralStatementsRun();
 
-    // Assert
-    await expect(failed).rejects.toThrow('database is locked');
-    await expect(next).resolves.toEqual([]);
-    expect(connection.log).toEqual(['SELECT * FROM progress']);
-  });
-
-  it('should_open_the_file_only_when_the_first_statement_runs', async () => {
-    // Arrange
-    const connection = new FakeConnection();
-    const open = jest.fn(() => Promise.resolve(connection));
-    const database = new ExpoSqliteDatabase(open);
-    const openedBefore = open.mock.calls.length;
-
-    // Act
-    await database.all('PRAGMA user_version');
-    await database.all('PRAGMA user_version');
-
-    // Assert
-    expect(openedBefore).toBe(0);
-    expect(open).toHaveBeenCalledTimes(1);
+    // Then
+    api.thenTheFileWasOpenedOnce();
   });
 
   it('should_open_the_file_again_when_the_first_open_failed', async () => {
-    // Arrange: on the web the first open can fail while SQLite's worker loads.
-    const connection = new FakeConnection();
-    const open = jest
-      .fn<Promise<SqliteConnection>, []>()
-      .mockRejectedValueOnce(new Error('worker not ready'))
-      .mockResolvedValue(connection);
-    const database = new ExpoSqliteDatabase(open);
-    await expect(database.all('PRAGMA user_version')).rejects.toThrow(
-      'worker not ready',
-    );
+    // Given
+    const api = new ExpoSqliteDatabaseTestAPI().givenTheFirstOpenFails();
 
-    // Act
-    const rows = await database.all('SELECT * FROM progress');
+    // When
+    await api.whenAStatementRunsAfterTheFirstOpenFailed();
 
-    // Assert
-    expect(rows).toEqual([]);
-    expect(open).toHaveBeenCalledTimes(2);
-    expect(connection.log).toEqual(['SELECT * FROM progress']);
+    // Then
+    api.thenTheFileWasOpenedAgain().thenTheNextStatementRan();
   });
 
-  it('should_return_the_transaction_result_and_serialize_it_against_writes_when_reading_in_a_transaction', async () => {
-    // Arrange
-    const connection = new FakeConnection();
-    const database = new ExpoSqliteDatabase(() => Promise.resolve(connection));
-    let readIsOpen = (): void => undefined;
-    let finishRead = (): void => undefined;
-    const opened = new Promise<void>((resolve) => {
-      readIsOpen = resolve;
-    });
-    const released = new Promise<void>((resolve) => {
-      finishRead = resolve;
-    });
-    const reading = database.transaction(async (tx) => {
-      await tx.all('SELECT high_score FROM progress');
-      readIsOpen();
-      await released;
-      await tx.all('SELECT level_id FROM level_progress');
-      return { highScore: 42 };
-    });
+  it('should_run_the_next_statement_when_the_previous_one_failed', async () => {
+    // Given
+    const api = new ExpoSqliteDatabaseTestAPI()
+      .givenAStatementFails()
+      .givenTheDatabaseHoldsRows();
 
-    // Act: a write arrives while the read transaction is still open.
-    await opened;
-    const writing = database.run('UPDATE progress');
-    finishRead();
-    const [result] = await Promise.all([reading, writing]);
+    // When
+    await api.whenAStatementFailsAndAnotherFollows();
 
-    // Assert
-    expect(result).toEqual({ highScore: 42 });
-    expect(connection.log).toEqual([
-      'BEGIN',
-      'SELECT high_score FROM progress',
-      'SELECT level_id FROM level_progress',
-      'COMMIT',
-      'UPDATE progress',
-    ]);
+    // Then
+    api
+      .thenTheStatementFailureReachesTheCaller()
+      .thenTheNextStatementRan()
+      .thenTheRowsAreReturned();
+  });
+
+  it('should_run_a_write_after_the_transaction_when_it_arrives_during_one', async () => {
+    // Given
+    const api = new ExpoSqliteDatabaseTestAPI();
+
+    // When
+    await api.whenAWriteArrivesWhileASaveIsOpen();
+
+    // Then
+    api.thenTheWriteRanAfterTheTransaction();
+  });
+
+  it('should_return_the_result_and_keep_writes_out_when_reading_in_a_transaction', async () => {
+    // Given
+    const api = new ExpoSqliteDatabaseTestAPI();
+
+    // When
+    await api.whenAWriteArrivesWhileAReadIsOpen();
+
+    // Then
+    api.thenTheReadKeptItsTurnAndReturnedItsResult();
+  });
+
+  it('should_run_the_next_statement_when_a_transaction_failed', async () => {
+    // Given
+    const api = new ExpoSqliteDatabaseTestAPI();
+
+    // When
+    await api.whenATransactionFailsAndAStatementFollows();
+
+    // Then
+    api.thenTheTransactionFailureReachesTheCaller();
+  });
+
+  it('should_join_the_open_transaction_when_a_transaction_starts_inside_one', async () => {
+    // Given
+    const api = new ExpoSqliteDatabaseTestAPI();
+
+    // When
+    await api.whenATransactionOpensAnotherOne();
+
+    // Then
+    api.thenTheInnerTransactionJoinedTheOpenOne();
+  });
+
+  it('should_pass_the_values_to_the_database_when_a_statement_has_values', async () => {
+    // Given
+    const api = new ExpoSqliteDatabaseTestAPI();
+
+    // When
+    await api.whenAStatementRunsWithValues();
+
+    // Then
+    api.thenTheValuesReachedTheDatabase();
   });
 });

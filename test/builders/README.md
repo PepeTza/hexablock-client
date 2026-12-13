@@ -27,8 +27,8 @@ Every test is built from three levels, each with one responsibility:
 | [`account/`](./account/) | `LoginTestAPI`, `RegisterUserTestAPI`, `LogoutTestAPI` (fake `RecordingAuthServer`; logout runs the real score submission and progress sync against the server fakes) | `AuthSessionMother` from `auth-session/`, `PendingScoreMother` from `score-submission/`, `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/login.test.ts`, `register-user.test.ts`, `logout.test.ts`, `app-presenters/` (`RecordingAuthServer`) |
 | [`api-contract/`](./api-contract/) | `ApiContractTestAPI` and its factory `anApiContract()` (run the real HTTP adapters against Pact's mock server; one `PactV3` for the whole run, so the five interactions land in one contract file) | `ApiContractMother` (the example values of the contract; the backend's provider states build the data they need, so a change here needs the twin backend PR) | `test/pact/hexablock-api.pact.ts` (not `npm test`: `jest.pact.config.js`, `npm run test:pact`) |
 | [`app-presenters/`](./app-presenters/) | `AccountPresenterTestAPI`, `LeaderboardPresenterTestAPI`, `SettingsPresenterTestAPI`, `MainMenuPresenterTestAPI` (on the real use cases with their fakes; `aFailingUseCase` in `failing-use-case.ts` breaks one by returning an error or throwing, `ChangingLanguageMidRequest` switches the language while a request runs, and `RecordedMenu` keeps the menu entries a `given` records until the `when` builds them) and `MenuCarouselTestAPI` (carousel helpers that only the menu view calls) | `MenuEntryMother`, `AuthSessionMother` from `auth-session/`, `LeaderboardTableMother` from `leaderboard/`, `PendingScoreMother` from `score-submission/`, `PlayerProgressMother` from `player-progress/` | `test/adapters/presentation/{account,leaderboard,settings,main-menu}/*.test.ts` |
-| [`audio-settings/`](./audio-settings/) | `LoadAudioSettingsTestAPI`, `UpdateAudioSettingsTestAPI` (fakes `InMemoryAudioSettingsStore`, `RecordingAudioPlayer` in `audio-fakes.ts`) | — | `test/application/use-cases/load-audio-settings.test.ts`, `update-audio-settings.test.ts`, `app-presenters/` |
-| [`auth-session/`](./auth-session/) | `WebAuthSessionTestAPI` | `AuthSessionMother` | `test/frameworks/web-auth-session-store.test.ts`, `account/`, `leaderboard/`, `score-submission/`, `progress-sync/`, `outbox-queues/`, `http-api/`, `app-presenters/` |
+| [`audio-settings/`](./audio-settings/) | `LoadAudioSettingsTestAPI`, `UpdateAudioSettingsTestAPI` (fakes `InMemoryAudioSettingsStore`, `RecordingAudioPlayer` in `audio-fakes.ts`) | `AudioSettingsMother` | `test/application/use-cases/load-audio-settings.test.ts`, `update-audio-settings.test.ts`, `app-presenters/`, `native-audio/` |
+| [`auth-session/`](./auth-session/) | `WebAuthSessionTestAPI`, `SecureStoreAuthSessionTestAPI` (fake `FakeSecureStorage`, the phone's secure storage) | `AuthSessionMother`, `StoredAuthSessionMother` (the damaged text the phone may hold instead of a session) | `test/frameworks/web-auth-session-store.test.ts`, `secure-store-auth-session-store.test.ts`, `account/`, `leaderboard/`, `score-submission/`, `progress-sync/`, `outbox-queues/`, `http-api/`, `app-presenters/` |
 | [`authorization/`](./authorization/) | `AuthorizationTestAPI` (fake `RecordingCommandService`) | — | `test/application/aspects/authorization-decorator.test.ts` |
 | [`board/`](./board/) | `BoardTestAPI` | `BoardMother` (3D cube geometry in `cube-geometry.ts`; two-cell line geometry shared by Lines and Fit in `two-cell-geometry.ts`; 3 x 3 square grid for Sort and the Merge line in `square-grid-geometry.ts`) | `test/domain/engine/board/board.test.ts` |
 | [`board-drawing/`](./board-drawing/) | `BoardLayoutTestAPI`, `ChipTowerTestAPI`, `HexBoardProjectionTestAPI`, `HexSwipeTestAPI` (board drawing helpers that no presenter calls; see below) | `ScreenMother` | `test/adapters/presentation/board/*.test.ts`, `test/adapters/presentation/hexa-merge/hex-swipe-direction.test.ts` |
@@ -57,8 +57,10 @@ Every test is built from three levels, each with one responsibility:
 | [`local-database/`](./local-database/) | `LocalDatabaseTestAPI` (base: in memory, or a temporary file when the app reopens) and `SqliteLevelStoreTestAPI`, `PendingScoreStoreTestAPI`, `PendingProgressSyncStoreTestAPI`, `ProgressRepositoryTestAPI`, `SeedConfigStoreTestAPI`, `LanguageSettingStoreTestAPI`, `AudioSettingsStoreTestAPI`; `SqliteSchemaTestAPI` and `CombinedLevelRepositoryTestAPI` stand alone | `LevelDataMother` from `level-builder/`, `PendingScoreMother` from `score-submission/`, `PlayerProgressMother` from `player-progress/` | `test/adapters/persistence/*.test.ts` |
 | [`logging/`](./logging/) | `LoggingTestAPI` | — | `test/application/aspects/logging-use-case-decorator.test.ts` |
 | [`merge-game/`](./merge-game/) | `MergeGameTestAPI`, `MergeLineTestAPI`, `MergeVariantFactoryTestAPI` | `MergeGameMother`, `MergeLineMother` (its square line on the grid of `board/`) | `test/domain/variants/hexa-merge/hexa-merge-game.test.ts`, `game-presenters/` |
+| [`native-audio/`](./native-audio/) | `ExpoAudioPlayerTestAPI` (fakes `FakeNativeAudioHandle`, `AndroidLikeAudioHandle` and `ScriptedNativeAudioFactory`, the native module that creates players; `EFFECT_CUES` in `all-effect-cues.ts` is typed to fail when a cue is added) | `AudioSettingsMother` from `audio-settings/` | `test/frameworks/expo-audio-player.test.ts` |
 | [`outbox-queues/`](./outbox-queues/) | `ScoreSubmissionQueueTestAPI`, `ProgressSyncQueueTestAPI` | `FinishedGameMother` from `finish-game/` | `test/adapters/queue/*.test.ts` |
 | [`pause-on-background/`](./pause-on-background/) | `PauseOnBackgroundTestAPI` | `GameSessionMother` from `game-session/` | `test/application/use-cases/pause-on-background.test.ts` |
+| [`phone-storage/`](./phone-storage/) | `ExpoSqliteDatabaseTestAPI` (fakes `RecordingSqliteConnection`, `ScriptedSqliteOpener`) | — | `test/frameworks/expo-sqlite-database.test.ts` |
 | [`piece-catalog/`](./piece-catalog/) | `PieceCatalogTestAPI` | `PieceCatalogMother` | `test/domain/engine/pieces/piece-catalog.test.ts`, `test/domain/engine/hex/hex-piece-catalog.test.ts` |
 | [`piece-source/`](./piece-source/) | `PieceSourceTestAPI` | `PieceSourceMother` | `test/domain/engine/pieces/piece-source.test.ts` |
 | [`player-progress/`](./player-progress/) | `PlayerProgressTestAPI` | `PlayerProgressMother` | `test/domain/progress/player-progress.test.ts`, `finish-game/`, `merge-game/`, `lines-game/`, `fit-game/`, `start-game/`, `level-selection/`, `progress-summary/`, `http-api/`, `local-database/`, `app-presenters/` |
@@ -143,9 +145,8 @@ level data and fakes that `composition-root.test.ts` reads, and
 the frameworks migration removes both.
 `seed-settings-test-builder.ts` keeps only the seed variant and fake of
 `composition-root.test.ts`. `audio-test-builder.ts` and
-`language-test-builder.ts` keep only what `composition-root.test.ts` and
-`expo-audio-player.test.ts` read; write new tests with `audio-settings/`,
-`language/` and `app-presenters/`.
+`language-test-builder.ts` keep only what `composition-root.test.ts` reads;
+write new tests with `audio-settings/`, `language/` and `app-presenters/`.
 
 `game-session-test-builder.ts` only re-exports `FakeClock`,
 `FakeAppActivity` and `RecordingFinishGame` from `fakes/` for
@@ -155,8 +156,7 @@ migrations remove both.
 
 `auth-test-builder.ts`, `score-test-builder.ts`,
 `progress-sync-test-builder.ts` and `leaderboard-test-builder.ts` keep only
-what the frameworks tests (`composition-root.test.ts`,
-`secure-store-auth-session-store.test.ts`) read; `auth-test-builder.ts`
+what `composition-root.test.ts` reads; `auth-test-builder.ts`
 re-exports `NOW` from `auth-session/`. Write new
 account, leaderboard, score and sync tests with `account/`, `leaderboard/`,
 `score-submission/`, `progress-sync/` and `app-presenters/`.
