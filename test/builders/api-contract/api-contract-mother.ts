@@ -43,7 +43,7 @@ const LAUNCH = Date.parse('2026-01-01T00:00:00.000Z');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * Object Mother (Testing API): the example values of the Pact contract with
+ * Object Mother: the example values of the Pact contract with
  * the API (`api-contracts.md` §3-§6). The backend's provider states create
  * the data these examples need, so a change here needs the twin backend PR.
  * The values are the contract itself, so they are not shared with the other
@@ -137,11 +137,11 @@ export class ApiContractMother {
       player.password === '' ||
       token.trim() === '' ||
       ids.some((id) => !UUID.test(id)) ||
-      linesScore.score < 0 ||
-      linesScore.moveCount < 0 ||
-      linesScore.durationMs < 0 ||
-      linesScore.finishedAt <= LAUNCH ||
-      linesProgress.highScore < 0
+      !(linesScore.score >= 0) ||
+      !(linesScore.moveCount >= 0) ||
+      !(linesScore.durationMs >= 0) ||
+      !(linesScore.finishedAt > LAUNCH) ||
+      !(linesProgress.highScore >= 0)
     ) {
       throw new Error('ApiContractMother: refused a nonsense example');
     }
