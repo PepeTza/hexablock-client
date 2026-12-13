@@ -6,7 +6,11 @@ import type {
   RegisterResult,
 } from '@application/ports/auth-service';
 import { LoginUseCase } from '@application/use-cases/login';
-import { LogoutUseCase } from '@application/use-cases/logout';
+import {
+  type LogoutCommand,
+  type LogoutResult,
+  LogoutUseCase,
+} from '@application/use-cases/logout';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 import { RegisterUserUseCase } from '@application/use-cases/register-user';
 import {
@@ -17,7 +21,10 @@ import {
   NOW,
   VALID_CREDENTIALS,
 } from '@test/builders/auth-test-builder';
-import { englishTexts } from '@test/builders/language-test-builder';
+import {
+  englishTexts,
+  spanishTexts,
+} from '@test/builders/language-test-builder';
 import { aLogoutScenario } from '@test/builders/logout-test-builder';
 
 /** A logout with nothing queued and no local data, for the other tests. */
@@ -70,6 +77,49 @@ function presenterWith(
     clock: { now: () => NOW },
   });
   return { presenter, sessions };
+}
+
+/**
+ * A presenter whose use cases switch the language to Spanish while they run,
+ * as a player who opens Settings during a slow request (HU06).
+ */
+function presenterSwitchingLanguageDuringRequests() {
+  const texts = englishTexts();
+  const sessions = new FakeAuthSessionStore(aSession());
+  const failingLogin: AsyncCommandService<
+    { readonly username: string; readonly password: string },
+    RegisterResult
+  > = {
+    execute: () => {
+      texts.use('es');
+      return Promise.resolve(
+        Either.left<Error, RegisterResult>(new Error('offline')),
+      );
+    },
+  };
+  const logoutNeedingConfirmation: AsyncCommandService<
+    LogoutCommand,
+    LogoutResult
+  > = {
+    execute: () => {
+      texts.use('es');
+      return Promise.resolve(
+        Either.right<LogoutResult, Error>({
+          status: 'confirmation-required',
+          unsent: 1,
+        }),
+      );
+    },
+  };
+  const presenter = new AccountPresenter({
+    texts,
+    login: failingLogin,
+    register: failingLogin,
+    logout: logoutNeedingConfirmation,
+    sessions,
+    clock: { now: () => NOW },
+  });
+  return { presenter, spanish: spanishTexts().messages() };
 }
 
 describe('AccountPresenter', () => {
@@ -280,5 +330,29 @@ describe('AccountPresenter in another language', () => {
     // Assert
     expect(before.headline).toBe('Logged in as test_player');
     expect(after.headline).toBe('Sesión iniciada como test_player');
+  });
+  it('should_return_the_warning_in_the_new_language_when_the_language_changes_during_logout', async () => {
+    // Arrange
+    const { presenter, spanish } = presenterSwitchingLanguageDuringRequests();
+
+    // Act
+    const feedback = await presenter.logout();
+
+    // Assert
+    expect(feedback).toEqual({
+      status: 'confirm',
+      warning: spanish.account.unsentDataWarning,
+    });
+  });
+
+  it('should_return_the_message_in_the_new_language_when_the_language_changes_during_login', async () => {
+    // Arrange
+    const { presenter, spanish } = presenterSwitchingLanguageDuringRequests();
+
+    // Act
+    const feedback = await presenter.login(VALID_CREDENTIALS);
+
+    // Assert
+    expect(feedback.message).toBe(spanish.common.unexpected);
   });
 });
