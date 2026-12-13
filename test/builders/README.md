@@ -46,6 +46,7 @@ Every test is built from three levels, each with one responsibility:
 | [`game-session/`](./game-session/) | `GameSessionTestAPI`, `DealingGameTestAPI`, `GameRulesTestAPI`, `PlayClockTestAPI` | `GameSessionMother` (test variants in `test-variants.ts`) | `test/domain/engine/game/*.test.ts`, `test/domain/engine/pieces/piece-source.test.ts`, `game-commands/`, `pause-on-background/`, `demo-replay/`, `session-controls/` |
 | [`game-presenters/`](./game-presenters/) | `GamePresenterTestAPI` (base: finish and quit, with `FakeClock` and `RecordingFinishGame`), `TranslatingPresenterTestAPI` (base: rejections in both languages) and `MergePresenterTestAPI`, `SortPresenterTestAPI`, `FitPresenterTestAPI`, `LinesPresenterTestAPI` (with the placement preview) | `MergeGameMother`, `MergeLineMother`, `SortGameMother`, `FitGameMother`, `LinesGameMother`, `LinesPositionMother` from the variants' folders | `test/adapters/presentation/hexa-*/*-game-presenter.test.ts` |
 | [`game-result/`](./game-result/) | `GameResultTestAPI` | `GameResultMother` | `test/adapters/presentation/game-result/game-result-presenter.test.ts` |
+| [`game-screen-registry/`](./game-screen-registry/) | `GameScreenRegistryTestAPI` | `GameScreenMother` | `test/frameworks/ui/navigation/game-screen-registry.test.ts` |
 | [`hex-geometry/`](./hex-geometry/) | `HexGeometryTestAPI` | `HexGeometryMother` | `test/domain/engine/hex/hex-geometry.test.ts` |
 | [`http-api/`](./http-api/) | `HttpAdapterTestAPI` (base) and `AuthHttpTestAPI`, `LeaderboardHttpTestAPI`, `LevelCatalogHttpTestAPI`, `ProgressHttpTestAPI`, `ScoreHttpTestAPI`, `SeedConfigHttpTestAPI` (fake `RecordingHttpServer` instead of `fetch`) | `AuthSessionMother`, `LeaderboardTableMother`, `LevelDataMother`, `PlayerProgressMother`, `PendingScoreMother` | `test/adapters/http/*.test.ts` |
 | [`language/`](./language/) | `LoadLanguageTestAPI`, `ChangeLanguageTestAPI` (fakes `FixedDeviceLanguage`, `InMemoryLanguageSettingStore` in `language-fakes.ts`) | — | `test/application/use-cases/load-language.test.ts`, `change-language.test.ts`, `app-presenters/` |
@@ -73,6 +74,8 @@ Every test is built from three levels, each with one responsibility:
 | [`session-storage/`](./session-storage/) | `SessionStorageTestAPI` (real SQLite adapters wrapped in `createSessionStorage` over `UnopenableSqlDatabase`, `FailOnceSqlDatabase` and `NodeSqliteDatabase`, plus `LogoutUseCase`) | `AuthSessionMother` from `auth-session/`, `LevelDataMother` from `level-builder/`, `PlayerProgressMother` from `player-progress/`, `PendingScoreMother` from `score-submission/` | `test/frameworks/session-storage.test.ts` |
 | [`sort-game/`](./sort-game/) | `SortGameTestAPI`, `SortCascadeTestAPI`, `SortScoringTestAPI`, `SortLevelValidatorTestAPI`, `SortProgressTestAPI`, `SortVariantFactoryTestAPI` | `SortGameMother` (both geometries), `SortBoardMother`, `ColorStackMother`, `SortLevelMother` | `test/domain/variants/hexa-sort/sort-game.test.ts`, `game-presenters/` |
 | [`start-game/`](./start-game/) | `StartGameTestAPI` (fake `RecordingVariantFactory`) | `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/start-game.test.ts` |
+| [`ui-drawing/`](./ui-drawing/) | `ColorStackTestAPI`, `PolygonGeometryTestAPI`, `PolygonPathTestAPI`, `PolygonLayersTestAPI` (polygon helpers that only the Skia UI calls; the fake `SquareCorners` gives square cells, and the paths are read from the Skia stand-in, see below) | `PolygonMother`, `PolygonCellMother` | `test/frameworks/ui/components/*.test.ts` |
+| [`ui-layout/`](./ui-layout/) | `FitTrayFootprintTestAPI`, `LevelMapLayoutTestAPI`, `SortChipFlightTestAPI` (layout helpers that only the screens call) | `TrayPieceMother` | `test/frameworks/ui/layout/*.test.ts` |
 | [`unexpected-error/`](./unexpected-error/) | `UnexpectedErrorTestAPI` | — | `test/application/common/unexpected-error.test.ts` |
 | [`variant-registry/`](./variant-registry/) | `VariantRegistryTestAPI` | `VariantFactoryMother` | `test/domain/engine/game/variant-factory.test.ts` |
 
@@ -123,6 +126,12 @@ The SQLite adapter suites check a refusal by the text of its message
 `Error`s whose message names the field, column or reason, so the text is
 the only thing that tells two refusals apart. Call it before the `then`
 that read what is still stored: those fail on an error no test expected.
+The Skia stand-in (`test/support/native-modules/react-native-skia.tsx`)
+records the commands of every path builder: `Skia.PathBuilder.Make()` gives
+a fresh builder and `commandsOf(path)` reads back what was drawn on the path
+it built, so no test spies on Skia. Nothing is shared between builders, so
+there is nothing to reset.
+
 
 `test/architecture/eslint-boundaries.test.ts` is not migrated yet: it keeps
 `new Linter`, `expect` and Arrange / Act / Assert comments, and its own
