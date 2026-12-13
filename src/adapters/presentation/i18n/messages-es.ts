@@ -59,6 +59,7 @@ export const SPANISH: Messages = {
     music: 'Música',
     audioSaveFailed:
       'No se pudieron guardar los ajustes de audio. Inténtalo de nuevo.',
+    hapticsSaveFailed: 'No se pudo guardar la vibración.',
   },
   account: {
     loading: 'Cargando la cuenta',

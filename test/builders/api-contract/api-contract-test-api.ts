@@ -203,7 +203,10 @@ export class ApiContractTestAPI {
       // does not tie the API to it (consumer-driven: pin what is used).
       .willRespondWith({ status: 201 });
     return this.run((client) =>
-      new HttpScoreApi(client).submit(score, ApiContractMother.anExampleToken()),
+      new HttpScoreApi(client).submit(
+        score,
+        ApiContractMother.anExampleToken(),
+      ),
     );
   }
 

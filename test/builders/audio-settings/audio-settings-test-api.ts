@@ -14,6 +14,7 @@ import {
 
 /** What the player had stored: sound effects off, music on. */
 const STORED: AudioSettings = {
+  ...DEFAULT_AUDIO_SETTINGS,
   soundEffectsEnabled: false,
   musicEnabled: true,
 };
@@ -101,7 +102,11 @@ export class UpdateAudioSettingsTestAPI {
   }
 
   async whenThePlayerTurnsOffTheSoundEffectsAndTheMusic(): Promise<this> {
-    return this.changing({ soundEffectsEnabled: false, musicEnabled: false });
+    return this.changing({
+      ...DEFAULT_AUDIO_SETTINGS,
+      soundEffectsEnabled: false,
+      musicEnabled: false,
+    });
   }
 
   async whenThePlayerSetsTheMusicVolumeTo(musicVolume: number): Promise<this> {

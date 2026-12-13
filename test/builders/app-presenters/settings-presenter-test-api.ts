@@ -7,6 +7,7 @@ import {
   ChangeLanguageUseCase,
   type ChangeLanguageCommand,
 } from '@application/use-cases/change-language';
+import { UpdatePlacementHapticsUseCase } from '@application/use-cases/placement-haptics';
 import { UpdateAudioSettingsUseCase } from '@application/use-cases/update-audio-settings';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 import {
@@ -17,6 +18,7 @@ import type { Language } from '@domain/settings/language';
 
 import {
   InMemoryAudioSettingsStore,
+  InMemoryHapticsSettingStore,
   RecordingAudioPlayer,
 } from '../audio-settings/audio-fakes';
 import { RecordingEventBus } from '../fakes/recording-event-bus';
@@ -38,10 +40,13 @@ export type VolumeKind = 'music' | 'effects';
 export class SettingsPresenterTestAPI {
   private language: Language = 'en';
   private initialAudio: AudioSettings | undefined;
+  private initialHaptics: boolean | undefined;
   private savingAudioFails = false;
+  private savingHapticsFails = false;
   private languageFailure: UseCaseFailure | null = null;
   private readonly languageStore = new InMemoryLanguageSettingStore(null);
   private readonly audioStore = new InMemoryAudioSettingsStore();
+  private readonly hapticsStore = new InMemoryHapticsSettingStore();
   private readonly audioPlayer = new RecordingAudioPlayer();
   private readonly previews: AudioSettings[] = [];
   private current: SettingsPresenter | undefined;
@@ -70,6 +75,16 @@ export class SettingsPresenterTestAPI {
     return this;
   }
 
+  givenThePlacementHapticsIs(enabled: boolean): this {
+    this.initialHaptics = enabled;
+    return this;
+  }
+
+  givenSavingPlacementHapticsFails(): this {
+    this.savingHapticsFails = true;
+    return this;
+  }
+
   // WHEN
   whenTheScreenLoads(): this {
     this.shown = this.presenter().load();
@@ -88,6 +103,11 @@ export class SettingsPresenterTestAPI {
 
   async whenThePlayerTogglesMusic(): Promise<this> {
     this.answer = await this.presenter().toggleMusic();
+    return this;
+  }
+
+  async whenThePlayerTogglesPlacementHaptics(): Promise<this> {
+    this.answer = await this.presenter().togglePlacementHaptics();
     return this;
   }
 
@@ -147,12 +167,13 @@ export class SettingsPresenterTestAPI {
   }
 
   /** The presenter holds `settings`, and the screen shows them. */
-  thenTheAudioSettingsAre(settings: AudioSettings): this {
+  thenTheAudioSettingsAre(settings: Partial<AudioSettings>): this {
+    const expected = { ...DEFAULT_AUDIO_SETTINGS, ...settings };
     const presenter = this.built();
-    expect(presenter.audioSettings).toEqual(settings);
+    expect(presenter.audioSettings).toEqual(expected);
     expect(presenter.load()).toMatchObject({
-      soundEffectsEnabled: settings.soundEffectsEnabled,
-      musicEnabled: settings.musicEnabled,
+      soundEffectsEnabled: expected.soundEffectsEnabled,
+      musicEnabled: expected.musicEnabled,
     });
     return this;
   }
@@ -160,6 +181,17 @@ export class SettingsPresenterTestAPI {
   thenTheScreenShowsTheVolume(kind: VolumeKind, volume: number): this {
     const { musicVolume, effectsVolume } = this.built().load();
     expect(kind === 'music' ? musicVolume : effectsVolume).toBe(volume);
+    return this;
+  }
+
+  thenTheScreenShowsPlacementHaptics(enabled: boolean): this {
+    expect(this.built().load().placementHapticsEnabled).toBe(enabled);
+    return this;
+  }
+
+  thenPlacementHapticsIsSaved(enabled: boolean): this {
+    this.built();
+    expect(this.hapticsStore.stored()).toBe(enabled);
     return this;
   }
 
@@ -179,8 +211,11 @@ export class SettingsPresenterTestAPI {
   }
 
   /** The audio the player heard last while dragging. */
-  thenThePreviewIs(settings: AudioSettings): this {
-    expect(this.previews.at(-1)).toEqual(settings);
+  thenThePreviewIs(settings: Partial<AudioSettings>): this {
+    expect(this.previews.at(-1)).toEqual({
+      ...DEFAULT_AUDIO_SETTINGS,
+      ...settings,
+    });
     return this;
   }
 
@@ -189,6 +224,8 @@ export class SettingsPresenterTestAPI {
     const events = new RecordingEventBus();
     if (this.savingAudioFails)
       this.audioStore.failSavingWith(new Error('disk full'));
+    if (this.savingHapticsFails)
+      this.hapticsStore.failSavingWith(new Error('disk full'));
     this.current = new SettingsPresenter({
       changeLanguage: this.theLanguageChange(events),
       updateAudioSettings: new UpdateAudioSettingsUseCase({
@@ -196,9 +233,13 @@ export class SettingsPresenterTestAPI {
         audio: this.audioPlayer,
         events,
       }),
+      updatePlacementHaptics: new UpdatePlacementHapticsUseCase({
+        settings: this.hapticsStore,
+      }),
       texts: new LanguageTexts(this.language),
       previewAudioSettings: (settings) => this.previews.push(settings),
       initialAudioSettings: this.initialAudio,
+      initialPlacementHaptics: this.initialHaptics,
     });
     return this.current;
   }
