@@ -5,7 +5,7 @@ import type {
   LinesGameState,
   PlacePieceMove,
 } from '@domain/variants/hexa-lines/lines-game';
-import type { LineCleared } from '@domain/variants/hexa-lines/resolve-lines';
+import type { LinesEvent } from '@domain/variants/hexa-lines/resolve-lines';
 
 type PreviewSession<TCoord extends ICoord> = Pick<
   GameEngine<
@@ -13,7 +13,7 @@ type PreviewSession<TCoord extends ICoord> = Pick<
     TCoord,
     PlacePieceMove<TCoord>,
     LinesGameState<TCoord>,
-    LineCleared<TCoord>
+    LinesEvent<TCoord>
   >,
   'state' | 'preview'
 >;
@@ -35,7 +35,9 @@ export function previewLinesPlacement<TCoord extends ICoord = HexCoord>(
     return { valid: false, cells, clearing: [] };
   }
 
-  const clearing = preview.events.flatMap((event) => event.cells);
+  const clearing = preview.events.flatMap((event) =>
+    event.type === 'LineCleared' ? event.cells : [],
+  );
 
   return { valid: true, cells, clearing };
 }

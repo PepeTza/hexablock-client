@@ -14,6 +14,21 @@ export interface LineCleared<TCoord extends ICoord> extends DomainEvent {
   readonly cells: readonly TCoord[];
 }
 
+/**
+ * What one placement resolved, for the presenter: `combo` is the lines
+ * cleared by this move (RN-09) and `streak` the consecutive clearing moves
+ * (RN-10). Emitted on every applied placement, with 0 and 0 when none cleared.
+ */
+export interface LinesResolved extends DomainEvent {
+  readonly type: 'LinesResolved';
+  readonly combo: number;
+  readonly streak: number;
+}
+
+/** Every event the Lines rules emit. */
+export type LinesEvent<TCoord extends ICoord> =
+  LineCleared<TCoord> | LinesResolved;
+
 /** Resolve an accepted placement on the engine's working board (RN-09). */
 export function resolveLines<
   TCell extends NonNullable<unknown>,
@@ -37,8 +52,11 @@ export function resolveLines<
   cells.forEach((cell) => board.remove(cell));
   const streak = linesCleared === 0 ? 0 : state.streak + 1;
   const resolution: LinesResolution = { cellsPlaced, linesCleared, streak };
-  const events: readonly LineCleared<TCoord>[] =
-    linesCleared === 0 ? [] : [{ type: 'LineCleared', linesCleared, cells }];
+  const events: LinesEvent<TCoord>[] = [];
+  if (linesCleared > 0) {
+    events.push({ type: 'LineCleared', linesCleared, cells });
+  }
+  events.push({ type: 'LinesResolved', combo: linesCleared, streak });
 
   return { state: { ...state, streak }, resolution, events };
 }

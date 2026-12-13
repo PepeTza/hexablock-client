@@ -30,7 +30,7 @@ import {
 } from './lines-scoring-policy';
 import {
   resolveLines,
-  type LineCleared,
+  type LinesEvent,
   type LinesState,
 } from './resolve-lines';
 
@@ -74,7 +74,7 @@ export class LinesGameRules<
   LinesGameState<TCoord>,
   LinesResolution,
   IPieceSource<Piece<TCoord>>,
-  LineCleared<TCoord>,
+  LinesEvent<TCoord>,
   LinesRejectionReason
 > {
   constructor(

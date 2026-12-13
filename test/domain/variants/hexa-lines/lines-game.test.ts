@@ -269,6 +269,41 @@ describe('Hexa Lines game session', () => {
     });
   });
 
+  describe('resolving a placement (RN-09, RN-10)', () => {
+    it('should_report_the_cleared_lines_and_the_grown_streak_when_a_clear_follows_another', () => {
+      // Given
+      const api = new LinesPositionTestAPI().givenAStreakOf(1);
+
+      // When
+      api.whenAPieceFillsTheGap();
+
+      // Then
+      api.thenThePlacementsResolved([1, 2]);
+    });
+
+    it('should_report_every_crossing_line_when_one_piece_clears_three', () => {
+      // Given
+      const api = new LinesPositionTestAPI().givenThreeLinesCrossAtTheGap();
+
+      // When
+      api.whenAPieceFillsTheGap();
+
+      // Then
+      api.thenThePlacementsResolved([3, 1]);
+    });
+
+    it('should_report_no_combo_and_a_reset_streak_when_a_placement_clears_nothing', () => {
+      // Given
+      const api = new LinesPositionTestAPI().givenAStreakOf(2);
+
+      // When
+      api.whenAPieceFillsTheGapAndAnotherIsPlayedOnTheLine();
+
+      // Then
+      api.thenThePlacementsResolved([1, 3], [0, 0]);
+    });
+  });
+
   describe('end of the game', () => {
     it('should_finish_in_defeat_when_no_tray_piece_fits', () => {
       // Given

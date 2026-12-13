@@ -1,4 +1,5 @@
 import type { ICoord } from '@domain/engine/geometry/coord';
+import type { LinesEvent } from '@domain/variants/hexa-lines/resolve-lines';
 
 import {
   type AnyLinesPosition,
@@ -28,6 +29,8 @@ interface Outcome {
   readonly survivorsTaken: boolean;
   /** The cells named by each `LineCleared` event, as keys. */
   readonly events: readonly ClearedEvent[];
+  /** The `LinesResolved` event of each applied placement. */
+  readonly resolved: readonly { combo: number; streak: number }[];
   /** What the preview announced, when the gap was previewed first. */
   readonly preview: {
     readonly result: string;
@@ -145,6 +148,16 @@ export class LinesPositionTestAPI {
     return this;
   }
 
+  /** One `LinesResolved` per applied placement, in order, as `[combo, streak]`. */
+  thenThePlacementsResolved(
+    ...resolved: readonly (readonly [number, number])[]
+  ): this {
+    expect(this.played().resolved).toEqual(
+      resolved.map(([combo, streak]) => ({ combo, streak })),
+    );
+    return this;
+  }
+
   thenTheScoreIs(score: number): this {
     expect(this.played().score).toBe(score);
     return this;
@@ -188,15 +201,27 @@ function toClearedEvent<TCoord extends ICoord>(event: {
   };
 }
 
+function clearedEvents<TCoord extends ICoord>(
+  events: readonly LinesEvent<TCoord>[],
+): ClearedEvent[] {
+  return events.flatMap((event) =>
+    event.type === 'LineCleared' ? [toClearedEvent(event)] : [],
+  );
+}
+
 function play<TCoord extends ICoord>(
   { game, cleared, gap, nearEnd, survivors }: LinesPosition<TCoord>,
   how: Play,
 ): Outcome {
   const playAgain = how === 'fill-then-play-again';
   const events: ClearedEvent[] = [];
+  const resolved: { combo: number; streak: number }[] = [];
   game.subscribe((event) => {
     if ('cells' in event && event.type === 'LineCleared') {
       events.push(toClearedEvent(event));
+    }
+    if (event.type === 'LinesResolved') {
+      resolved.push({ combo: event.combo, streak: event.streak });
     }
   });
   const previewed =
@@ -207,7 +232,7 @@ function play<TCoord extends ICoord>(
       : previewed.kind === 'applied'
         ? {
             result: previewed.kind,
-            events: previewed.events.map(toClearedEvent),
+            events: clearedEvents(previewed.events),
             score: previewed.state.score,
           }
         : { result: previewed.reason, events: [], score: 0 };
@@ -232,6 +257,7 @@ function play<TCoord extends ICoord>(
     nearEndTaken: taken(nearEnd),
     survivorsTaken: survivors.every(taken),
     events,
+    resolved,
     preview,
     cleared: cleared.map((cell) => cell.key()),
     score: game.state.score,
