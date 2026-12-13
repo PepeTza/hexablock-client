@@ -1,9 +1,9 @@
-import comboPiano1 from '../../../assets/sounds/combo-piano-1.wav';
-import comboPiano2 from '../../../assets/sounds/combo-piano-2.wav';
-import comboPiano3 from '../../../assets/sounds/combo-piano-3.wav';
-import comboPiano4 from '../../../assets/sounds/combo-piano-4.wav';
-import comboPiano5 from '../../../assets/sounds/combo-piano-5.wav';
-import comboPiano6 from '../../../assets/sounds/combo-piano-6.wav';
+import comboPiano1 from '../../../assets/sounds/combo-piano-1.mp3';
+import comboPiano2 from '../../../assets/sounds/combo-piano-2.mp3';
+import comboPiano3 from '../../../assets/sounds/combo-piano-3.mp3';
+import comboPiano4 from '../../../assets/sounds/combo-piano-4.mp3';
+import comboPiano5 from '../../../assets/sounds/combo-piano-5.mp3';
+import comboPiano6 from '../../../assets/sounds/combo-piano-6.mp3';
 import type { AudioSource } from 'expo-audio';
 
 import type {
@@ -16,20 +16,21 @@ import {
   DEFAULT_MUSIC_VOLUME,
 } from '@domain/settings/audio-settings';
 
-import newRecordSound from '../../../assets/sounds/new-record.wav';
-import sortChipLowSound from '../../../assets/sounds/sort-chip-low.wav';
-import sortChipMidSound from '../../../assets/sounds/sort-chip-mid.wav';
-import sortChipHighSound from '../../../assets/sounds/sort-chip-high.wav';
-import fitPlaceSound from '../../../assets/sounds/bubble-fit.wav';
-import defeatSound from '../../../assets/sounds/defeat.wav';
-import mergePopSound from '../../../assets/sounds/bubble-merge.wav';
-import moveSound from '../../../assets/sounds/bubble-place.wav';
-import musicTrack from '../../../assets/sounds/music.wav';
-import starOneSound from '../../../assets/sounds/star-one.wav';
-import starTwoSound from '../../../assets/sounds/star-two.wav';
-import starThreeSound from '../../../assets/sounds/star-three.wav';
-import victorySound from '../../../assets/sounds/victory.wav';
+import newRecordSound from '../../../assets/sounds/new-record.mp3';
+import sortChipLowSound from '../../../assets/sounds/sort-chip-low.mp3';
+import sortChipMidSound from '../../../assets/sounds/sort-chip-mid.mp3';
+import sortChipHighSound from '../../../assets/sounds/sort-chip-high.mp3';
+import fitPlaceSound from '../../../assets/sounds/bubble-fit.mp3';
+import defeatSound from '../../../assets/sounds/defeat.mp3';
+import mergePopSound from '../../../assets/sounds/bubble-merge.mp3';
+import moveSound from '../../../assets/sounds/bubble-place.mp3';
+import musicTrack from '../../../assets/sounds/music.mp3';
+import starOneSound from '../../../assets/sounds/star-one.mp3';
+import starTwoSound from '../../../assets/sounds/star-two.mp3';
+import starThreeSound from '../../../assets/sounds/star-three.mp3';
+import victorySound from '../../../assets/sounds/victory.mp3';
 
+import { initialCues } from './initial-cues';
 import { createWebEffects } from './web-effects';
 
 /** Minimal player handle used by `ExpoAudioPlayer`, injectable in tests. */
@@ -90,6 +91,7 @@ export class ExpoAudioPlayer implements IAudioPlayer {
   private disposed = false;
   private initPromise: Promise<void> | null = null;
   private readonly webEffects = createWebEffects(EFFECT_SOURCES);
+  private effectFactory: CreateNativeAudioPlayer | null = null;
   private musicPlayer: NativeAudioHandle | null = null;
   private readonly effectPlayers = new Map<AudioEffectCue, NativeAudioHandle>();
 
@@ -150,11 +152,7 @@ export class ExpoAudioPlayer implements IAudioPlayer {
     }
     try {
       this.musicPlayer = createPlayer(musicTrack);
-      if (this.webEffects === null) {
-        for (const [cue, source] of EFFECT_SOURCES) {
-          this.effectPlayers.set(cue, createPlayer(source));
-        }
-      }
+      if (this.webEffects === null) this.effectFactory = createPlayer;
       if (this.disposed) {
         this.releaseHandles();
       }
@@ -165,6 +163,15 @@ export class ExpoAudioPlayer implements IAudioPlayer {
   }
 
   private syncPlayers(): void {
+    // Start playback only after all required native players are ready.
+    if (this.effectsAudible && this.effectFactory) {
+      for (const cue of initialCues) {
+        if (this.effectFor(cue) === undefined) {
+          this.releaseHandles();
+          return;
+        }
+      }
+    }
     if (this.musicPlayer !== null) {
       this.musicPlayer.loop = true;
       const volume = this.settings.musicVolume ?? DEFAULT_MUSIC_VOLUME;
@@ -192,8 +199,23 @@ export class ExpoAudioPlayer implements IAudioPlayer {
     );
   }
 
+  private effectFor(cue: AudioEffectCue): NativeAudioHandle | undefined {
+    const existing = this.effectPlayers.get(cue);
+    if (existing || !this.effectFactory) return existing;
+    const source = EFFECT_SOURCES.get(cue);
+    if (source === undefined) return undefined;
+    try {
+      const player = this.effectFactory(source);
+      this.effectPlayers.set(cue, player);
+      return player;
+    } catch {
+      // Optional cues can fail independently after startup.
+      return undefined;
+    }
+  }
+
   private triggerCue(cue: AudioEffectCue): void {
-    const player = this.effectPlayers.get(cue);
+    const player = this.effectFor(cue);
     if (player === undefined) return;
     void player
       .seekTo(0)
@@ -207,6 +229,7 @@ export class ExpoAudioPlayer implements IAudioPlayer {
   }
 
   private releaseHandles(): void {
+    this.effectFactory = null;
     this.musicPlayer?.remove();
     this.musicPlayer = null;
     for (const player of this.effectPlayers.values()) {

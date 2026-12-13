@@ -2735,3 +2735,33 @@ Assisted with Merge labels, map lifecycle and fallback for unavailable browser s
 - **Tool:** ChatGPT.
 - **Human contribution:** Jesus Obando composed the soundtrack and created the combo effects with ChatGPT assistance. He identified the Freesound recording used for the bubble effects.
 - **AI contribution:** Assisted in reviewing and revising the soundtrack and creating the combo effects. For this documentation update, ChatGPT verified the Freesound credit and licence, checked the bundled filenames against the audio player and summarized the available Android measurements.
+
+### 2026-12-12 — Arcilla performance phase 1 (Codex)
+Codex derived 720 px previews and lossless front frames from the existing WebPs, converted audio to MP3, implemented progressive loading and updated web startup and tests. An initial preload fetched CanvasKit twice in WebKit. Local request tracing caught this and verified the corrected single fetch. WebKit on Windows reported storage errors. Safari and native playback still require device testing.
+
+### 2026-12-12 — Android profiling and optimizations (Codex)
+Codex measured Android frame and memory counters, staged native audio effects, combined level map drawing and bounded the Sort canvas. Expo Go initialized seven players instead of nineteen. Lower graphics memory did not establish fewer late frames. Tested on Android 16 and local Chromium/WebKit. The installed APK predates these follow-up changes.
+
+### 2026-12-12 — Sort drag profiling (Codex)
+Codex used a fixed seed in temporary Expo Go builds to compare identical stacks, grouped disjoint board recesses and added an ordering regression test. The earlier APK spike was not reproduced in Expo Go. Placement timing remained mixed.
+
+### 2026-12-12 — Sort flights and Lines clears (Codex)
+Codex grouped each Sort transfer on a bounded Skia canvas and moved Lines clear effects into the board canvas. Tests cover tower offsets, arc bounds and the shared clear delay observed in the original build. In local Chromium with seed 320, extra canvases fell from three to one for Sort and five to zero for Lines. Median P95 frame intervals did not improve in three DPR 2 trials. On an Infinix X6855, five matched Expo Go trials per version showed median P95 values of 28 to 22 ms for Lines and 22 to 21 ms for Sort. Video review prompted starting the Lines clock after board commit to preserve the initial growth. Release APK and Safari remain unverified.
+
+### 2026-12-13 — Board geometry and Sort pause (Codex)
+Codex added geometry and map comparison tests, reused board geometry across all four games and separated the Sort highlight. A Chromium pause test exposed late sounds during cascades. An Android Expo Go run exposed a missing initial board, prompting a redraw after the opening transition. Matched median P95 stayed at 22 ms in Sort and 23 ms in Lines. The 100-cycle test used the previous release. New release and real Safari verification remain pending.
+
+### 2026-12-13 — Polygon construction (Codex)
+Codex added an inset equivalence test and reduced transient geometry allocations. In ten matched warm Sort openings per version on an Infinix X6855 in Expo Go, median layer preparation fell from 3.13 to 2.28 ms. Median frame P95 went from 42 to 43 ms. No improvement in overall opening smoothness was established.
+
+### 2026-12-13 — Game startup (Codex)
+Codex profiled Sort startup in Expo Go. Earlier view measurement and vector picture batching increased frame P95 in separate trials and were discarded. The four games now keep the header outside the board subtree. A Chromium mutation observer counted one title image instead of two per game. Restoring the original layout hierarchy removed an Android board offset. Ten warm Sort entries per version on the Infinix X6855 in Expo Go showed median React board mount times of 109.8 to 97.3 ms, frame P95 of 41 to 37 ms and 10/662 to 11/658 janky frames. This does not establish a release performance gain.
+
+### 2026-12-13 — Level map focus changes (Codex)
+Codex stabilized navigation callbacks and memoized the level map while keeping progress checks on focus. Instrumented Expo Go builds on the Infinix X6855 showed 24 to 0 repeated map renders over 12 unchanged Sort round trips. Median return P95 went from 36 to 33 ms and P99 from 43 to 44 ms. Release performance remains unverified.
+
+### 2026-12-13 — Level entry and temporary path builders (Codex)
+Codex separated static backdrop rendering from animated color calculations, reused a builder across consecutive color runs and disposed temporary builders after detaching paths. Added a regression case for ordered layers. All 1,085 app tests passed. Android performance measurements require a release build.
+
+### 2026-12-13 — Arcilla integration (Codex)
+Codex reconciled 4c701b9 with a984371, retaining current motion controls, result handling, board radius settings and test builders. Updated audio startup cleanup for deferred effects. The integrated web build passed four game interactions in Chromium and WebKit. WebKit logged context losses. Real Safari remains unverified.

@@ -7,6 +7,7 @@ import {
   vec,
   interpolateColors,
 } from '@shopify/react-native-skia';
+import { type ComponentProps, memo } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
@@ -24,13 +25,12 @@ interface ArcillaBackdropProps {
  * Full-bleed Arcilla gradient + warm radial center glow drawn in Skia behind a
  * screen without modifying layout metrics or requiring extra native packages.
  */
-export function ArcillaBackdrop({
+export const ArcillaBackdrop = memo(function ArcillaBackdrop({
   gameId,
   surface = 'game',
   previousGameId,
   transition,
 }: ArcillaBackdropProps) {
-  const { width, height } = useWindowDimensions();
   const theme = arcillaVariantTheme(gameId);
   const [topColor, glowColor, bottomColor] =
     surface === 'loading'
@@ -46,13 +46,49 @@ export function ArcillaBackdrop({
             theme.menuBackgroundBottom,
           ]
         : [theme.backgroundTop, theme.backgroundGlow, theme.backgroundBottom];
+  if (transition === undefined) {
+    return (
+      <BackdropCanvas
+        surface={surface}
+        topColor={topColor}
+        gradient={[topColor, bottomColor]}
+        glow={[glowColor, `${topColor}00`]}
+      />
+    );
+  }
+  return (
+    <TransitionBackdrop
+      surface={surface}
+      topColor={topColor}
+      glowColor={glowColor}
+      bottomColor={bottomColor}
+      previousGameId={previousGameId}
+      transition={transition}
+    />
+  );
+});
+
+function TransitionBackdrop({
+  surface,
+  topColor,
+  glowColor,
+  bottomColor,
+  previousGameId,
+  transition,
+}: {
+  readonly surface: ArcillaBackdropProps['surface'];
+  readonly topColor: string;
+  readonly glowColor: string;
+  readonly bottomColor: string;
+  readonly previousGameId: string | undefined;
+  readonly transition: SharedValue<number>;
+}) {
   const previous =
     previousGameId === undefined ? null : arcillaVariantTheme(previousGameId);
   const fromTop = previous?.menuBackgroundTop ?? topColor;
   const fromGlow = previous?.menuBackgroundGlow ?? glowColor;
   const fromBottom = previous?.menuBackgroundBottom ?? bottomColor;
   const gradient = useDerivedValue(() => {
-    if (transition === undefined) return [topColor, bottomColor];
     const amount = transition.value;
     return [
       interpolateColors(amount, [0, 1], [fromTop, topColor]),
@@ -60,13 +96,34 @@ export function ArcillaBackdrop({
     ];
   });
   const glow = useDerivedValue(() => {
-    if (transition === undefined) return [glowColor, `${topColor}00`];
     const amount = transition.value;
     return [
       interpolateColors(amount, [0, 1], [fromGlow, glowColor]),
       interpolateColors(amount, [0, 1], [`${fromTop}00`, `${topColor}00`]),
     ];
   });
+  return (
+    <BackdropCanvas
+      surface={surface}
+      topColor={topColor}
+      gradient={previous === null ? [topColor, bottomColor] : gradient}
+      glow={previous === null ? [glowColor, `${topColor}00`] : glow}
+    />
+  );
+}
+
+function BackdropCanvas({
+  surface,
+  topColor,
+  gradient,
+  glow,
+}: {
+  readonly surface: ArcillaBackdropProps['surface'];
+  readonly topColor: string;
+  readonly gradient: ComponentProps<typeof LinearGradient>['colors'];
+  readonly glow: ComponentProps<typeof RadialGradient>['colors'];
+}) {
+  const { width, height } = useWindowDimensions();
   const safeWidth = Math.max(1, width);
   const safeHeight = Math.max(1, height);
   const centerX = safeWidth / 2;
@@ -89,14 +146,14 @@ export function ArcillaBackdrop({
           <LinearGradient
             start={vec(0, 0)}
             end={vec(0, safeHeight)}
-            colors={previous === null ? [topColor, bottomColor] : gradient}
+            colors={gradient}
           />
         </Rect>
         <Circle cx={centerX} cy={centerY} r={glowRadius}>
           <RadialGradient
             c={vec(centerX, centerY)}
             r={glowRadius}
-            colors={previous === null ? [glowColor, `${topColor}00`] : glow}
+            colors={glow}
           />
         </Circle>
       </Canvas>

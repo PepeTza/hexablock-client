@@ -8,7 +8,7 @@ import {
   arcillaTileAt,
 } from '../theme/arcilla-theme';
 import { BOARD_COLORS } from '../theme/board-colors';
-import { SkiaPolygonCanvas, type SkiaPolygonCell } from './SkiaPolygonCanvas';
+import { type SkiaPolygonCell, scalePolygon } from './SkiaPolygonCanvas';
 
 /** Scale 1 draws the visible base size; chip scales are relative to it. */
 export type StackCornersAt = (
@@ -111,6 +111,16 @@ export interface SortPlayAreaPolygons {
   readonly floatingCells: readonly SkiaPolygonCell[];
 }
 
+/** The centred board only needs the visible side margins plus room for feedback motion. */
+export function sortCanvasOffset(
+  windowWidth: number,
+  playWidth: number,
+  bleed: number,
+): BoardPoint {
+  const visibleMargin = Math.max(0, (windowWidth - playWidth) / 2);
+  return { x: Math.min(bleed, Math.ceil(visibleMargin) + 12), y: bleed };
+}
+
 /**
  * Composes every polygon for Hexa Sort's board and tray in painter's
  * order: all board cell bases first, then board stacks (in caller order),
@@ -126,6 +136,7 @@ export function buildSortPlayAreaPolygons({
   draggingTray,
   cornersAt,
   offset = { x: 0, y: 0 },
+  trayScale = 1,
 }: {
   readonly boardCells: readonly SortPlayAreaCell[];
   readonly trayCenter: BoardPoint;
@@ -134,6 +145,7 @@ export function buildSortPlayAreaPolygons({
   readonly draggingTray: boolean;
   readonly cornersAt: StackCornersAt;
   readonly offset?: BoardPoint;
+  readonly trayScale?: number;
 }): SortPlayAreaPolygons {
   const shift = (point: BoardPoint): BoardPoint => ({
     x: point.x + offset.x,
@@ -158,8 +170,17 @@ export function buildSortPlayAreaPolygons({
     trayChips,
     cornersAt,
   );
-  if (!draggingTray) {
+  if (!draggingTray && trayScale === 1) {
     cells.push(...trayStackCells);
+  } else if (!draggingTray) {
+    cells.push(
+      ...trayStackCells.map((cell) => ({
+        ...cell,
+        corners: scalePolygon(cell.corners, trayScale, shiftedTrayCenter),
+        sideDepth:
+          cell.sideDepth === undefined ? undefined : cell.sideDepth * trayScale,
+      })),
+    );
   }
   return {
     cells,
@@ -217,48 +238,6 @@ export function StackCountLabel({
           {count}
         </Text>
       </View>
-    </View>
-  );
-}
-
-/**
- * Chips drawn as a Skia tower of tiles around `point` (used when chips
- * fly between stacks during a cascade, `#229`, `#249`).
- */
-export function ChipStack({
-  point,
-  size,
-  chips,
-  cornersAt,
-  showCount = true,
-  width = point.x * 2,
-  height = point.y + size,
-}: {
-  readonly point: BoardPoint;
-  readonly size: number;
-  readonly chips: readonly number[];
-  readonly cornersAt: StackCornersAt;
-  readonly showCount?: boolean;
-  readonly width?: number;
-  readonly height?: number;
-}) {
-  const top = chipTowerTopY(point.y, chips.length, size);
-  return (
-    <View style={{ width, height }} pointerEvents="none">
-      <SkiaPolygonCanvas
-        width={width}
-        height={height}
-        cells={chipStackPolygons(point, size, chips, cornersAt)}
-        preserveOrder
-      />
-      {showCount && chips.length > 0 && (
-        <StackCountLabel
-          left={point.x - size}
-          top={top - size}
-          size={size}
-          count={chips.length}
-        />
-      )}
     </View>
   );
 }

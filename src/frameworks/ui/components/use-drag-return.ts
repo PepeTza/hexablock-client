@@ -8,6 +8,7 @@ export function useDragReturn(
   x: SharedValue<number>,
   y: SharedValue<number>,
   reduced: boolean,
+  pickup?: SharedValue<number>,
 ) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -30,6 +31,7 @@ export function useDragReturn(
       return;
     }
     const timing = { duration: RETURN_MS, easing: Easing.out(Easing.cubic) };
+    if (pickup) pickup.value = withTiming(0, timing);
     x.value = withTiming(origin.x, timing);
     y.value = withTiming(origin.y, timing);
     timer.current = setTimeout(() => {

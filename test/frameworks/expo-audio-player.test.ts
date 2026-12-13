@@ -1,6 +1,12 @@
 import { ExpoAudioPlayerTestAPI } from '@test/builders/native-audio/expo-audio-player-test-api';
 
 describe('ExpoAudioPlayer', () => {
+  it('should_reuse_a_deferred_player_at_the_selected_volume', async () => {
+    const api = new ExpoAudioPlayerTestAPI().givenTheVolumes(50, 25);
+    await api.whenVictoryPlaysTwice();
+    api.thenVictoryReusesOneDeferredPlayer().thenEveryPlayerWasReleased();
+  });
+
   it('should_loop_and_play_the_music_when_music_is_enabled', async () => {
     // Given
     const api = new ExpoAudioPlayerTestAPI().givenTheDefaultSettings();

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, shrink-to-fit=no"
+    />
+    <title>%WEB_TITLE%</title>
+    <link
+      id="skia-wasm"
+      href="/canvaskit.wasm"
+      as="fetch"
+      type="application/wasm"
+      crossorigin="anonymous"
+    />
+    <script>
+      // WebKit fetches this large WASM twice with a preload. Let Skia make
+      // the only request there, including in other browsers on iOS.
+      const ua = navigator.userAgent;
+      if (!ua.includes('AppleWebKit') || ua.includes('Chrome/')) {
+        document.getElementById('skia-wasm').rel = 'preload';
+      }
+    </script>
+    <style>
+      html,
+      body,
+      #root {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        overflow: hidden;
+        background: #fdebd1;
+      }
+      #root {
+        display: flex;
+        flex: 1;
+      }
+      #boot {
+        flex: 1;
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        padding: 24px;
+        text-align: center;
+        color: #4a261f;
+        background: radial-gradient(circle, #ffdaa0, #edae75);
+        font:
+          600 16px system-ui,
+          sans-serif;
+      }
+      #boot strong {
+        font-size: 2rem;
+      }
+      #retry {
+        padding: 12px 20px;
+        border: 2px solid #8e5036;
+        border-radius: 16px;
+        background: #fff3d6;
+        color: inherit;
+        font: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <main id="boot">
+        <strong>HexaHUB</strong>
+        <p id="status" role="status"></p>
+        <button type="button" id="retry" hidden></button>
+        <noscript
+          >Enable JavaScript to play. Activa JavaScript para jugar.</noscript
+        >
+      </main>
+    </div>
+    <script>
+      (() => {
+        const spanish = navigator.language.startsWith('es');
+        const boot = document.getElementById('boot');
+        const status = document.getElementById('status');
+        const retry = document.getElementById('retry');
+        boot.lang = spanish ? 'es' : 'en';
+        status.textContent = spanish ? 'Cargando el juego…' : 'Loading game…';
+        retry.textContent = spanish ? 'Reintentar' : 'Retry';
+        // Skia retains a rejected initialization promise until a fresh page load.
+        retry.onclick = () => location.reload();
+        const slow = setTimeout(() => {
+          if (boot.isConnected) retry.hidden = false;
+        }, 15000);
+        window.addEventListener(
+          'boot-error',
+          () => {
+            clearTimeout(slow);
+            status.textContent = spanish
+              ? 'No se pudo cargar el juego.'
+              : 'Could not load the game.';
+            retry.hidden = false;
+          },
+          { once: true },
+        );
+      })();
+    </script>
+  </body>
+</html>

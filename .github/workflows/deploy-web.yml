@@ -58,6 +58,8 @@ jobs:
           test -f dist/index.html
           test -f dist/canvaskit.wasm
           find dist/assets -name 'wa-sqlite*.wasm' | grep -q .
+      - name: Version CanvasKit and its preload URL
+        run: bash .github/scripts/version-canvaskit.sh
       # Files under _expo/ and assets/ carry a content hash in their name, so
       # browsers may keep them for a year. Browsers only compile WebAssembly
       # served as application/wasm, so .wasm files get that type explicitly.
@@ -80,8 +82,6 @@ jobs:
             --cache-control no-cache
           aws s3 cp dist/metadata.json "s3://$WEB_BUCKET/metadata.json" \
             --cache-control no-cache
-          aws s3 cp dist/canvaskit.wasm "s3://$WEB_BUCKET/canvaskit.wasm" \
-            --content-type application/wasm --cache-control no-cache
       # CloudFront keeps its own copies; drop them so players get this build.
       - name: Clear the CloudFront cache
         run: |
