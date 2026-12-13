@@ -29,6 +29,8 @@ export class InMemoryProgressServer implements IProgressApi {
   private received = 0;
   private inFlight = 0;
   private mostAtOnce = 0;
+  private answeredPushes = 0;
+  private readonly waiters: { count: number; resolve: () => void }[] = [];
 
   constructor(private readonly accountToken: string) {}
 
@@ -61,6 +63,19 @@ export class InMemoryProgressServer implements IProgressApi {
     progress: PlayerProgress,
     accessToken: string,
   ): Promise<ProgressPushResult> {
+    const result = await this.receive(progress, accessToken);
+    this.answeredPushes += 1;
+    for (const waiter of this.waiters.splice(0)) {
+      if (this.answeredPushes >= waiter.count) waiter.resolve();
+      else this.waiters.push(waiter);
+    }
+    return result;
+  }
+
+  private async receive(
+    progress: PlayerProgress,
+    accessToken: string,
+  ): Promise<ProgressPushResult> {
     this.received += 1;
     this.inFlight += 1;
     this.mostAtOnce = Math.max(this.mostAtOnce, this.inFlight);
@@ -85,6 +100,12 @@ export class InMemoryProgressServer implements IProgressApi {
       status: 'ok',
       progress: [...this.account.values()],
     });
+  }
+
+  /** Resolves once the server answered `count` pushes, without timers. */
+  untilPushesAnswered(count: number): Promise<void> {
+    if (this.answeredPushes >= count) return Promise.resolve();
+    return new Promise((resolve) => this.waiters.push({ count, resolve }));
   }
 
   /** The account's progress of `gameId` on the server, or `null`. */

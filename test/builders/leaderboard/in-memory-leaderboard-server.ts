@@ -14,7 +14,8 @@ export type LeaderboardServerMood = 'answers' | 'offline' | 'rejects-token';
  * `not-found`.
  */
 export class InMemoryLeaderboardServer implements ILeaderboardApi {
-  private readonly tables: LeaderboardTable[] = [];
+  private readonly tables: { token: string; table: LeaderboardTable }[] = [];
+  private received = 0;
 
   constructor(
     private readonly accountToken: string,
@@ -22,22 +23,43 @@ export class InMemoryLeaderboardServer implements ILeaderboardApi {
   ) {}
 
   holding(table: LeaderboardTable): void {
-    this.tables.push(table);
+    this.holdingFor(this.accountToken, table);
+  }
+
+  /** A table the account that logs in with `accessToken` is shown. */
+  holdingFor(accessToken: string, table: LeaderboardTable): void {
+    this.tables.push({ token: accessToken, table });
+  }
+
+  /** How many requests reached the server, answered or not. */
+  requestsReceived(): number {
+    return this.received;
   }
 
   fetch(
     query: LeaderboardQuery,
     accessToken: string,
   ): Promise<LeaderboardFetchResult> {
+    this.received += 1;
     if (this.mood === 'offline')
       return Promise.resolve({ status: 'unavailable' });
-    if (this.mood === 'rejects-token' || accessToken !== this.accountToken)
+    if (this.mood === 'rejects-token' || !this.knows(accessToken))
       return Promise.resolve({ status: 'unauthorized' });
     const table = this.tables.find(
-      (each) => each.gameId === query.gameId && each.levelId === query.levelId,
-    );
+      (each) =>
+        each.token === accessToken &&
+        each.table.gameId === query.gameId &&
+        each.table.levelId === query.levelId,
+    )?.table;
     return Promise.resolve(
       table === undefined ? { status: 'not-found' } : { status: 'ok', table },
+    );
+  }
+
+  private knows(accessToken: string): boolean {
+    return (
+      accessToken === this.accountToken ||
+      this.tables.some(({ token }) => token === accessToken)
     );
   }
 }

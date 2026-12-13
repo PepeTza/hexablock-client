@@ -1,4 +1,5 @@
 import type { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines-game-presenter';
+import type { MergeGamePresenter } from '@adapters/presentation/hexa-merge/merge-game-presenter';
 import type { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-presenter';
 import type { SortGamePresenter } from '@adapters/presentation/hexa-sort/sort-game-presenter';
 import type { LevelDefinition } from '@domain/content/level-definition';
@@ -8,6 +9,7 @@ import {
   type AppServiceDependencies,
   startFitWith,
   startLinesWith,
+  startMergeWith,
   startSortWith,
 } from '@frameworks/composition-root';
 import { FIT_FACTORY } from '@frameworks/fit-levels';
@@ -33,6 +35,9 @@ import { type WiredApp, WiredAppMother } from './wired-app-mother';
 
 /** The seed of every Hexa Lines game the app tests play. */
 const LINES_SEED = 7;
+
+/** The seed of every Hexa Merge game the app tests play. */
+export const MERGE_SEED = 7;
 
 /** The seed of every Hexa Sort level the app tests start. */
 const SORT_SEED = 7;
@@ -89,6 +94,14 @@ export abstract class AppTestAPI {
     return this.wired;
   }
 
+  /** The app with no server fake: it talks to the servers its own configuration gives it. */
+  protected wireWithoutServers(): WiredApp {
+    this.wired = this.whileTheClockIsFrozen(() =>
+      WiredAppMother.anApp(this.phoneDependencies()),
+    );
+    return this.wired;
+  }
+
   /** The app with only `levels` bundled for Hexa Fit. */
   protected wireWithFitLevels(
     levels: readonly LevelDefinition[],
@@ -121,6 +134,15 @@ export abstract class AppTestAPI {
       wiring.audioPlayer,
       wiring.onListenerError,
     )(LINES_SEED);
+  }
+
+  /** A Hexa Merge game, started as the app starts it, on `boardRadius` or the default board. */
+  protected startMergeGame(boardRadius?: number): MergeGamePresenter<HexCoord> {
+    const { wiring } = this.theApp();
+    return startMergeWith(wiring.finishGame, wiring.onListenerError)(
+      MERGE_SEED,
+      boardRadius,
+    );
   }
 
   /** A Hexa Sort level, started as the app starts it. */
@@ -200,9 +222,7 @@ export abstract class AppTestAPI {
 
   private dependencies(extra: AppServiceDependencies): AppServiceDependencies {
     return {
-      database: this.database,
-      logger: this.logger,
-      audioPlayer: this.audioPlayer,
+      ...this.phoneDependencies(),
       levelApi: new ScriptedLevelCatalogApi([], false),
       seedConfigApi: new ScriptedSeedConfigApi([], false),
       progressApi: offlineProgressServer(),
@@ -215,12 +235,21 @@ export abstract class AppTestAPI {
         { status: 'unavailable' },
         { status: 'unavailable' },
       ),
+      ...extra,
+    };
+  }
+
+  /** What belongs to the phone, not to the servers. */
+  private phoneDependencies(): AppServiceDependencies {
+    return {
+      database: this.database,
+      logger: this.logger,
+      audioPlayer: this.audioPlayer,
       authSessions: new InMemoryAuthSessionStore(null),
       ids: new SequentialIdGenerator(),
       delay: new RecordingDelay(),
       deviceLanguage: new FixedDeviceLanguage(['en-US']),
       appActivity: new FakeAppActivity(),
-      ...extra,
     };
   }
 
