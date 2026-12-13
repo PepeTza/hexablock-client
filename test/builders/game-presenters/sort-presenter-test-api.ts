@@ -228,7 +228,7 @@ export class SortPresenterTestAPI extends TranslatingPresenterTestAPI<
       LEVEL_ID,
       this.overrides.goalTarget ?? UNREACHABLE_GOALS,
       this.finishGame,
-      { apply: this.applyMove() },
+      { apply: this.applyMove(), pause: this.pauseGame() },
       this.clock,
       this.texts,
     );

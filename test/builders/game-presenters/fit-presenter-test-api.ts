@@ -161,6 +161,7 @@ export class FitPresenterTestAPI extends TranslatingPresenterTestAPI<
         apply: this.applyMove(),
         undo: this.undoMove(),
         redo: this.redoMove(),
+        pause: this.pauseGame(),
       },
       this.clock,
       this.texts,

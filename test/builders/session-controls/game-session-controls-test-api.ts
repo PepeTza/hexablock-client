@@ -1,9 +1,16 @@
 import type { Either } from '@application/common/either';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import { GameSessionControls } from '@adapters/presentation/game-session/game-session-controls';
+import {
+  type PauseGameInput,
+  type PauseGameOutput,
+  PauseGameUseCase,
+} from '@application/use-cases/pause-game';
+import type { CommandService } from '@application/use-cases/use-case';
 import { type FinishReason, quitReason } from '@domain/progress/progress-model';
 
 import { RecordingFinishGame } from '../fakes/recording-finish-game';
+import { ScriptedCommandService } from '../fakes/scripted-command-service';
 import {
   cell,
   GameSessionMother,
@@ -29,6 +36,7 @@ export class GameSessionControlsTestAPI {
   private radius = 1;
   private move: MoveState = 'none';
   private paused = false;
+  private pauseFails = false;
   private readonly finishGame = new RecordingFinishGame();
   private quitting: Either<Error, FinishGameOutput> | null | undefined;
   private told: readonly boolean[] | undefined;
@@ -52,6 +60,18 @@ export class GameSessionControlsTestAPI {
 
   givenTheGameIsPaused(): this {
     this.paused = true;
+    return this;
+  }
+
+  /** The pause command fails unexpectedly (already logged by its aspect). */
+  givenThePauseCommandFailsUnexpectedly(): this {
+    this.pauseFails = true;
+    return this;
+  }
+
+  /** The player pauses from the menu. */
+  whenThePlayerPauses(): this {
+    this.started().controls.pause();
     return this;
   }
 
@@ -106,27 +126,60 @@ export class GameSessionControlsTestAPI {
     return this;
   }
 
+  thenTheGameIsPlaying(): this {
+    expect(this.started().session.status).toBe('playing');
+    return this;
+  }
+
   /** What the menu read each time it was told, in order. */
   thenTheMenuWasTold(...values: boolean[]): this {
     expect(this.told).toEqual(values);
     return this;
   }
 
+  private pauseCommand(): CommandService<PauseGameInput, PauseGameOutput> {
+    return this.pauseFails
+      ? new ScriptedCommandService({
+          kind: 'fails',
+          error: new Error('unexpected'),
+        })
+      : new PauseGameUseCase();
+  }
+
+  private current:
+    | {
+        readonly session: NumberGame;
+        readonly controls: GameSessionControls;
+      }
+    | undefined;
+
   private started(): {
     readonly session: NumberGame;
     readonly controls: GameSessionControls;
   } {
+    this.current ??= this.start();
+    return this.current;
+  }
+
+  private start(): {
+    readonly session: NumberGame;
+    readonly controls: GameSessionControls;
+  } {
     const session = GameSessionMother.aNumberGame({ radius: this.radius });
-    const controls = new GameSessionControls(session, () =>
-      this.finishGame.execute({
-        gameId: 'number-game',
-        levelId: null,
-        reason: quitReason(session),
-        score: session.state.score,
-        moveCount: session.state.moveCount,
-        durationMs: 0,
-        seed: session.seed,
-      }),
+    const controls = new GameSessionControls(
+      session,
+      'number-game',
+      this.pauseCommand(),
+      () =>
+        this.finishGame.execute({
+          gameId: 'number-game',
+          levelId: null,
+          reason: quitReason(session),
+          score: session.state.score,
+          moveCount: session.state.moveCount,
+          durationMs: 0,
+          seed: session.seed,
+        }),
     );
     if (this.move !== 'none') {
       session.applyMove({ cell: cell(0, 0), value: MOVE_VALUE });

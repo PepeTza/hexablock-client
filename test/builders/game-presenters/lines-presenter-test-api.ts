@@ -197,7 +197,7 @@ export class LinesPresenterTestAPI extends GamePresenterTestAPI<LinesScreen> {
     const presenter = new LinesGamePresenter(
       game,
       this.finishGame,
-      { apply: this.applyMove() },
+      { apply: this.applyMove(), pause: this.pauseGame() },
       this.clock,
     );
     let delivered = 0;

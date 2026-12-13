@@ -8,6 +8,10 @@ import type {
   ApplyMoveOutput,
 } from '@application/use-cases/apply-move';
 import type {
+  PauseGameInput,
+  PauseGameOutput,
+} from '@application/use-cases/pause-game';
+import type {
   UndoMoveInput,
   UndoMoveOutput,
 } from '@application/use-cases/undo-move';
@@ -78,8 +82,9 @@ export interface MergeGameViewModel<TCoord extends ICoord> {
   readonly seed: number | null;
 }
 
-/** The move commands the Merge presenter drives its game through (CU-02, CU-04). */
-export interface MergeGameMoves {
+/** The commands the Merge presenter drives its game through (CU-02, CU-04). */
+export interface MergeGameCommands {
+  readonly pause: CommandService<PauseGameInput, PauseGameOutput>;
   readonly apply: CommandService<
     ApplyMoveInput<SlideMove, MergeState, MergeRejectionReason>,
     ApplyMoveOutput<MergeState, MergeRejectionReason>
@@ -100,7 +105,7 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
   constructor(
     private readonly game: MergeGameSession<TCoord>,
     finishGame: AsyncCommandService<FinishGameCommand, FinishGameOutput>,
-    private readonly moves: MergeGameMoves,
+    private readonly commands: MergeGameCommands,
     clock: IClock,
     private readonly comboRules: MergeComboRules = DEFAULT_MERGE_RULES.combo,
   ) {
@@ -112,8 +117,11 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
         this.mergedValues.push(event.tile.value);
       }
     });
-    this.controls = new GameSessionControls(game, () =>
-      this.finish(this.summary(quitReason(game))),
+    this.controls = new GameSessionControls(
+      game,
+      'hexa-merge',
+      commands.pause,
+      () => this.finish(this.summary(quitReason(game))),
     );
   }
 
@@ -150,7 +158,7 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
   slide(direction: Direction): boolean {
     this.mergedCells = [];
     this.mergedValues = [];
-    const applied = this.moves.apply
+    const applied = this.commands.apply
       .execute({
         gameId: 'hexa-merge',
         engine: this.game,
@@ -186,7 +194,7 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
   }
 
   undo(): boolean {
-    const undone = this.moves.undo
+    const undone = this.commands.undo
       .execute({ gameId: 'hexa-merge', engine: this.game })
       .fold(
         () => false,

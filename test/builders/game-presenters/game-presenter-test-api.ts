@@ -5,6 +5,11 @@ import type {
   ApplyMoveOutput,
 } from '@application/use-cases/apply-move';
 import { ApplyMoveUseCase } from '@application/use-cases/apply-move';
+import {
+  type PauseGameInput,
+  type PauseGameOutput,
+  PauseGameUseCase,
+} from '@application/use-cases/pause-game';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type {
   RedoMoveInput,
@@ -231,6 +236,11 @@ export abstract class GamePresenterTestAPI<
     return this.movesFail
       ? new ScriptedCommandService({ kind: 'fails', error: unexpected() })
       : new RedoMoveUseCase<TState>();
+  }
+
+  /** The pause command the presenter gets: the real use case. */
+  protected pauseGame(): CommandService<PauseGameInput, PauseGameOutput> {
+    return new PauseGameUseCase();
   }
 
   /** Builds the game and its presenter from what the `given` recorded. */

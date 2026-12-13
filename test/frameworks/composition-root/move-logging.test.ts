@@ -75,4 +75,26 @@ describe('the wired move use cases', () => {
     // Then
     api.thenTheLogHasNothingFor('UndoMove');
   });
+
+  it.each<
+    readonly [
+      string,
+      'whenALinesGameIsPausedAndResumed' | 'whenASortGameIsPausedAndResumed',
+      GameId,
+    ]
+  >([
+    ['Hexa Lines', 'whenALinesGameIsPausedAndResumed', 'hexa-lines'],
+    ['Hexa Sort', 'whenASortGameIsPausedAndResumed', 'hexa-sort'],
+  ])(
+    'should_log_PauseGame_with_the_game_and_the_action_when_the_pause_menu_pauses_and_resumes_%s',
+    (_variant, act, gameId) => {
+      // Given a new app
+
+      // When
+      api[act]();
+
+      // Then
+      api.thenTheLogShowsTheActions('PauseGame', gameId, 'pause', 'resume');
+    },
+  );
 });

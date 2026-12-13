@@ -63,4 +63,15 @@ describe('GameSessionControls', () => {
     // Then: nothing left to pause.
     api.thenTheMenuWasTold(true);
   });
+
+  it('should_keep_the_game_playing_when_the_pause_command_fails_unexpectedly', () => {
+    // Given
+    api.givenThePauseCommandFailsUnexpectedly();
+
+    // When
+    api.whenThePlayerPauses();
+
+    // Then
+    api.thenTheGameIsPlaying();
+  });
 });

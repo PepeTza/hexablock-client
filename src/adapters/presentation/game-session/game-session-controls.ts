@@ -1,31 +1,36 @@
 import type { Either } from '@application/common/either';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
-import type { IPausableGame } from '@application/use-cases/pause-on-background';
+import type {
+  IPausableSession,
+  PauseGameInput,
+  PauseGameOutput,
+} from '@application/use-cases/pause-game';
+import type { CommandService } from '@application/use-cases/use-case';
 import {
   type ObservableSession,
   PAUSE_CHANGE_EVENTS,
 } from '@domain/engine/game/play-clock';
-import type { GameStatus } from '@domain/engine/game/session-states';
+import type { GameId } from '@domain/progress/player-progress';
 
 /** What the pause menu needs from a running game session (D-22). */
-export interface PausableSession extends ObservableSession, IPausableGame {
-  readonly status: GameStatus;
-  resume(): void;
-}
+export interface PausableSession extends ObservableSession, IPausableSession {}
 
 /**
  * The pause menu's actions, the same for every variant (CU-06). Each game
  * presenter owns one (composition, not inheritance) and gives it the way to
  * end its game as a quit, so the menu needs no `if` per variant.
  *
- * Pausing and resuming go to the session, whose states decide what is
- * allowed (`PausedState`, D-22). Quitting is allowed only from pause and
+ * Pausing and resuming run the PauseGame use case on the session, whose
+ * states decide what is allowed (`PausedState`, D-22); if the command fails
+ * unexpectedly (already logged) nothing changes. Quitting is allowed only from pause and
  * runs CU-07 with the reason `quit` (CU-06 A5): in Lines and Merge a better
  * score is saved as the record; in Fit and Sort nothing changes (CU-07 A1).
  */
 export class GameSessionControls {
   constructor(
     private readonly session: PausableSession,
+    private readonly gameId: GameId,
+    private readonly pauseGame: CommandService<PauseGameInput, PauseGameOutput>,
     private readonly finishAsQuit: () => Promise<
       Either<Error, FinishGameOutput>
     >,
@@ -41,11 +46,19 @@ export class GameSessionControls {
   }
 
   pause(): void {
-    this.session.pause();
+    this.pauseGame.execute({
+      gameId: this.gameId,
+      engine: this.session,
+      action: 'pause',
+    });
   }
 
   resume(): void {
-    this.session.resume();
+    this.pauseGame.execute({
+      gameId: this.gameId,
+      engine: this.session,
+      action: 'resume',
+    });
   }
 
   /** Ends the game as quit (CU-07); `null`, and nothing happens, unless paused. */
