@@ -27,8 +27,8 @@ Every test is built from three levels, each with one responsibility:
 | [`account/`](./account/) | `LoginTestAPI`, `RegisterUserTestAPI`, `LogoutTestAPI` (fake `RecordingAuthServer`; logout runs the real score submission and progress sync against the server fakes) | `AuthSessionMother` from `auth-session/`, `PendingScoreMother` from `score-submission/`, `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/login.test.ts`, `register-user.test.ts`, `logout.test.ts`, `app-presenters/` (`RecordingAuthServer`) |
 | [`api-contract/`](./api-contract/) | `ApiContractTestAPI` and its factory `anApiContract()` (run the real HTTP adapters against Pact's mock server; one `PactV3` for the whole run, so the five interactions land in one contract file) | `ApiContractMother` (the example values of the contract; the backend's provider states build the data they need, so a change here needs the twin backend PR) | `test/pact/hexablock-api.pact.ts` (not `npm test`: `jest.pact.config.js`, `npm run test:pact`) |
 | [`app-presenters/`](./app-presenters/) | `AccountPresenterTestAPI`, `LeaderboardPresenterTestAPI`, `SettingsPresenterTestAPI`, `MainMenuPresenterTestAPI` (on the real use cases with their fakes; `aFailingUseCase` in `failing-use-case.ts` breaks one by returning an error or throwing, `ChangingLanguageMidRequest` switches the language while a request runs, and `RecordedMenu` keeps the menu entries a `given` records until the `when` builds them) and `MenuCarouselTestAPI` (carousel helpers that only the menu view calls) | `MenuEntryMother`, `AuthSessionMother` from `auth-session/`, `LeaderboardTableMother` from `leaderboard/`, `PendingScoreMother` from `score-submission/`, `PlayerProgressMother` from `player-progress/` | `test/adapters/presentation/{account,leaderboard,settings,main-menu}/*.test.ts` |
-| [`app-wiring/`](./app-wiring/) | `AppTestAPI` (base: the app on a real SQLite database in memory, an offline fake for every server, the recording logger and audio player, and `Date` frozen at `NOW` only while the app is created) and `AppLevelsTestAPI`, `AppLevelProgressTestAPI`, `AppSeedsTestAPI`, `AppVariantsTestAPI`, `AppLanguageTestAPI`, `AppAudioTestAPI` | `WiredAppMother` (the app, the app with its own Hexa Fit levels, and a level-based test variant), `SortLevelMother` and `FitLevelMother` from their folders, `LevelDataMother` from `level-builder/`, `SeedVariantMother` from `seed-settings/` | `test/frameworks/composition-root/{levels,level-progress,seeds,variants,language,audio}.test.ts` |
-| [`audio-settings/`](./audio-settings/) | `LoadAudioSettingsTestAPI`, `UpdateAudioSettingsTestAPI` (fakes `InMemoryAudioSettingsStore`, `RecordingAudioPlayer` in `audio-fakes.ts`) | `AudioSettingsMother` | `test/application/use-cases/load-audio-settings.test.ts`, `update-audio-settings.test.ts`, `app-presenters/`, `native-audio/` |
+| [`app-wiring/`](./app-wiring/) | `AppTestAPI` (base: the app on a real SQLite database in memory, an offline fake for every server, the recording logger and audio player, and `Date` frozen at `NOW` only while the app is created) and `AppLevelsTestAPI`, `AppLevelProgressTestAPI`, `AppSeedsTestAPI`, `AppVariantsTestAPI`, `AppLanguageTestAPI`, `AppAudioTestAPI`, `AppGameEndTestAPI`, `AppGameSessionTestAPI`, `AppOfflineTestAPI`, and over `AppAccountTestAPI` (the player, the phone's session and its saved progress) `AppScoresAndSyncTestAPI`, `AppLeaderboardTestAPI`, `AppLogoutTestAPI` | `WiredAppMother` (the app, the app with its own Hexa Fit levels, and a level-based test variant), `SortLevelMother` and `FitLevelMother` from their folders, `LevelDataMother` from `level-builder/`, `SeedVariantMother` from `seed-settings/` | `test/frameworks/composition-root/{levels,level-progress,seeds,variants,language,audio,game-end,game-session,offline,scores-and-sync,leaderboard,logout}.test.ts` |
+| [`audio-settings/`](./audio-settings/) | `LoadAudioSettingsTestAPI`, `UpdateAudioSettingsTestAPI` (fakes `InMemoryAudioSettingsStore`, `RecordingAudioPlayer` in `audio-fakes.ts`, whose effects can fail) | `AudioSettingsMother` | `test/application/use-cases/load-audio-settings.test.ts`, `update-audio-settings.test.ts`, `app-presenters/`, `native-audio/` |
 | [`auth-session/`](./auth-session/) | `WebAuthSessionTestAPI`, `SecureStoreAuthSessionTestAPI` (fake `FakeSecureStorage`, the phone's secure storage) | `AuthSessionMother`, `StoredAuthSessionMother` (the damaged text the phone may hold instead of a session) | `test/frameworks/web-auth-session-store.test.ts`, `secure-store-auth-session-store.test.ts`, `account/`, `leaderboard/`, `score-submission/`, `progress-sync/`, `outbox-queues/`, `http-api/`, `app-presenters/` |
 | [`authorization/`](./authorization/) | `AuthorizationTestAPI` (fake `RecordingCommandService`) | — | `test/application/aspects/authorization-decorator.test.ts` |
 | [`board/`](./board/) | `BoardTestAPI` | `BoardMother` (3D cube geometry in `cube-geometry.ts`; two-cell line geometry shared by Lines and Fit in `two-cell-geometry.ts`; 3 x 3 square grid for Sort and the Merge line in `square-grid-geometry.ts`) | `test/domain/engine/board/board.test.ts` |
@@ -51,7 +51,7 @@ Every test is built from three levels, each with one responsibility:
 | [`hex-geometry/`](./hex-geometry/) | `HexGeometryTestAPI` | `HexGeometryMother` | `test/domain/engine/hex/hex-geometry.test.ts` |
 | [`http-api/`](./http-api/) | `HttpAdapterTestAPI` (base) and `AuthHttpTestAPI`, `LeaderboardHttpTestAPI`, `LevelCatalogHttpTestAPI`, `ProgressHttpTestAPI`, `ScoreHttpTestAPI`, `SeedConfigHttpTestAPI` (fake `RecordingHttpServer` instead of `fetch`) | `AuthSessionMother`, `LeaderboardTableMother`, `LevelDataMother`, `PlayerProgressMother`, `PendingScoreMother` | `test/adapters/http/*.test.ts` |
 | [`language/`](./language/) | `LoadLanguageTestAPI`, `ChangeLanguageTestAPI` (fakes `FixedDeviceLanguage`, `InMemoryLanguageSettingStore` in `language-fakes.ts`) | — | `test/application/use-cases/load-language.test.ts`, `change-language.test.ts`, `app-presenters/` |
-| [`leaderboard/`](./leaderboard/) | `GetLeaderboardTestAPI` (fake `InMemoryLeaderboardServer`) | `LeaderboardTableMother` | `test/application/use-cases/get-leaderboard.test.ts`, `http-api/`, `app-presenters/` |
+| [`leaderboard/`](./leaderboard/) | `GetLeaderboardTestAPI` (fake `InMemoryLeaderboardServer`: it can hold a table for each account and counts the requests) | `LeaderboardTableMother` | `test/application/use-cases/get-leaderboard.test.ts`, `http-api/`, `app-presenters/` |
 | [`level-builder/`](./level-builder/) | `LevelBuilderTestAPI` | `LevelDataMother` | `test/domain/content/level-builder.test.ts`, `fit-game/`, `level-selection/`, `content-refresh/`, `http-api/`, `local-database/` |
 | [`level-publishing/`](./level-publishing/) | `CreateLevelTestAPI` (fake `RecordingLevelPublisher`) | — | `test/application/use-cases/create-level.test.ts` |
 | [`level-selection/`](./level-selection/) | `LoadLevelTestAPI`, `LoadLevelsTestAPI` | `LevelDataMother` from `level-builder/`, `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/load-level.test.ts`, `load-levels.test.ts` |
@@ -87,13 +87,14 @@ state a `given` records into the stored session.
 Shared fakes in [`fakes/`](./fakes/): `InMemoryProgressRepository` (it can
 hold progress saved before the test, and fail loading, saving or erasing),
 `InMemoryLevelRepository` (summaries or whole levels), `InMemoryLevelStore`,
-`InMemorySeedConfigRepository` (reading it can fail), `FakeAppActivity`,
-`RecordingFinishGame`, `InMemoryAuthSessionStore` (also the app's
+`InMemorySeedConfigRepository` (reading it can fail), `FakeAppActivity`
+(watching it can fail), `RecordingFinishGame`, `InMemoryAuthSessionStore` (also the app's
 `ISessionProvider`, reading `now` to tell when a session expires),
 `InMemoryPendingProgressSyncs`,
 `InMemoryScoreServer` and `InMemoryProgressServer` (they answer only the
-account's token; the progress server merges like the real one and can hold
-pushes), `RecordingHttpServer` (the API seen through `fetch`: it answers,
+account's token; the score server and the progress server tell the test
+when they answered a number of scores or pushes; the progress server
+merges like the real one and can hold pushes), `RecordingHttpServer` (the API seen through `fetch`: it answers,
 fails the network or never answers, and keeps every request, because what
 the client sends is the contract the HTTP adapter tests protect),
 `NodeSqliteDatabase` (a real SQLite database on Node's built-in
@@ -145,25 +146,3 @@ that read what is still stored: those fail on an error no test expected.
 `test/architecture/eslint-boundaries.test.ts` is not migrated yet: it keeps
 `new Linter`, `expect` and Arrange / Act / Assert comments, and its own
 helper `lint`. It is an optional follow-up (8f).
-
-## Not migrated yet (#281)
-
-The flat files in this folder (`*-test-builder.ts`, …) predate the
-three-level structure. Each layer's migration moves the files it uses into
-a topic folder or `fakes/`; until then, do not add new flat files.
-
-`node-sqlite-database.ts` only re-exports the fake from `fakes/` for
-`composition-root.test.ts`; the frameworks migration removes it.
-`audio-test-builder.ts` keeps only what `composition-root.test.ts` reads;
-write new tests with `audio-settings/`, `language/` and `app-presenters/`.
-
-`game-session-test-builder.ts` only re-exports `FakeClock`,
-`FakeAppActivity` and `RecordingFinishGame` from `fakes/` for
-`composition-root.test.ts`; that migration removes it.
-
-`auth-test-builder.ts`, `score-test-builder.ts`,
-`progress-sync-test-builder.ts` and `leaderboard-test-builder.ts` keep only
-what `composition-root.test.ts` reads; `auth-test-builder.ts`
-re-exports `NOW` from `auth-session/`. Write new
-account, leaderboard, score and sync tests with `account/`, `leaderboard/`,
-`score-submission/`, `progress-sync/` and `app-presenters/`.
