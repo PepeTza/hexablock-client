@@ -2710,6 +2710,15 @@ One entry per significant use. Copy the template.
 - **Team modifications:** approved Option 1 (`createSessionStorage`) at gate 1 and approved extracting `SessionStorageTestAPI` into `test/builders/session-storage/` plus covering outbox removals, sorting/deduplication, persisted stores, and `web: false` propagation in a separate commit after gate 4 review.
 - **Lessons / limitations:** checking `expo-sqlite/web/worker.ts` directly prevented choosing a broken `:memory:` database fallback without a separate JS SQL dependency; the gate 4 `review` subagent caught untested paths (`pendingScores.remove`, `pendingProgressSyncs.list`/`remove`, `web: false`) and the three-level test builder extraction.
 
+### 2026-12-13 — Game presenters drive the game through use cases, PR A (issue #309)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (`claude-opus-5-5`) planned and reviewed; Claude Sonnet subagents read the code and wrote the changes.
+- **Issue / PR:** #309 (PR A of two).
+- **Prompt (paraphrase):** implement issue #309 following the 4-gate harness workflow in an isolated worktree: make the game presenters apply, undo, redo and pause through the use cases instead of calling the engine, and keep PR B (StartGame, RN-06) separate.
+- **Result:** `ApplyMoveUseCase`, `UndoMoveUseCase` and `RedoMoveUseCase` injected into the four presenters as `CommandService`s and wrapped with logging and exception handling in `composition-root.ts`; new `PauseGameUseCase`; `DemoReplay` on `ApplyMoveUseCase` with only the exception-handling aspect; `VariantFactoryRegistry.register` reading `factory.gameId`; `LoadLevels` and `LoadProgressSummary` wrapped with the aspects instead of catching their own exceptions; an ESLint rule forbidding `applyMove`/`undo`/`redo`/`pause`/`resume` calls in `src/adapters/presentation/**`; tests and documentation (`use-cases.md`, `architecture.md` D-36, `implementation-plan.md`).
+- **Team modifications:** PepeTza made the design checks and decisions at gate 1: he approved the plan with the recommended options for RN-06, StartGame and splitting the work into PR A and PR B, and decided that `resolutionDone()` stays outside CU-02, that CU-03 has no use-case class, and that the menu demo is not logged.
+- **Lessons / limitations:** mutation checks showed the new tests detect regressions: removing the `ApplyMove` logging failed 4 HU11 tests, making pause call the engine failed 2 `PauseGame` tests, and a presenter calling `applyMove` produced a lint error. A stale "CU-03" label for ApplyMove in `apply-move-test-api.ts` was corrected to CU-02.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.

@@ -6,7 +6,9 @@ backend does. Rules (RN-xx) are in [`business-rules.md`](./business-rules.md);
 endpoints in the backend
 [`api-contracts.md`](https://github.com/PepeTza/hexablock-backend/blob/main/docs/api-contracts.md).
 
-All use cases are wrapped by the **logging aspect**, except CU-03.
+All use cases are wrapped by the **logging aspect**. CU-03 is not a use case
+class (see its design notes). The game presenters call CU-02, CU-04, CU-05 and
+CU-06 through a `CommandService`.
 
 ## Summary
 
@@ -16,7 +18,7 @@ All use cases are wrapped by the **logging aspect**, except CU-03.
 |---|---|---|---|
 | CU-01 | Start game | Chooses variant and level, gets the seed and creates the game | `StartGameUseCase` |
 | CU-02 | Apply move | Validates, applies, resolves, evaluates the end and notifies | `ApplyMoveUseCase` |
-| CU-03 | Preview move | Tells whether a position is valid before dropping | `PreviewMoveUseCase` |
+| CU-03 | Preview move | Tells whether a position is valid before dropping | None (`engine.preview`) |
 | CU-04 | Undo move | Reverts the last move (Fit and Merge) | `UndoMoveUseCase` |
 | CU-05 | Redo move | Repeats what was undone (Fit); required by the statement | `RedoMoveUseCase` |
 | CU-06 | Pause and resume | Stops and resumes the game and its time | `PauseGameUseCase` |
@@ -204,9 +206,10 @@ events and saves nothing.
   shows green where CU-02 rejects.
 - The line simulation runs on a copy of the board (**Prototype**), without
   touching the original.
-- The logging aspect is not applied to this use case, which is called dozens
-  of times per drag: it is simply not wrapped with the decorator at start-up,
-  without changing its code.
+- CU-03 has **no use-case class**: it is a read-only simulation, so the
+  presenter calls `engine.preview` directly. Since the revision of D-23 there is
+  no `QueryService`, and the logging aspect would not apply anyway: the
+  preview is called dozens of times per drag.
 
 ---
 
@@ -291,6 +294,10 @@ move, consistently.
 background (call, app switch, screen off). **Trigger:** the player taps
 "pause" or "resume", or the app goes to the background.
 **Preconditions:** to pause, the game is in progress; to resume, it is paused.
+
+The pause menu goes through `PauseGameUseCase` (logged as `PauseGame` with the
+game id and the action); the lifecycle path goes through
+`PauseOnBackgroundUseCase`.
 
 **Main flow: pause**
 
