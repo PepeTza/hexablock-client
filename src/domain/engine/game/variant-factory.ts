@@ -1,4 +1,5 @@
 import type {
+  DomainEvent,
   EventListener,
   GameOutcome,
   ListenerErrorHandler,
@@ -31,6 +32,7 @@ export interface IGameSession<
   TMove = never,
   TState extends GameState = GameState,
   TReason extends string = string,
+  TEvent extends DomainEvent = DomainEvent,
 > {
   readonly seed: number | null;
   readonly state: TState;
@@ -38,7 +40,7 @@ export interface IGameSession<
   readonly outcome: GameOutcome | null;
   subscribe(listener: EventListener): () => void;
   /** Plays a move and says what happened (CU-02). */
-  readonly applyMove: (move: TMove) => MoveResult<TReason>;
+  readonly applyMove: (move: TMove) => MoveResult<TReason, TEvent>;
   pause(): void;
   resume(): void;
   resolutionDone(): void;

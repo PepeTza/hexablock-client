@@ -390,11 +390,26 @@ export class GameSessionTestAPI {
     points: number,
     pendingOutcome: GameOutcome | null = null,
   ): this {
-    expect(this.moveResult).toEqual({
+    expect(withoutEvents(this.moveResult)).toEqual({
       kind: 'applied',
       points,
       pendingOutcome,
     });
+    return this;
+  }
+
+  /** The applied result lists the variant events of that move alone. */
+  thenTheMoveCarriesTheEvents(...events: readonly Received[]): this {
+    const result = this.moveResult;
+    expect(result?.kind).toBe('applied');
+    expect(
+      result?.kind === 'applied'
+        ? result.events.map((event) => ({
+            type: event.type,
+            value: 'value' in event ? event.value : null,
+          }))
+        : [],
+    ).toEqual(events);
     return this;
   }
 
@@ -643,4 +658,14 @@ function valueOf(event: NumberEvent): number | null {
   if (event.type === 'MoveApplied') return event.points;
   if (event.type === 'NumberPlaced') return event.value;
   return null;
+}
+
+/**
+ * The move result without its events, for checks about points and outcome;
+ * the events have their own checks.
+ */
+export function withoutEvents(result: MoveResult | null): unknown {
+  if (result?.kind !== 'applied') return result;
+  const { kind, points, pendingOutcome } = result;
+  return { kind, points, pendingOutcome };
 }
