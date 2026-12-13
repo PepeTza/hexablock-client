@@ -2737,6 +2737,15 @@ One entry per significant use. Copy the template.
 - **Team modifications:** PepeTza made the design checks and decisions at gate 1: move results instead of getters, the end of a game as a returned result, sounds carried in results, three PRs, and the Lines notice showing only the combo of one placement (RN-09). Opus corrected the generated code in review: `TileMoved` must also report tiles that stay and carry the tile, because the Merge screen draws the whole board from it while animating; assertions loosened to `toMatchObject` were made strict again.
 - **Lessons / limitations:** mutation checks showed the new tests detect regressions: an empty event list failed 2 engine and use-case tests, `>=` in the record rule failed 2 presenter tests, and Sort reporting 0 points failed 1 test. No automated test renders the screens, so the notice and sound timing are checked by playing the web build.
 
+### 2026-12-13 — The end of a game reaches the screen by an event, PR B (issue #310)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (`claude-opus-5-5`) planned, wrote the code and reviewed.
+- **Issue / PR:** #310 (PR B of three).
+- **Prompt (paraphrase):** continue issue #310 with PR B: reach the end of a game the same way in the four variants without polling, build every summary in the variant's domain and put the frame the presenters repeat in one place.
+- **Result:** `GameSessionFrame` holds the play clock, the pause controls and finishing once; it listens to the engine's `GameOver` and tells the screen through `onFinished`, with the unsaved result when saving fails and `retryFinish` for the retry; the four presenters use it; the screens stop calling `finishIfOver` after every move and on pause changes (Sort holds the result while the last goal's reward is shown); `summarizeLinesGame/Quit` and `summarizeMergeGame/Quit` over a shared high-score policy; `resolveFinishOutcome` and two fallback texts removed; the presenter and app tests now wait for the result the screen is told.
+- **Team modifications:** at gate 1 the plan was to return the end of the game as the result of `resolutionDone`. While building, Opus found that a game can also end on resuming from a pause in mid-animation, and the shared pause layer resumes, not the screen. PepeTza chose to reach the end by an event (`onFinished`, like the existing `onPauseChange`) instead of returning it from both `resolutionDone` and `resume`.
+- **Lessons / limitations:** mutation check: ignoring `GameOver` in the frame failed 18 presenter and app tests. A new test covers the end reached on resume. No automated test renders the screens, so the result overlay timing (including Sort's hold) is checked by playing the web build.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
