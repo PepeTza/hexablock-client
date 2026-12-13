@@ -15,6 +15,9 @@ import {
   BundledLevelsMother,
 } from './bundled-levels-mother';
 
+/** Which Mother actor gives the catalogue of the variant under test. */
+type CatalogueKind = 'aFitCatalogue' | 'aSortCatalogue';
+
 /** Where the levels bundled with the app live, one folder per variant. */
 const LEVELS_ROOT = path.join(__dirname, '..', '..', '..', 'levels');
 
@@ -37,7 +40,7 @@ interface BundledLevel {
  * which variant; the `when…` reads the files.
  */
 export class BundledLevelsTestAPI {
-  private catalogue: BundledCatalogue | null = null;
+  private catalogueKind: CatalogueKind | null = null;
   private levels: readonly BundledLevel[] | null = null;
   private results: ReadonlyArray<{
     readonly file: string;
@@ -45,12 +48,12 @@ export class BundledLevelsTestAPI {
   }> | null = null;
 
   givenTheBundledFitLevels(): this {
-    this.catalogue = BundledLevelsMother.aFitCatalogue();
+    this.catalogueKind = 'aFitCatalogue';
     return this;
   }
 
   givenTheBundledSortLevels(): this {
-    this.catalogue = BundledLevelsMother.aSortCatalogue();
+    this.catalogueKind = 'aSortCatalogue';
     return this;
   }
 
@@ -97,6 +100,7 @@ export class BundledLevelsTestAPI {
    * and the goals of the level before it.
    */
   thenNoSortLevelLowersTheColoursOrGoalsOfThePreviousOne(): this {
+    this.theCatalogueIs(BundledLevelsMother.aSortCatalogue().gameId);
     const validator = createHexSortLevelValidator();
     const steps = this.theLevels().map(({ file, level }) => {
       const reading = validator.readSpec(level.spec);
@@ -123,6 +127,7 @@ export class BundledLevelsTestAPI {
    * figure than the level before it.
    */
   thenNoFitLevelLowersTheFigureSizeOfThePreviousOne(): this {
+    this.theCatalogueIs(BundledLevelsMother.aFitCatalogue().gameId);
     const validator = createHexFitLevelValidator();
     const steps = this.theLevels().map(({ file, level }) => {
       const reading = validator.readSpec(level.spec);
@@ -170,10 +175,19 @@ export class BundledLevelsTestAPI {
   }
 
   private theCatalogue(): BundledCatalogue {
-    if (this.catalogue === null) {
+    if (this.catalogueKind === null) {
       throw new Error('BundledLevelsTestAPI: call a given… first');
     }
-    return this.catalogue;
+    return BundledLevelsMother[this.catalogueKind]();
+  }
+
+  private theCatalogueIs(expected: string): void {
+    const { gameId } = this.theCatalogue();
+    if (gameId !== expected) {
+      throw new Error(
+        `BundledLevelsTestAPI: this then… needs the ${expected} levels, not ${gameId}`,
+      );
+    }
   }
 
   private theLevels(): readonly BundledLevel[] {
