@@ -31,7 +31,10 @@ describe('ExpoSqliteDatabase', () => {
     await api.whenAStatementRunsAfterTheFirstOpenFailed();
 
     // Then
-    api.thenTheFileWasOpenedAgain().thenTheNextStatementRan();
+    api
+      .thenTheFirstOpenFailureReachesTheCaller()
+      .thenTheFileWasOpenedAgain()
+      .thenTheNextStatementRan();
   });
 
   it('should_run_the_next_statement_when_the_previous_one_failed', async () => {
@@ -61,7 +64,7 @@ describe('ExpoSqliteDatabase', () => {
     api.thenTheWriteRanAfterTheTransaction();
   });
 
-  it('should_return_the_result_and_keep_writes_out_when_reading_in_a_transaction', async () => {
+  it('should_return_the_read_result_when_a_write_arrives_during_a_read_transaction', async () => {
     // Given
     const api = new ExpoSqliteDatabaseTestAPI();
 
@@ -72,7 +75,7 @@ describe('ExpoSqliteDatabase', () => {
     api.thenTheReadKeptItsTurnAndReturnedItsResult();
   });
 
-  it('should_run_the_next_statement_when_a_transaction_failed', async () => {
+  it('should_pass_the_error_and_roll_back_when_a_transaction_fails', async () => {
     // Given
     const api = new ExpoSqliteDatabaseTestAPI();
 
