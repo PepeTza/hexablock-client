@@ -2,30 +2,12 @@ import type {
   IVariantFactory,
   VariantStartContext,
 } from '../../engine/game/variant-factory';
-import type { PlayerProgress } from '../../progress/player-progress';
-import type {
-  FinishedGameSummary,
-  IProgressModel,
-} from '../../progress/progress-model';
+import { HighScoreProgress } from '../../progress/high-score-progress';
 import { startMergeGame } from './merge-game';
 import {
   loadMergeRuleConfig,
   type MergeRuleConfig,
 } from './merge-rules-config';
-
-/** Strategy: only replace a saved high score when the new score is greater. */
-class MergeProgressModel implements IProgressModel {
-  evaluate(current: PlayerProgress, summary: FinishedGameSummary) {
-    const isNewRecord = summary.score > current.highScore;
-    return {
-      progress: isNewRecord ? { ...current, highScore: summary.score } : null,
-      isNewRecord,
-      stars: null,
-      unlockedLevelId: null,
-      shouldSubmitScore: summary.score > 0,
-    };
-  }
-}
 
 /** The session `MergeVariantFactory` creates. */
 export type MergeSession = ReturnType<typeof startMergeGame>;
@@ -67,6 +49,6 @@ export class MergeVariantFactory implements IVariantFactory<
   }
 
   createProgressModel() {
-    return new MergeProgressModel();
+    return new HighScoreProgress();
   }
 }
