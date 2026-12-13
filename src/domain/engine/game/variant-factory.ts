@@ -81,7 +81,8 @@ export interface IVariantFactory<
 export class VariantFactoryRegistry {
   private readonly factories = new Map<GameId, IVariantFactory>();
 
-  register(gameId: GameId, factory: IVariantFactory): void {
+  register(factory: IVariantFactory): void {
+    const { gameId } = factory;
     if (this.factories.has(gameId)) {
       throw new RangeError(`Variant factory already registered for ${gameId}`);
     }

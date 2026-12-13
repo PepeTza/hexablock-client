@@ -412,10 +412,7 @@ export class FinishGameTestAPI {
   /** One registry entry for the game: a variant's real model, or a model that decides as told. */
   private factoriesFor(game: FinishedGameSummary): VariantFactoryRegistry {
     const factories = new VariantFactoryRegistry();
-    factories.register(
-      game.gameId,
-      this.factoryWith(game.gameId, this.modelFor(game)),
-    );
+    factories.register(this.factoryWith(game.gameId, this.modelFor(game)));
     return factories;
   }
 

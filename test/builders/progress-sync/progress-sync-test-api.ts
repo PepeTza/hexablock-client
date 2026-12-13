@@ -164,7 +164,7 @@ abstract class ProgressSyncScenario<TReport> {
   /** Runs a real `FinishGameUseCase` sharing `progress` and `progressUpdates`. */
   protected finishLinesGame(score: number): Promise<unknown> {
     const factories = new VariantFactoryRegistry();
-    factories.register('hexa-lines', new LinesVariantFactory());
+    factories.register(new LinesVariantFactory());
     const sessions = new FixedSessionProvider();
     sessions.setActive(true);
     const finishGame = new FinishGameUseCase({
