@@ -2702,3 +2702,6 @@ Codex added geometry and map comparison tests, reused board geometry across all 
 
 ### 2026-12-13 — Polygon construction (Codex)
 Codex added an inset equivalence test and reduced transient geometry allocations. In ten matched warm Sort openings per version on an Infinix X6855 in Expo Go, median layer preparation fell from 3.13 to 2.28 ms. Median frame P95 went from 42 to 43 ms. No improvement in overall opening smoothness was established.
+
+### 2026-12-13 — Game startup (Codex)
+Codex profiled Sort startup in Expo Go. Earlier view measurement and vector picture batching increased frame P95 in separate trials and were discarded. The four games now keep the header outside the board subtree. A Chromium mutation observer counted one title image instead of two per game. Restoring the original layout hierarchy removed an Android board offset. Ten warm Sort entries per version on the Infinix X6855 in Expo Go showed median React board mount times of 109.8 to 97.3 ms, frame P95 of 41 to 37 ms and 10/662 to 11/658 janky frames. This does not establish a release performance gain.

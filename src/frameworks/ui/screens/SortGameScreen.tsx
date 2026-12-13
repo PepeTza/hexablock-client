@@ -55,12 +55,9 @@ import {
 import { playComboSound } from '../components/combo-sound';
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
 import {
-  ArcillaHeader,
-  ArcillaIconButton,
   ArcillaProgressBar,
   ArcillaRestartButton,
   ArcillaStatPill,
-  ArcillaGameTitle,
 } from '../components/ArcillaChrome';
 import {
   buildSortPlayAreaPolygons,
@@ -71,10 +68,8 @@ import {
   chipTowerTopY,
   StackCountLabel,
 } from '../components/ColorStackCell';
-import {
-  GameHeaderActions,
-  GamePauseLayer,
-} from '../components/GamePauseLayer';
+import { GameHeader } from '../components/GameHeader';
+import { GamePauseLayer } from '../components/GamePauseLayer';
 import {
   buildOrderedPolygonLayers,
   SkiaPolygonCanvas,
@@ -214,8 +209,8 @@ export function sortGameScreen<TCoord extends ICoord>({
   createProjection,
 }: SortGameScreenWiring<TCoord>): GameScreen {
   return function SortGameScreen({ navigation, route }: GameScreenProps) {
+    const insets = useSafeAreaInsets();
     const t = useMessages();
-    const copy = arcillaCopy(useLanguage());
     const levelId = route.params.levelId ?? null;
     const [game, setGame] = useState<SortGamePresenter<TCoord> | null>(null);
     const [waiting, setWaiting] = useState<Waiting>('starting');
@@ -256,33 +251,19 @@ export function sortGameScreen<TCoord extends ICoord>({
             ? t.sort.levelUnavailable
             : t.sort.starting;
       return (
-        <View style={styles.screen}>
+        <View style={styles.frame}>
           <ArcillaBackdrop gameId={GAME_ID} />
-          <ArcillaHeader
-            sideWidth={96}
-            left={
-              navigation.canGoBack() ? (
-                <ArcillaIconButton
-                  icon="‹"
-                  label={copy.back}
-                  onPress={() => navigation.goBack()}
-                />
-              ) : undefined
-            }
-            center={<ArcillaGameTitle gameId={GAME_ID} title="SORT" />}
-            right={
-              <ArcillaIconButton
-                icon="settings"
-                label={t.navigation.settings}
-                onPress={() => navigation.navigate('Settings')}
-              />
-            }
-          />
-          <View style={styles.waitingWrap}>
-            <View style={styles.waitingCard}>
-              <Text accessibilityLiveRegion="polite" style={styles.waitingText}>
-                {waitMessage}
-              </Text>
+          <View style={styles.screen}>
+            <GameHeader navigation={navigation} gameId={GAME_ID} title="SORT" />
+            <View style={styles.waitingWrap}>
+              <View style={styles.waitingCard}>
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={styles.waitingText}
+                >
+                  {waitMessage}
+                </Text>
+              </View>
             </View>
           </View>
         </View>
@@ -292,14 +273,27 @@ export function sortGameScreen<TCoord extends ICoord>({
     return (
       <View style={styles.frame}>
         <ArcillaBackdrop gameId={GAME_ID} />
-        <SortGameView
-          navigation={navigation}
-          variantName={route.params.name}
-          levelId={levelId}
-          game={game}
-          createProjection={createProjection}
-          onRestart={() => navigation.replace('Variant', route.params)}
-        />
+        <View
+          style={[
+            styles.screen,
+            { paddingBottom: Math.max(insets.bottom + 8, 10) },
+          ]}
+        >
+          <GameHeader
+            navigation={navigation}
+            gameId={GAME_ID}
+            title="SORT"
+            controls={game.controls}
+          />
+          <SortGameView
+            navigation={navigation}
+            variantName={route.params.name}
+            levelId={levelId}
+            game={game}
+            createProjection={createProjection}
+            onRestart={() => navigation.replace('Variant', route.params)}
+          />
+        </View>
         <GamePauseLayer
           controls={game.controls}
           navigation={navigation}
@@ -338,7 +332,6 @@ function SortGameView<TCoord extends ICoord>({
   }, [audioPlayer, reward]);
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(GAME_ID);
-  const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const reducedMotion = usePrefersReducedMotion();
   const { boardMotionStyle, triggerPlace, triggerReject } =
@@ -744,28 +737,7 @@ function SortGameView<TCoord extends ICoord>({
   const goalRatio = view.goalTarget > 0 ? view.goals / view.goalTarget : 0;
 
   return (
-    <View
-      style={[
-        styles.screen,
-        { paddingBottom: Math.max(insets.bottom + 8, 10) },
-      ]}
-    >
-      <ArcillaHeader
-        sideWidth={96}
-        left={
-          navigation.canGoBack() ? (
-            <ArcillaIconButton
-              icon="‹"
-              label={copy.back}
-              onPress={() => navigation.goBack()}
-            />
-          ) : undefined
-        }
-        center={<ArcillaGameTitle gameId={GAME_ID} title="SORT" />}
-        right={
-          <GameHeaderActions controls={game.controls} navigation={navigation} />
-        }
-      />
+    <>
       <View style={styles.hudContainer}>
         <View style={styles.goalCard}>
           <View style={styles.goalHeader}>
@@ -1055,7 +1027,7 @@ function SortGameView<TCoord extends ICoord>({
         </View>
         <ArcillaRestartButton label={t.pause.restart} onPress={onRestart} />
       </View>
-    </View>
+    </>
   );
 }
 

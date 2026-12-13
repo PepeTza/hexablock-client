@@ -44,16 +44,11 @@ import {
 import { playComboSound } from '../components/combo-sound';
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
 import {
-  ArcillaHeader,
-  ArcillaIconButton,
   ArcillaRestartButton,
   ArcillaStatPill,
-  ArcillaGameTitle,
 } from '../components/ArcillaChrome';
-import {
-  GameHeaderActions,
-  GamePauseLayer,
-} from '../components/GamePauseLayer';
+import { GameHeader } from '../components/GameHeader';
+import { GamePauseLayer } from '../components/GamePauseLayer';
 import {
   buildPolygonLayers,
   SkiaPolygonCanvas,
@@ -245,7 +240,6 @@ interface DragPreview<TCoord extends ICoord> {
 }
 
 interface LinesGameViewProps<TCoord extends ICoord> {
-  readonly navigation: GameScreenProps['navigation'];
   readonly game: LinesGamePresenter<TCoord>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
   readonly onRestart: () => void;
@@ -289,8 +283,8 @@ export function linesGameScreen<TCoord extends ICoord>({
   createProjection,
 }: LinesGameScreenWiring<TCoord>): GameScreen {
   return function LinesGameScreen({ navigation, route }: GameScreenProps) {
+    const insets = useSafeAreaInsets();
     const t = useMessages();
-    const copy = arcillaCopy(useLanguage());
     const [game, setGame] = useState(() => (loadSeed ? null : start()));
 
     useEffect(() => {
@@ -308,33 +302,23 @@ export function linesGameScreen<TCoord extends ICoord>({
 
     if (game === null) {
       return (
-        <View style={styles.screen}>
+        <View style={styles.frame}>
           <ArcillaBackdrop gameId={GAME_ID} />
-          <ArcillaHeader
-            sideWidth={96}
-            left={
-              navigation.canGoBack() ? (
-                <ArcillaIconButton
-                  icon="‹"
-                  label={copy.back}
-                  onPress={() => navigation.goBack()}
-                />
-              ) : undefined
-            }
-            center={<ArcillaGameTitle gameId={GAME_ID} title="LINES" />}
-            right={
-              <ArcillaIconButton
-                icon="settings"
-                label={t.navigation.settings}
-                onPress={() => navigation.navigate('Settings')}
-              />
-            }
-          />
-          <View style={styles.waitingWrap}>
-            <View style={styles.waitingCard}>
-              <Text accessibilityLiveRegion="polite" style={styles.waitingText}>
-                {t.lines.starting}
-              </Text>
+          <View style={styles.screen}>
+            <GameHeader
+              navigation={navigation}
+              gameId={GAME_ID}
+              title="LINES"
+            />
+            <View style={styles.waitingWrap}>
+              <View style={styles.waitingCard}>
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={styles.waitingText}
+                >
+                  {t.lines.starting}
+                </Text>
+              </View>
             </View>
           </View>
         </View>
@@ -344,12 +328,24 @@ export function linesGameScreen<TCoord extends ICoord>({
     return (
       <View style={styles.frame}>
         <ArcillaBackdrop gameId={GAME_ID} />
-        <LinesGameView
-          navigation={navigation}
-          game={game}
-          createProjection={createProjection}
-          onRestart={() => navigation.replace('Variant', route.params)}
-        />
+        <View
+          style={[
+            styles.screen,
+            { paddingBottom: Math.max(insets.bottom + 8, 12) },
+          ]}
+        >
+          <GameHeader
+            navigation={navigation}
+            gameId={GAME_ID}
+            title="LINES"
+            controls={game.controls}
+          />
+          <LinesGameView
+            game={game}
+            createProjection={createProjection}
+            onRestart={() => navigation.replace('Variant', route.params)}
+          />
+        </View>
         <GamePauseLayer
           controls={game.controls}
           navigation={navigation}
@@ -361,7 +357,6 @@ export function linesGameScreen<TCoord extends ICoord>({
 }
 
 function LinesGameView<TCoord extends ICoord>({
-  navigation,
   game,
   createProjection,
   onRestart,
@@ -388,7 +383,6 @@ function LinesGameView<TCoord extends ICoord>({
   }, [audioPlayer, reward]);
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(GAME_ID);
-  const insets = useSafeAreaInsets();
   const { boardMotionStyle, triggerPlace, triggerReject } =
     useBoardFeedbackMotion();
   const reducedMotion = usePrefersReducedMotion();
@@ -692,28 +686,7 @@ function LinesGameView<TCoord extends ICoord>({
   }
 
   return (
-    <View
-      style={[
-        styles.screen,
-        { paddingBottom: Math.max(insets.bottom + 8, 12) },
-      ]}
-    >
-      <ArcillaHeader
-        sideWidth={96}
-        left={
-          navigation.canGoBack() ? (
-            <ArcillaIconButton
-              icon="‹"
-              label={copy.back}
-              onPress={() => navigation.goBack()}
-            />
-          ) : undefined
-        }
-        center={<ArcillaGameTitle gameId={GAME_ID} title="LINES" />}
-        right={
-          <GameHeaderActions controls={game.controls} navigation={navigation} />
-        }
-      />
+    <>
       <View style={styles.hudRow}>
         <ArcillaStatPill
           icon="★"
@@ -879,7 +852,7 @@ function LinesGameView<TCoord extends ICoord>({
         </View>
         <ArcillaRestartButton label={t.pause.restart} onPress={onRestart} />
       </View>
-    </View>
+    </>
   );
 }
 

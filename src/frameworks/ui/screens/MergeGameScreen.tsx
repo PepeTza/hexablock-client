@@ -41,17 +41,12 @@ import { playComboSound } from '../components/combo-sound';
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
 import {
   ArcillaButton,
-  ArcillaHeader,
-  ArcillaIconButton,
   ArcillaRestartButton,
   ArcillaStatPill,
-  ArcillaGameTitle,
 } from '../components/ArcillaChrome';
 import { playPlacementHaptics } from '../components/placement-haptics';
-import {
-  GameHeaderActions,
-  GamePauseLayer,
-} from '../components/GamePauseLayer';
+import { GameHeader } from '../components/GameHeader';
+import { GamePauseLayer } from '../components/GamePauseLayer';
 import {
   buildOrderedPolygonLayers,
   SkiaPolygonCanvas,
@@ -111,7 +106,6 @@ export const mergeCellRenderer: ICellRenderer<Tile> = {
 };
 
 interface MergeGameViewProps<TCoord extends ICoord> {
-  readonly navigation: GameScreenProps['navigation'];
   readonly game: MergeGamePresenter<TCoord>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
   readonly onRestart: () => void;
@@ -137,8 +131,8 @@ export function mergeGameScreen<TCoord extends ICoord>({
   createProjection,
 }: MergeGameScreenWiring<TCoord>): GameScreen {
   return function MergeGameScreen({ navigation, route }: GameScreenProps) {
+    const insets = useSafeAreaInsets();
     const t = useMessages();
-    const copy = arcillaCopy(useLanguage());
     const [game, setGame] = useState(() => (loadSeed ? null : start()));
 
     useEffect(() => {
@@ -156,33 +150,23 @@ export function mergeGameScreen<TCoord extends ICoord>({
 
     if (game === null) {
       return (
-        <View style={styles.screen}>
+        <View style={styles.frame}>
           <ArcillaBackdrop gameId={GAME_ID} />
-          <ArcillaHeader
-            sideWidth={96}
-            left={
-              navigation.canGoBack() ? (
-                <ArcillaIconButton
-                  icon="‹"
-                  label={copy.back}
-                  onPress={() => navigation.goBack()}
-                />
-              ) : undefined
-            }
-            center={<ArcillaGameTitle gameId={GAME_ID} title="MERGE" />}
-            right={
-              <ArcillaIconButton
-                icon="settings"
-                label={t.navigation.settings}
-                onPress={() => navigation.navigate('Settings')}
-              />
-            }
-          />
-          <View style={styles.waitingWrap}>
-            <View style={styles.waitingCard}>
-              <Text accessibilityLiveRegion="polite" style={styles.waitingText}>
-                {t.merge.starting}
-              </Text>
+          <View style={styles.screen}>
+            <GameHeader
+              navigation={navigation}
+              gameId={GAME_ID}
+              title="MERGE"
+            />
+            <View style={styles.waitingWrap}>
+              <View style={styles.waitingCard}>
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={styles.waitingText}
+                >
+                  {t.merge.starting}
+                </Text>
+              </View>
             </View>
           </View>
         </View>
@@ -192,12 +176,24 @@ export function mergeGameScreen<TCoord extends ICoord>({
     return (
       <View style={styles.frame}>
         <ArcillaBackdrop gameId={GAME_ID} />
-        <MergeGameView
-          navigation={navigation}
-          game={game}
-          createProjection={createProjection}
-          onRestart={() => navigation.replace('Variant', route.params)}
-        />
+        <View
+          style={[
+            styles.screen,
+            { paddingBottom: Math.max(insets.bottom + 8, 10) },
+          ]}
+        >
+          <GameHeader
+            navigation={navigation}
+            gameId={GAME_ID}
+            title="MERGE"
+            controls={game.controls}
+          />
+          <MergeGameView
+            game={game}
+            createProjection={createProjection}
+            onRestart={() => navigation.replace('Variant', route.params)}
+          />
+        </View>
         <GamePauseLayer
           controls={game.controls}
           navigation={navigation}
@@ -209,7 +205,6 @@ export function mergeGameScreen<TCoord extends ICoord>({
 }
 
 function MergeGameView<TCoord extends ICoord>({
-  navigation,
   game,
   createProjection,
   onRestart,
@@ -231,7 +226,6 @@ function MergeGameView<TCoord extends ICoord>({
   }, [loadHighScore]);
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(GAME_ID);
-  const insets = useSafeAreaInsets();
   const { boardMotionStyle, triggerReject } = useBoardFeedbackMotion();
   const [merged, setMerged] = useState<readonly TCoord[]>([]);
   const [view, setView] = useState(() => game.view);
@@ -400,28 +394,7 @@ function MergeGameView<TCoord extends ICoord>({
   const { project, extent } = useBoardGeometry(createProjection, view.board);
 
   return (
-    <View
-      style={[
-        styles.screen,
-        { paddingBottom: Math.max(insets.bottom + 8, 10) },
-      ]}
-    >
-      <ArcillaHeader
-        sideWidth={96}
-        left={
-          navigation.canGoBack() ? (
-            <ArcillaIconButton
-              icon="‹"
-              label={copy.back}
-              onPress={() => navigation.goBack()}
-            />
-          ) : undefined
-        }
-        center={<ArcillaGameTitle gameId={GAME_ID} title="MERGE" />}
-        right={
-          <GameHeaderActions controls={game.controls} navigation={navigation} />
-        }
-      />
+    <>
       <View style={styles.hudRow}>
         <ArcillaStatPill
           icon="★"
@@ -536,7 +509,7 @@ function MergeGameView<TCoord extends ICoord>({
         </View>
         <ArcillaRestartButton label={t.pause.restart} onPress={onRestart} />
       </View>
-    </View>
+    </>
   );
 }
 

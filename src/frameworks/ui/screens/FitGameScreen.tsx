@@ -30,17 +30,12 @@ import { playPlacementHaptics } from '../components/placement-haptics';
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
 import { ArcillaPressable } from '../components/ArcillaPressable';
 import {
-  ArcillaHeader,
-  ArcillaIconButton,
   ArcillaRestartButton,
   ArcillaStatPill,
-  ArcillaGameTitle,
 } from '../components/ArcillaChrome';
 import { FitPieceTarget } from '../components/FitPieceTarget';
-import {
-  GameHeaderActions,
-  GamePauseLayer,
-} from '../components/GamePauseLayer';
+import { GameHeader } from '../components/GameHeader';
+import { GamePauseLayer } from '../components/GamePauseLayer';
 import {
   SkiaPolygonCanvas,
   type SkiaPolygonCell,
@@ -104,7 +99,6 @@ export const fitCellRenderer: ICellRenderer<PieceId> = {
 };
 
 interface FitGameViewProps<TCoord extends ICoord> {
-  readonly navigation: GameScreenProps['navigation'];
   readonly piecePalette: PiecePalette;
   readonly game: FitGamePresenter<TCoord>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
@@ -158,8 +152,8 @@ export function fitGameScreen<TCoord extends ICoord>({
   piecePalette = DEFAULT_PIECE_PALETTE,
 }: FitGameScreenWiring<TCoord>): GameScreen {
   return function FitGameScreen({ navigation, route }: GameScreenProps) {
+    const insets = useSafeAreaInsets();
     const t = useMessages();
-    const copy = arcillaCopy(useLanguage());
     const levelId = route.params.levelId ?? null;
     const [game, setGame] = useState<FitGamePresenter<TCoord> | null>(null);
     const [waiting, setWaiting] = useState<Waiting>('starting');
@@ -199,33 +193,19 @@ export function fitGameScreen<TCoord extends ICoord>({
             ? t.fit.levelUnavailable
             : t.fit.starting;
       return (
-        <View style={styles.screen}>
+        <View style={styles.frame}>
           <ArcillaBackdrop gameId={GAME_ID} />
-          <ArcillaHeader
-            sideWidth={96}
-            left={
-              navigation.canGoBack() ? (
-                <ArcillaIconButton
-                  icon="‹"
-                  label={copy.back}
-                  onPress={() => navigation.goBack()}
-                />
-              ) : undefined
-            }
-            center={<ArcillaGameTitle gameId={GAME_ID} title="FIT" />}
-            right={
-              <ArcillaIconButton
-                icon="settings"
-                label={t.navigation.settings}
-                onPress={() => navigation.navigate('Settings')}
-              />
-            }
-          />
-          <View style={styles.waitingWrap}>
-            <View style={styles.waitingCard}>
-              <Text accessibilityLiveRegion="polite" style={styles.waitingText}>
-                {waitMessage}
-              </Text>
+          <View style={styles.screen}>
+            <GameHeader navigation={navigation} gameId={GAME_ID} title="FIT" />
+            <View style={styles.waitingWrap}>
+              <View style={styles.waitingCard}>
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={styles.waitingText}
+                >
+                  {waitMessage}
+                </Text>
+              </View>
             </View>
           </View>
         </View>
@@ -235,14 +215,26 @@ export function fitGameScreen<TCoord extends ICoord>({
     return (
       <View style={styles.frame}>
         <ArcillaBackdrop gameId={GAME_ID} />
-        <FitGameView
-          key={game.levelId}
-          navigation={navigation}
-          piecePalette={piecePalette}
-          game={game}
-          createProjection={createProjection}
-          onRestart={() => navigation.replace('Variant', route.params)}
-        />
+        <View
+          style={[
+            styles.screen,
+            { paddingBottom: Math.max(insets.bottom + 8, 10) },
+          ]}
+        >
+          <GameHeader
+            navigation={navigation}
+            gameId={GAME_ID}
+            title="FIT"
+            controls={game.controls}
+          />
+          <FitGameView
+            key={game.levelId}
+            piecePalette={piecePalette}
+            game={game}
+            createProjection={createProjection}
+            onRestart={() => navigation.replace('Variant', route.params)}
+          />
+        </View>
         <GamePauseLayer
           controls={game.controls}
           navigation={navigation}
@@ -254,7 +246,6 @@ export function fitGameScreen<TCoord extends ICoord>({
 }
 
 function FitGameView<TCoord extends ICoord>({
-  navigation,
   piecePalette,
   game,
   createProjection,
@@ -263,7 +254,6 @@ function FitGameView<TCoord extends ICoord>({
   const t = useMessages();
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(GAME_ID);
-  const insets = useSafeAreaInsets();
   const { boardMotionStyle, triggerPlace, triggerReject } =
     useBoardFeedbackMotion();
   const pieceColor = (id: PieceId) => paletteColor(piecePalette, id);
@@ -448,28 +438,7 @@ function FitGameView<TCoord extends ICoord>({
   }
 
   return (
-    <View
-      style={[
-        styles.screen,
-        { paddingBottom: Math.max(insets.bottom + 8, 10) },
-      ]}
-    >
-      <ArcillaHeader
-        sideWidth={96}
-        left={
-          navigation.canGoBack() ? (
-            <ArcillaIconButton
-              icon="‹"
-              label={copy.back}
-              onPress={() => navigation.goBack()}
-            />
-          ) : undefined
-        }
-        center={<ArcillaGameTitle gameId={GAME_ID} title="FIT" />}
-        right={
-          <GameHeaderActions controls={game.controls} navigation={navigation} />
-        }
-      />
+    <>
       <View style={styles.hudRow}>
         <ArcillaStatPill
           icon="⬢"
@@ -866,7 +835,7 @@ function FitGameView<TCoord extends ICoord>({
         </View>
         <ArcillaRestartButton label={t.pause.restart} onPress={onRestart} />
       </View>
-    </View>
+    </>
   );
 }
 
