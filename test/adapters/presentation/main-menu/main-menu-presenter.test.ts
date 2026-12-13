@@ -156,19 +156,19 @@ describe('Main menu carousel', () => {
   });
 
   it.each([
-    [-50, 1],
-    [-40, 1],
-    [50, -1],
-    [40, -1],
-    [20, 0],
-    [-20, 0],
+    ['left', 'past-the-threshold', 1],
+    ['left', 'at-the-threshold', 1],
+    ['right', 'past-the-threshold', -1],
+    ['right', 'at-the-threshold', -1],
+    ['right', 'short', 0],
+    ['left', 'short', 0],
   ] as const)(
-    'should_resolve_swipe_direction_only_when_horizontal_distance_reaches_threshold (dx %i)',
-    (dx, step) => {
-      // Given: the default threshold of 40 points.
+    'should_resolve_swipe_direction_only_when_horizontal_distance_reaches_threshold (%s, %s)',
+    (direction, distance, step) => {
+      // Given: the default swipe threshold.
 
       // When
-      carousel.whenThePlayerSwipes(dx);
+      carousel.whenThePlayerSwipes(direction, distance);
 
       // Then
       carousel.thenTheSwipeSteps(step);

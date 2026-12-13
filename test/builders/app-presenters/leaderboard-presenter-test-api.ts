@@ -6,7 +6,6 @@ import type {
   LeaderboardVariantOption,
   LeaderboardViewModel,
 } from '@adapters/presentation/leaderboard/leaderboard-view-model';
-import type { MenuVariantEntry } from '@adapters/presentation/main-menu/main-menu-view-model';
 import type {
   LeaderboardQuery,
   LeaderboardTable,
@@ -38,7 +37,7 @@ import {
 } from '../leaderboard/in-memory-leaderboard-server';
 import { LeaderboardTableMother } from '../leaderboard/leaderboard-table-mother';
 import { aFailingUseCase, type UseCaseFailure } from './failing-use-case';
-import { MenuEntryMother } from './menu-entry-mother';
+import { RecordedMenu } from './recorded-menu';
 
 /** The variant every table of these tests belongs to. */
 const GAME: GameId = 'hexa-lines';
@@ -53,13 +52,14 @@ type TableKind =
  * Testing API: the leaderboard screen's presenter (CU-14, RN-34). `given`
  * records the menu's variants, the levels each one lists, the table the
  * server holds, how it answers and the session; `when` builds the presenter,
- * in English, on the real `GetLeaderboardUseCase` (with
+ * in English, with the menu built by `MenuEntryMother`, on the real
+ * `GetLeaderboardUseCase` (with
  * `InMemoryLeaderboardServer`) and `LoadLevelsUseCase`, and asks it for the
  * variants, the tables of a variant or a table; `then` checks what it
  * returned.
  */
 export class LeaderboardPresenterTestAPI {
-  private readonly menu: MenuVariantEntry[] = [];
+  private readonly menu = new RecordedMenu();
   private readonly levels: ILevelSummary[] = [];
   private table: TableKind | null = null;
   private mood: LeaderboardServerMood = 'answers';
@@ -72,12 +72,12 @@ export class LeaderboardPresenterTestAPI {
 
   // GIVEN
   givenAHighScoreVariant(gameId: GameId, name: string): this {
-    this.menu.push(MenuEntryMother.aHighScoreVariant(gameId, name));
+    this.menu.add('high-score', gameId, name);
     return this;
   }
 
   givenALevelBasedVariant(gameId: GameId, name: string): this {
-    this.menu.push(MenuEntryMother.aLevelBasedVariant(gameId, name));
+    this.menu.add('levels', gameId, name);
     return this;
   }
 
@@ -209,7 +209,7 @@ export class LeaderboardPresenterTestAPI {
     return new LeaderboardPresenter({
       getLeaderboard: this.theLeaderboard(),
       loadLevels: this.theLevelList(),
-      variants: this.menu,
+      variants: this.menu.build(),
       texts: new LanguageTexts('en'),
     });
   }

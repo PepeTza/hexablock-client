@@ -5,7 +5,6 @@ import type {
   MenuVariantEntry,
   MenuVariantItem,
 } from '@adapters/presentation/main-menu/main-menu-view-model';
-import { MENU_VARIANTS } from '@adapters/presentation/main-menu/menu-variants';
 import {
   type LoadProgressSummaryInput,
   LoadProgressSummaryUseCase,
@@ -17,55 +16,50 @@ import type { GameId, PlayerProgress } from '@domain/progress/player-progress';
 import { InMemoryProgressRepository } from '../fakes/in-memory-progress-repository';
 import { PlayerProgressMother } from '../player-progress/player-progress-mother';
 import { aFailingUseCase, type UseCaseFailure } from './failing-use-case';
-import { MenuEntryMother } from './menu-entry-mother';
+import { RecordedMenu } from './recorded-menu';
 
 /**
  * Testing API: the main menu's presenter (HU01, RNF-01). `given` records the
  * menu's entries (the app's own `MENU_VARIANTS` or the test's), each
  * variant's saved high score or completed levels, and how loading the
- * progress fails; `when` saves that progress, built with
- * `PlayerProgressMother`, in the repository fake and loads the menu, in
+ * progress fails; `when` builds the entries with `MenuEntryMother`, saves
+ * that progress, built with `PlayerProgressMother`, in the repository fake
+ * and loads the menu, in
  * English, through the real `LoadProgressSummaryUseCase`; `then` checks the
  * menu shown.
  */
 export class MainMenuPresenterTestAPI {
-  private readonly menu: MenuVariantEntry[] = [];
-  private readonly saved: PlayerProgress[] = [];
+  private readonly menu = new RecordedMenu();
+  private readonly highScores = new Map<GameId, number>();
+  private readonly completedLevels = new Map<GameId, number>();
+  private entries: readonly MenuVariantEntry[] = [];
   private failure: UseCaseFailure | null = null;
   private viewModel: MainMenuViewModel | undefined;
 
   // GIVEN
   /** The app's own menu, whatever it holds today. */
   givenTheAppMenu(): this {
-    this.menu.push(...MENU_VARIANTS);
+    this.menu.addTheAppMenu();
     return this;
   }
 
   givenAHighScoreVariant(gameId: GameId, name: string): this {
-    this.menu.push(MenuEntryMother.aHighScoreVariant(gameId, name));
+    this.menu.add('high-score', gameId, name);
     return this;
   }
 
   givenALevelBasedVariant(gameId: GameId, name: string): this {
-    this.menu.push(MenuEntryMother.aLevelBasedVariant(gameId, name));
+    this.menu.add('levels', gameId, name);
     return this;
   }
 
   givenTheHighScoreOf(gameId: GameId, highScore: number): this {
-    this.saved.push(
-      PlayerProgressMother.aPlayerProgress({ gameId, highScore }),
-    );
+    this.highScores.set(gameId, highScore);
     return this;
   }
 
   givenTheLevelsCompletedIn(gameId: GameId, completed: number): this {
-    const levels = Array.from({ length: completed }, (_, index) => ({
-      id: `${gameId}-${index + 1}`,
-      completed: true,
-      bestScore: 400,
-      stars: 0,
-    }));
-    this.saved.push(PlayerProgressMother.withTheLevels(levels, { gameId }));
+    this.completedLevels.set(gameId, completed);
     return this;
   }
 
@@ -76,9 +70,10 @@ export class MainMenuPresenterTestAPI {
 
   // WHEN
   async whenTheMenuLoads(): Promise<this> {
+    this.entries = this.menu.build();
     this.viewModel = await new MainMenuPresenter(
       this.theSummaries(),
-      this.menu,
+      this.entries,
       new LanguageTexts('en'),
     ).load();
     return this;
@@ -105,7 +100,7 @@ export class MainMenuPresenterTestAPI {
   /** Every entry of the menu, in order, with no progress label. */
   thenEveryVariantIsListedWithoutProgress(): this {
     expect(this.theMenu().variants).toEqual(
-      this.menu.map(({ gameId, name }) => ({
+      this.entries.map(({ gameId, name }) => ({
         gameId,
         name,
         progressLabel: null,
@@ -116,7 +111,7 @@ export class MainMenuPresenterTestAPI {
 
   /** One item per entry, the last one being `variant`. */
   thenTheLastOfAllVariantsIs(variant: MenuVariantItem): this {
-    expect(this.theMenu().variants).toHaveLength(this.menu.length);
+    expect(this.theMenu().variants).toHaveLength(this.entries.length);
     expect(this.theMenu().variants.at(-1)).toEqual(variant);
     return this;
   }
@@ -127,8 +122,26 @@ export class MainMenuPresenterTestAPI {
   > {
     if (this.failure !== null) return aFailingUseCase(this.failure);
     const progress = new InMemoryProgressRepository();
-    this.saved.forEach((each) => progress.holding(each));
+    this.theSavedProgress().forEach((each) => progress.holding(each));
     return new LoadProgressSummaryUseCase({ progress });
+  }
+
+  private theSavedProgress(): PlayerProgress[] {
+    const endless = [...this.highScores].map(([gameId, highScore]) =>
+      PlayerProgressMother.aPlayerProgress({ gameId, highScore }),
+    );
+    const levelBased = [...this.completedLevels].map(([gameId, completed]) =>
+      PlayerProgressMother.withTheLevels(
+        Array.from({ length: completed }, (_, index) => ({
+          id: `${gameId}-${index + 1}`,
+          completed: true,
+          bestScore: 400,
+          stars: 0,
+        })),
+        { gameId },
+      ),
+    );
+    return [...endless, ...levelBased];
   }
 
   private theMenu(): MainMenuViewModel {

@@ -126,7 +126,8 @@ describe('SettingsPresenter', () => {
       .thenTheAudioSettingsAre({
         soundEffectsEnabled: true,
         musicEnabled: false,
-      });
+      })
+      .thenNoAudioSettingsAreSaved();
   });
 
   it('should_keep_previous_audio_settings_when_the_volume_is_out_of_range', async () => {

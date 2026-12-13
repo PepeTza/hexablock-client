@@ -25,7 +25,7 @@ Every test is built from three levels, each with one responsibility:
 | Folder | Testing API | Mothers | Used by |
 | --- | --- | --- | --- |
 | [`account/`](./account/) | `LoginTestAPI`, `RegisterUserTestAPI`, `LogoutTestAPI` (fake `RecordingAuthServer`; logout runs the real score submission and progress sync against the server fakes) | `AuthSessionMother` from `auth-session/`, `PendingScoreMother` from `score-submission/`, `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/login.test.ts`, `register-user.test.ts`, `logout.test.ts`, `app-presenters/` (`RecordingAuthServer`) |
-| [`app-presenters/`](./app-presenters/) | `AccountPresenterTestAPI`, `LeaderboardPresenterTestAPI`, `SettingsPresenterTestAPI`, `MainMenuPresenterTestAPI` (on the real use cases with their fakes; `aFailingUseCase` in `failing-use-case.ts` breaks one by returning an error or throwing, and `ChangingLanguageMidRequest` switches the language while a request runs) and `MenuCarouselTestAPI` (carousel helpers that only the menu view calls) | `MenuEntryMother`, `AuthSessionMother` from `auth-session/`, `LeaderboardTableMother` from `leaderboard/`, `PendingScoreMother` from `score-submission/`, `PlayerProgressMother` from `player-progress/` | `test/adapters/presentation/{account,leaderboard,settings,main-menu}/*.test.ts` |
+| [`app-presenters/`](./app-presenters/) | `AccountPresenterTestAPI`, `LeaderboardPresenterTestAPI`, `SettingsPresenterTestAPI`, `MainMenuPresenterTestAPI` (on the real use cases with their fakes; `aFailingUseCase` in `failing-use-case.ts` breaks one by returning an error or throwing, `ChangingLanguageMidRequest` switches the language while a request runs, and `RecordedMenu` keeps the menu entries a `given` records until the `when` builds them) and `MenuCarouselTestAPI` (carousel helpers that only the menu view calls) | `MenuEntryMother`, `AuthSessionMother` from `auth-session/`, `LeaderboardTableMother` from `leaderboard/`, `PendingScoreMother` from `score-submission/`, `PlayerProgressMother` from `player-progress/` | `test/adapters/presentation/{account,leaderboard,settings,main-menu}/*.test.ts` |
 | [`audio-settings/`](./audio-settings/) | `LoadAudioSettingsTestAPI`, `UpdateAudioSettingsTestAPI` (fakes `InMemoryAudioSettingsStore`, `RecordingAudioPlayer` in `audio-fakes.ts`) | — | `test/application/use-cases/load-audio-settings.test.ts`, `update-audio-settings.test.ts`, `app-presenters/` |
 | [`auth-session/`](./auth-session/) | `WebAuthSessionTestAPI` | `AuthSessionMother` | `test/frameworks/web-auth-session-store.test.ts`, `account/`, `leaderboard/`, `score-submission/`, `progress-sync/`, `outbox-queues/`, `http-api/`, `app-presenters/` |
 | [`authorization/`](./authorization/) | `AuthorizationTestAPI` (fake `RecordingCommandService`) | — | `test/application/aspects/authorization-decorator.test.ts` |
@@ -108,7 +108,10 @@ components, and `HexBoardProjection` is wired by the composition root only
 for the screens and the menu demo: no use case or presenter goes through
 them for game logic, and UI components have no tests. So each keeps its
 own three-level suite in `board-drawing/` instead of being tested through
-a presenter.
+a presenter. The main menu's carousel helpers, `stepCarouselIndex` and
+`resolveCarouselSwipe`, are the same exception: only the menu view calls
+them, so they have their own `describe` with `MenuCarouselTestAPI`
+(`app-presenters/`).
 
 The SQLite adapter suites check a refusal by the text of its message
 (`thenItFailsNaming` in `local-database/`): the adapters throw plain
