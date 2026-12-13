@@ -133,8 +133,9 @@ level data and fakes that `composition-root.test.ts` reads, and
 the frameworks migration removes both.
 `seed-settings-test-builder.ts` keeps only the seed variant and fake of
 `composition-root.test.ts`. `audio-test-builder.ts` and
-`language-test-builder.ts` stay for the presenter and frameworks tests;
-write new use case tests with `audio-settings/` and `language/`.
+`language-test-builder.ts` keep only what `composition-root.test.ts` and
+`expo-audio-player.test.ts` read; write new tests with `audio-settings/`,
+`language/` and `app-presenters/`.
 
 `game-session-test-builder.ts` only re-exports `FakeClock`,
 `FakeAppActivity` and `RecordingFinishGame` from `fakes/` for
@@ -142,10 +143,10 @@ write new use case tests with `audio-settings/` and `language/`.
 re-exports `playThrough` from `demo-replay/` for `composition-root.test.ts`; those
 migrations remove both.
 
-`auth-test-builder.ts`, `logout-test-builder.ts`, `score-test-builder.ts`
-and `progress-sync-test-builder.ts` keep only what the presenter, adapter
-and `composition-root.test.ts` tests read; `auth-test-builder.ts`
-re-exports `NOW` from `auth-session/`. `leaderboard-test-builder.ts` is
-kept as it is: those tests read all of it. Write new
+`auth-test-builder.ts`, `score-test-builder.ts`,
+`progress-sync-test-builder.ts` and `leaderboard-test-builder.ts` keep only
+what the frameworks tests (`composition-root.test.ts`,
+`secure-store-auth-session-store.test.ts`) read; `auth-test-builder.ts`
+re-exports `NOW` from `auth-session/`. Write new
 account, leaderboard, score and sync tests with `account/`, `leaderboard/`,
-`score-submission/` and `progress-sync/`.
+`score-submission/`, `progress-sync/` and `app-presenters/`.

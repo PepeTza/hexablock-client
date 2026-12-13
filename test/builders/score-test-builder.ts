@@ -5,26 +5,7 @@ import type {
   ScoreSubmissionResult,
 } from '@application/ports/score-api';
 
-import { NOW } from './auth-test-builder';
-
 /** Object Mother / Test Doubles for the score outbox (CU-13). */
-
-export function aPendingScore(
-  overrides: Partial<PendingScore> = {},
-): PendingScore {
-  return {
-    sessionId: 'score-1',
-    userId: 'user-1',
-    gameId: 'hexa-lines',
-    levelId: null,
-    score: 1200,
-    seed: 7,
-    moveCount: 30,
-    durationMs: 90000,
-    finishedAt: NOW,
-    ...overrides,
-  };
-}
 
 /** Answers with the scripted results in order (then the last one) and records each call. */
 export class FakeScoreApi implements IScoreApi {
