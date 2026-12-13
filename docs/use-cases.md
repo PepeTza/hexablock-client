@@ -856,9 +856,9 @@ abandon the current game.
 5. In Sort, chooses the level's seed mode (required; "random" is selected by
    default).
 6. Taps "publish": the server checks the admin role and the format of the
-   level, assigns the next place in the order and stores it as immutable
-   (RN-37). In Sort it also stores its seed
-   configuration (CU-18).
+   level, assigns its id and the next place in the order and stores it as
+   immutable (RN-37). Before this step the level has no id. In Sort it also
+   stores its seed configuration (CU-18).
 
 **Alternative flows**
 

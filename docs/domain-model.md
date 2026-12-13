@@ -7,7 +7,7 @@ Names follow the [glossary](./glossary.md); rules (RN-xx) are in
 
 | Term | Meaning in Clean Architecture |
 |---|---|
-| Entity | A Layer 1 domain object with identity (`sessionId`, `userId`, `levelId`) and business rules |
+| Entity | A Layer 1 domain object with identity (`sessionId`, `userId`, `levelId`, assigned when a level is published) and business rules |
 | Value object | An immutable object defined only by its values (`HexCoord`, `Seed`, `Tile`) |
 | Invariant | A business rule that must always hold inside a domain entity |
 | Event (Observer) | A notification emitted by the game engine so UI, audio and persistence can react without coupling |
@@ -103,10 +103,13 @@ implementations), `IUserRepository`, `ILeaderboardRepository`.
 
 ## Content
 
-**Entity: `LevelDefinition`.** Identity `levelId`; a common part and a part
-specific to the variant. Invariants: immutable once published and always at the
-end of the order (RN-37); in Fit, the pieces' area equals the figure's and
-there is a solution (RN-13).
+**Entity: `LevelDefinition`.** A common part and a part specific to the
+variant. A proposed level (the admin panel's `LevelDraft`) has no `levelId`:
+the catalog assigns it, with the level's place in the order, when it publishes
+the level at the end of the order (RN-37). From then on its identity is
+`levelId`, as in the backend entity (backend #101). Invariants: immutable once
+published and always at the end of the order (RN-37); in Fit, the pieces' area
+equals the figure's and there is a solution (RN-13).
 
 **Entity: `SeedConfig`.** One per variant, and per level in Sort. Invariant: if
 the mode is fixed, it has a value. Where a variant's configuration lives is its
