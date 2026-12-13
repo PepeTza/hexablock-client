@@ -345,11 +345,13 @@ ESLint's built-in `no-restricted-imports` rule, with one override per folder
 | `adapters/**` | `frameworks` |
 | `domain/engine/**` except `engine/hex/` (client; tests exempt) | `engine/hex/` |
 | `domain/variants/<variant>/**` | the other variants; the rest of `domain/` is allowed |
+| `frameworks/**` (client) | `test/` (The Test Boundary); `useReducedMotion` from `react-native-reanimated`, except in `frameworks/ui/components/ReducedMotionContext.tsx`, the one source of the reduce motion preference (#341) |
 | `admin/src/**` | the app's `adapters` and `frameworks`, relative paths into the app's `src/`, and the mobile UI packages; `domain` and `application` are reached by alias |
 
 - `frameworks/composition-root.ts` is the only file that instantiates
   adapters; other `frameworks/` files may import their types (for example view
-  models), and `frameworks/` itself has no import restriction.
+  models); `frameworks/` may import any layer or package, with the two
+  exceptions in the table.
 - `no-restricted-imports` has no "any external package" option: the
   `domain/**` override and the client's `application/**` override forbid every
   bare module specifier with a pattern and re-allow relative paths and the layer
