@@ -1,7 +1,11 @@
 import { BoardShape } from '../../engine/board/board-shape';
 import type { HexCoord } from '../../engine/hex/hex-coord';
 import { HexGeometry } from '../../engine/hex/hex-geometry';
-import { createSortGame, type SortSetup } from './sort-game';
+import {
+  createSortGame,
+  type SortGameOptions,
+  type SortSetup,
+} from './sort-game';
 
 /** The level spec v1 fixes the radius at 2 (19 cells). */
 const DEFAULT_RADIUS = 2;
@@ -20,12 +24,20 @@ export interface HexSortSpec extends Omit<
  * geometry-agnostic game. Another cell shape adds a function like this one;
  * nothing else in Hexa Sort changes (OCP).
  */
-export function createHexSortGame(seed: number, spec: HexSortSpec) {
+export function createHexSortGame(
+  seed: number,
+  spec: HexSortSpec,
+  options?: SortGameOptions,
+) {
   const { radius = DEFAULT_RADIUS, ...rest } = spec;
   const geometry = new HexGeometry();
-  return createSortGame(seed, {
-    ...rest,
-    geometry,
-    shape: BoardShape.ofRadius(geometry, radius),
-  });
+  return createSortGame(
+    seed,
+    {
+      ...rest,
+      geometry,
+      shape: BoardShape.ofRadius(geometry, radius),
+    },
+    options,
+  );
 }

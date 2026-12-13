@@ -8,6 +8,7 @@ import { createHexSortGame } from './hex-sort-game';
 import { createHexSortLevelValidator } from './hex-sort-level-validator';
 import type {
   PlaceStackMove,
+  SortGameOptions,
   SortRejectionReason,
   SortGameState,
 } from './sort-game';
@@ -73,14 +74,26 @@ export class SortVariantFactory implements IVariantFactory<
     return reading.spec;
   }
 
-  createEngine({ seed, level }: VariantStartContext) {
+  createEngine({
+    seed,
+    level,
+    listeners,
+    onListenerError,
+  }: VariantStartContext) {
     if (seed === null) throw new RangeError('Hexa Sort requires a seed');
-    return this.createEngineFor(seed, this.readLevel(level));
+    return this.createEngineFor(seed, this.readLevel(level), {
+      listeners,
+      onListenerError,
+    });
   }
 
   /** Starts a setup already read with `readLevel`, so it is read only once. */
-  createEngineFor(seed: number, spec: SortLevelSpec<HexCoord>) {
-    return createHexSortGame(seed, spec);
+  createEngineFor(
+    seed: number,
+    spec: SortLevelSpec<HexCoord>,
+    options?: SortGameOptions,
+  ) {
+    return createHexSortGame(seed, spec, options);
   }
 
   createProgressModel() {

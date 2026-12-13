@@ -1,6 +1,10 @@
 import { Board } from '../../engine/board/board';
 import { BoardShape } from '../../engine/board/board-shape';
-import type { GameOutcome } from '../../engine/events/domain-event';
+import type {
+  EventListener,
+  GameOutcome,
+  ListenerErrorHandler,
+} from '../../engine/events/domain-event';
 import { GameEngine } from '../../engine/game/game-engine';
 import {
   SourcedGameRules,
@@ -138,6 +142,11 @@ class SortGameRules<TCoord extends ICoord> extends SourcedGameRules<
   }
 }
 
+export interface SortGameOptions {
+  readonly listeners?: readonly EventListener[];
+  readonly onListenerError?: ListenerErrorHandler;
+}
+
 /**
  * Start a Hexa Sort session on any board, with the first stack drawn.
  * Blocked cells are taken out of the figure, so for the rules they do not
@@ -146,6 +155,7 @@ class SortGameRules<TCoord extends ICoord> extends SourcedGameRules<
 export function createSortGame<TCoord extends ICoord>(
   seed: number,
   setup: SortSetup<TCoord>,
+  options: SortGameOptions = {},
 ) {
   if (!Number.isInteger(setup.goalTarget) || setup.goalTarget < 1) {
     throw new RangeError(
@@ -179,6 +189,8 @@ export function createSortGame<TCoord extends ICoord>(
       setup.goalTarget,
     ),
     seed,
+    listeners: options.listeners,
+    onListenerError: options.onListenerError,
   });
 }
 

@@ -51,11 +51,18 @@ export class FakeAudioPlayer implements IAudioPlayer {
   readonly playedEffects: AudioEffectCue[] = [];
   disposed = false;
 
+  constructor(
+    private readonly options: { readonly failOnPlayEffect?: boolean } = {},
+  ) {}
+
   applySettings(settings: AudioSettings): void {
     this.applied.push(settings);
   }
 
   playEffect(cue: AudioEffectCue): void {
+    if (this.options.failOnPlayEffect) {
+      throw new Error('audio playback failed');
+    }
     this.playedEffects.push(cue);
   }
 

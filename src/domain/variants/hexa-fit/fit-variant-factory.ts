@@ -4,7 +4,7 @@ import type {
   VariantStartContext,
 } from '../../engine/game/variant-factory';
 import type { HexCoord } from '../../engine/hex/hex-coord';
-import { startFitGame } from './fit-game';
+import { startFitGame, type FitGameOptions } from './fit-game';
 import type { FitLevelSpec } from './fit-level-validator';
 import { type FitLevelRewards, FitProgressModel } from './fit-progress-model';
 import type { FitMove, FitRejectionReason } from './fit-rules';
@@ -104,13 +104,16 @@ export class FitVariantFactory implements IVariantFactory<
     return reading.spec;
   }
 
-  createEngine({ level }: VariantStartContext) {
-    return this.createEngineFor(this.readLevel(level));
+  createEngine({ level, listeners, onListenerError }: VariantStartContext) {
+    return this.createEngineFor(this.readLevel(level), {
+      listeners,
+      onListenerError,
+    });
   }
 
   /** Starts a setup already read with `readLevel`, so it is read only once. */
-  createEngineFor(spec: FitLevelSpec<HexCoord>) {
-    return startFitGame(spec.figure, spec.pieces);
+  createEngineFor(spec: FitLevelSpec<HexCoord>, options?: FitGameOptions) {
+    return startFitGame(spec.figure, spec.pieces, options);
   }
 
   createProgressModel() {

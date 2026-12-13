@@ -1,4 +1,8 @@
-import type { EventListener, GameOutcome } from '../events/domain-event';
+import type {
+  EventListener,
+  GameOutcome,
+  ListenerErrorHandler,
+} from '../events/domain-event';
 import type { GameState } from './game-state';
 import type { GameStatus, MoveResult } from './session-states';
 import type { GameId } from '../../progress/player-progress';
@@ -45,6 +49,7 @@ export interface VariantStartContext {
   readonly seed: number | null;
   readonly level?: unknown;
   readonly listeners?: readonly EventListener[];
+  readonly onListenerError?: ListenerErrorHandler;
 }
 
 /**

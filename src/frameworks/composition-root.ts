@@ -66,6 +66,7 @@ import { LoadAudioSettingsUseCase } from '@application/use-cases/load-audio-sett
 import { UpdateAudioSettingsUseCase } from '@application/use-cases/update-audio-settings';
 import type { FinishedGameSummary } from '@domain/progress/progress-model';
 import type { ILevelValidator } from '@domain/content/level-validator';
+import type { ListenerErrorHandler } from '@domain/engine/events/domain-event';
 import {
   type IGameSession,
   type IVariantFactory,
@@ -242,6 +243,8 @@ export interface AppServiceDependencies {
   readonly audioPlayer?: IAudioPlayer;
   /** When the app goes to the background (CU-06); React Native's `AppState` by default. */
   readonly appActivity?: IAppActivity;
+  /** Structured logger for aspects, event bus and game listeners; `console` by default. */
+  readonly logger?: ILogger;
   /** The variants of the app; `appVariants` by default. */
   readonly variants?: (wiring: VariantWiring) => readonly VariantRegistration[];
 }
@@ -275,6 +278,8 @@ export interface VariantWiring {
   ) => Promise<LevelDefinition | undefined>;
   /** Audio playback adapter for move effects (RF-18). */
   readonly audioPlayer: IAudioPlayer;
+  /** Reports listener errors to the app logger so a faulty listener never freezes a game. */
+  readonly onListenerError: ListenerErrorHandler;
   readonly texts: ITextSource;
 }
 
@@ -358,6 +363,7 @@ export function appVariants({
   loadFixedSeed,
   loadLevel,
   audioPlayer,
+  onListenerError,
   texts,
 }: VariantWiring): readonly VariantRegistration[] {
   const linesFactory = new LinesVariantFactory();
@@ -369,13 +375,13 @@ export function appVariants({
     {
       factory: linesFactory,
       screen: linesGameScreen({
-        start: startLinesWith(finishGame, audioPlayer),
+        start: startLinesWith(finishGame, audioPlayer, onListenerError),
         loadSeed: () => loadFixedSeed(linesFactory),
         createProjection: createBoardProjection,
       }),
       demo: () =>
         new DemoReplay(
-          (seed) => createLinesGame(seed),
+          (seed) => createLinesGame(seed, undefined, { onListenerError }),
           LINES_DEMO_SCRIPT,
           linesCellRenderer,
           unit,
@@ -384,13 +390,13 @@ export function appVariants({
     {
       factory: mergeFactory,
       screen: mergeGameScreen({
-        start: startMergeWith(finishGame),
+        start: startMergeWith(finishGame, onListenerError),
         loadSeed: () => loadFixedSeed(mergeFactory),
         createProjection: createBoardProjection,
       }),
       demo: () =>
         new DemoReplay(
-          (seed) => startMergeGame(seed),
+          (seed) => startMergeGame(seed, { onListenerError }),
           MERGE_DEMO_SCRIPT,
           mergeCellRenderer,
           unit,
@@ -401,13 +407,19 @@ export function appVariants({
       bundledLevels: FIT_LEVELS,
       levelValidator: createHexFitLevelValidator(),
       screen: fitGameScreen({
-        start: startFitWith(finishGame, audioPlayer, fitFactory, texts),
+        start: startFitWith(
+          finishGame,
+          audioPlayer,
+          fitFactory,
+          texts,
+          onListenerError,
+        ),
         loadLevel: (levelId) => loadLevel(fitFactory.gameId, levelId),
         createProjection: createBoardProjection,
       }),
       demo: () =>
         new DemoReplay(
-          () => createFitDemo(),
+          () => createFitDemo({ onListenerError }),
           FIT_DEMO_SCRIPT,
           fitCellRenderer,
           unit,
@@ -418,14 +430,15 @@ export function appVariants({
       bundledLevels: SORT_LEVELS,
       levelValidator: createHexSortLevelValidator(),
       screen: sortGameScreen({
-        start: startSortWith(finishGame, audioPlayer, texts),
+        start: startSortWith(finishGame, audioPlayer, texts, onListenerError),
         loadLevel: (levelId) => loadLevel(SORT_FACTORY.gameId, levelId),
         loadSeed: (levelId) => loadFixedSeed(SORT_FACTORY, levelId),
         createProjection: createBoardProjection,
       }),
       demo: () =>
         new DemoReplay(
-          (seed) => createHexSortGame(seed, SORT_DEMO_SPEC),
+          (seed) =>
+            createHexSortGame(seed, SORT_DEMO_SPEC, { onListenerError }),
           SORT_DEMO_SCRIPT,
           sortCellRenderer,
           unit,
@@ -448,10 +461,14 @@ const GAME_CLOCK: IClock = { now: () => performance.now() };
 export function startLinesWith(
   finishGame: VariantWiring['finishGame'],
   audioPlayer: IAudioPlayer,
+  onListenerError?: ListenerErrorHandler,
 ): (seed?: number) => LinesGamePresenter<HexCoord> {
   return (seed = Date.now() >>> 0) =>
     new LinesGamePresenter(
-      withMoveAudio(createLinesGame(seed), audioPlayer),
+      withMoveAudio(
+        createLinesGame(seed, undefined, { onListenerError }),
+        audioPlayer,
+      ),
       finishGame,
       GAME_CLOCK,
     );
@@ -463,9 +480,14 @@ export function startLinesWith(
  */
 export function startMergeWith(
   finishGame: VariantWiring['finishGame'],
+  onListenerError?: ListenerErrorHandler,
 ): (seed?: number) => MergeGamePresenter<HexCoord> {
   return (seed = Date.now() >>> 0) =>
-    new MergeGamePresenter(startMergeGame(seed), finishGame, GAME_CLOCK);
+    new MergeGamePresenter(
+      startMergeGame(seed, { onListenerError }),
+      finishGame,
+      GAME_CLOCK,
+    );
 }
 
 /**
@@ -477,11 +499,16 @@ export function startFitWith(
   audioPlayer: IAudioPlayer,
   factory: FitVariantFactory = FIT_FACTORY,
   texts?: ITextSource,
+  onListenerError?: ListenerErrorHandler,
 ): (level: LevelDefinition) => FitGamePresenter<HexCoord> {
   return (level) => {
     const spec = factory.readLevel(level);
     return new FitGamePresenter(
-      withMoveAudio(factory.createEngineFor(spec), audioPlayer, true),
+      withMoveAudio(
+        factory.createEngineFor(spec, { onListenerError }),
+        audioPlayer,
+        true,
+      ),
       level.id,
       finishGame,
       GAME_CLOCK,
@@ -499,17 +526,30 @@ export function startSortWith(
   finishGame: VariantWiring['finishGame'],
   audioPlayer: IAudioPlayer,
   texts?: ITextSource,
+  onListenerError?: ListenerErrorHandler,
 ): (level: LevelDefinition, seed?: number) => SortGamePresenter<HexCoord> {
   return (level, seed = Date.now() >>> 0) => {
     const spec = SORT_FACTORY.readLevel(level);
     return new SortGamePresenter(
-      withMoveAudio(SORT_FACTORY.createEngineFor(seed, spec), audioPlayer),
+      withMoveAudio(
+        SORT_FACTORY.createEngineFor(seed, spec, { onListenerError }),
+        audioPlayer,
+      ),
       level.id,
       spec.goalTarget,
       finishGame,
       GAME_CLOCK,
       texts,
     );
+  };
+}
+
+function logListenerError(logger: ILogger): ListenerErrorHandler {
+  return (error, event) => {
+    logger.error('Game listener failed', {
+      type: event.type,
+      error: String(error),
+    });
   };
 }
 
@@ -551,7 +591,7 @@ export function createAppServices(
   const gameResult = new GameResultPresenter(texts);
   // Filled below from the variant registrations, before any game starts.
   const factories = new VariantFactoryRegistry();
-  const logger = console;
+  const logger = deps.logger ?? console;
   const clock = { now: Date.now };
   const authSessions =
     deps.authSessions ?? new SecureStoreAuthSessionStore(clock);
@@ -685,6 +725,7 @@ export function createAppServices(
       );
     },
     audioPlayer,
+    onListenerError: logListenerError(logger),
   });
   // Each variant brings its own data: bundled levels and level validator.
   const gameScreens = new GameScreenRegistry();

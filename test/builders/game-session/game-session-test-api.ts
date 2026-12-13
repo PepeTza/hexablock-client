@@ -38,6 +38,8 @@ type ExtraListener =
   | 'throws-the-original-error'
   | 'records'
   | 'records-the-status'
+  | 'pauses-and-records-on-move-applied'
+  | { readonly throwsOn: NumberEvent['type'] }
   | { readonly playsOn: readonly [number, number]; readonly value: number };
 
 type ReportedError = {
@@ -70,6 +72,7 @@ export class GameSessionTestAPI {
   private readonly events: NumberEvent[] = [];
   private eventsBeforeAction = 0;
   private readonly received: Received[] = [];
+  private readonly actionListenerReceived: Received[] = [];
   private readonly reported: ReportedError[] = [];
   private readonly reportedErrors: unknown[] = [];
   private readonly thrownErrors: Error[] = [];
@@ -124,6 +127,16 @@ export class GameSessionTestAPI {
 
   givenAListenerThatRecordsTheStatusOnMoveApplied(): this {
     this.extraListeners.push('records-the-status');
+    return this;
+  }
+
+  givenAListenerThatPausesAndRecordsOnMoveApplied(): this {
+    this.extraListeners.push('pauses-and-records-on-move-applied');
+    return this;
+  }
+
+  givenAListenerThatThrowsOn(type: NumberEvent['type']): this {
+    this.extraListeners.push({ throwsOn: type });
     return this;
   }
 
@@ -461,6 +474,11 @@ export class GameSessionTestAPI {
     return this;
   }
 
+  thenTheActionListenerReceived(received: readonly Received[]): this {
+    expect(this.actionListenerReceived).toEqual(received);
+    return this;
+  }
+
   /** Each report carries the very error the listener threw, with its event. */
   thenTheListenerErrorsReportedAre(reported: readonly ReportedError[]): this {
     expect(this.reported).toEqual(reported);
@@ -561,6 +579,18 @@ export class GameSessionTestAPI {
         this.received.push({ type: event.type, value: valueOf(event) });
       } else if (listener === 'records-the-status') {
         if (event.type === 'MoveApplied') this.statusSeen.push(game.status);
+      } else if (listener === 'pauses-and-records-on-move-applied') {
+        this.actionListenerReceived.push({
+          type: event.type,
+          value: valueOf(event),
+        });
+        if (event.type === 'MoveApplied') game.pause();
+      } else if ('throwsOn' in listener) {
+        if (event.type === listener.throwsOn) {
+          const error = new Error(`bug on ${event.type}`);
+          this.thrownErrors.push(error);
+          throw error;
+        }
       } else if (event.type === 'MoveApplied') {
         const [q, r] = listener.playsOn;
         game.applyMove({ cell: cell(q, r), value: listener.value });

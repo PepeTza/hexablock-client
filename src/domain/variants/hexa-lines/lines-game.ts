@@ -1,6 +1,9 @@
 import { Board } from '../../engine/board/board';
 import { BoardShape } from '../../engine/board/board-shape';
-import type { EventListener } from '../../engine/events/domain-event';
+import type {
+  EventListener,
+  ListenerErrorHandler,
+} from '../../engine/events/domain-event';
 import { GameEngine } from '../../engine/game/game-engine';
 import {
   SourcedGameRules,
@@ -26,6 +29,7 @@ import {
 
 export interface LinesGameOptions {
   readonly listeners?: readonly EventListener[];
+  readonly onListenerError?: ListenerErrorHandler;
   /** An explicit shape takes precedence over the default or supplied radius. */
   readonly boardShape?: BoardShape<HexCoord>;
   readonly boardRadius?: number;
@@ -151,6 +155,7 @@ export function createLinesGame(
   weights?: ReadonlyMap<string, number>,
   {
     listeners,
+    onListenerError,
     boardShape,
     boardRadius = 4,
     traySize = 3,
@@ -183,5 +188,6 @@ export function createLinesGame(
     rules: new LinesGameRules(new LinesScoringPolicy(), traySize, placedColor),
     seed,
     listeners,
+    onListenerError,
   });
 }

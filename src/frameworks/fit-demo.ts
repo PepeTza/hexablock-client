@@ -3,7 +3,10 @@ import { BoardShape } from '@domain/engine/board/board-shape';
 import { HexCoord } from '@domain/engine/hex/hex-coord';
 import { loadHexPieceCatalog } from '@domain/engine/hex/hex-piece-catalog';
 import { Piece } from '@domain/engine/pieces/piece';
-import { startFitGame } from '@domain/variants/hexa-fit/fit-game';
+import {
+  startFitGame,
+  type FitGameOptions,
+} from '@domain/variants/hexa-fit/fit-game';
 
 /** Temporary offline fixture until published levels can be loaded. */
 export const FIT_DEMO_ID = 'fit-demo';
@@ -27,15 +30,16 @@ export const FIT_DEMO_LEVEL: LevelDefinition = {
 };
 
 /** Starts the Hexa Fit demo board replayed on the main menu card (#118). */
-export function createFitDemo() {
+export function createFitDemo(options?: FitGameOptions) {
   const catalog = loadHexPieceCatalog();
   const figure = BoardShape.of([
     new HexCoord(-1, 0),
     HexCoord.ORIGIN,
     new HexCoord(1, 0),
   ]);
-  return startFitGame(figure, [
-    Piece.of(catalog.get('p2-01')),
-    Piece.of(catalog.get('p1-01')),
-  ]);
+  return startFitGame(
+    figure,
+    [Piece.of(catalog.get('p2-01')), Piece.of(catalog.get('p1-01'))],
+    options,
+  );
 }
