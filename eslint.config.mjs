@@ -6,9 +6,11 @@ import tseslint from 'typescript-eslint';
 
 import boundaries from './eslint-boundaries.config.js';
 import designTokens from './eslint-design-tokens.config.js';
+import presentation from './eslint-presentation.config.js';
 
 const { layerBoundaries, discoverVariants, VARIANTS_DIR } = boundaries;
 const { designTokenRules, NO_INSTANCEOF } = designTokens;
+const { presentationRules } = presentation;
 
 export default tseslint.config(
   {
@@ -66,6 +68,8 @@ export default tseslint.config(
   ...layerBoundaries(discoverVariants(VARIANTS_DIR)),
   // After the src/ block: it repeats its instanceof ban (#345).
   ...designTokenRules(),
+  // After the src/ block: it repeats its instanceof ban (#309).
+  ...presentationRules(),
   // Must stay last: turns off rules that conflict with Prettier.
   prettier,
 );
