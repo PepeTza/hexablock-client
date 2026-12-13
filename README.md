@@ -211,10 +211,18 @@ their code. Each one is also cited in a comment in the file that uses it.
 
 ### Third-party assets
 
-Credits and licences of sounds, fonts and images (RNF-12). None yet.
+Credits and licences for third-party assets (RNF-12).
 
 | Asset | Author | Licence | Where |
-|---|---|---|---|
+| --- | --- | --- | --- |
+| [Bubble Pops](https://freesound.org/people/Abacagi/sounds/497198/) | Abacagi | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Adapted for `assets/sounds/bubble-fit.wav`, `bubble-merge.wav` and `bubble-place.wav` |
+
+### Original audio
+
+- `assets/sounds/music.wav` is original music composed by Jesus Obando, with assistance from ChatGPT during review and revision.
+- The six `assets/sounds/combo-piano-*.wav` effects were created by Jesus Obando with assistance from ChatGPT.
+
+See the [Arcilla visual update and performance notes](./docs/arcilla-performance.md) for implementation references and Android measurements.
 
 ## Contributing
 

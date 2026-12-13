@@ -19,4 +19,5 @@ model live in the
 | [`web-hosting.md`](./web-hosting.md) | How the web build is published on AWS (S3 + CloudFront) and deployed from GitHub Actions (D-33) | Draft |
 | [`implementation-plan.md`](./implementation-plan.md) | Iterations, work split, issues, setup and pending decisions | Approved |
 | [`diagrams/`](./diagrams/README.md) | Class, layer and extensibility diagrams (image + editable source) | Planned (T19 v1 in I1, T39 final) |
+| [`arcilla-performance.md`](./arcilla-performance.md) | Visual update references and Android performance measurements | Recorded |
 | [API contract](https://github.com/PepeTza/hexablock-backend/blob/main/docs/api-contracts.md) | REST endpoints, DTOs, errors | Draft (backend repo) |
