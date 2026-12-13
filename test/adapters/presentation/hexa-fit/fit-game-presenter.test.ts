@@ -217,7 +217,7 @@ describe('FitGamePresenter', () => {
     });
   });
 
-  it('should_finish_once_with_the_time_frozen_when_the_level_is_won', () => {
+  it('should_finish_once_with_the_time_frozen_when_the_level_is_won', async () => {
     // Given
     api.givenTheFigure('two cells', 'single', 'single');
 
@@ -230,8 +230,9 @@ describe('FitGamePresenter', () => {
       .whenTheGameIsAskedToFinish()
       .whenTheGameIsAskedToFinish();
 
-    // Then
-    api
+    // Then: the score is 1000 minus 2 a second played (RN-18), with no
+    // extra moves.
+    await api
       .thenTheElapsedTimeIs(2_000)
       .thenEveryLaterAskGetsTheSameFinish()
       .thenTheGameFinishedOnceAs({
@@ -242,7 +243,8 @@ describe('FitGamePresenter', () => {
         moveCount: 2,
         durationMs: 2_000,
         seed: null,
-      });
+      })
+      .thenTheFinishSucceeded();
   });
 
   it('should_leave_the_paused_time_out_of_the_score_when_a_level_is_paused', () => {

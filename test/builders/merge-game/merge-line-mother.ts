@@ -103,8 +103,9 @@ const SEED = 7;
 /**
  * Object Mother (test data): Hexa Merge rules on a straight line of cells, in
  * the hexagonal geometry (a row towards EAST) or a row of the square grid
- * (towards its EAST). The same rules on both prove they depend on `IBoardGeometry` and on
- * the `IMergeable` bound only (RNF-01, RNF-14), with numbers or letters.
+ * (towards its EAST). The same rules on both prove they depend on
+ * `IBoardGeometry` and on the `IMergeable` bound only (RNF-01, RNF-14),
+ * with numbers or letters.
  * `aNumberLine` is the neutral actor: two 2s at the near end of four cells.
  * `build` is generic over the coordinate and the cell type and refuses more
  * tiles than cells.

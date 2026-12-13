@@ -214,6 +214,7 @@ export class SortPresenterTestAPI extends TranslatingPresenterTestAPI<
       ...this.overrides,
       stacks: this.stacks,
     });
+    // The same call twice: TypeScript needs one per geometry to fix TCoord.
     return position.geometry === 'hexagonal'
       ? this.screenOf(position)
       : this.screenOf(position);

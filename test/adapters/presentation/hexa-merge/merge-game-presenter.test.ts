@@ -1,4 +1,5 @@
 import { MergePresenterTestAPI } from '@test/builders/game-presenters/merge-presenter-test-api';
+import { DEFAULT_SEED } from '@test/builders/merge-game/merge-game-mother';
 
 describe('MergeGamePresenter', () => {
   let api: MergePresenterTestAPI;
@@ -90,11 +91,11 @@ describe('MergeGamePresenter', () => {
   });
 
   it.each([
-    [32, 0],
-    [64, 1],
+    { value: 32, sound: 0 },
+    { value: 64, sound: 1 },
   ])(
-    'should_sound_a_single_fusion_only_when_it_reaches_128_from_two_%i_tiles',
-    (value, sound) => {
+    'should_make_sound_level_$sound_when_two_$value_tiles_fuse',
+    ({ value, sound }) => {
       // Given
       api.givenTheTiles([-1, 0, value], [0, 0, value]);
 
@@ -151,7 +152,7 @@ describe('MergeGamePresenter', () => {
       );
   });
 
-  it('should_finish_once_with_defeat_when_the_last_slide_leaves_no_move', () => {
+  it('should_finish_once_with_defeat_when_the_last_slide_leaves_no_move', async () => {
     // Given
     api.givenTheSeed(99).givenOneMoveFromDefeat();
 
@@ -164,7 +165,7 @@ describe('MergeGamePresenter', () => {
       .whenTheGameIsAskedToFinish();
 
     // Then
-    api
+    await api
       .thenTheAnswersWere(true)
       .thenTheScreenShows({ isOver: true })
       .thenTheGameWasNotOverWhenFirstAsked()
@@ -177,7 +178,8 @@ describe('MergeGamePresenter', () => {
         moveCount: 1,
         durationMs: 3_500,
         seed: 99,
-      });
+      })
+      .thenTheFinishSucceeded();
   });
 
   it('should_end_as_quit_with_the_score_so_far_when_the_player_quits_from_pause', () => {
@@ -195,7 +197,7 @@ describe('MergeGamePresenter', () => {
       score: 4,
       moveCount: 1,
       durationMs: 1_200,
-      seed: 42,
+      seed: DEFAULT_SEED,
     });
   });
 

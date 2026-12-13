@@ -115,6 +115,7 @@ export class LinesPresenterTestAPI extends GamePresenterTestAPI<LinesScreen> {
 
   // THEN
   thenTheAnswersWere(...answers: boolean[]): this {
+    this.presenter();
     expect(this.answers).toEqual(answers);
     return this;
   }
@@ -138,7 +139,9 @@ export class LinesPresenterTestAPI extends GamePresenterTestAPI<LinesScreen> {
   thenTheGameIsUntouched(): this {
     const presenter = this.presenter();
     expect(this.identityBefore).toBeDefined();
-    expect(presenter.identity).toEqual(this.identityBefore);
+    presenter.identity.forEach((part, index) =>
+      expect(part).toBe(this.identityBefore?.[index]),
+    );
     expect(presenter.delivered).toBe(0);
     return this;
   }
