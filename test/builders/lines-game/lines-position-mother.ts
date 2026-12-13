@@ -22,7 +22,7 @@ import {
   type PlacePieceMove,
 } from '@domain/variants/hexa-lines/lines-game';
 import { LinesScoringPolicy } from '@domain/variants/hexa-lines/lines-scoring-policy';
-import type { LineCleared } from '@domain/variants/hexa-lines/resolve-lines';
+import type { LinesEvent } from '@domain/variants/hexa-lines/resolve-lines';
 
 import { MONOMINO } from './lines-game-mother';
 import { TwoCellCoord, TwoCellLineGeometry } from '../board/two-cell-geometry';
@@ -49,7 +49,7 @@ export interface LinesPosition<
     TCoord,
     PlacePieceMove<TCoord>,
     LinesGameState<TCoord>,
-    LineCleared<TCoord>,
+    LinesEvent<TCoord>,
     LinesRejectionReason
   >;
   /** The cells about to be cleared. */
