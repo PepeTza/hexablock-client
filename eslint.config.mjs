@@ -1,11 +1,14 @@
 // ESLint flat config: the TypeScript baseline plus the layer and variant
-// boundaries of Clean Architecture (eslint-boundaries.config.js, issue #8).
+// boundaries of Clean Architecture (eslint-boundaries.config.js, issue #8)
+// and the design token rule of the UI (eslint-design-tokens.config.js, #345).
 import prettier from 'eslint-config-prettier';
 import tseslint from 'typescript-eslint';
 
 import boundaries from './eslint-boundaries.config.js';
+import designTokens from './eslint-design-tokens.config.js';
 
 const { layerBoundaries, discoverVariants, VARIANTS_DIR } = boundaries;
+const { designTokenRules, NO_INSTANCEOF } = designTokens;
 
 export default tseslint.config(
   {
@@ -45,14 +48,7 @@ export default tseslint.config(
         { assertionStyle: 'never' },
       ],
       '@typescript-eslint/no-non-null-assertion': 'error',
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: "BinaryExpression[operator='instanceof']",
-          message:
-            'Do not use instanceof in production code; use polymorphism, generics, or discriminated unions (AGENTS.md §3).',
-        },
-      ],
+      'no-restricted-syntax': ['error', NO_INSTANCEOF],
       // AGENTS.md §4, RF-05, RN-05: randomness goes through an injected,
       // seedable source (IRandomSource, ISeedGenerator), so games replay from
       // their seed. Also catches `const { random } = Math`.
@@ -68,6 +64,8 @@ export default tseslint.config(
     },
   },
   ...layerBoundaries(discoverVariants(VARIANTS_DIR)),
+  // After the src/ block: it repeats its instanceof ban (#345).
+  ...designTokenRules(),
   // Must stay last: turns off rules that conflict with Prettier.
   prettier,
 );

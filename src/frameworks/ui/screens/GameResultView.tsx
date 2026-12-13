@@ -95,7 +95,7 @@ function VictoryStars({
       <Canvas style={styles.starArt} pointerEvents="none">
         <Path
           path="M11 15 Q16 14 17 8 Q18 14 23 15 Q18 16 17 22 Q16 16 11 15Z M160 16 Q166 15 168 7 Q170 15 176 16 Q170 18 168 25 Q166 18 160 16Z M144 78 Q148 77 149 72 Q150 77 154 78 Q150 79 149 84 Q148 79 144 78Z"
-          color="#FFD388"
+          color={ARCILLA_COLORS.result.starGlow}
         />
         {[0, 1, 2].map((index) => {
           const center = index === 1;
@@ -129,7 +129,11 @@ function VictoryStars({
                   <LinearGradient
                     start={vec(14, 8)}
                     end={vec(39, 49)}
-                    colors={['#FFF2B4', '#F4C963', '#CC752F']}
+                    colors={[
+                      ARCILLA_COLORS.result.starFaceTop,
+                      ARCILLA_COLORS.result.starFaceMiddle,
+                      ARCILLA_COLORS.result.starFaceBottom,
+                    ]}
                   />
                 )}
               </Path>
@@ -137,7 +141,7 @@ function VictoryStars({
                 <Path
                   path="M23 22 L29 10 L34 22 M12 24 L21 23"
                   style="stroke"
-                  color="#FFF0B4"
+                  color={ARCILLA_COLORS.result.starOutline}
                   strokeWidth={2}
                   strokeCap="round"
                 />
@@ -230,8 +234,16 @@ export function GameResultView({
             end={vec(0, height)}
             colors={
               isVictory
-                ? ['#71361F', '#B55C26', '#67331F']
-                : ['#673022', '#87402A', '#492419']
+                ? [
+                    ARCILLA_COLORS.result.victoryBackdropTop,
+                    ARCILLA_COLORS.result.victoryBackdropMiddle,
+                    ARCILLA_COLORS.result.victoryBackdropBottom,
+                  ]
+                : [
+                    ARCILLA_COLORS.result.defeatBackdropTop,
+                    ARCILLA_COLORS.result.defeatBackdropMiddle,
+                    ARCILLA_COLORS.result.defeatBackdropBottom,
+                  ]
             }
           />
         </Rect>
@@ -241,8 +253,14 @@ export function GameResultView({
             r={width * 0.75}
             colors={
               isVictory
-                ? ['#FFD57A48', '#FFD57A00']
-                : ['#F8A76D27', '#F8A76D00']
+                ? [
+                    ARCILLA_COLORS.result.victoryRaysCentre,
+                    ARCILLA_COLORS.result.victoryRaysEdge,
+                  ]
+                : [
+                    ARCILLA_COLORS.result.defeatRaysCentre,
+                    ARCILLA_COLORS.result.defeatRaysEdge,
+                  ]
             }
           />
         </Path>
@@ -252,8 +270,14 @@ export function GameResultView({
             r={width * 0.56}
             colors={
               isVictory
-                ? ['#FFC55480', '#EF9A2200']
-                : ['#DE825331', '#C2613800']
+                ? [
+                    ARCILLA_COLORS.result.victoryBurstCentre,
+                    ARCILLA_COLORS.result.victoryBurstEdge,
+                  ]
+                : [
+                    ARCILLA_COLORS.result.defeatBurstCentre,
+                    ARCILLA_COLORS.result.defeatBurstEdge,
+                  ]
             }
           />
         </Rect>
@@ -340,7 +364,7 @@ export function GameResultView({
             <ArcillaButton
               label={t.gameResult.nextLevel}
               leading="▶"
-              accentColor="#4D795D"
+              accentColor={ARCILLA_COLORS.result.primaryAction}
               style={styles.primaryAction}
               onPress={() => onNextLevel(nextLevelId)}
             />
@@ -348,7 +372,7 @@ export function GameResultView({
             <ArcillaButton
               label={t.gameResult.retry}
               leading="↻"
-              accentColor="#4D795D"
+              accentColor={ARCILLA_COLORS.result.primaryAction}
               style={styles.primaryAction}
               onPress={onRetry}
             />
@@ -400,32 +424,41 @@ function DefeatEmblem() {
     <Canvas style={styles.defeatArt} pointerEvents="none">
       <Path
         path="M80 13 L123 34 L123 81 L80 106 L37 82 L37 35 Z"
-        color="#4D2319"
+        color={ARCILLA_COLORS.result.defeatEmblemShadow}
       />
       <Path
         path="M80 12 L122 32 L122 78 L80 103 L38 78 L38 32 Z"
-        color="#A65333"
+        color={ARCILLA_COLORS.result.defeatEmblemRim}
       />
       <Path path={face}>
         <LinearGradient
           start={vec(50, 13)}
           end={vec(109, 87)}
-          colors={['#F7A677', '#D4774D', '#B65B37']}
+          colors={[
+            ARCILLA_COLORS.result.defeatEmblemFaceTop,
+            ARCILLA_COLORS.result.defeatEmblemFaceMiddle,
+            ARCILLA_COLORS.result.defeatEmblemFaceBottom,
+          ]}
         />
       </Path>
       <Path
         path="M42 73 L42 31 L80 10 L118 31 M44 75 L80 95 L117 74"
-        color="#FFC097"
+        color={ARCILLA_COLORS.result.defeatEmblemHighlight}
         style="stroke"
         strokeWidth={1.8}
         opacity={0.68}
       />
       <Group transform={[{ translateY: 1.6 }]}>
-        <Path path={cracks} color="#F2A477" style="stroke" strokeWidth={3.4} />
+        <Path
+          path={cracks}
+          color={ARCILLA_COLORS.result.defeatEmblemCrackLight}
+          style="stroke"
+          strokeWidth={3.4}
+        />
       </Group>
       <Path
         path={cracks}
-        color="#57271C"
+        color={ARCILLA_COLORS.result.defeatEmblemCrack}
         style="stroke"
         strokeWidth={2.6}
         strokeJoin="round"
@@ -433,13 +466,16 @@ function DefeatEmblem() {
       />
       <Path
         path="M18 93 L28 84 L38 92 L35 98 L24 101 Z M122 98 L132 87 L143 92 L140 99 L128 103 Z M42 104 L48 100 L54 104 L52 109 L44 110 Z M112 106 L118 102 L125 104 L123 109 L115 111 Z"
-        color="#592A1D"
+        color={ARCILLA_COLORS.result.defeatShardShadow}
       />
       <Path path="M18 92 L28 84 L38 92 L26 97 Z M122 96 L132 87 L143 92 L133 98 Z M42 104 L48 100 L54 104 L48 107 Z M112 106 L118 102 L125 104 L119 108 Z">
         <LinearGradient
           start={vec(0, 83)}
           end={vec(0, 112)}
-          colors={['#F4A371', '#B9613B']}
+          colors={[
+            ARCILLA_COLORS.result.defeatShardTop,
+            ARCILLA_COLORS.result.defeatShardBottom,
+          ]}
         />
       </Path>
     </Canvas>
@@ -455,14 +491,14 @@ function ResultLaurel({ mirrored = false }: { readonly mirrored?: boolean }) {
       <Canvas pointerEvents="none" style={styles.laurel}>
         <Path
           path="M28 68 Q6 55 9 27 Q10 15 18 7"
-          color="#F3B75E"
+          color={ARCILLA_COLORS.result.laurelStem}
           style="stroke"
           strokeWidth={1.6}
           strokeCap="round"
         />
         <Path
           path="M15 16 Q14 7 22 3 Q23 12 15 16Z M10 28 Q2 21 7 13 Q14 19 10 28Z M10 39 Q1 35 2 26 Q11 29 10 39Z M13 51 Q3 50 2 41 Q11 43 13 51Z M19 60 Q9 61 5 53 Q14 52 19 60Z M27 68 Q17 71 12 64 Q22 62 27 68Z M11 31 Q12 21 21 19 Q21 28 11 31Z M13 44 Q14 34 23 32 Q24 40 13 44Z M18 56 Q19 46 27 44 Q27 53 18 56Z"
-          color="#F4B961"
+          color={ARCILLA_COLORS.result.laurelLeaf}
         />
       </Canvas>
     </View>
@@ -470,7 +506,7 @@ function ResultLaurel({ mirrored = false }: { readonly mirrored?: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#492419' },
+  root: { flex: 1, backgroundColor: ARCILLA_COLORS.result.background },
   container: {
     flexGrow: 1,
     justifyContent: 'center',
@@ -517,8 +553,8 @@ const styles = StyleSheet.create({
   defeatArt: { width: 160, height: 114, pointerEvents: 'none' },
   primaryAction: { minHeight: 54 },
   menuAction: {
-    backgroundColor: '#723E2B',
-    borderColor: '#DCA97D',
+    backgroundColor: ARCILLA_COLORS.result.menuActionFace,
+    borderColor: ARCILLA_COLORS.result.menuActionBorder,
     borderWidth: 1.5,
     borderBottomWidth: 3,
   },
@@ -528,7 +564,7 @@ const styles = StyleSheet.create({
   defeatShowcase: { alignItems: 'center', justifyContent: 'center' },
   defeatSeed: {
     textAlign: 'center',
-    color: '#F0BA94',
+    color: ARCILLA_COLORS.result.defeatSeed,
     fontSize: 11,
     fontWeight: '600',
   },

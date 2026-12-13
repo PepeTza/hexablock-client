@@ -11,7 +11,7 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
 
-import { arcillaVariantTheme } from '../theme/arcilla-theme';
+import { ARCILLA_COLORS, arcillaVariantTheme } from '../theme/arcilla-theme';
 
 interface ArcillaBackdropProps {
   readonly gameId: string;
@@ -34,7 +34,11 @@ export function ArcillaBackdrop({
   const theme = arcillaVariantTheme(gameId);
   const [topColor, glowColor, bottomColor] =
     surface === 'loading'
-      ? ['#64372E', '#A45E40', '#45251F']
+      ? [
+          ARCILLA_COLORS.loading.backdropTop,
+          ARCILLA_COLORS.loading.backdropGlow,
+          ARCILLA_COLORS.loading.base,
+        ]
       : surface === 'menu'
         ? [
             theme.menuBackgroundTop,

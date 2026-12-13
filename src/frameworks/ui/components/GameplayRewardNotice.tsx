@@ -9,6 +9,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { ARCILLA_COLORS } from '../theme/arcilla-theme';
 import { usePrefersReducedMotion } from './ReducedMotionContext';
 
 export interface GameplayReward {
@@ -177,11 +178,11 @@ const styles = StyleSheet.create({
   pulse: {
     position: 'absolute',
     borderWidth: 2,
-    borderColor: '#FFE5A1',
+    borderColor: ARCILLA_COLORS.reward.pulse,
     zIndex: 5,
   },
   spark: {
-    color: '#FFE8A5',
+    color: ARCILLA_COLORS.reward.spark,
     position: 'absolute',
     fontSize: 17,
     top: -11,
@@ -199,31 +200,31 @@ const styles = StyleSheet.create({
   banner: {
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: '#FFD29A',
+    borderColor: ARCILLA_COLORS.reward.bannerBorder,
     borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 5,
   },
   title: {
-    color: '#FFF1CD',
+    color: ARCILLA_COLORS.reward.title,
     textAlign: 'center',
     fontSize: 18,
     fontWeight: '900',
-    textShadowColor: '#4A271F',
+    textShadowColor: ARCILLA_COLORS.reward.titleShadow,
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 2,
   },
   score: {
     marginTop: -3,
     borderRadius: 14,
-    backgroundColor: '#FFD474',
+    backgroundColor: ARCILLA_COLORS.reward.scoreFace,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: '#FFE9AC',
+    borderColor: ARCILLA_COLORS.reward.scoreBorder,
     paddingHorizontal: 20,
   },
   points: {
-    color: '#733A20',
+    color: ARCILLA_COLORS.reward.points,
     fontWeight: '900',
     fontSize: 23,
     fontVariant: ['tabular-nums'],
