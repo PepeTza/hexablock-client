@@ -170,3 +170,4 @@ details live in the PR.
 | 2026-12-13 | Reduce polygon allocations | — | Codex | 1084 / 1084 app | Reused centroids, combined inset scaling and translation, and removed temporary curve points. Checked matched Chromium and Android captures. |
 | 2026-12-13 | Keep game headers mounted | — | Codex | 1084 / 1084 app | Retained title and back button during board startup in all four games. Checked title mounts, moves, pause and resume in Chromium and played all four games in Expo Go. |
 | 2026-12-13 | Skip unchanged map renders | — | Codex | 1084 / 1084 app | Verified Sort round trips and a move in Expo Go, plus three returns each in Chromium for Sort and Fit. |
+| 2026-12-13 | Level entry and temporary Skia resources | — | Codex | 1085 / 1085 app | Reused and released path builders and isolated animated gradients. Added ordered color run coverage. |

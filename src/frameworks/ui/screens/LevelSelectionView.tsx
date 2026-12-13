@@ -137,12 +137,16 @@ export const LevelSelectionView = memo(function LevelSelectionView({
 
   const connectorPath = useMemo(() => {
     const builder = Skia.PathBuilder.Make();
-    for (const { from, to } of mapLayout.segments) {
-      builder.moveTo(from.x, from.y);
-      const midY = (from.y + to.y) / 2;
-      builder.quadTo(from.x, midY, to.x, to.y);
+    try {
+      for (const { from, to } of mapLayout.segments) {
+        builder.moveTo(from.x, from.y);
+        const midY = (from.y + to.y) / 2;
+        builder.quadTo(from.x, midY, to.x, to.y);
+      }
+      return builder.detach();
+    } finally {
+      builder.dispose();
     }
-    return builder.build();
   }, [mapLayout.segments]);
 
   const nodeCells = useMemo<readonly SkiaPolygonCell[]>(() => {

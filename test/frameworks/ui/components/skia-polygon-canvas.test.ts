@@ -132,6 +132,32 @@ describe('SkiaPolygonCanvas Arcilla bevel and polygon helpers', () => {
     ]);
   });
 
+  it('should_keep_separate_paths_when_an_ordered_color_returns', () => {
+    // Arrange
+    const corners = new SquareProjection({ x: 20, y: 20 }, 16).cornersOf(
+      new SquareCoord(0, 0),
+    );
+    const colors = ['red', 'red', 'blue', 'red'];
+    const make = jest.spyOn(Skia.PathBuilder, 'Make');
+    try {
+      // Act
+      const layers = buildOrderedPolygonLayers(
+        colors.map((color) => ({ corners, color })),
+      );
+
+      // Assert
+      expect(layers.map((layer) => layer.color)).toEqual([
+        'red',
+        'blue',
+        'red',
+      ]);
+      expect(new Set(layers.map((layer) => layer.path)).size).toBe(3);
+      expect(make).toHaveBeenCalledTimes(1);
+    } finally {
+      make.mockRestore();
+    }
+  });
+
   it.each<TileSymbol>([
     'spark',
     'leaf',

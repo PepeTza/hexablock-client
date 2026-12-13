@@ -346,20 +346,24 @@ export function buildPolygonLayers(
   cells: readonly SkiaPolygonCell[],
 ): readonly SkiaPolygonLayer[] {
   const byColor = new Map<string, PolygonPathBuilder>();
-  for (const cell of cells) {
-    for (const primitive of expandPolygonPrimitives(cell)) {
-      let builder = byColor.get(primitive.color);
-      if (builder === undefined) {
-        builder = Skia.PathBuilder.Make();
-        byColor.set(primitive.color, builder);
+  try {
+    for (const cell of cells) {
+      for (const primitive of expandPolygonPrimitives(cell)) {
+        let builder = byColor.get(primitive.color);
+        if (builder === undefined) {
+          builder = Skia.PathBuilder.Make();
+          byColor.set(primitive.color, builder);
+        }
+        appendPrimitive(builder, primitive);
       }
-      appendPrimitive(builder, primitive);
     }
+    return Array.from(byColor, ([color, builder]) => ({
+      color,
+      path: builder.detach(),
+    }));
+  } finally {
+    for (const builder of byColor.values()) builder.dispose();
   }
-  return Array.from(byColor.entries(), ([color, builder]) => ({
-    color,
-    path: builder.build(),
-  }));
 }
 
 /**
@@ -378,23 +382,26 @@ export function buildOrderedPolygonLayers(
   }
   const layers: SkiaPolygonLayer[] = [];
   let currentColor: string | null = null;
-  let builder: PolygonPathBuilder | null = null;
-  for (const cell of cells) {
-    for (const primitive of expandPolygonPrimitives(cell)) {
-      if (builder === null || primitive.color !== currentColor) {
-        if (builder !== null && currentColor !== null) {
-          layers.push({ color: currentColor, path: builder.build() });
+  if (cells.length === 0) return layers;
+  // detach() leaves the path with Skia and resets the builder for the next run.
+  const builder = Skia.PathBuilder.Make();
+  try {
+    for (const cell of cells) {
+      for (const primitive of expandPolygonPrimitives(cell)) {
+        if (currentColor !== null && primitive.color !== currentColor) {
+          layers.push({ color: currentColor, path: builder.detach() });
         }
         currentColor = primitive.color;
-        builder = Skia.PathBuilder.Make();
+        appendPrimitive(builder, primitive);
       }
-      appendPrimitive(builder, primitive);
     }
+    if (currentColor !== null) {
+      layers.push({ color: currentColor, path: builder.detach() });
+    }
+    return layers;
+  } finally {
+    builder.dispose();
   }
-  if (builder !== null && currentColor !== null) {
-    layers.push({ color: currentColor, path: builder.build() });
-  }
-  return layers;
 }
 
 export interface RotatingTrayPiece {

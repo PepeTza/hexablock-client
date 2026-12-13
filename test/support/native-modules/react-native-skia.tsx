@@ -62,6 +62,8 @@ const builder = {
   addCircle: () => builder,
   close: () => builder,
   build: (): SkPath => ({}),
+  detach: (): SkPath => ({}),
+  dispose: (): void => undefined,
 };
 
 export const Skia = { PathBuilder: { Make: () => builder } };

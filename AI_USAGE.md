@@ -2708,3 +2708,6 @@ Codex profiled Sort startup in Expo Go. Earlier view measurement and vector pict
 
 ### 2026-12-13 — Level map focus changes (Codex)
 Codex stabilized navigation callbacks and memoized the level map while keeping progress checks on focus. Instrumented Expo Go builds on the Infinix X6855 showed 24 to 0 repeated map renders over 12 unchanged Sort round trips. Median return P95 went from 36 to 33 ms and P99 from 43 to 44 ms. Release performance remains unverified.
+
+### 2026-12-13 — Level entry and temporary path builders (Codex)
+Codex separated static backdrop rendering from animated color calculations, reused a builder across consecutive color runs and disposed temporary builders after detaching paths. Added a regression case for ordered layers. All 1,085 app tests passed. Android performance measurements require a release build.
