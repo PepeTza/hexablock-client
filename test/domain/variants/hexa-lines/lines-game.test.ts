@@ -396,6 +396,18 @@ describe('LinesVariantFactory', () => {
     api.thenTheStartIsRefusedWith(RangeError);
   });
 
+  it('should_report_listener_errors_without_throwing_when_on_listener_error_is_provided', () => {
+    // Given
+    const api =
+      new LinesVariantFactoryTestAPI().givenAThrowingListenerWithAnErrorHandler();
+
+    // When
+    api.whenTheFactoryStartsAGame();
+
+    // Then
+    api.thenTheListenerErrorIsReportedWithoutThrowing('GameStarted');
+  });
+
   it('should_record_a_new_high_score_when_the_score_beats_it', () => {
     // Given
     const api = new LinesVariantFactoryTestAPI().givenAHighScoreOf(256);

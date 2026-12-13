@@ -19,8 +19,10 @@ export class LinesVariantFactoryTestAPI {
   private readonly factory = new LinesVariantFactory();
   private seed: number | null = 42;
   private highScore = 0;
+  private throwingListener = false;
 
   private readonly events: DomainEvent[] = [];
+  private readonly listenerErrors: string[] = [];
   private traySize: number | null = null;
   private startError: unknown = null;
   private evaluation: ProgressEvaluation | null = null;
@@ -36,12 +38,31 @@ export class LinesVariantFactoryTestAPI {
     return this;
   }
 
+  givenAThrowingListenerWithAnErrorHandler(): this {
+    this.throwingListener = true;
+    return this;
+  }
+
   // WHEN
   whenTheFactoryStartsAGame(): this {
     try {
       const game = this.factory.createEngine({
         seed: this.seed,
-        listeners: [(event) => this.events.push(event)],
+        listeners: [
+          (event) => this.events.push(event),
+          ...(this.throwingListener
+            ? [
+                () => {
+                  throw new Error('listener failed');
+                },
+              ]
+            : []),
+        ],
+        onListenerError: this.throwingListener
+          ? (_error, event) => {
+              this.listenerErrors.push(event.type);
+            }
+          : undefined,
       });
       this.traySize = game.state.tray.length;
       game.pause();
@@ -79,6 +100,12 @@ export class LinesVariantFactoryTestAPI {
 
   thenTheStartIsRefusedWith(errorType: ErrorType): this {
     expect(this.startError).toBeInstanceOf(errorType);
+    return this;
+  }
+
+  thenTheListenerErrorIsReportedWithoutThrowing(eventType: string): this {
+    expect(this.startError).toBeNull();
+    expect(this.listenerErrors).toContain(eventType);
     return this;
   }
 

@@ -1237,6 +1237,17 @@ describe('SortVariantFactory', () => {
     api.thenTheGameIsTheLevel();
   });
 
+  it('should_report_listener_errors_without_throwing_when_on_listener_error_is_provided', () => {
+    // Given
+    api.givenTheBundledLevels(1).givenAThrowingListenerWithAnErrorHandler();
+
+    // When
+    api.whenTheLevelStarts();
+
+    // Then
+    api.thenTheListenerErrorIsReportedWithoutThrowing('GameStarted');
+  });
+
   it('should_refuse_to_start_when_no_seed_is_given', () => {
     // When
     api.whenTheLevelStartsWithoutASeed();

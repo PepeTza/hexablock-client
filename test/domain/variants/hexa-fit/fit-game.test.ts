@@ -745,6 +745,17 @@ describe('FitVariantFactory', () => {
     api.thenTheGameIsTheLevel();
   });
 
+  it('should_report_listener_errors_without_throwing_when_on_listener_error_is_provided', () => {
+    // Given
+    api.givenTheBundledLevels(1).givenAThrowingListenerWithAnErrorHandler();
+
+    // When
+    api.whenTheLevelStarts(1);
+
+    // Then
+    api.thenTheListenerErrorIsReportedWithoutThrowing('GameStarted');
+  });
+
   it('should_reject_the_level_when_it_has_no_pieces', () => {
     // Given
     api.givenTheLevelHasNoPieces();
