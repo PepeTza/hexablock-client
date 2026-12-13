@@ -119,6 +119,32 @@ describe('FitGamePresenter', () => {
       .thenTheScreenShows({ moveCount: 1, canUndo: true, canRedo: false });
   });
 
+  it('should_leave_the_game_unchanged_when_the_move_command_fails_unexpectedly', () => {
+    // Given
+    api.givenTheMoveCommandsFailUnexpectedly();
+
+    // When
+    api.whenPlacing(0, 'first cell');
+
+    // Then
+    api
+      .thenTheMoveIsRefusedWith('unexpected')
+      .thenTheTrayHolds(0, 1, 2)
+      .thenThePlacedPiecesAre()
+      .thenTheScreenShows({ moveCount: 0, canUndo: false });
+  });
+
+  it('should_translate_the_failure_when_the_move_command_fails_unexpectedly', () => {
+    // Given
+    api.givenTheMoveCommandsFailUnexpectedly();
+
+    // When
+    api.whenPlacing(0, 'first cell').whenTheRejectionIsReadInBothLanguages();
+
+    // Then
+    api.thenItReads(ENGLISH.common.unexpected, SPANISH.common.unexpected);
+  });
+
   it('should_preview_the_cells_and_whether_they_fit_when_a_piece_is_dragged', () => {
     // When
     api.whenDragging(0, 'first cell').whenDragging(0, 'outside the figure');

@@ -65,6 +65,7 @@ export class WiredAppMother {
                 screen: fitGameScreen({
                   start: startFitWith(
                     wiring.finishGame,
+                    wiring.moves,
                     wiring.audioPlayer,
                     fitFactory,
                     wiring.texts,

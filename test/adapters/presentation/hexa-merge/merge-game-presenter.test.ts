@@ -120,6 +120,23 @@ describe('MergeGamePresenter', () => {
       .thenTheScreenShows({ moveCount: 0, canUndo: false });
   });
 
+  it('should_leave_the_game_unchanged_when_the_move_command_fails_unexpectedly', () => {
+    // Given
+    api
+      .givenTheTiles([-2, 0, 2], [0, 0, 2])
+      .givenTheMoveCommandsFailUnexpectedly();
+
+    // When
+    api.whenSlidingEast();
+
+    // Then
+    api
+      .thenTheAnswersWere(false)
+      .thenTheScreenShows({ score: 0, moveCount: 0, canUndo: false })
+      .thenTheTileAt(-2, 0, 2)
+      .thenTheTileAt(0, 0, 2);
+  });
+
   it('should_restore_the_previous_board_when_the_slide_is_undone', () => {
     // Given
     api.givenTheTiles([-2, 0, 2], [0, 0, 2]);

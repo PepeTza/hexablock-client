@@ -3,7 +3,22 @@ import type {
   FinishGameCommand,
   FinishGameOutput,
 } from '@application/use-cases/finish-game';
-import type { AsyncCommandService } from '@application/use-cases/use-case';
+import type {
+  ApplyMoveInput,
+  ApplyMoveOutput,
+} from '@application/use-cases/apply-move';
+import type {
+  RedoMoveInput,
+  RedoMoveOutput,
+} from '@application/use-cases/redo-move';
+import type {
+  UndoMoveInput,
+  UndoMoveOutput,
+} from '@application/use-cases/undo-move';
+import type {
+  AsyncCommandService,
+  CommandService,
+} from '@application/use-cases/use-case';
 import type { DomainEvent } from '@domain/engine/events/domain-event';
 import type { MoveRejectionReason } from '@domain/engine/game/session-states';
 import type { GameEngine } from '@domain/engine/game/game-engine';
@@ -31,7 +46,12 @@ import {
 } from '../game-session/finish-game-once';
 import { GameSessionControls } from '../game-session/game-session-controls';
 
-export type FitMoveRejectionReason = MoveRejectionReason<FitRejectionReason>;
+/**
+ * Why a move did not happen: the session's or the rules' reason, or an
+ * `unexpected` failure of the move command, which left the game as it was.
+ */
+export type FitMoveRejectionReason =
+  MoveRejectionReason<FitRejectionReason> | 'unexpected';
 
 export type FitGameSession<TCoord extends ICoord> = GameEngine<
   PieceId,
@@ -41,6 +61,22 @@ export type FitGameSession<TCoord extends ICoord> = GameEngine<
   DomainEvent,
   FitRejectionReason
 >;
+
+/** The move commands the Fit presenter drives its game through (CU-02, CU-04, CU-05). */
+export interface FitGameMoves<TCoord extends ICoord> {
+  readonly apply: CommandService<
+    ApplyMoveInput<FitMove<TCoord>, FitState<TCoord>, FitRejectionReason>,
+    ApplyMoveOutput<FitState<TCoord>, FitRejectionReason>
+  >;
+  readonly undo: CommandService<
+    UndoMoveInput<FitState<TCoord>>,
+    UndoMoveOutput<FitState<TCoord>>
+  >;
+  readonly redo: CommandService<
+    RedoMoveInput<FitState<TCoord>>,
+    RedoMoveOutput<FitState<TCoord>>
+  >;
+}
 
 /** Presenter: exposes Fit board, tray and session actions independently of board geometry. */
 export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
@@ -55,6 +91,7 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
     private readonly game: FitGameSession<TCoord>,
     readonly levelId: string,
     finishGame: AsyncCommandService<FinishGameCommand, FinishGameOutput>,
+    private readonly moves: FitGameMoves<TCoord>,
     clock: IClock,
     private readonly texts: ITextSource = new LanguageTexts(),
   ) {
@@ -114,6 +151,7 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
     ) {
       return messages.common.moveRejected[reason];
     }
+    if (reason === 'unexpected') return messages.common.unexpected;
     return messages.fit.moveRejected[reason];
   }
 
@@ -130,11 +168,11 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
   }
 
   undo(): void {
-    this.game.undo();
+    this.moves.undo.execute({ gameId: 'hexa-fit', engine: this.game });
   }
 
   redo(): void {
-    this.game.redo();
+    this.moves.redo.execute({ gameId: 'hexa-fit', engine: this.game });
   }
 
   finishIfOver(): Promise<Either<Error, FinishGameOutput>> | null {
@@ -172,9 +210,15 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
   }
 
   private apply(move: FitMove<TCoord>): FitMoveRejectionReason | null {
-    const result = this.game.applyMove(move);
-    if (result.kind === 'rejected') return result.reason;
-    this.game.resolutionDone();
-    return null;
+    return this.moves.apply
+      .execute({ gameId: 'hexa-fit', engine: this.game, move })
+      .fold<FitMoveRejectionReason | null>(
+        () => 'unexpected',
+        ({ result }) => {
+          if (result.kind === 'rejected') return result.reason;
+          this.game.resolutionDone();
+          return null;
+        },
+      );
   }
 }

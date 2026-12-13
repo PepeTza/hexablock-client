@@ -1,5 +1,23 @@
 import type { Either } from '@application/common/either';
+import { UnexpectedError } from '@application/common/unexpected-error';
+import type {
+  ApplyMoveInput,
+  ApplyMoveOutput,
+} from '@application/use-cases/apply-move';
+import { ApplyMoveUseCase } from '@application/use-cases/apply-move';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
+import type {
+  RedoMoveInput,
+  RedoMoveOutput,
+} from '@application/use-cases/redo-move';
+import { RedoMoveUseCase } from '@application/use-cases/redo-move';
+import type {
+  UndoMoveInput,
+  UndoMoveOutput,
+} from '@application/use-cases/undo-move';
+import { UndoMoveUseCase } from '@application/use-cases/undo-move';
+import type { CommandService } from '@application/use-cases/use-case';
+import type { GameState } from '@domain/engine/game/game-state';
 import type { GameSessionControls } from '@adapters/presentation/game-session/game-session-controls';
 import type { MoveRejectionReason } from '@domain/engine/game/session-states';
 import type { FinishedGameSummary } from '@domain/progress/progress-model';
@@ -8,6 +26,11 @@ import { LanguageTexts } from '@adapters/presentation/i18n/text-source';
 
 import { FakeClock } from '../fakes/fake-clock';
 import { RecordingFinishGame } from '../fakes/recording-finish-game';
+import { ScriptedCommandService } from '../fakes/scripted-command-service';
+
+function unexpected(): UnexpectedError {
+  return new UnexpectedError(new Error('the move command broke'));
+}
 
 type Finishing = Promise<Either<Error, FinishGameOutput>> | null;
 
@@ -22,8 +45,12 @@ export interface FinishingPresenter {
 export interface TranslatingPresenter<
   TReason extends string,
 > extends FinishingPresenter {
-  rejectionMessage(reason: MoveRejectionReason<TReason>): string;
+  rejectionMessage(reason: Refusal<TReason>): string;
 }
+
+/** Why a move did not happen: a rejection, or an unexpected failure. */
+export type Refusal<TReason extends string> =
+  MoveRejectionReason<TReason> | 'unexpected';
 
 /**
  * Testing API base of the game presenters: what they share. The subclass's
@@ -39,6 +66,7 @@ export abstract class GamePresenterTestAPI<
   protected readonly finishGame = new RecordingFinishGame();
   private paused = false;
   private failFirstFinish = false;
+  private movesFail = false;
   private current: TPresenter | undefined;
   private readonly finishes: Finishing[] = [];
   private retryOutcome: Either<Error, FinishGameOutput> | null | undefined;
@@ -52,6 +80,12 @@ export abstract class GamePresenterTestAPI<
 
   givenTheFirstFinishFails(): this {
     this.failFirstFinish = true;
+    return this;
+  }
+
+  /** Every move command (apply, undo, redo) fails unexpectedly (CU-02, A5). */
+  givenTheMoveCommandsFailUnexpectedly(): this {
+    this.movesFail = true;
     return this;
   }
 
@@ -167,6 +201,38 @@ export abstract class GamePresenterTestAPI<
     return this;
   }
 
+  /** The apply command the presenter gets: the real use case, or one that fails. */
+  protected applyMove<
+    TMove,
+    TState extends GameState,
+    TReason extends string,
+  >(): CommandService<
+    ApplyMoveInput<TMove, TState, TReason>,
+    ApplyMoveOutput<TState, TReason>
+  > {
+    return this.movesFail
+      ? new ScriptedCommandService({ kind: 'fails', error: unexpected() })
+      : new ApplyMoveUseCase<TMove, TState, TReason>();
+  }
+
+  protected undoMove<TState extends GameState>(): CommandService<
+    UndoMoveInput<TState>,
+    UndoMoveOutput<TState>
+  > {
+    return this.movesFail
+      ? new ScriptedCommandService({ kind: 'fails', error: unexpected() })
+      : new UndoMoveUseCase<TState>();
+  }
+
+  protected redoMove<TState extends GameState>(): CommandService<
+    RedoMoveInput<TState>,
+    RedoMoveOutput<TState>
+  > {
+    return this.movesFail
+      ? new ScriptedCommandService({ kind: 'fails', error: unexpected() })
+      : new RedoMoveUseCase<TState>();
+  }
+
   /** Builds the game and its presenter from what the `given` recorded. */
   protected abstract start(): TPresenter;
 
@@ -201,7 +267,7 @@ export abstract class TranslatingPresenterTestAPI<
   TPresenter extends TranslatingPresenter<TReason>,
 > extends GamePresenterTestAPI<TPresenter> {
   protected readonly texts = new LanguageTexts('en');
-  private rejection: MoveRejectionReason<TReason> | null | undefined;
+  private rejection: Refusal<TReason> | null | undefined;
   private readonly messages = new Map<Language, string>();
 
   // WHEN
@@ -214,14 +280,14 @@ export abstract class TranslatingPresenterTestAPI<
   }
 
   /** Translates a reason the session can give, in both languages. */
-  whenTheReasonIsTranslated(reason: MoveRejectionReason<TReason>): this {
+  whenTheReasonIsTranslated(reason: Refusal<TReason>): this {
     return this.played((presenter) =>
       this.readInBothLanguages(presenter, reason),
     );
   }
 
   // THEN
-  thenTheMoveIsRefusedWith(reason: MoveRejectionReason<TReason>): this {
+  thenTheMoveIsRefusedWith(reason: Refusal<TReason>): this {
     expect(this.rejection).toBe(reason);
     return this;
   }
@@ -241,13 +307,13 @@ export abstract class TranslatingPresenterTestAPI<
   }
 
   /** The subclass records each move's result: a reason, or `null`. */
-  protected rejected(reason: MoveRejectionReason<TReason> | null): void {
+  protected rejected(reason: Refusal<TReason> | null): void {
     this.rejection = reason;
   }
 
   private readInBothLanguages(
     presenter: TPresenter,
-    reason: MoveRejectionReason<TReason>,
+    reason: Refusal<TReason>,
   ): void {
     this.texts.use('en');
     this.messages.set('en', presenter.rejectionMessage(reason));

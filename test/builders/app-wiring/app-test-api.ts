@@ -134,6 +134,7 @@ export abstract class AppTestAPI {
     const { wiring } = this.theApp();
     return startLinesWith(
       wiring.finishGame,
+      wiring.moves,
       wiring.audioPlayer,
       wiring.onListenerError,
     )(LINES_SEED);
@@ -142,10 +143,11 @@ export abstract class AppTestAPI {
   /** A Hexa Merge game, started as the app starts it, on `boardRadius` or the default board. */
   protected startMergeGame(boardRadius?: number): MergeGamePresenter<HexCoord> {
     const { wiring } = this.theApp();
-    return startMergeWith(wiring.finishGame, wiring.onListenerError)(
-      MERGE_SEED,
-      boardRadius,
-    );
+    return startMergeWith(
+      wiring.finishGame,
+      wiring.moves,
+      wiring.onListenerError,
+    )(MERGE_SEED, boardRadius);
   }
 
   /** A Hexa Sort level, started as the app starts it. */
@@ -156,6 +158,7 @@ export abstract class AppTestAPI {
     const { wiring } = this.theApp();
     return startSortWith(
       wiring.finishGame,
+      wiring.moves,
       wiring.audioPlayer,
       wiring.texts,
       wiring.onListenerError,
@@ -167,6 +170,7 @@ export abstract class AppTestAPI {
     const { wiring } = this.theApp();
     return startFitWith(
       wiring.finishGame,
+      wiring.moves,
       wiring.audioPlayer,
       this.theFitFactory(),
       wiring.texts,
