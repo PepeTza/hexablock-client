@@ -2,30 +2,12 @@ import type {
   IVariantFactory,
   VariantStartContext,
 } from '../../engine/game/variant-factory';
-import type { PlayerProgress } from '../../progress/player-progress';
-import type {
-  FinishedGameSummary,
-  IProgressModel,
-} from '../../progress/progress-model';
+import { HighScoreProgress } from '../../progress/high-score-progress';
 import { createLinesGame } from './lines-game';
 import {
   loadLinesRuleConfig,
   type LinesRuleConfig,
 } from './lines-rules-config';
-
-/** Strategy: only replace a saved high score when the new score is greater. */
-class LinesProgressModel implements IProgressModel {
-  evaluate(current: PlayerProgress, summary: FinishedGameSummary) {
-    const isNewRecord = summary.score > current.highScore;
-    return {
-      progress: isNewRecord ? { ...current, highScore: summary.score } : null,
-      isNewRecord,
-      stars: null,
-      unlockedLevelId: null,
-      shouldSubmitScore: summary.score > 0,
-    };
-  }
-}
 
 /** The session `LinesVariantFactory` creates. */
 export type LinesSession = ReturnType<typeof createLinesGame>;
@@ -54,6 +36,6 @@ export class LinesVariantFactory implements IVariantFactory<LinesSession> {
   }
 
   createProgressModel() {
-    return new LinesProgressModel();
+    return new HighScoreProgress();
   }
 }
