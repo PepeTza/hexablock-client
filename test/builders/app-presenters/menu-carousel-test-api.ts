@@ -1,8 +1,21 @@
 import {
+  DEFAULT_SWIPE_THRESHOLD,
   resolveCarouselSwipe,
   stepCarouselIndex,
 } from '@adapters/presentation/main-menu/main-menu-presenter';
 import type { CarouselStep } from '@adapters/presentation/main-menu/main-menu-view-model';
+
+/** Which way the finger moves across the carousel. */
+export type SwipeDirection = 'left' | 'right';
+
+/** How far it moves, against the default threshold. */
+export type SwipeDistance = 'past-the-threshold' | 'at-the-threshold' | 'short';
+
+const DISTANCES: Readonly<Record<SwipeDistance, number>> = {
+  'past-the-threshold': DEFAULT_SWIPE_THRESHOLD + 10,
+  'at-the-threshold': DEFAULT_SWIPE_THRESHOLD,
+  short: DEFAULT_SWIPE_THRESHOLD / 2,
+};
 
 /**
  * Testing API: the main menu's carousel helpers, which only the menu view
@@ -33,20 +46,26 @@ export class MenuCarouselTestAPI {
     return this;
   }
 
-  /** A horizontal drag of `dx` points, with the default threshold. */
-  whenThePlayerSwipes(dx: number): this {
-    this.swipeStep = resolveCarouselSwipe(dx);
+  /** A horizontal drag, measured against the default threshold. */
+  whenThePlayerSwipes(
+    direction: SwipeDirection,
+    distance: SwipeDistance,
+  ): this {
+    const dx = DISTANCES[distance];
+    this.swipeStep = resolveCarouselSwipe(direction === 'left' ? -dx : dx);
     return this;
   }
 
   // THEN
   thenTheCardShownIs(index: number): this {
+    expect(this.reached).toBeDefined();
     expect(this.reached).toBe(index);
     return this;
   }
 
   /** `1` is the next card, `-1` the previous one and `0` no change. */
   thenTheSwipeSteps(step: CarouselStep | 0): this {
+    expect(this.swipeStep).toBeDefined();
     expect(this.swipeStep).toBe(step);
     return this;
   }

@@ -172,6 +172,7 @@ export class AccountPresenterTestAPI {
 
   /** The headline of every load, in order. */
   thenTheHeadlinesAre(...headlines: string[]): this {
+    this.theSessions();
     expect(this.shown.map(({ headline }) => headline)).toEqual(headlines);
     return this;
   }
