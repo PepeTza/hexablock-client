@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(43, 22, 16, 0.58)',
+    backgroundColor: ARCILLA_COLORS.pauseOverlay,
     zIndex: 20,
   },
   menu: {

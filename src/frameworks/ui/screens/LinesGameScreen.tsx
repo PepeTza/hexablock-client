@@ -468,7 +468,7 @@ function LinesGameView<TCoord extends ICoord>({
             title,
             chainStep,
             points: last ? nextView.score - view.score : undefined,
-            accent: '#963D24',
+            accent: ARCILLA_COLORS.reward.linesAccent,
             durationMs: last ? 880 : 510,
           };
         }),
@@ -483,7 +483,7 @@ function LinesGameView<TCoord extends ICoord>({
       showReward({
         title: isSpanish ? '¡Nuevo récord!' : 'New record!',
         record: true,
-        accent: '#8E502A',
+        accent: ARCILLA_COLORS.reward.recordAccent,
       });
     }
     if (removal.length > 0)
@@ -587,7 +587,7 @@ function LinesGameView<TCoord extends ICoord>({
         for (const coord of cells) {
           canvasCells.push({
             corners: trayProjection.cornersOf(coord, scale),
-            color: '#94a3b866',
+            color: ARCILLA_COLORS.linesDragGhost,
             kind: 'flat',
             cutback: ARCILLA_GEOMETRY.cornerCutback,
           });
@@ -667,7 +667,11 @@ function LinesGameView<TCoord extends ICoord>({
           icon="★"
           caption={copy.score}
           value={String(view.score)}
-          accentColor={reward?.record ? '#F0AB47' : theme.primaryPillStart}
+          accentColor={
+            reward?.record
+              ? ARCILLA_COLORS.reward.recordScorePill
+              : theme.primaryPillStart
+          }
           style={styles.hudPill}
         />
         <ArcillaStatPill

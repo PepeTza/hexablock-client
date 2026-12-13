@@ -471,7 +471,11 @@ function FloatingPolygonGroup({
   return (
     <Group transform={transform}>
       {shadows.map(({ path }, index) => (
-        <Path key={index} path={path} color="#38201855" />
+        <Path
+          key={index}
+          path={path}
+          color={ARCILLA_COLORS.floatingCellShadow}
+        />
       ))}
       <Group transform={[{ translateY: -4 }]}>
         {layers.map((layer, index) => (
@@ -522,7 +526,7 @@ export function SkiaPolygonCanvas({
         floatingCells.map(({ corners, cutback }) => ({
           corners: offsetPolygon(corners, 0, 4),
           cutback,
-          color: '#38201855',
+          color: ARCILLA_COLORS.floatingCellShadow,
         })),
       ),
     [floatingCells],

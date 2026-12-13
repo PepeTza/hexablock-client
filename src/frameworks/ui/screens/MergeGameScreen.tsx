@@ -320,7 +320,7 @@ function MergeGameView<TCoord extends ICoord>({
           showReward({
             title: `Combo ×${combo}`,
             points: nextView.score - previousScore,
-            accent: '#70466E',
+            accent: ARCILLA_COLORS.reward.mergeComboAccent,
           });
         }
         if (record) {
@@ -328,7 +328,7 @@ function MergeGameView<TCoord extends ICoord>({
             showReward({
               title: isSpanish ? '¡Nuevo récord!' : 'New record!',
               record: true,
-              accent: '#8E502A',
+              accent: ARCILLA_COLORS.reward.recordAccent,
             });
           if (sound > 0 && combo < 2) {
             // A single large fusion has no combo badge to space the two sounds.
@@ -436,7 +436,11 @@ function MergeGameView<TCoord extends ICoord>({
           icon="★"
           caption={copy.score}
           value={String(view.score)}
-          accentColor={reward?.record ? '#F0AB47' : theme.primaryPillStart}
+          accentColor={
+            reward?.record
+              ? ARCILLA_COLORS.reward.recordScorePill
+              : theme.primaryPillStart
+          }
           style={styles.hudPill}
         />
         <ArcillaStatPill

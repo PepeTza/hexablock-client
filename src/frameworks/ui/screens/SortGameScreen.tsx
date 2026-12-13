@@ -429,7 +429,7 @@ function SortGameView<TCoord extends ICoord>({
                   : 'Stack cleared! ×1'
                 : `Combo ×${completed}`,
           points: last ? after.score - before.score : undefined,
-          accent: '#864328',
+          accent: ARCILLA_COLORS.reward.sortAccent,
           chainStep: completed,
           durationMs: last ? 1080 : 480,
         });
@@ -812,10 +812,12 @@ function SortGameView<TCoord extends ICoord>({
                           x: x + boardLeft + canvasBleed,
                           y: y + canvasBleed,
                         })),
-                      color: hover.open ? '#E9C57199' : '#A9362F44',
+                      color: hover.open
+                        ? ARCILLA_COLORS.sortHover.openFace
+                        : ARCILLA_COLORS.sortHover.blockedFace,
                       edgeColor: hover.open
                         ? ARCILLA_COLORS.goldStar
-                        : '#993E3666',
+                        : ARCILLA_COLORS.sortHover.blockedEdge,
                       cutback: ARCILLA_GEOMETRY.cornerCutback,
                     },
                   ];

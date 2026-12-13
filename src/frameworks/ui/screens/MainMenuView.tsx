@@ -446,13 +446,13 @@ export function MainMenuView({
               >
                 <Path
                   path={orbitPath}
-                  color="rgba(255, 243, 214, 0.28)"
+                  color={ARCILLA_COLORS.menu.sparkOrbit}
                   style="stroke"
                   strokeWidth={1.3}
                 />
                 <Path
                   path={sparkPath}
-                  color="rgba(255, 245, 221, 0.72)"
+                  color={ARCILLA_COLORS.menu.spark}
                   style="fill"
                 />
               </Canvas>
@@ -830,7 +830,7 @@ const styles = StyleSheet.create({
     backgroundColor: ARCILLA_COLORS.rankingStripFace,
     borderWidth: 1,
     borderBottomWidth: 3.5,
-    borderColor: 'rgba(255, 248, 232, 0.7)',
+    borderColor: ARCILLA_COLORS.menu.iconButtonHighlight,
     borderBottomColor: ARCILLA_COLORS.rankingStripLip,
     alignItems: 'center',
     justifyContent: 'center',
@@ -923,7 +923,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     backgroundColor: ARCILLA_COLORS.rankingStripFace,
     borderWidth: 1,
-    borderColor: 'rgba(255, 248, 232, 0.72)',
+    borderColor: ARCILLA_COLORS.menu.rankingStripHighlight,
     borderBottomWidth: 3.5,
     borderBottomColor: ARCILLA_COLORS.rankingStripLip,
     paddingHorizontal: 14,
