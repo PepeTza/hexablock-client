@@ -53,7 +53,7 @@ describe('LoadProgressSummaryUseCase', () => {
     });
   });
 
-  it('should_return_a_failure_when_the_saved_progress_cannot_be_loaded', async () => {
+  it('should_let_the_error_propagate_when_the_saved_progress_cannot_be_loaded', async () => {
     // Given
     api.givenTheProgressCannotBeLoaded();
 
@@ -61,6 +61,6 @@ describe('LoadProgressSummaryUseCase', () => {
     await api.whenTheSummaryIsLoadedFor('hexa-lines');
 
     // Then
-    api.thenItFailsWithTheStorageError();
+    api.thenTheStorageErrorPropagates();
   });
 });

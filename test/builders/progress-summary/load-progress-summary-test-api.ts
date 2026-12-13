@@ -1,5 +1,4 @@
 import type { Either } from '@application/common/either';
-import { UnexpectedError } from '@application/common/unexpected-error';
 import {
   LoadProgressSummaryUseCase,
   type ProgressSummary,
@@ -32,6 +31,7 @@ export class LoadProgressSummaryTestAPI {
   private readonly saved = new Map<GameId, SavedVariant>();
   private progressFails = false;
   private outcome: Either<Error, readonly ProgressSummary[]> | undefined;
+  private failure: unknown;
 
   /** Names the starting condition: nothing saved for any variant. */
   givenNoProgressIsSaved(): this {
@@ -63,9 +63,13 @@ export class LoadProgressSummaryTestAPI {
       progress.holding(progressOf(gameId, variant)),
     );
     if (this.progressFails) progress.failLoadingWith(STORAGE_ERROR);
-    this.outcome = await new LoadProgressSummaryUseCase({ progress }).execute({
-      gameIds,
-    });
+    try {
+      this.outcome = await new LoadProgressSummaryUseCase({
+        progress,
+      }).execute({ gameIds });
+    } catch (error) {
+      this.failure = error;
+    }
     return this;
   }
 
@@ -80,13 +84,9 @@ export class LoadProgressSummaryTestAPI {
     return this;
   }
 
-  thenItFailsWithTheStorageError(): this {
-    const error = this.theOutcome().fold(
-      (failure) => failure,
-      () => null,
-    );
-    expect(error).toBeInstanceOf(UnexpectedError);
-    expect(error?.cause).toBe(STORAGE_ERROR);
+  /** The use case lets the exception go; the exception decorator turns it into a Left. */
+  thenTheStorageErrorPropagates(): this {
+    expect(this.failure).toBe(STORAGE_ERROR);
     return this;
   }
 
