@@ -8,6 +8,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
+
 import { usePrefersReducedMotion } from './ReducedMotionContext';
 
 export interface GameplayReward {

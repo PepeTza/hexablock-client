@@ -25,9 +25,9 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { ArcillaButton, ArcillaGameTitle } from '../components/ArcillaChrome';
+import { usePrefersReducedMotion } from '../components/ReducedMotionContext';
 import { useLanguage, useMessages } from '../i18n/LanguageContext';
 import { ARCILLA_COLORS, ARCILLA_MOTION } from '../theme/arcilla-theme';
-import { usePrefersReducedMotion } from '../components/ReducedMotionContext';
 
 /** Props for the passive `GameResultView`. */
 export interface GameResultViewProps {
