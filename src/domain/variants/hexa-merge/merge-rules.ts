@@ -20,6 +20,7 @@ import {
   mergeTiles,
   type MergeResolution,
   type TileMerged,
+  type TileMoved,
 } from './merge-tiles';
 import { slideTiles, type SlideMove } from './slide-tiles';
 import {
@@ -55,6 +56,7 @@ export type MergeEvent<
   TCell extends IMergeable<TCell>,
   TTarget = number,
 > =
+  | TileMoved<TCoord, TCell>
   | TileMerged<TCoord, TCell>
   | TileSpawned<TCoord, TCell>
   | TargetReached<TTarget>;
@@ -147,12 +149,10 @@ export class MergeRules<
     return null;
   }
 
-  protected apply(
-    board: Board<TCell, TCoord>,
-    _state: MergeState,
-    move: SlideMove,
-  ): void {
-    slideTiles(board, move.direction);
+  protected apply(): void {
+    // Nothing to do here: `mergeTiles` slides and merges each line in one
+    // pass, and it needs the board as the player left it to report where
+    // every tile starts (`TileMoved`). `validate` still uses `slideTiles`.
   }
 
   protected resolveWith(
@@ -165,14 +165,13 @@ export class MergeRules<
     MergeResolution<TCoord, TCell>,
     MergeEvent<TCoord, TCell, TTarget>
   > {
-    const merges = mergeTiles(board, move.direction);
+    const events: MergeEvent<TCoord, TCell, TTarget>[] = [];
+    const merges = mergeTiles(board, move.direction, (from, to, tile) =>
+      events.push({ type: 'TileMoved', from, to, tile }),
+    );
     const spawned = spawnTile(board, source, this.spawnWeights);
-    const events: MergeEvent<TCoord, TCell, TTarget>[] = merges.map(
-      ({ cell, tile }) => ({
-        type: 'TileMerged',
-        cell,
-        tile,
-      }),
+    merges.forEach(({ cell, tile }) =>
+      events.push({ type: 'TileMerged', cell, tile }),
     );
     if (spawned !== null) {
       events.push(spawned);

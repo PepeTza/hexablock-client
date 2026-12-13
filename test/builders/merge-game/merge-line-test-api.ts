@@ -25,6 +25,8 @@ interface Outcome {
   readonly targetReached: boolean;
   readonly status: string;
   readonly events: readonly DomainEvent[];
+  /** Each `TileMoved`, as positions on the line from its near end. */
+  readonly moves: readonly { readonly from: number; readonly to: number }[];
 }
 
 /**
@@ -118,6 +120,14 @@ export class MergeLineTestAPI {
     return this;
   }
 
+  /** The moves are listed from the far end, where the first tile lands. */
+  thenTheTilesMoved(...moves: readonly (readonly [number, number])[]): this {
+    expect(this.result().moves).toEqual(
+      moves.map(([from, to]) => ({ from, to })),
+    );
+    return this;
+  }
+
   thenOneTileSpawns(): this {
     expect(this.eventsOfType('TileSpawned')).toHaveLength(1);
     return this;
@@ -191,7 +201,15 @@ function slideOn<
   show: (cell: TCell) => string,
 ): Outcome {
   const events: DomainEvent[] = [];
-  line.game.subscribe((event) => events.push(event));
+  const moves: { from: number; to: number }[] = [];
+  const position = (coord: TCoord) =>
+    line.cells.findIndex((cell) => cell.key() === coord.key());
+  line.game.subscribe((event) => {
+    events.push(event);
+    if (event.type === 'TileMoved') {
+      moves.push({ from: position(event.from), to: position(event.to) });
+    }
+  });
   const result = line.game.applyMove({ direction: line.towardsTheFarEnd });
   if (result.kind === 'applied') line.game.resolutionDone();
   return {
@@ -204,5 +222,6 @@ function slideOn<
     targetReached: line.game.state.targetReached,
     status: line.game.status,
     events,
+    moves,
   };
 }
