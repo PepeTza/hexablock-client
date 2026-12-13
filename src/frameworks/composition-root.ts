@@ -16,6 +16,7 @@ import { HttpSeedConfigReader } from '@adapters/http/http-seed-config-reader';
 import { InMemoryEventBus } from '@adapters/events/in-memory-event-bus';
 import { CombinedLevelRepository } from '@adapters/persistence/combined-level-repository';
 import type { ISqlDatabase } from '@adapters/persistence/sql-database';
+import { SqliteBoardConfigStore } from '@adapters/persistence/sqlite-board-config-store';
 import { SqliteLevelStore } from '@adapters/persistence/sqlite-level-store';
 import { SqliteSeedConfigStore } from '@adapters/persistence/sqlite-seed-config-store';
 import { SqlitePendingProgressSyncStore } from '@adapters/persistence/sqlite-pending-progress-sync-store';
@@ -573,6 +574,7 @@ export function createAppServices(
       progress: new SqliteProgressRepository(schema),
       levels: new SqliteLevelStore(schema),
       seedConfigs: new SqliteSeedConfigStore(schema),
+      boardConfigs: new SqliteBoardConfigStore(schema),
       pendingScores: new SqlitePendingScoreStore(schema),
       pendingProgressSyncs: new SqlitePendingProgressSyncStore(schema),
       languageSettings: new SqliteSettingsStore(schema),
