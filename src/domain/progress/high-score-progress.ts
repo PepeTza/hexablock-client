@@ -1,8 +1,11 @@
-import type { PlayerProgress } from './player-progress';
-import type {
-  FinishedGameSummary,
-  IProgressModel,
-  ProgressEvaluation,
+import type { GameOutcome } from '../engine/events/domain-event';
+import type { GameId, PlayerProgress } from './player-progress';
+import {
+  quitReason,
+  type FinishedGameSummary,
+  type FinishReason,
+  type IProgressModel,
+  type ProgressEvaluation,
 } from './progress-model';
 
 /**
@@ -32,4 +35,55 @@ export class HighScoreProgress implements IProgressModel {
       shouldSubmitScore: summary.score > 0,
     };
   }
+}
+
+/** What a high-score game needs to be summarized (CU-07). */
+export interface HighScoreGame {
+  readonly state: { readonly score: number; readonly moveCount: number };
+  readonly outcome: GameOutcome | null;
+  readonly pendingOutcome: GameOutcome | null;
+  readonly seed: number | null;
+}
+
+/**
+ * Domain policy (CU-07): the summary of a high-score game that ended, or
+ * `null` if it is not over. These games have no levels.
+ */
+export function summarizeHighScoreGame(
+  gameId: GameId,
+  game: HighScoreGame,
+  durationMs: number,
+): FinishedGameSummary | null {
+  if (game.outcome === null) return null;
+  return highScoreSummary(gameId, game, game.outcome, durationMs);
+}
+
+/**
+ * Domain policy (CU-06 A5): the summary of a high-score game quit from
+ * pause. Its score counts either way (RN-12); `quitReason` keeps the end a
+ * last move already reached.
+ */
+export function summarizeHighScoreQuit(
+  gameId: GameId,
+  game: HighScoreGame,
+  durationMs: number,
+): FinishedGameSummary {
+  return highScoreSummary(gameId, game, quitReason(game), durationMs);
+}
+
+function highScoreSummary(
+  gameId: GameId,
+  { state, seed }: HighScoreGame,
+  reason: FinishReason,
+  durationMs: number,
+): FinishedGameSummary {
+  return {
+    gameId,
+    levelId: null,
+    reason,
+    score: state.score,
+    moveCount: state.moveCount,
+    durationMs,
+    seed,
+  };
 }
