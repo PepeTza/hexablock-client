@@ -16,6 +16,12 @@ import type { Piece } from '../../engine/pieces/piece';
 import type { IPieceSource } from '../../engine/pieces/piece-source';
 import { SeededRandom } from '../../engine/random/seeded-random';
 import { Snapshot } from '../../engine/state/snapshot';
+import {
+  summarizeHighScoreGame,
+  summarizeHighScoreQuit,
+  type HighScoreGame,
+} from '../../progress/high-score-progress';
+import type { FinishedGameSummary } from '../../progress/progress-model';
 import { createLinesPieceSource } from './lines-piece-source';
 import {
   DEFAULT_LINES_BOARD_RADIUS,
@@ -205,4 +211,20 @@ export function createLinesGame(
     listeners,
     onListenerError,
   });
+}
+
+/** Domain policy (CU-07): the summary of a Hexa Lines game that ended, or `null`. */
+export function summarizeLinesGame(
+  game: HighScoreGame,
+  durationMs: number,
+): FinishedGameSummary | null {
+  return summarizeHighScoreGame('hexa-lines', game, durationMs);
+}
+
+/** Domain policy (CU-06 A5): the summary of a Hexa Lines game quit from pause. */
+export function summarizeLinesQuit(
+  game: HighScoreGame,
+  durationMs: number,
+): FinishedGameSummary {
+  return summarizeHighScoreQuit('hexa-lines', game, durationMs);
 }
