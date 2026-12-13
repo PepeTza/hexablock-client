@@ -4,6 +4,7 @@ import {
 } from '@domain/progress/player-progress';
 
 import { Either } from '../common/either';
+import { ProgressUpdateQueue } from '../common/progress-update-queue';
 import type { IAuthSessionStore } from '../ports/auth-session-store';
 import { isSessionExpired } from '../ports/auth-session-store';
 import type { IClock, ILogger } from '../ports/logger';
@@ -29,6 +30,7 @@ export interface SyncProgressDeps {
   readonly sessions: Pick<IAuthSessionStore, 'load'>;
   readonly clock: IClock;
   readonly logger: ILogger;
+  readonly progressUpdates?: ProgressUpdateQueue;
 }
 
 /**
@@ -49,8 +51,11 @@ export class SyncProgressUseCase implements AsyncCommandService<
   SyncProgressReport
 > {
   private latest: Promise<unknown> = Promise.resolve();
+  private readonly progressUpdates: ProgressUpdateQueue;
 
-  constructor(private readonly deps: SyncProgressDeps) {}
+  constructor(private readonly deps: SyncProgressDeps) {
+    this.progressUpdates = deps.progressUpdates ?? new ProgressUpdateQueue();
+  }
 
   execute(): Promise<Either<Error, SyncProgressReport>> {
     const run = this.latest.then(() => this.syncAll());
@@ -87,21 +92,27 @@ export class SyncProgressUseCase implements AsyncCommandService<
       }
       // An expired token fails for every entry: the rest wait (CU-11 A5).
       if (result.status === 'unauthorized') break;
-      // A game may have finished while the push was on its way: merge into
-      // what is saved now, never into the copy that was sent.
-      const current =
-        (await this.deps.progress.findByGame(entry.gameId)) ?? sent;
-      if (result.status === 'invalid')
-        this.deps.logger.warn('Progress sync dropped: rejected as malformed', {
-          gameId: entry.gameId,
-        });
-      else
-        await this.deps.progress.save(mergeProgress(current, result.progress));
-      // Changed meanwhile: the entry stays, so the newer progress is sent too.
-      if (!sameProgress(current, sent)) continue;
-      await this.deps.pending.remove(entry);
-      if (result.status === 'invalid') dropped += 1;
-      else synced += 1;
+      // A game may have finished while the push was on its way: re-read, merge,
+      // save and clear the entry in one turn so a finish cannot interleave.
+      const outcome = await this.progressUpdates.run(entry.gameId, async () => {
+        const current =
+          (await this.deps.progress.findByGame(entry.gameId)) ?? sent;
+        if (result.status === 'invalid')
+          this.deps.logger.warn(
+            'Progress sync dropped: rejected as malformed',
+            { gameId: entry.gameId },
+          );
+        else
+          await this.deps.progress.save(
+            mergeProgress(current, result.progress),
+          );
+        // Changed meanwhile: the entry stays, so the newer progress is sent too.
+        if (!sameProgress(current, sent)) return 'kept';
+        await this.deps.pending.remove(entry);
+        return result.status === 'invalid' ? 'dropped' : 'synced';
+      });
+      if (outcome === 'dropped') dropped += 1;
+      else if (outcome === 'synced') synced += 1;
     }
     return Either.right({
       synced,

@@ -47,6 +47,20 @@ describe('PullProgressUseCase', () => {
     await api.thenTheLinesHighScoreOnThePhoneIs(2500);
   });
 
+  it('should_keep_the_new_record_when_a_game_finishes_during_a_pull_merge', async () => {
+    // Given: while pull merges 200 over 100, a game finishes with 900.
+    api
+      .givenTheLinesHighScoreOnThePhone(100)
+      .givenTheLinesHighScoreOnTheServer(200)
+      .givenAGameFinishesDuringPull(900);
+
+    // When
+    await api.whenASessionStarts();
+
+    // Then
+    await api.thenTheLinesHighScoreOnThePhoneIs(900);
+  });
+
   it('should_queue_every_local_game_when_a_guest_registers', async () => {
     // Given (CU-10 step 7, CU-12 A3): a guest played Lines and Fit; the
     // server has nothing yet.

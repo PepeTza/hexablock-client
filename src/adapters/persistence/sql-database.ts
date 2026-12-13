@@ -17,7 +17,7 @@ export interface ISqlDatabase {
   all(sql: string, params?: readonly SqlValue[]): Promise<readonly SqlRow[]>;
   /**
    * Runs `work` as one transaction: every statement it runs through `tx` is
-   * saved, or none is if it throws.
+   * saved, or none is if it throws, and returns `work`'s result.
    */
-  transaction(work: (tx: ISqlDatabase) => Promise<void>): Promise<void>;
+  transaction<T>(work: (tx: ISqlDatabase) => Promise<T>): Promise<T>;
 }

@@ -48,10 +48,17 @@ export class ExpoSqliteDatabase implements ISqlDatabase {
   }
 
   /** The whole transaction takes one turn, so nothing else runs inside it. */
-  transaction(work: (tx: ISqlDatabase) => Promise<void>): Promise<void> {
-    return this.inTurn((db) =>
-      db.withTransactionAsync(() => work(new InTransaction(db))),
+  async transaction<T>(work: (tx: ISqlDatabase) => Promise<T>): Promise<T> {
+    let outcome: { readonly value: T } | undefined;
+    await this.inTurn((db) =>
+      db.withTransactionAsync(async () => {
+        outcome = { value: await work(new InTransaction(db)) };
+      }),
     );
+    if (outcome === undefined) {
+      throw new Error('Transaction did not finish');
+    }
+    return outcome.value;
   }
 
   private inTurn<T>(task: (db: SqliteConnection) => Promise<T>): Promise<T> {
@@ -92,7 +99,7 @@ class InTransaction implements ISqlDatabase {
     return allOn(this.db, sql, params);
   }
 
-  transaction(work: (tx: ISqlDatabase) => Promise<void>): Promise<void> {
+  transaction<T>(work: (tx: ISqlDatabase) => Promise<T>): Promise<T> {
     // Already inside one: SQLite has no nested transactions.
     return work(this);
   }

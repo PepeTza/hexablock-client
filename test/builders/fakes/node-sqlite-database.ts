@@ -19,10 +19,53 @@ import type {
  */
 export class NodeSqliteDatabase implements ISqlDatabase {
   private readonly db: DatabaseSync;
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(path = ':memory:') {
     this.db = new DatabaseSync(path);
   }
+
+  run(sql: string, params: readonly SqlValue[] = []): Promise<void> {
+    return this.inTurn(() => {
+      this.db.prepare(sql).run(...params);
+    });
+  }
+
+  all(
+    sql: string,
+    params: readonly SqlValue[] = [],
+  ): Promise<readonly SqlRow[]> {
+    return this.inTurn(() => this.db.prepare(sql).all(...params));
+  }
+
+  transaction<T>(work: (tx: ISqlDatabase) => Promise<T>): Promise<T> {
+    return this.inTurn(async () => {
+      this.db.exec('BEGIN');
+      try {
+        const result = await work(new InNodeTransaction(this.db));
+        this.db.exec('COMMIT');
+        return result;
+      } catch (error) {
+        this.db.exec('ROLLBACK');
+        throw error;
+      }
+    });
+  }
+
+  /** Closes the file, like the app being closed. */
+  close(): void {
+    this.db.close();
+  }
+
+  private inTurn<T>(step: () => T | Promise<T>): Promise<T> {
+    const result = this.queue.then(step);
+    this.queue = result.catch(() => undefined);
+    return result;
+  }
+}
+
+class InNodeTransaction implements ISqlDatabase {
+  constructor(private readonly db: DatabaseSync) {}
 
   run(sql: string, params: readonly SqlValue[] = []): Promise<void> {
     this.db.prepare(sql).run(...params);
@@ -36,20 +79,8 @@ export class NodeSqliteDatabase implements ISqlDatabase {
     return Promise.resolve(this.db.prepare(sql).all(...params));
   }
 
-  async transaction(work: (tx: ISqlDatabase) => Promise<void>): Promise<void> {
-    this.db.exec('BEGIN');
-    try {
-      await work(this);
-      this.db.exec('COMMIT');
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
-    }
-  }
-
-  /** Closes the file, like the app being closed. */
-  close(): void {
-    this.db.close();
+  transaction<T>(work: (tx: ISqlDatabase) => Promise<T>): Promise<T> {
+    return work(this);
   }
 }
 

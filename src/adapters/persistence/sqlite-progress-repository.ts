@@ -43,27 +43,29 @@ export class SqliteProgressRepository
 
   async findByGame(gameId: GameId): Promise<PlayerProgress | null> {
     const db = await this.schema.open();
-    const [game] = await db.all(
-      'SELECT high_score FROM progress WHERE game_id = ?',
-      [gameId],
-    );
-    if (game === undefined) {
-      return null;
-    }
-    const rows = await db.all(
-      `SELECT level_id, completed, best_score, stars
-         FROM level_progress WHERE game_id = ? ORDER BY level_id`,
-      [gameId],
-    );
-    const levels: Record<string, LevelProgressEntry> = {};
-    for (const row of rows) {
-      levels[textColumn(row, 'level_id')] = {
-        completed: booleanColumn(row, 'completed'),
-        bestScore: integerColumn(row, 'best_score'),
-        stars: nullableIntegerColumn(row, 'stars') ?? NO_STARS,
-      };
-    }
-    return { gameId, highScore: integerColumn(game, 'high_score'), levels };
+    return db.transaction(async (tx) => {
+      const [game] = await tx.all(
+        'SELECT high_score FROM progress WHERE game_id = ?',
+        [gameId],
+      );
+      if (game === undefined) {
+        return null;
+      }
+      const rows = await tx.all(
+        `SELECT level_id, completed, best_score, stars
+           FROM level_progress WHERE game_id = ? ORDER BY level_id`,
+        [gameId],
+      );
+      const levels: Record<string, LevelProgressEntry> = {};
+      for (const row of rows) {
+        levels[textColumn(row, 'level_id')] = {
+          completed: booleanColumn(row, 'completed'),
+          bestScore: integerColumn(row, 'best_score'),
+          stars: nullableIntegerColumn(row, 'stars') ?? NO_STARS,
+        };
+      }
+      return { gameId, highScore: integerColumn(game, 'high_score'), levels };
+    });
   }
 
   /**

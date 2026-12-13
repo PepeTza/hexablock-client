@@ -118,4 +118,41 @@ describe('ExpoSqliteDatabase', () => {
     expect(open).toHaveBeenCalledTimes(2);
     expect(connection.log).toEqual(['SELECT * FROM progress']);
   });
+
+  it('should_return_the_transaction_result_and_serialize_it_against_writes_when_reading_in_a_transaction', async () => {
+    // Arrange
+    const connection = new FakeConnection();
+    const database = new ExpoSqliteDatabase(() => Promise.resolve(connection));
+    let readIsOpen = (): void => undefined;
+    let finishRead = (): void => undefined;
+    const opened = new Promise<void>((resolve) => {
+      readIsOpen = resolve;
+    });
+    const released = new Promise<void>((resolve) => {
+      finishRead = resolve;
+    });
+    const reading = database.transaction(async (tx) => {
+      await tx.all('SELECT high_score FROM progress');
+      readIsOpen();
+      await released;
+      await tx.all('SELECT level_id FROM level_progress');
+      return { highScore: 42 };
+    });
+
+    // Act: a write arrives while the read transaction is still open.
+    await opened;
+    const writing = database.run('UPDATE progress');
+    finishRead();
+    const [result] = await Promise.all([reading, writing]);
+
+    // Assert
+    expect(result).toEqual({ highScore: 42 });
+    expect(connection.log).toEqual([
+      'BEGIN',
+      'SELECT high_score FROM progress',
+      'SELECT level_id FROM level_progress',
+      'COMMIT',
+      'UPDATE progress',
+    ]);
+  });
 });

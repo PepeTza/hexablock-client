@@ -1,4 +1,6 @@
+import { ProgressUpdateQueue } from '@application/common/progress-update-queue';
 import type { Either } from '@application/common/either';
+import { FinishGameUseCase } from '@application/use-cases/finish-game';
 import {
   type PullProgressReport,
   PullProgressUseCase,
@@ -7,13 +9,16 @@ import {
   type SyncProgressReport,
   SyncProgressUseCase,
 } from '@application/use-cases/sync-progress';
+import { VariantFactoryRegistry } from '@domain/engine/game/variant-factory';
 import type { GameId, PlayerProgress } from '@domain/progress/player-progress';
+import { LinesVariantFactory } from '@domain/variants/hexa-lines/lines-variant-factory';
 
 import { AuthSessionMother, NOW } from '../auth-session/auth-session-mother';
 import {
   type SessionState,
   storedSessionFor,
 } from '../auth-session/session-state';
+import { FixedSessionProvider } from '../fakes/fixed-session-provider';
 import { InMemoryAuthSessionStore } from '../fakes/in-memory-auth-session-store';
 import { InMemoryPendingProgressSyncs } from '../fakes/in-memory-pending-progress-syncs';
 import {
@@ -21,8 +26,11 @@ import {
   type ProgressServerMood,
 } from '../fakes/in-memory-progress-server';
 import { InMemoryProgressRepository } from '../fakes/in-memory-progress-repository';
+import { InMemoryScoreSubmissionQueue } from '../fakes/in-memory-score-submission-queue';
+import { RecordingEventBus } from '../fakes/recording-event-bus';
 import { RecordingLogger } from '../fakes/recording-logger';
 import { RecordingSync } from '../fakes/recording-sync';
+import { FinishedGameMother } from '../finish-game/finished-game-mother';
 import {
   PlayerProgressMother,
   type SavedLevel,
@@ -58,6 +66,8 @@ abstract class ProgressSyncScenario<TReport> {
   protected readonly queued: QueuedEntry[] = [];
   protected readonly progress = new InMemoryProgressRepository();
   protected readonly pending = new InMemoryPendingProgressSyncs();
+  protected readonly progressUpdates = new ProgressUpdateQueue();
+  protected readonly finishedGames: Promise<unknown>[] = [];
   protected readonly server = new InMemoryProgressServer(
     AuthSessionMother.aPlayer().accessToken,
   );
@@ -147,7 +157,33 @@ abstract class ProgressSyncScenario<TReport> {
       api: this.server,
       sessions: new InMemoryAuthSessionStore(storedSessionFor(this.session)),
       clock: { now: () => NOW },
+      progressUpdates: this.progressUpdates,
     };
+  }
+
+  /** Runs a real `FinishGameUseCase` sharing `progress` and `progressUpdates`. */
+  protected finishLinesGame(score: number): Promise<unknown> {
+    const factories = new VariantFactoryRegistry();
+    factories.register('hexa-lines', new LinesVariantFactory());
+    const sessions = new FixedSessionProvider();
+    sessions.setActive(true);
+    const finishGame = new FinishGameUseCase({
+      factories,
+      progress: this.progress,
+      sessions,
+      scoreQueue: new InMemoryScoreSubmissionQueue(),
+      progressSyncQueue: {
+        enqueue: (gameId) =>
+          this.pending.add({
+            userId: AuthSessionMother.aPlayer().userId,
+            gameId,
+          }),
+      },
+      eventBus: new RecordingEventBus(),
+      logger: new RecordingLogger(),
+      progressUpdates: this.progressUpdates,
+    });
+    return finishGame.execute(FinishedGameMother.aFinishedGame({ score }));
   }
 
   protected theReport(): TReport {
@@ -171,6 +207,7 @@ abstract class ProgressSyncScenario<TReport> {
 export class SyncProgressTestAPI extends ProgressSyncScenario<SyncProgressReport> {
   private readonly logger = new RecordingLogger();
   private finishesWithHighScore: number | null = null;
+  private finishesBetweenRereadAndSave: number | null = null;
 
   givenQueuedForThePlayer(...gameIds: GameId[]): this {
     for (const gameId of gameIds) this.queued.push({ owner: 'player', gameId });
@@ -188,8 +225,15 @@ export class SyncProgressTestAPI extends ProgressSyncScenario<SyncProgressReport
     return this;
   }
 
+  /** While SyncProgress re-reads before saving, a Hexa Lines game finishes. */
+  givenAGameFinishesBetweenRereadAndSave(highScore: number): this {
+    this.finishesBetweenRereadAndSave = highScore;
+    return this;
+  }
+
   async whenTheProgressIsSynced(): Promise<this> {
     this.outcome = await (await this.theUseCase()).execute();
+    await Promise.all(this.finishedGames);
     return this;
   }
 
@@ -233,6 +277,12 @@ export class SyncProgressTestAPI extends ProgressSyncScenario<SyncProgressReport
           progressOf({ gameId: 'hexa-lines', highScore: finished }),
         ),
       );
+    const betweenRereadAndSave = this.finishesBetweenRereadAndSave;
+    if (betweenRereadAndSave !== null) {
+      this.progress.onNthRead(2, () => {
+        this.finishedGames.push(this.finishLinesGame(betweenRereadAndSave));
+      });
+    }
     return new SyncProgressUseCase({ ...this.deps(), logger: this.logger });
   }
 }
@@ -240,14 +290,28 @@ export class SyncProgressTestAPI extends ProgressSyncScenario<SyncProgressReport
 /** Testing API: a session starts and the account's progress is pulled (CU-11 step 3, CU-10 step 7). */
 export class PullProgressTestAPI extends ProgressSyncScenario<PullProgressReport> {
   private readonly sync = new RecordingSync();
+  private finishesDuringPull: number | null = null;
+
+  /** While PullProgress reads before merging, a Hexa Lines game finishes. */
+  givenAGameFinishesDuringPull(highScore: number): this {
+    this.finishesDuringPull = highScore;
+    return this;
+  }
 
   async whenASessionStarts(): Promise<this> {
     await this.prepare();
+    const duringPull = this.finishesDuringPull;
+    if (duringPull !== null) {
+      this.progress.onNthRead(1, () => {
+        this.finishedGames.push(this.finishLinesGame(duringPull));
+      });
+    }
     this.outcome = await new PullProgressUseCase({
       ...this.deps(),
       gameIds: ['hexa-lines', 'hexa-fit', 'hexa-sort', 'hexa-merge'],
       sync: this.sync,
     }).execute();
+    await Promise.all(this.finishedGames);
     return this;
   }
 

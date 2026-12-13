@@ -1,3 +1,8 @@
+import type {
+  ISqlDatabase,
+  SqlRow,
+  SqlValue,
+} from '@adapters/persistence/sql-database';
 import { SqliteProgressRepository } from '@adapters/persistence/sqlite-progress-repository';
 import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import type { GameId, PlayerProgress } from '@domain/progress/player-progress';
@@ -74,6 +79,27 @@ export class ProgressRepositoryTestAPI extends LocalDatabaseTestAPI<SqliteProgre
     return this.run(async (store) => {
       this.loaded = await store.findByGame(gameId);
     });
+  }
+
+  /**
+   * Starts a concurrent save right after the first `progress` SELECT resolves,
+   * then verifies `findByGame` still returned one consistent snapshot.
+   */
+  whenProgressIsLoadedWhileSaving(
+    gameId: GameId,
+    concurrentSave: ProgressKind,
+  ): Promise<this> {
+    return this.run(async (_store, db) => {
+      let pendingSave: Promise<void> | undefined;
+      const serialized = new SerializedSqlDatabase(db, () => {
+        pendingSave = repository.save(progressOf(concurrentSave));
+      });
+      const repository = new SqliteProgressRepository(
+        new SqliteSchema(serialized),
+      );
+      this.loaded = await repository.findByGame(gameId);
+      await pendingSave;
+    }, this.readAll);
   }
 
   whenThePlayerLogsOut(): Promise<this> {
@@ -204,5 +230,63 @@ function progressOf(kind: ProgressKind): PlayerProgress {
         bestScore: 300,
         stars: 0,
       });
+  }
+}
+
+/**
+ * Serializes top-level calls and transactions (like `ExpoSqliteDatabase`)
+ * and fires `onFirstProgressRead` right as the `progress` SELECT settles, so a
+ * concurrent `save` exposes non-transactional multi-query reads.
+ */
+class SerializedSqlDatabase implements ISqlDatabase {
+  private queue: Promise<unknown> = Promise.resolve();
+  private fired = false;
+
+  constructor(
+    private readonly inner: ISqlDatabase,
+    private readonly onFirstProgressRead: () => void,
+  ) {}
+
+  run(sql: string, params?: readonly SqlValue[]): Promise<void> {
+    return this.inTurn(() => this.inner.run(sql, params));
+  }
+
+  all(sql: string, params?: readonly SqlValue[]): Promise<readonly SqlRow[]> {
+    return this.inTurn(async () => {
+      const rows = await this.inner.all(sql, params);
+      if (!this.fired && sql.includes('FROM progress')) {
+        this.fired = true;
+        this.onFirstProgressRead();
+      }
+      return rows;
+    });
+  }
+
+  transaction<T>(work: (tx: ISqlDatabase) => Promise<T>): Promise<T> {
+    return this.inTurn(() =>
+      this.inner.transaction((tx) => work(this.inTransaction(tx))),
+    );
+  }
+
+  private inTransaction(tx: ISqlDatabase): ISqlDatabase {
+    return {
+      run: (sql, params) => tx.run(sql, params),
+      all: async (sql, params) => {
+        const rows = await tx.all(sql, params);
+        if (!this.fired && sql.includes('FROM progress')) {
+          this.fired = true;
+          this.onFirstProgressRead();
+        }
+        return rows;
+      },
+      transaction: (work) =>
+        tx.transaction((nested) => work(this.inTransaction(nested))),
+    };
+  }
+
+  private inTurn<T>(step: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(step);
+    this.queue = result.catch(() => undefined);
+    return result;
   }
 }

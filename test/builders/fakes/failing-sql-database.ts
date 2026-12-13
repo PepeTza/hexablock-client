@@ -45,7 +45,7 @@ export class FailingSqlDatabase implements ISqlDatabase {
     return this.inner.all(sql, params);
   }
 
-  transaction(work: (tx: ISqlDatabase) => Promise<void>): Promise<void> {
+  transaction<T>(work: (tx: ISqlDatabase) => Promise<T>): Promise<T> {
     return this.inner.transaction((tx) =>
       work(new FailingSqlDatabase(tx, this.failing, this.nth, this.count)),
     );
