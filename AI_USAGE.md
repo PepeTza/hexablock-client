@@ -2701,6 +2701,15 @@ One entry per significant use. Copy the template.
 - **Team modifications:** chose Option 1 (`ProgressUpdateQueue`) at gate 1 so `FinishGameUseCase`'s local save + outbox enqueue and `SyncProgressUseCase`'s merge + save + outbox removal are mutually exclusive without changing `IProgressRepository`; after gate 4 review, updated `InMemoryProgressRepository.onNthRead` and `ProgressSyncTestAPI` to yield microtasks so both race tests fail if `ProgressUpdateQueue` is removed.
 - **Lessons / limitations:** the gate 4 `review` subagent caught that synchronous `onNthRead` hooks let `SyncProgress`/`PullProgress` save ahead of `FinishGameUseCase`'s deeper async chain, making the new race tests pass even without serialization; additionally, running `SqliteProgressRepository.findByGame` inside a transaction exposed that `NodeSqliteDatabase` needed per-turn queuing to handle `LoadProgressSummaryUseCase`'s concurrent `Promise.all` reads.
 
+### 2026-12-13 — Web session-only storage for every local store (issue #335)
+
+- **Tool / model:** Antigravity (`Gemini 4 Neon`), with a separate read-only `review` subagent at gate 4.
+- **Issue / PR:** #335.
+- **Prompt (paraphrase):** implement issue #335 following the 4-gate harness workflow in an isolated worktree, verify whether `expo-sqlite` `:memory:` works when OPFS fails in Gate 1, and apply Gate 4 review findings before opening the PR.
+- **Result:** inspected `expo-sqlite/web/worker.ts` and found `AccessHandlePoolVFS` initializes before `MemoryVFS`, so `:memory:` would hit the same OPFS failure; replaced `level-storage.ts` with `session-storage.ts` (`createSessionStorage`, `SESSION_ONLY_STORAGE_ERRORS`, `isSessionOnlyStorageError`) covering all 7 local stores (`progress`, `levels`, `seedConfigs`, `pendingScores`, `pendingProgressSyncs`, `languageSettings`, `audioSettings`), updated `composition-root.ts` to inject port types, and wrote `SessionStorageTestAPI` against real SQLite stores and `LogoutUseCase`.
+- **Team modifications:** approved Option 1 (`createSessionStorage`) at gate 1 and approved extracting `SessionStorageTestAPI` into `test/builders/session-storage/` plus covering outbox removals, sorting/deduplication, persisted stores, and `web: false` propagation in a separate commit after gate 4 review.
+- **Lessons / limitations:** checking `expo-sqlite/web/worker.ts` directly prevented choosing a broken `:memory:` database fallback without a separate JS SQL dependency; the gate 4 `review` subagent caught untested paths (`pendingScores.remove`, `pendingProgressSyncs.list`/`remove`, `web: false`) and the three-level test builder extraction.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
