@@ -1,4 +1,7 @@
-import type { IAudioPlayer } from '@application/ports/audio-player';
+import type {
+  AudioEffectCue,
+  IAudioPlayer,
+} from '@application/ports/audio-player';
 import type { IAudioSettingsStore } from '@application/ports/audio-settings-store';
 import type { AudioSettings } from '@domain/settings/audio-settings';
 
@@ -34,17 +37,25 @@ export class InMemoryAudioSettingsStore implements IAudioSettingsStore {
 /** Fake: a player without native audio that keeps the settings it applies. */
 export class RecordingAudioPlayer implements IAudioPlayer {
   private settings: AudioSettings | null = null;
+  private readonly played: AudioEffectCue[] = [];
 
   applySettings(settings: AudioSettings): void {
     this.settings = settings;
   }
 
-  playEffect(): void {}
+  playEffect(cue: AudioEffectCue): void {
+    this.played.push(cue);
+  }
 
   dispose(): void {}
 
   /** The settings in force, or `null` when none was ever applied. */
   current(): AudioSettings | null {
     return this.settings;
+  }
+
+  /** The sound effects played, in order. */
+  effects(): readonly AudioEffectCue[] {
+    return [...this.played];
   }
 }

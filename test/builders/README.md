@@ -27,6 +27,7 @@ Every test is built from three levels, each with one responsibility:
 | [`account/`](./account/) | `LoginTestAPI`, `RegisterUserTestAPI`, `LogoutTestAPI` (fake `RecordingAuthServer`; logout runs the real score submission and progress sync against the server fakes) | `AuthSessionMother` from `auth-session/`, `PendingScoreMother` from `score-submission/`, `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/login.test.ts`, `register-user.test.ts`, `logout.test.ts`, `app-presenters/` (`RecordingAuthServer`) |
 | [`api-contract/`](./api-contract/) | `ApiContractTestAPI` and its factory `anApiContract()` (run the real HTTP adapters against Pact's mock server; one `PactV3` for the whole run, so the five interactions land in one contract file) | `ApiContractMother` (the example values of the contract; the backend's provider states build the data they need, so a change here needs the twin backend PR) | `test/pact/hexablock-api.pact.ts` (not `npm test`: `jest.pact.config.js`, `npm run test:pact`) |
 | [`app-presenters/`](./app-presenters/) | `AccountPresenterTestAPI`, `LeaderboardPresenterTestAPI`, `SettingsPresenterTestAPI`, `MainMenuPresenterTestAPI` (on the real use cases with their fakes; `aFailingUseCase` in `failing-use-case.ts` breaks one by returning an error or throwing, `ChangingLanguageMidRequest` switches the language while a request runs, and `RecordedMenu` keeps the menu entries a `given` records until the `when` builds them) and `MenuCarouselTestAPI` (carousel helpers that only the menu view calls) | `MenuEntryMother`, `AuthSessionMother` from `auth-session/`, `LeaderboardTableMother` from `leaderboard/`, `PendingScoreMother` from `score-submission/`, `PlayerProgressMother` from `player-progress/` | `test/adapters/presentation/{account,leaderboard,settings,main-menu}/*.test.ts` |
+| [`app-wiring/`](./app-wiring/) | `AppTestAPI` (base: the app on a real SQLite database in memory, an offline fake for every server, the recording logger and audio player, and `Date` frozen at `NOW` only while the app is created) and `AppLevelsTestAPI`, `AppLevelProgressTestAPI`, `AppSeedsTestAPI`, `AppVariantsTestAPI`, `AppLanguageTestAPI`, `AppAudioTestAPI` | `WiredAppMother` (the app, the app with its own Hexa Fit levels, and a level-based test variant), `SortLevelMother` and `FitLevelMother` from their folders, `LevelDataMother` from `level-builder/`, `SeedVariantMother` from `seed-settings/` | `test/frameworks/composition-root/{levels,level-progress,seeds,variants,language,audio}.test.ts` |
 | [`audio-settings/`](./audio-settings/) | `LoadAudioSettingsTestAPI`, `UpdateAudioSettingsTestAPI` (fakes `InMemoryAudioSettingsStore`, `RecordingAudioPlayer` in `audio-fakes.ts`) | `AudioSettingsMother` | `test/application/use-cases/load-audio-settings.test.ts`, `update-audio-settings.test.ts`, `app-presenters/`, `native-audio/` |
 | [`auth-session/`](./auth-session/) | `WebAuthSessionTestAPI`, `SecureStoreAuthSessionTestAPI` (fake `FakeSecureStorage`, the phone's secure storage) | `AuthSessionMother`, `StoredAuthSessionMother` (the damaged text the phone may hold instead of a session) | `test/frameworks/web-auth-session-store.test.ts`, `secure-store-auth-session-store.test.ts`, `account/`, `leaderboard/`, `score-submission/`, `progress-sync/`, `outbox-queues/`, `http-api/`, `app-presenters/` |
 | [`authorization/`](./authorization/) | `AuthorizationTestAPI` (fake `RecordingCommandService`) | — | `test/application/aspects/authorization-decorator.test.ts` |
@@ -86,8 +87,10 @@ state a `given` records into the stored session.
 Shared fakes in [`fakes/`](./fakes/): `InMemoryProgressRepository` (it can
 hold progress saved before the test, and fail loading, saving or erasing),
 `InMemoryLevelRepository` (summaries or whole levels), `InMemoryLevelStore`,
-`InMemorySeedConfigRepository`, `FakeAppActivity`, `RecordingFinishGame`,
-`InMemoryAuthSessionStore`, `InMemoryPendingProgressSyncs`,
+`InMemorySeedConfigRepository` (reading it can fail), `FakeAppActivity`,
+`RecordingFinishGame`, `InMemoryAuthSessionStore` (also the app's
+`ISessionProvider`, reading `now` to tell when a session expires),
+`InMemoryPendingProgressSyncs`,
 `InMemoryScoreServer` and `InMemoryProgressServer` (they answer only the
 account's token; the progress server merges like the real one and can hold
 pushes), `RecordingHttpServer` (the API seen through `fetch`: it answers,
@@ -100,7 +103,8 @@ with a given text),
 `SequentialIdGenerator`, `RecordingSubmission`, `RecordingSync`,
 `InMemoryProgressSyncQueue`, `InMemoryScoreSubmissionQueue`,
 `FixedSessionProvider`, `RecordingEventBus`, `RecordingLogger` (every
-level, in order), `FakeClock`, and `ScriptedCommandService` /
+level, in order, and `untilLogged` to wait for background work that fires
+no event), `FakeClock`, and `ScriptedCommandService` /
 `ScriptedAsyncCommandService` (a wrapped service that returns, fails or
 throws, and can take time on a `FakeClock`).
 

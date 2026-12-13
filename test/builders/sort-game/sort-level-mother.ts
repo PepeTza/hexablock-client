@@ -103,6 +103,23 @@ export class SortLevelMother {
     });
   }
 
+  /**
+   * A level the server published at `order`, with the id `sort-server-NN`:
+   * the order is the condition (a level after the bundled ones, or one that
+   * takes the place of a bundled one).
+   */
+  static aLevelPublishedAt(
+    order: number,
+    overrides: SortLevelOverrides = {},
+  ): LevelData {
+    return SortLevelMother.build({
+      id: `sort-server-${String(order).padStart(2, '0')}`,
+      order,
+      baseSpec: A_SORT_SPEC,
+      ...overrides,
+    });
+  }
+
   private static build(data: BuildData): LevelData {
     if (!Number.isSafeInteger(data.order) || data.order < 1) {
       throw new Error('SortLevelMother: refused a level order below 1');
