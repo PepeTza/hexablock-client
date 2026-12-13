@@ -40,6 +40,7 @@ export interface GameResultViewProps {
   readonly onStarRevealed: (index: number) => void;
   readonly onBackToMenu: () => void;
   readonly onOpenLeaderboard: () => void;
+  readonly onRetrySave?: () => void;
 }
 
 const STAR_SHAPE =
@@ -185,6 +186,7 @@ export function GameResultView({
   onStarRevealed,
   onBackToMenu,
   onOpenLeaderboard,
+  onRetrySave,
 }: GameResultViewProps) {
   const t = useMessages();
   const language = useLanguage();
@@ -313,6 +315,13 @@ export function GameResultView({
             <Text accessibilityRole="alert" style={styles.warningLabel}>
               {viewModel.warningLabel}
             </Text>
+            {onRetrySave !== undefined && (
+              <ArcillaButton
+                label={t.gameResult.retrySave}
+                tone="cream"
+                onPress={onRetrySave}
+              />
+            )}
           </View>
         )}
 
@@ -556,6 +565,7 @@ const styles = StyleSheet.create({
   },
   warningBanner: {
     padding: 12,
+    gap: 8,
     borderRadius: 16,
     borderWidth: 1.5,
     borderColor: ARCILLA_COLORS.goldStarBorder,

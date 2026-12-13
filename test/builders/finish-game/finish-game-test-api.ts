@@ -72,6 +72,7 @@ export class FinishGameTestAPI {
   /** What the scenario expects the result to say, recorded by the givens. */
   private expectedNewRecord = true;
   private expectedNextLevel: string | null = null;
+  private readingFails = false;
   private savingFails = false;
   private sessionCheckFails = false;
   private syncQueueingFails = false;
@@ -139,6 +140,12 @@ export class FinishGameTestAPI {
     return this;
   }
 
+  givenReadingProgressFails(): this {
+    this.readingFails = true;
+    this.expectedNewRecord = false;
+    return this;
+  }
+
   givenSavingFails(): this {
     this.savingFails = true;
     return this;
@@ -174,6 +181,7 @@ export class FinishGameTestAPI {
       );
     }
     this.sessions.setActive(this.loggedIn);
+    if (this.readingFails) this.progress.failLoadingWith(PORT_FAILURE);
     if (this.savingFails) this.progress.failSavingWith(PORT_FAILURE);
     if (this.sessionCheckFails) this.sessions.failWith(PORT_FAILURE);
     if (this.syncQueueingFails) this.syncQueue.failWith(PORT_FAILURE);
@@ -340,6 +348,10 @@ export class FinishGameTestAPI {
   }
 
   // THEN: warnings (CU-07 A3)
+  thenItWarnsThatReadingProgressFailed(): this {
+    return this.expectOnlyWarning('Failed to read saved progress');
+  }
+
   thenItWarnsThatSavingFailed(): this {
     return this.expectOnlyWarning('Failed to save progress locally');
   }

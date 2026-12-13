@@ -29,6 +29,7 @@ export const SPANISH: Messages = {
     restart: 'Reiniciar',
     settings: 'Ajustes',
     quit: 'Salir al menú',
+    quitAnyway: 'Salir de todos modos',
   },
   navigation: {
     settings: 'Ajustes',
@@ -93,6 +94,7 @@ export const SPANISH: Messages = {
     stars: (stars, max) => `Estrellas: ${stars} / ${max}`,
     seed: (seed) => `Semilla: ${seed}`,
     saveFailed: 'No se pudo guardar el progreso en este dispositivo.',
+    retrySave: 'Reintentar guardar',
     nextLevel: 'Siguiente nivel',
     retry: 'Reintentar',
     newGame: 'Nueva partida',

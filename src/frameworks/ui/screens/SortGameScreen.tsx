@@ -78,7 +78,10 @@ import {
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
 import { sortChipFlightWindow } from '../layout/sort-chip-flight';
-import { useGameResultOverlay } from '../navigation/game-result-overlay-context';
+import {
+  resolveFinishOutcome,
+  useGameResultOverlay,
+} from '../navigation/game-result-overlay-context';
 import type {
   GameScreen,
   GameScreenProps,
@@ -357,30 +360,30 @@ function SortGameView<TCoord extends ICoord>({
   }, []);
   useEffect(() => clearTimers, [clearTimers]);
 
+  const finish = useCallback(() => {
+    resolveFinishOutcome(game, setResult, () =>
+      setMessage((m) => m.common.resultNotSaved),
+    );
+  }, [game, setMessage]);
+
   const showResult = useGameResultOverlay();
   useFocusEffect(
     useCallback(() => {
       if (result !== null) {
-        showResult({
-          gameId: GAME_ID,
-          variantName,
-          levelId,
-          result,
-        });
+        showResult(
+          {
+            gameId: GAME_ID,
+            variantName,
+            levelId,
+            result,
+          },
+          result.saveFailed ? finish : undefined,
+        );
       }
       // Cascade timers keep running on blur: the last one releases the lock
       // (D-22). They are cleared only when the screen unmounts.
-    }, [levelId, showResult, result, variantName]),
+    }, [finish, levelId, result, showResult, variantName]),
   );
-
-  const finish = useCallback(() => {
-    const outcome = game.finishIfOver();
-    if (outcome === null) return;
-    const showFinishError = () => setMessage((m) => m.common.resultNotSaved);
-    void outcome
-      .then((either) => either.fold(showFinishError, setResult))
-      .catch(showFinishError);
-  }, [game, setMessage]);
 
   // Pausing mid-cascade drops the lock (D-22): on resume the board is shown
   // as it is and, if that cascade ended the game, it finishes.

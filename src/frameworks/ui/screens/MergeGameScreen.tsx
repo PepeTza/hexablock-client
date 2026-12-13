@@ -67,7 +67,10 @@ import {
 } from '../i18n/LanguageContext';
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import { useGameResultOverlay } from '../navigation/game-result-overlay-context';
+import {
+  resolveFinishOutcome,
+  useGameResultOverlay,
+} from '../navigation/game-result-overlay-context';
 import type {
   GameScreen,
   GameScreenProps,
@@ -252,19 +255,27 @@ function MergeGameView<TCoord extends ICoord>({
   );
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   const [message, setMessage] = useLocalizedText((m) => m.merge.instructions);
+  const runFinish = useCallback(() => {
+    resolveFinishOutcome(game, setResult, () =>
+      setMessage((m) => m.common.resultNotSaved),
+    );
+  }, [game, setMessage]);
 
   const showResult = useGameResultOverlay();
   useFocusEffect(
     useCallback(() => {
       if (result !== null && travel === null) {
-        showResult({
-          gameId: GAME_ID,
-          variantName: 'Hexa Merge',
-          levelId: null,
-          result,
-        });
+        showResult(
+          {
+            gameId: GAME_ID,
+            variantName: 'Hexa Merge',
+            levelId: null,
+            result,
+          },
+          result.saveFailed ? runFinish : undefined,
+        );
       }
-    }, [showResult, result, travel]),
+    }, [result, runFinish, showResult, travel]),
   );
 
   const handleSwipe = useCallback(
@@ -345,20 +356,14 @@ function MergeGameView<TCoord extends ICoord>({
           nextSwipe?.();
         }, 265);
       }
-      const finish = game.finishIfOver();
-      if (finish !== null) {
-        const showFinishError = () =>
-          setMessage((m) => m.common.resultNotSaved);
-        void finish
-          .then((outcome) => outcome.fold(showFinishError, setResult))
-          .catch(showFinishError);
-      }
+      runFinish();
     },
     [
       audioPlayer,
       game,
       isSpanish,
       reducedMotion,
+      runFinish,
       setMessage,
       showReward,
       travelProgress,

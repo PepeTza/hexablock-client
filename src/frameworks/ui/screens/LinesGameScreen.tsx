@@ -60,7 +60,10 @@ import {
 } from '../i18n/LanguageContext';
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import { useGameResultOverlay } from '../navigation/game-result-overlay-context';
+import {
+  resolveFinishOutcome,
+  useGameResultOverlay,
+} from '../navigation/game-result-overlay-context';
 import type {
   GameScreen,
   GameScreenProps,
@@ -384,18 +387,27 @@ function LinesGameView<TCoord extends ICoord>({
     return () => clearTimeout(timer);
   }, [clearing]);
   const [result, setResult] = useState<FinishGameOutput | null>(null);
+  const [message, setMessage] = useLocalizedText((m) => m.lines.instructions);
+  const runFinish = useCallback(() => {
+    resolveFinishOutcome(game, setResult, () =>
+      setMessage((m) => m.common.resultNotSaved),
+    );
+  }, [game, setMessage]);
   const showResult = useGameResultOverlay();
   useFocusEffect(
     useCallback(() => {
       if (result !== null && clearing === null) {
-        showResult({
-          gameId: GAME_ID,
-          variantName: 'Hexa Lines',
-          levelId: null,
-          result,
-        });
+        showResult(
+          {
+            gameId: GAME_ID,
+            variantName: 'Hexa Lines',
+            levelId: null,
+            result,
+          },
+          result.saveFailed ? runFinish : undefined,
+        );
       }
-    }, [clearing, showResult, result]),
+    }, [clearing, result, runFinish, showResult]),
   );
   const [selected, setSelected] = useState<number | null>(null);
   const [dragSlot, setDragSlot] = useState<number | null>(null);
@@ -403,7 +415,6 @@ function LinesGameView<TCoord extends ICoord>({
   const [dragPreview, setDragPreview] = useState<DragPreview<TCoord> | null>(
     null,
   );
-  const [message, setMessage] = useLocalizedText((m) => m.lines.instructions);
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
   const { cancelReturn, returnTo } = useDragReturn(dragX, dragY, reducedMotion);
@@ -480,13 +491,7 @@ function LinesGameView<TCoord extends ICoord>({
     setSelected(null);
     setView(nextView);
     setMessage((m) => m.lines.instructions);
-    const finish = game.finishIfOver();
-    if (finish !== null) {
-      const showFinishError = () => setMessage((m) => m.common.resultNotSaved);
-      void finish
-        .then((outcome) => outcome.fold(showFinishError, setResult))
-        .catch(showFinishError);
-    }
+    runFinish();
   }
 
   /** The board, the tray and the dragged piece at the fitted cell size. */

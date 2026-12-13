@@ -18,6 +18,10 @@ import type {
 } from '@domain/variants/hexa-lines/lines-game';
 import type { LineCleared } from '@domain/variants/hexa-lines/resolve-lines';
 
+import {
+  FinishGameOnce,
+  unsavedFinishOutput,
+} from '../game-session/finish-game-once';
 import { GameSessionControls } from '../game-session/game-session-controls';
 import {
   previewLinesPlacement,
@@ -38,17 +42,15 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
   /** Pause, resume and quit (CU-06). */
   readonly controls: GameSessionControls;
   private readonly playClock: PlayClock;
-  private result: Promise<Either<Error, FinishGameOutput>> | null = null;
+  private readonly finishOnce: FinishGameOnce;
 
   constructor(
     private readonly game: LinesGameSession<TCoord>,
-    private readonly finishGame: AsyncCommandService<
-      FinishedGameSummary,
-      FinishGameOutput
-    >,
+    finishGame: AsyncCommandService<FinishedGameSummary, FinishGameOutput>,
     clock: IClock,
   ) {
     this.playClock = new PlayClock(game, clock);
+    this.finishOnce = new FinishGameOnce(finishGame);
     game.subscribe((event) => {
       if (event.type === 'LineCleared') this.clearCount += event.linesCleared;
     });
@@ -104,12 +106,18 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
     return this.finish(this.summary(reason));
   }
 
-  /** Runs CU-07 once, whether the game ended or the player quit. */
+  /** Played result marked unsaved, for when `finishIfOver` returns `Left` or rejects. */
+  unsavedResult(): FinishGameOutput | null {
+    const reason = this.game.outcome;
+    if (reason === null) return null;
+    return unsavedFinishOutput(this.summary(reason));
+  }
+
+  /** Runs CU-07 once, or retries after a failed save, whether ended or quit. */
   private finish(
     summary: FinishedGameSummary,
   ): Promise<Either<Error, FinishGameOutput>> {
-    this.result ??= this.finishGame.execute(summary);
-    return this.result;
+    return this.finishOnce.execute(summary);
   }
 
   private summary(reason: FinishReason): FinishedGameSummary {

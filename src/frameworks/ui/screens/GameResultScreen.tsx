@@ -28,6 +28,7 @@ export function GameResultScreen({ navigation, route }: GameResultScreenProps) {
 export function GameResultContent({
   navigation,
   resultInput,
+  onRetrySave,
   onStartGame,
 }: {
   readonly navigation: Pick<
@@ -35,6 +36,7 @@ export function GameResultContent({
     'navigate' | 'replace' | 'isFocused'
   >;
   readonly resultInput: GameResultInput;
+  readonly onRetrySave?: () => void;
   readonly onStartGame?: (levelId: string | null) => void;
 }) {
   const { gameResult, audioPlayer } = useServices();
@@ -73,6 +75,7 @@ export function GameResultContent({
       onOpenLeaderboard={() =>
         navigation.navigate('Leaderboard', { gameId, levelId })
       }
+      onRetrySave={onRetrySave}
     />
   );
 }

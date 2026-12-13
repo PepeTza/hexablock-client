@@ -34,6 +34,7 @@ export interface Messages {
     readonly restart: string;
     readonly settings: string;
     readonly quit: string;
+    readonly quitAnyway: string;
   };
   readonly navigation: {
     readonly settings: string;
@@ -93,6 +94,7 @@ export interface Messages {
     readonly stars: (stars: number, max: number) => string;
     readonly seed: (seed: number) => string;
     readonly saveFailed: string;
+    readonly retrySave: string;
     readonly nextLevel: string;
     readonly retry: string;
     readonly newGame: string;

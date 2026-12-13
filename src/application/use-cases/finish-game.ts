@@ -1,5 +1,9 @@
 import type { VariantFactoryRegistry } from '@domain/engine/game/variant-factory';
-import { emptyProgress, type GameId } from '@domain/progress/player-progress';
+import {
+  emptyProgress,
+  type GameId,
+  type PlayerProgress,
+} from '@domain/progress/player-progress';
 import type { ProgressEvent } from '@domain/progress/progress-events';
 import type {
   FinishedGameSummary,
@@ -40,11 +44,20 @@ export interface FinishGameDeps {
   readonly logger: ILogger;
 }
 
+type ReadProgressResult =
+  | { readonly ok: true; readonly progress: PlayerProgress }
+  | { readonly ok: false };
+
 /**
  * Generic use case CU-07 (Finish game): evaluates progress via the variant's
  * `IProgressModel` strategy, saves it locally, queues sync and score
  * submission when a session is active (RF-27), publishes the completion event
  * and returns the result screen data without conditionals per variant.
+ *
+ * Reading saved progress, saving locally, checking the account session,
+ * queueing progress sync and queueing score submission all run through
+ * `attempt` (CU-07 A3): if any fails, a warning is logged and the result is
+ * still returned (marked `saveFailed: true` when reading or saving failed).
  */
 export class FinishGameUseCase implements AsyncCommandService<
   FinishedGameSummary,
@@ -55,15 +68,21 @@ export class FinishGameUseCase implements AsyncCommandService<
   async execute(
     summary: FinishedGameSummary,
   ): Promise<Either<Error, FinishGameOutput>> {
-    const progressModel = this.deps.factories
-      .get(summary.gameId)
-      .createProgressModel();
-    const current =
-      (await this.deps.progress.findByGame(summary.gameId)) ??
-      emptyProgress(summary.gameId);
-    const evaluation = progressModel.evaluate(current, summary);
-
     const { gameId } = summary;
+    const progressModel = this.deps.factories.get(gameId).createProgressModel();
+    const read = await this.attempt<ReadProgressResult>(
+      'Failed to read saved progress',
+      gameId,
+      async () => ({
+        ok: true,
+        progress:
+          (await this.deps.progress.findByGame(gameId)) ??
+          emptyProgress(gameId),
+      }),
+      { ok: false },
+    );
+    const evaluation = this.evaluate(read, progressModel, gameId, summary);
+
     const { progress } = evaluation;
     const saved =
       progress !== null &&
@@ -115,8 +134,34 @@ export class FinishGameUseCase implements AsyncCommandService<
       ...(evaluation.nextLevelId === undefined
         ? {}
         : { nextLevelId: evaluation.nextLevelId }),
-      saveFailed: progress !== null && !saved,
+      saveFailed: !read.ok || (progress !== null && !saved),
     });
+  }
+
+  /**
+   * Evaluates against `emptyProgress` when reading failed only to keep
+   * variant-intrinsic fields (`stars`, `shouldSubmitScore`) without risking
+   * overwriting real progress (`progress: null`, `isNewRecord: false`, no unlock).
+   */
+  private evaluate(
+    read: ReadProgressResult,
+    progressModel: ReturnType<
+      ReturnType<VariantFactoryRegistry['get']>['createProgressModel']
+    >,
+    gameId: GameId,
+    summary: FinishedGameSummary,
+  ): ProgressEvaluation {
+    if (read.ok) {
+      return progressModel.evaluate(read.progress, summary);
+    }
+    const intrinsic = progressModel.evaluate(emptyProgress(gameId), summary);
+    return {
+      progress: null,
+      isNewRecord: false,
+      stars: intrinsic.stars,
+      unlockedLevelId: null,
+      shouldSubmitScore: intrinsic.shouldSubmitScore,
+    };
   }
 
   /**

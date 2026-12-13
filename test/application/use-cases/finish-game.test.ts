@@ -234,6 +234,69 @@ describe('FinishGameUseCase', () => {
   });
 
   describe('a step fails but the result is still shown (CU-07 A3)', () => {
+    it('should_return_the_result_marked_unsaved_and_warn_when_reading_progress_fails', async () => {
+      // Given
+      const api = new FinishGameTestAPI().givenReadingProgressFails();
+
+      // When
+      await api.whenTheGameFinishes();
+
+      // Then
+      api
+        .thenTheResultShowsTheFinishedGame()
+        .thenItIsNotANewRecord()
+        .thenNoLevelIsUnlocked()
+        .thenTheResultIsMarkedUnsaved()
+        .thenItWarnsThatReadingProgressFailed();
+    });
+
+    it('should_save_nothing_and_queue_no_progress_sync_when_reading_progress_fails', async () => {
+      // Given
+      const api = new FinishGameTestAPI()
+        .givenALoggedInPlayer()
+        .givenReadingProgressFails();
+
+      // When
+      await api.whenTheGameFinishes();
+
+      // Then
+      api.thenNothingIsSaved().thenTheProgressIsNotQueuedForSync();
+    });
+
+    it('should_still_queue_the_score_and_publish_the_end_event_when_reading_progress_fails', async () => {
+      // Given
+      const api = new FinishGameTestAPI()
+        .givenALoggedInPlayer()
+        .givenReadingProgressFails();
+
+      // When
+      await api.whenTheGameFinishes();
+
+      // Then
+      api.thenTheScoreIsQueuedForSubmission().thenGameFinishedIsPublished();
+    });
+
+    it('should_preserve_fit_stars_without_unlocking_the_next_level_when_reading_progress_fails', async () => {
+      // Given
+      const api = new FinishGameTestAPI()
+        .givenALoggedInPlayer()
+        .givenAFitLevelWasWonWithAScoreOf(800)
+        .givenReadingProgressFails();
+
+      // When
+      await api.whenTheGameFinishes();
+
+      // Then
+      api
+        .thenTheResultShowsStars(3)
+        .thenNoLevelIsUnlocked()
+        .thenTheResultIsMarkedUnsaved()
+        .thenNothingIsSaved()
+        .thenTheProgressIsNotQueuedForSync()
+        .thenTheScoreIsQueuedForSubmission()
+        .thenLevelCompletedIsPublishedWithStars(3);
+    });
+
     it('should_still_return_the_result_marked_unsaved_when_saving_fails', async () => {
       // Given
       const api = new FinishGameTestAPI().givenSavingFails();
