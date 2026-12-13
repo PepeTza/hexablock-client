@@ -67,10 +67,7 @@ import {
 import { useBoardGeometry } from '../layout/use-board-geometry';
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import {
-  resolveFinishOutcome,
-  useGameResultOverlay,
-} from '../navigation/game-result-overlay-context';
+import { useGameResultOverlay } from '../navigation/game-result-overlay-context';
 import type {
   GameScreen,
   GameScreenProps,
@@ -403,19 +400,16 @@ function LinesGameView<TCoord extends ICoord>({
   }, [clearing, clearDelay, clearTime]);
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   const [message, setMessage] = useLocalizedText((m) => m.lines.instructions);
-  const runFinish = useCallback(() => {
-    resolveFinishOutcome(game, setResult, () =>
-      setMessage((m) => m.common.resultNotSaved),
-    );
-  }, [game, setMessage]);
+  // The game tells when it ended (after the last move or on resume).
+  useEffect(() => game.onFinished(setResult), [game]);
+  const retryFinish = useCallback(() => game.retryFinish(), [game]);
   // RN-06: the move stays `resolving` until its animation ends.
   const resolutionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const finishResolution = useCallback(() => {
     resolutionTimer.current = null;
     game.resolutionDone();
     setView(game.view);
-    runFinish();
-  }, [game, runFinish]);
+  }, [game]);
   useEffect(
     () => () => {
       if (resolutionTimer.current === null) return;
@@ -425,9 +419,6 @@ function LinesGameView<TCoord extends ICoord>({
     },
     [game],
   );
-  // Pausing mid-animation drops the lock (D-22): on resume the game may
-  // have ended, and the timer's own check ran while it was paused.
-  useEffect(() => game.controls.onPauseChange(runFinish), [game, runFinish]);
   const showResult = useGameResultOverlay();
   useFocusEffect(
     useCallback(() => {
@@ -439,10 +430,10 @@ function LinesGameView<TCoord extends ICoord>({
             levelId: null,
             result,
           },
-          result.saveFailed ? runFinish : undefined,
+          result.saveFailed ? retryFinish : undefined,
         );
       }
-    }, [clearing, result, runFinish, showResult]),
+    }, [clearing, result, retryFinish, showResult]),
   );
   const [selected, setSelected] = useState<number | null>(null);
   const [dragSlot, setDragSlot] = useState<number | null>(null);

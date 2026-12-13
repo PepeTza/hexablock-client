@@ -215,23 +215,15 @@ describe('SortGamePresenter', () => {
       .thenTheScreenShows({ isResolving: false, moveCount: 0 });
   });
 
-  it('should_finish_once_with_the_level_when_the_game_is_over', async () => {
+  it('should_finish_once_with_the_level_and_tell_the_screen_when_the_game_is_over', async () => {
     // Given: one goal wins, and the tray's run completes the tower.
     api.givenTheGoalTarget(1).givenAStackOn('east', 'tower for the tray');
 
     // When
-    api
-      .whenPlacingOn('centre')
-      .whenTheGameIsAskedToFinish()
-      .whenTheCascadeWasShown()
-      .whenTheGameIsAskedToFinish()
-      .whenTheGameIsAskedToFinish();
+    api.whenPlacingOn('centre').whenTheCascadeWasShown();
 
-    // Then: the game ends only once the cascade was shown, and is finished
-    // exactly once, for its level.
+    // Then: the game is finished exactly once, for its level.
     await api
-      .thenTheGameWasNotOverWhenFirstAsked()
-      .thenEveryLaterAskGetsTheSameFinish()
       .thenTheScreenShows({ isOver: true })
       .thenTheGameFinishedOnceAs({
         gameId: 'hexa-sort',
@@ -239,7 +231,18 @@ describe('SortGamePresenter', () => {
         reason: 'victory',
         moveCount: 1,
       })
-      .thenTheFinishSucceeded();
+      .thenTheScreenWasToldTheResultOnce();
+  });
+
+  it('should_not_report_the_end_when_the_last_cascade_is_still_shown', async () => {
+    // Given
+    api.givenTheGoalTarget(1).givenAStackOn('east', 'tower for the tray');
+
+    // When
+    api.whenPlacingOn('centre');
+
+    // Then: the game ends only once the cascade was shown (RN-06).
+    await api.thenNothingFinished().thenTheScreenWasNotToldTheGameEnded();
   });
 
   it('should_end_as_quit_with_the_level_when_the_player_quits_from_pause', () => {
@@ -278,7 +281,7 @@ describe('SortGamePresenter', () => {
       .thenTheLastStepIsTheBoardKept();
   });
 
-  it('should_retry_finish_and_provide_unsaved_result_when_first_finish_returns_left', async () => {
+  it('should_show_the_unsaved_result_and_save_it_on_retry_when_the_first_finish_fails', async () => {
     // Given
     api
       .givenTheGoalTarget(1)
@@ -286,16 +289,12 @@ describe('SortGamePresenter', () => {
       .givenTheFirstFinishFails();
 
     // When
-    api
-      .whenPlacingOn('centre')
-      .whenTheCascadeWasShown()
-      .whenTheGameIsAskedToFinish()
-      .whenAskingForUnsavedResult();
+    api.whenPlacingOn('centre').whenTheCascadeWasShown();
     await api.whenRetryingFinish();
 
-    // Then
-    api
-      .thenTheUnsavedResultMatchesTheGame({ reason: 'victory' })
-      .thenTheRetrySucceededAfterAttempts(2);
+    // Then: the screen first shows the played game unsaved, then saved.
+    await api
+      .thenTheRetrySucceededAfterAttempts(2)
+      .thenTheScreenFirstGotTheUnsavedResult({ reason: 'victory' });
   });
 });

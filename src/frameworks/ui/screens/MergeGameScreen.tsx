@@ -63,10 +63,7 @@ import {
 import { useBoardGeometry } from '../layout/use-board-geometry';
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import {
-  resolveFinishOutcome,
-  useGameResultOverlay,
-} from '../navigation/game-result-overlay-context';
+import { useGameResultOverlay } from '../navigation/game-result-overlay-context';
 import type {
   GameScreen,
   GameScreenProps,
@@ -255,15 +252,9 @@ function MergeGameView<TCoord extends ICoord>({
   );
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   const [message, setMessage] = useLocalizedText((m) => m.merge.instructions);
-  const runFinish = useCallback(() => {
-    resolveFinishOutcome(game, setResult, () =>
-      setMessage((m) => m.common.resultNotSaved),
-    );
-  }, [game, setMessage]);
-
-  // Pausing mid-animation drops the lock (D-22): on resume the game may
-  // have ended, and the timer's own check ran while it was paused.
-  useEffect(() => game.controls.onPauseChange(runFinish), [game, runFinish]);
+  // The game tells when it ended (after the last move or on resume).
+  useEffect(() => game.onFinished(setResult), [game]);
+  const retryFinish = useCallback(() => game.retryFinish(), [game]);
 
   const showResult = useGameResultOverlay();
   useFocusEffect(
@@ -276,10 +267,10 @@ function MergeGameView<TCoord extends ICoord>({
             levelId: null,
             result,
           },
-          result.saveFailed ? runFinish : undefined,
+          result.saveFailed ? retryFinish : undefined,
         );
       }
-    }, [result, runFinish, showResult, travel]),
+    }, [result, retryFinish, showResult, travel]),
   );
 
   const handleSwipe = useCallback(
@@ -338,7 +329,6 @@ function MergeGameView<TCoord extends ICoord>({
         game.resolutionDone();
         setView(game.view);
         celebrate();
-        runFinish();
       } else {
         setTravel(slid.travels);
         travelProgress.value = 0;
@@ -352,7 +342,6 @@ function MergeGameView<TCoord extends ICoord>({
           setView(game.view);
           setTravel(null);
           celebrate();
-          runFinish();
         }, 265);
       }
     },
@@ -361,7 +350,6 @@ function MergeGameView<TCoord extends ICoord>({
       game,
       isSpanish,
       reducedMotion,
-      runFinish,
       setMessage,
       showReward,
       travelProgress,

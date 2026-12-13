@@ -140,21 +140,31 @@ describe('MergeGamePresenter', () => {
       .thenTheScreenShows({ moveCount: 2, isResolving: true });
   });
 
-  it('should_not_report_the_end_when_the_last_move_is_still_resolving', () => {
+  it('should_not_report_the_end_when_the_last_move_is_still_resolving', async () => {
     // Given
     api.givenTheSeed(99).givenOneMoveFromDefeat();
 
     // When
+    api.whenSlidingEastBeforeTheResolutionIsShown();
+
+    // Then: the game ends only once the resolution is shown (RN-06).
+    await api.thenNothingFinished().thenTheScreenWasNotToldTheGameEnded();
+  });
+
+  it('should_finish_and_tell_the_screen_when_the_game_ends_on_resuming_from_pause', async () => {
+    // Given
+    api.givenTheSeed(99).givenOneMoveFromDefeat();
+
+    // When: paused in mid-animation, the last move ends the game on resume.
     api
       .whenSlidingEastBeforeTheResolutionIsShown()
-      .whenTheGameIsAskedToFinish()
-      .whenTheResolutionIsShown()
-      .whenTheGameIsAskedToFinish();
+      .whenThePlayerPauses()
+      .whenThePlayerResumes();
 
-    // Then: only once the resolution is shown does the game end.
-    api
-      .thenTheGameWasNotOverWhenFirstAsked()
-      .thenTheGameFinishedOnceAs({ gameId: 'hexa-merge', reason: 'defeat' });
+    // Then
+    await api
+      .thenTheGameFinishedOnceAs({ gameId: 'hexa-merge', reason: 'defeat' })
+      .thenTheScreenWasToldTheResultOnce();
   });
 
   it('should_keep_the_board_when_no_tile_can_slide', () => {
@@ -231,24 +241,17 @@ describe('MergeGamePresenter', () => {
     api.thenTheRecordWasAnnouncedOn(false, true, false);
   });
 
-  it('should_finish_once_with_defeat_when_the_last_slide_leaves_no_move', async () => {
+  it('should_finish_once_and_tell_the_screen_when_the_last_slide_leaves_no_move', async () => {
     // Given
     api.givenTheSeed(99).givenOneMoveFromDefeat();
 
     // When
-    api
-      .whenTheGameIsAskedToFinish()
-      .whenTimePasses(3_500)
-      .whenSlidingEast()
-      .whenTheGameIsAskedToFinish()
-      .whenTheGameIsAskedToFinish();
+    api.whenTimePasses(3_500).whenSlidingEast();
 
     // Then
     await api
       .thenTheAnswersWere(true)
       .thenTheScreenShows({ isOver: true })
-      .thenTheGameWasNotOverWhenFirstAsked()
-      .thenEveryLaterAskGetsTheSameFinish()
       .thenTheGameFinishedOnceAs({
         gameId: 'hexa-merge',
         levelId: null,
@@ -258,7 +261,7 @@ describe('MergeGamePresenter', () => {
         durationMs: 3_500,
         seed: 99,
       })
-      .thenTheFinishSucceeded();
+      .thenTheScreenWasToldTheResultOnce();
   });
 
   it('should_end_as_quit_with_the_score_so_far_when_the_player_quits_from_pause', () => {
@@ -294,20 +297,17 @@ describe('MergeGamePresenter', () => {
       .thenTheTileAt(2, 0, 4);
   });
 
-  it('should_retry_finish_and_provide_unsaved_result_when_first_finish_returns_left', async () => {
+  it('should_show_the_unsaved_result_and_save_it_on_retry_when_the_first_finish_fails', async () => {
     // Given
     api.givenTheSeed(99).givenOneMoveFromDefeat().givenTheFirstFinishFails();
 
     // When
-    api
-      .whenSlidingEast()
-      .whenTheGameIsAskedToFinish()
-      .whenAskingForUnsavedResult();
+    api.whenSlidingEast();
     await api.whenRetryingFinish();
 
-    // Then
-    api
-      .thenTheUnsavedResultMatchesTheGame({ reason: 'defeat', seed: 99 })
-      .thenTheRetrySucceededAfterAttempts(2);
+    // Then: the screen first shows the played game unsaved, then saved.
+    await api
+      .thenTheRetrySucceededAfterAttempts(2)
+      .thenTheScreenFirstGotTheUnsavedResult({ reason: 'defeat', seed: 99 });
   });
 });

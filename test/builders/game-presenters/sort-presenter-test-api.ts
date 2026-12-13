@@ -275,8 +275,8 @@ export class SortPresenterTestAPI extends TranslatingPresenterTestAPI<
       drawn: () => drawnOf(presenter.view.board),
       place: (cell) => presenter.place(coordOf(cell)),
       resolutionDone: () => presenter.resolutionDone(),
-      finishIfOver: () => presenter.finishIfOver(),
-      unsavedResult: () => presenter.unsavedResult(),
+      onFinished: (listener) => presenter.onFinished(listener),
+      retryFinish: () => presenter.retryFinish(),
       rejectionMessage: (reason) => presenter.rejectionMessage(reason),
     };
   }

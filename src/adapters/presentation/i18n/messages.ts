@@ -23,7 +23,6 @@ export interface Messages {
     readonly cell: (key: string) => string;
     readonly piece: (number: number) => string;
     readonly chooseCell: string;
-    readonly resultNotSaved: string;
     readonly comingSoon: (variantName: string) => string;
   };
   /** The pause button and menu of every game (CU-06). */
@@ -139,7 +138,6 @@ export interface Messages {
     readonly levelUnavailable: string;
     readonly title: string;
     readonly instructions: string;
-    readonly resultNotLoaded: string;
     readonly moveRejected: Record<FitRejectionReason, string>;
     readonly empty: string;
     readonly tray: string;

@@ -11,11 +11,11 @@ describe('the end of a game in the composition root', () => {
     end.close();
   });
 
-  it('should_log_the_result_once_when_the_same_lines_game_finishes_twice', async () => {
+  it('should_log_the_result_once_when_two_listeners_wait_for_the_end_of_a_lines_game', async () => {
     // Given a Hexa Lines game played until no piece fits
 
     // When
-    await end.whenTheSameLinesGameFinishesTwice();
+    await end.whenALinesGameEndsWithTwoListeners();
 
     // Then
     end.thenTheGameFinishedWithAResult().thenTheEndWasLoggedOnce();

@@ -56,9 +56,7 @@ export class AppAudioTestAPI extends AppTestAPI {
     await this.wire().services.loadAudioSettings();
     const game = await this.startLinesGame();
     this.placements = this.playLinesUntilNoPieceFits(game);
-    const finishing = game.finishIfOver();
-    if (finishing === null) throw new Error('The game is not over');
-    await finishing;
+    await this.resultOf(game);
     return this;
   }
 

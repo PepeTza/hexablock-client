@@ -1,3 +1,4 @@
+import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import { SqliteProgressRepository } from '@adapters/persistence/sqlite-progress-repository';
 import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import { HexDirection } from '@domain/engine/hex/hex-geometry';
@@ -26,19 +27,19 @@ export class AppGameEndTestAPI extends AppTestAPI {
   private finishedWell: boolean | undefined;
   private scoreBeforeQuitting = 0;
   private quitWell: boolean | undefined;
-  private finishedAfterQuitting: unknown;
+  /** What the screen was told after the player quit: nothing, it was a quit. */
+  private toldAfterQuitting: FinishGameOutput[] = [];
   private progressBefore: PlayerProgress | null = null;
 
-  /** A Hexa Lines game is played until no piece fits, and its end is asked for twice. */
-  async whenTheSameLinesGameFinishesTwice(): Promise<this> {
+  /** A Hexa Lines game is played until no piece fits, and the screen listens twice. */
+  async whenALinesGameEndsWithTwoListeners(): Promise<this> {
     this.wire();
     const game = await this.startLinesGame();
+    const second = this.resultOf(game);
     this.playLinesUntilNoPieceFits(game);
-    const first = game.finishIfOver();
-    const duplicate = game.finishIfOver();
-    const result = await first;
-    await duplicate;
-    this.finishedWell = result?.isRight();
+    const result = await this.resultOf(game);
+    await second;
+    this.finishedWell = !result.saveFailed;
     return this;
   }
 
@@ -52,9 +53,9 @@ export class AppGameEndTestAPI extends AppTestAPI {
       }
     }
     this.scoreBeforeQuitting = game.view.score;
+    game.onFinished((result) => this.toldAfterQuitting.push(result));
     game.controls.pause();
     this.quitWell = (await game.controls.quit())?.isRight();
-    this.finishedAfterQuitting = game.finishIfOver();
     return this;
   }
 
@@ -76,9 +77,9 @@ export class AppGameEndTestAPI extends AppTestAPI {
       }
     }
     this.scoreBeforeQuitting = game.view.score;
+    game.onFinished((result) => this.toldAfterQuitting.push(result));
     game.controls.pause();
     this.quitWell = (await game.controls.quit())?.isRight();
-    this.finishedAfterQuitting = game.finishIfOver();
     return this;
   }
 
@@ -125,7 +126,7 @@ export class AppGameEndTestAPI extends AppTestAPI {
     expect((await this.savedProgressOf(gameId))?.highScore).toBe(
       this.scoreBeforeQuitting,
     );
-    expect(this.finishedAfterQuitting).toBeNull();
+    expect(this.toldAfterQuitting).toEqual([]);
     return this;
   }
 

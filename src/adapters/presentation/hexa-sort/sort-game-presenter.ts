@@ -1,4 +1,3 @@
-import type { Either } from '@application/common/either';
 import type {
   FinishGameCommand,
   FinishGameOutput,
@@ -20,11 +19,9 @@ import type {
   MoveResult,
 } from '@domain/engine/game/session-states';
 import type { GameEngine } from '@domain/engine/game/game-engine';
-import { PlayClock } from '@domain/engine/game/play-clock';
 import type { IClock } from '@domain/engine/time/clock';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
-import type { FinishedGameSummary } from '@domain/progress/progress-model';
 import {
   cascadeFrames,
   type SortCell,
@@ -42,11 +39,11 @@ import {
 import type { Messages } from '../i18n/messages';
 import { LanguageTexts, type ITextSource } from '../i18n/text-source';
 
+import type { GameSessionControls } from '../game-session/game-session-controls';
 import {
-  FinishGameOnce,
-  unsavedFinishOutput,
-} from '../game-session/finish-game-once';
-import { GameSessionControls } from '../game-session/game-session-controls';
+  GameSessionFrame,
+  type FinishedListener,
+} from '../game-session/game-session-frame';
 
 /**
  * Why a placement did not happen: the session's or the rules' reason, or an
@@ -155,8 +152,7 @@ export interface SortGameCommands<TCoord extends ICoord> {
 export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
   /** Pause, resume and quit (CU-06). */
   readonly controls: GameSessionControls;
-  private readonly playClock: PlayClock;
-  private readonly finishOnce: FinishGameOnce;
+  private readonly frame: GameSessionFrame;
 
   constructor(
     private readonly game: SortGameSession<TCoord>,
@@ -168,15 +164,18 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
     clock: IClock,
     private readonly texts: ITextSource = new LanguageTexts(),
   ) {
-    this.playClock = new PlayClock(game, clock);
-    this.finishOnce = new FinishGameOnce(finishGame);
-    this.controls = new GameSessionControls(
+    this.frame = new GameSessionFrame(
       game,
       'hexa-sort',
+      finishGame,
       commands.pause,
-      () =>
-        this.finish(summarizeSortQuit(game, levelId, this.playClock.elapsedMs)),
+      clock,
+      {
+        ended: (durationMs) => summarizeSortGame(game, levelId, durationMs),
+        quit: (durationMs) => summarizeSortQuit(game, levelId, durationMs),
+      },
     );
+    this.controls = this.frame.controls;
   }
 
   get view(): SortGameViewModel<TCoord> {
@@ -254,32 +253,14 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
     this.game.resolutionDone();
   }
 
-  /** Finishes the game once, or retries after a failed save (CU-07). */
-  finishIfOver(): Promise<Either<Error, FinishGameOutput>> | null {
-    const summary = summarizeSortGame(
-      this.game,
-      this.levelId,
-      this.playClock.elapsedMs,
-    );
-    if (summary === null) return null;
-    return this.finish(summary);
+  /** Observer: the result once the game has ended (CU-07); see the frame. */
+  onFinished(listener: FinishedListener): () => void {
+    return this.frame.onFinished(listener);
   }
 
-  /** Played result marked unsaved, for when `finishIfOver` returns `Left` or rejects. */
-  unsavedResult(): FinishGameOutput | null {
-    const summary = summarizeSortGame(
-      this.game,
-      this.levelId,
-      this.playClock.elapsedMs,
-    );
-    return summary === null ? null : unsavedFinishOutput(summary);
-  }
-
-  /** Runs CU-07 once, or retries after a failed save, whether ended or quit. */
-  private finish(
-    summary: FinishedGameSummary,
-  ): Promise<Either<Error, FinishGameOutput>> {
-    return this.finishOnce.execute(summary);
+  /** Saves the ended game again, after the result screen's retry. */
+  retryFinish(): void {
+    this.frame.retryFinish();
   }
 
   private cells(): SortCell<TCoord>[] {

@@ -54,10 +54,7 @@ import { fitTrayFootprint } from '../layout/fit-tray-footprint';
 import { useBoardGeometry } from '../layout/use-board-geometry';
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import {
-  resolveFinishOutcome,
-  useGameResultOverlay,
-} from '../navigation/game-result-overlay-context';
+import { useGameResultOverlay } from '../navigation/game-result-overlay-context';
 import type {
   GameScreen,
   GameScreenProps,
@@ -271,19 +268,16 @@ function FitGameView<TCoord extends ICoord>({
   }, [landing]);
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   const [message, setMessage] = useLocalizedText((m) => m.fit.instructions);
-  const runFinish = useCallback(() => {
-    resolveFinishOutcome(game, setResult, () =>
-      setMessage((m) => m.fit.resultNotLoaded),
-    );
-  }, [game, setMessage]);
+  // The game tells when the level is won (after the last move or on resume).
+  useEffect(() => game.onFinished(setResult), [game]);
+  const retryFinish = useCallback(() => game.retryFinish(), [game]);
   // RN-06: the move stays `resolving` until its landing ends.
   const resolutionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const finishResolution = useCallback(() => {
     resolutionTimer.current = null;
     game.resolutionDone();
     setView(game.view);
-    runFinish();
-  }, [game, runFinish]);
+  }, [game]);
   useEffect(
     () => () => {
       if (resolutionTimer.current === null) return;
@@ -293,9 +287,6 @@ function FitGameView<TCoord extends ICoord>({
     },
     [game],
   );
-  // Pausing mid-animation drops the lock (D-22): on resume the game may
-  // have ended, and the timer's own check ran while it was paused.
-  useEffect(() => game.controls.onPauseChange(runFinish), [game, runFinish]);
   const showResult = useGameResultOverlay();
   useFocusEffect(
     useCallback(() => {
@@ -308,10 +299,10 @@ function FitGameView<TCoord extends ICoord>({
             levelId: game.levelId,
             result,
           },
-          result.saveFailed ? runFinish : undefined,
+          result.saveFailed ? retryFinish : undefined,
         );
       }
-    }, [game.levelId, landing, result, runFinish, showResult]),
+    }, [game.levelId, landing, result, retryFinish, showResult]),
   );
   const [selected, setSelected] = useState<PieceId | null>(null);
   const [draggedPiece, setDraggedPiece] = useState<PieceId | null>(null);
