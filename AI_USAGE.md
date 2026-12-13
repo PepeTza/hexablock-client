@@ -2720,3 +2720,9 @@ To be completed at the end of the project.
 
 ### 2026-12-12 — Web gameplay compatibility (Codex)
 Assisted with Merge labels, map lifecycle and fallback for unavailable browser storage. Verified with Jest, TypeScript, ESLint and local Playwright Chromium/WebKit runs. Safari on device remains pending.
+
+### 2026-12-13 — Original audio credits and Arcilla documentation
+
+- **Tool:** ChatGPT.
+- **Human contribution:** Jesus Obando composed the soundtrack and created the combo effects with ChatGPT assistance. He identified the Freesound recording used for the bubble effects.
+- **AI contribution:** Assisted in reviewing and revising the soundtrack and creating the combo effects. For this documentation update, ChatGPT verified the Freesound credit and licence, checked the bundled filenames against the audio player and summarized the available Android measurements.
