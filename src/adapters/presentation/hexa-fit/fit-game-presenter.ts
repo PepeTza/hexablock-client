@@ -1,5 +1,8 @@
 import type { Either } from '@application/common/either';
-import type { FinishGameOutput } from '@application/use-cases/finish-game';
+import type {
+  FinishGameCommand,
+  FinishGameOutput,
+} from '@application/use-cases/finish-game';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 import type { DomainEvent } from '@domain/engine/events/domain-event';
 import type { MoveRejectionReason } from '@domain/engine/game/session-states';
@@ -51,7 +54,7 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
   constructor(
     private readonly game: FitGameSession<TCoord>,
     readonly levelId: string,
-    finishGame: AsyncCommandService<FinishedGameSummary, FinishGameOutput>,
+    finishGame: AsyncCommandService<FinishGameCommand, FinishGameOutput>,
     clock: IClock,
     private readonly texts: ITextSource = new LanguageTexts(),
   ) {

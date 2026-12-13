@@ -1,5 +1,8 @@
 import type { Either } from '@application/common/either';
-import type { FinishGameOutput } from '@application/use-cases/finish-game';
+import type {
+  FinishGameCommand,
+  FinishGameOutput,
+} from '@application/use-cases/finish-game';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 import type { GameEngine } from '@domain/engine/game/game-engine';
 import { PlayClock } from '@domain/engine/game/play-clock';
@@ -68,7 +71,7 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
 
   constructor(
     private readonly game: MergeGameSession<TCoord>,
-    finishGame: AsyncCommandService<FinishedGameSummary, FinishGameOutput>,
+    finishGame: AsyncCommandService<FinishGameCommand, FinishGameOutput>,
     clock: IClock,
   ) {
     this.playClock = new PlayClock(game, clock);

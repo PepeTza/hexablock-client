@@ -262,4 +262,25 @@ describe('SortGamePresenter', () => {
       .thenOnlyTheseHoldStacks('centre')
       .thenTheLastStepIsTheBoardKept();
   });
+
+  it('should_retry_finish_and_provide_unsaved_result_when_first_finish_returns_left', async () => {
+    // Given
+    api
+      .givenTheGoalTarget(1)
+      .givenAStackOn('east', 'tower for the tray')
+      .givenTheFirstFinishFails();
+
+    // When
+    api
+      .whenPlacingOn('centre')
+      .whenTheCascadeWasShown()
+      .whenTheGameIsAskedToFinish()
+      .whenAskingForUnsavedResult();
+    await api.whenRetryingFinish();
+
+    // Then
+    api
+      .thenTheUnsavedResultMatchesTheGame({ reason: 'victory' })
+      .thenTheRetrySucceededAfterAttempts(2);
+  });
 });

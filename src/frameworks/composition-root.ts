@@ -58,13 +58,13 @@ import {
 import { AsyncRetryCommandServiceDecorator } from '@application/aspects/retry-decorator';
 import { ChangeLanguageUseCase } from '@application/use-cases/change-language';
 import {
+  type FinishGameCommand,
   type FinishGameDeps,
   type FinishGameOutput,
   FinishGameUseCase,
 } from '@application/use-cases/finish-game';
 import { LoadAudioSettingsUseCase } from '@application/use-cases/load-audio-settings';
 import { UpdateAudioSettingsUseCase } from '@application/use-cases/update-audio-settings';
-import type { FinishedGameSummary } from '@domain/progress/progress-model';
 import type { ILevelValidator } from '@domain/content/level-validator';
 import type { ListenerErrorHandler } from '@domain/engine/events/domain-event';
 import {
@@ -255,10 +255,7 @@ export interface AppServiceDependencies {
  */
 export interface VariantWiring {
   /** Saves the result, queues the score and the sync (CU-07), with its aspects. */
-  readonly finishGame: AsyncCommandService<
-    FinishedGameSummary,
-    FinishGameOutput
-  >;
+  readonly finishGame: AsyncCommandService<FinishGameCommand, FinishGameOutput>;
   readonly createBoardProjection: BoardProjectionFactory<HexCoord>;
   /**
    * The seed the admin fixed for the variant, or for the level when its
@@ -805,7 +802,7 @@ function createFinishGame({
   clock,
   ...deps
 }: FinishGameDeps & { readonly clock: IClock }): AsyncCommandService<
-  FinishedGameSummary,
+  FinishGameCommand,
   FinishGameOutput
 > {
   return new AsyncLoggingCommandServiceDecorator(

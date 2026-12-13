@@ -74,6 +74,7 @@ export class FinishGameTestAPI {
   private expectedNextLevel: string | null = null;
   private readingFails = false;
   private savingFails = false;
+  private retrySave = false;
   private sessionCheckFails = false;
   private syncQueueingFails = false;
   private scoreQueueingFails = false;
@@ -146,6 +147,11 @@ export class FinishGameTestAPI {
     return this;
   }
 
+  givenRetryingLocalSave(): this {
+    this.retrySave = true;
+    return this;
+  }
+
   givenSavingFails(): this {
     this.savingFails = true;
     return this;
@@ -196,7 +202,9 @@ export class FinishGameTestAPI {
       eventBus: this.eventBus,
       logger: this.logger,
     });
-    const outcome = await useCase.execute(game);
+    const outcome = await useCase.execute(
+      this.retrySave ? { ...game, retrySave: true } : game,
+    );
     this.result = outcome.isRight() ? outcome.value : null;
     return this;
   }
@@ -318,6 +326,11 @@ export class FinishGameTestAPI {
     return this;
   }
 
+  thenNoScoreIsQueued(): this {
+    expect(this.scoreQueue.scores()).toEqual([]);
+    return this;
+  }
+
   thenNothingIsQueued(): this {
     expect(this.syncQueue.games()).toEqual([]);
     expect(this.scoreQueue.scores()).toEqual([]);
@@ -336,6 +349,11 @@ export class FinishGameTestAPI {
         isNewRecord: this.expectedNewRecord,
       },
     ]);
+    return this;
+  }
+
+  thenNoEndEventIsPublished(): this {
+    expect(this.eventBus.events()).toEqual([]);
     return this;
   }
 

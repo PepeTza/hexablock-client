@@ -1,5 +1,8 @@
 import type { Either } from '@application/common/either';
-import type { FinishGameOutput } from '@application/use-cases/finish-game';
+import type {
+  FinishGameCommand,
+  FinishGameOutput,
+} from '@application/use-cases/finish-game';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 import type { FinishedGameSummary } from '@domain/progress/progress-model';
 
@@ -23,14 +26,17 @@ export function unsavedFinishOutput(
 
 /**
  * Runs CU-07 at most once when saving succeeds, while allowing retries when the
- * command returns `Left`, rejects, or finishes with `saveFailed: true`.
+ * command returns `Left`, rejects, or finishes with `saveFailed: true`. After a
+ * `saveFailed` outcome, retries pass `retrySave: true` so local saving is
+ * retried without duplicating score submission or end-of-game events.
  */
 export class FinishGameOnce {
   private pending: Promise<Either<Error, FinishGameOutput>> | null = null;
+  private retrySave = false;
 
   constructor(
     private readonly finishGame: AsyncCommandService<
-      FinishedGameSummary,
+      FinishGameCommand,
       FinishGameOutput
     >,
   ) {}
@@ -41,10 +47,16 @@ export class FinishGameOnce {
     if (this.pending !== null) {
       return this.pending;
     }
+    const command: FinishGameCommand = this.retrySave
+      ? { ...summary, retrySave: true }
+      : summary;
     const attempt = this.finishGame
-      .execute(summary)
+      .execute(command)
       .then((outcome) => {
-        if (outcome.isLeft() || outcome.value.saveFailed) {
+        if (outcome.isLeft()) {
+          this.pending = null;
+        } else if (outcome.value.saveFailed) {
+          this.retrySave = true;
           this.pending = null;
         }
         return outcome;
