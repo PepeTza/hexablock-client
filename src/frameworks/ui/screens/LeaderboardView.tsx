@@ -29,7 +29,11 @@ import { usePrefersReducedMotion } from '../components/ReducedMotionContext';
 import { useLanguage, useMessages } from '../i18n/LanguageContext';
 import { ARCILLA_CHROME_ARTWORK } from '../theme/arcilla-artwork';
 import { arcillaCopy } from '../theme/arcilla-copy';
-import { ARCILLA_COLORS, ARCILLA_GEOMETRY } from '../theme/arcilla-theme';
+import {
+  ARCILLA_COLORS,
+  ARCILLA_MOTION,
+  ARCILLA_GEOMETRY,
+} from '../theme/arcilla-theme';
 
 /** Props for the passive `LeaderboardView`. */
 export interface LeaderboardViewProps {
@@ -300,7 +304,12 @@ export function LeaderboardView({
                         entering={
                           reducedMotion
                             ? undefined
-                            : FadeInDown.duration(220).delay((place - 1) * 45)
+                            : FadeInDown.duration(
+                                ARCILLA_MOTION.leaderboardRowEnterMs,
+                              ).delay(
+                                (place - 1) *
+                                  ARCILLA_MOTION.leaderboardRowStaggerMs,
+                              )
                         }
                         key={row.key}
                         style={[

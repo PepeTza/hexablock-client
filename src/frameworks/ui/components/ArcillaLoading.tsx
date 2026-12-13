@@ -8,7 +8,7 @@ import {
   ARCILLA_CHROME_ARTWORK,
   arcillaVariantArtwork,
 } from '../theme/arcilla-artwork';
-import { ARCILLA_COLORS } from '../theme/arcilla-theme';
+import { ARCILLA_COLORS, ARCILLA_MOTION } from '../theme/arcilla-theme';
 import { ArcillaBackdrop } from './ArcillaBackdrop';
 import { usePrefersReducedMotion } from './ReducedMotionContext';
 
@@ -46,7 +46,11 @@ export function ArcillaLoading({
       <ArcillaBackdrop gameId="hexa-lines" surface="loading" />
       <Animated.View
         entering={
-          animate ? FadeInDown.duration(420).easing(ENTER_EASING) : undefined
+          animate
+            ? FadeInDown.duration(ARCILLA_MOTION.loadingLogoEnterMs).easing(
+                ENTER_EASING,
+              )
+            : undefined
         }
       >
         <Image
@@ -78,8 +82,11 @@ export function ArcillaLoading({
               key={id}
               entering={
                 animate
-                  ? FadeInDown.duration(540)
-                      .delay(index * 72 + 65)
+                  ? FadeInDown.duration(ARCILLA_MOTION.loadingSpriteEnterMs)
+                      .delay(
+                        index * ARCILLA_MOTION.loadingSpriteStaggerMs +
+                          ARCILLA_MOTION.loadingSpriteDelayMs,
+                      )
                       .easing(ENTER_EASING)
                   : undefined
               }
@@ -112,8 +119,11 @@ export function ArcillaLoading({
               key={index}
               entering={
                 animate
-                  ? FadeIn.duration(260)
-                      .delay(120 + index * 54)
+                  ? FadeIn.duration(ARCILLA_MOTION.loadingSegmentEnterMs)
+                      .delay(
+                        ARCILLA_MOTION.loadingSegmentDelayMs +
+                          index * ARCILLA_MOTION.loadingSegmentStaggerMs,
+                      )
                       .easing(ENTER_EASING)
                   : undefined
               }
