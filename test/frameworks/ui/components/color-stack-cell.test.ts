@@ -1,223 +1,122 @@
-import type { BoardPoint } from '@adapters/presentation/board/board-projection';
-import {
-  buildSortPlayAreaPolygons,
-  chipColor,
-  chipStackPolygons,
-  chipTowerTopY,
-  colorStackPolygons,
-  STACK_CELL_COLOR,
-} from '@frameworks/ui/components/ColorStackCell';
-import {
-  buildOrderedPolygonLayers,
-  buildPolygonLayers,
-} from '@frameworks/ui/components/SkiaPolygonCanvas';
-import {
-  ARCILLA_GEOMETRY,
-  arcillaTileAt,
-} from '@frameworks/ui/theme/arcilla-theme';
-import { BOARD_COLORS } from '@frameworks/ui/theme/board-colors';
-import { Skia } from '@shopify/react-native-skia';
-import { SquareCoord, SquareProjection } from '@test/builders/square-geometry';
+import { ColorStackTestAPI } from '@test/builders/ui-drawing/color-stack-test-api';
 
-const projection = new SquareProjection({ x: 0, y: 0 }, 20);
-const cornersAt = (point: BoardPoint, scale?: number) =>
-  projection.cornersAt(point, scale);
+describe('Sort board, tray and chip stack polygons', () => {
+  let api: ColorStackTestAPI;
 
-describe('ColorStackCell polygons', () => {
-  it('should_emit_recessed_empty_cell_only_when_chips_are_null', () => {
-    // Arrange
-    const point = { x: 40, y: 50 };
-
-    // Act
-    const cells = colorStackPolygons(point, 20, null, cornersAt);
-
-    // Assert
-    expect(cells).toHaveLength(1);
-    expect(cells[0]?.corners).toEqual(cornersAt(point));
-    expect(cells[0]?.color).toBe(BOARD_COLORS.emptyCell);
-    expect(cells[0]?.kind).toBe('recess');
+  beforeEach(() => {
+    api = new ColorStackTestAPI();
   });
 
-  it('should_emit_recess_base_then_beveled_tiles_bottom_to_top_with_top_symbol_only', () => {
-    // Arrange
-    const point = { x: 40, y: 50 };
-    const topSwatch = arcillaTileAt(1);
+  it('should_paint_board_bases_then_board_stacks_then_the_tray_when_building_the_play_area', () => {
+    // Given
+    api
+      .givenAnEmptyBoardCell()
+      .givenABoardCellWithChips(0)
+      .givenATrayWithChips(1);
 
-    // Act
-    const cells = colorStackPolygons(point, 20, [0, 1], cornersAt);
+    // When
+    api.whenThePlayAreaIsBuilt();
 
-    // Assert
-    expect(cells).toHaveLength(3);
-    expect(cells[0]?.kind).toBe('recess');
-    expect(cells[0]?.color).toBe(STACK_CELL_COLOR);
-    expect(cells[1]?.kind).toBe('tile');
-    expect(cells[1]?.color).toBe(chipColor(0));
-    expect(cells[1]?.corners).toEqual(
-      cornersAt(point, ARCILLA_GEOMETRY.tileScale),
-    );
-    expect(cells[1]?.symbol).toBeUndefined();
-    expect(cells[2]?.kind).toBe('tile');
-    expect(cells[2]?.color).toBe(topSwatch.face);
-    expect(cells[2]?.symbol).toBe(topSwatch.symbol);
-    expect(cells[2]?.corners[0]?.y).toBeLessThan(41);
+    // Then
+    api.thenBasesComeBeforeStacksAndTheTrayComesLast();
   });
 
-  it('should_order_bases_before_stacks_and_shift_by_bleed_when_building_play_area', () => {
-    // Arrange
-    const emptyPoint = { x: 10, y: 20 };
-    const filledPoint = { x: 30, y: 40 };
-    const trayCenter = { x: 20, y: 80 };
-    const offset = { x: 50, y: 60 };
+  it('should_keep_the_empty_color_only_on_empty_bases_when_building_the_play_area', () => {
+    // Given
+    api
+      .givenAnEmptyBoardCell()
+      .givenABoardCellWithChips(0)
+      .givenATrayWithChips(1);
 
-    // Act
-    const result = buildSortPlayAreaPolygons({
-      boardCells: [
-        { point: emptyPoint, chips: null },
-        { point: filledPoint, chips: [0] },
-      ],
-      trayCenter,
-      trayChips: [1],
-      cellSize: 20,
-      cornersAt,
-      draggingTray: false,
-      offset,
-    });
+    // When
+    api.whenThePlayAreaIsBuilt();
 
-    // Assert
-    // 2 board bases -> 1 board tile -> 1 tray base -> 1 tray tile.
-    expect(result.floatingCells).toEqual([]);
-    expect(result.cells).toHaveLength(5);
-    expect(result.cells.map(({ corners }) => corners.length)).toEqual(
-      Array(5).fill(4),
-    );
-    expect(result.cells[0]?.corners).toEqual(cornersAt({ x: 60, y: 80 }));
-    expect(result.cells[0]?.color).toBe(BOARD_COLORS.emptyCell);
-    expect(result.cells[1]?.corners).toEqual(cornersAt({ x: 80, y: 100 }));
-    expect(result.cells[1]?.color).toBe(STACK_CELL_COLOR);
-    expect(result.cells[2]?.color).toBe(chipColor(0));
-    expect(result.cells[3]?.corners).toEqual(cornersAt({ x: 70, y: 140 }));
-    expect(result.cells[3]?.color).toBe(STACK_CELL_COLOR);
-    expect(result.cells[4]?.color).toBe(chipColor(1));
+    // Then
+    api.thenOnlyEmptyBasesKeepTheEmptyColor();
   });
 
-  it('should_move_tray_stack_to_floating_cells_when_dragging_tray', () => {
-    // Arrange
-    const trayCenter = { x: 20, y: 80 };
+  it('should_shift_every_base_by_the_bleed_when_building_the_play_area', () => {
+    // Given
+    api
+      .givenAnEmptyBoardCell()
+      .givenABoardCellWithChips(0)
+      .givenATrayWithChips(1)
+      .givenABleedOf(50, 60);
 
-    // Act
-    const result = buildSortPlayAreaPolygons({
-      boardCells: [{ point: { x: 10, y: 20 }, chips: null }],
-      trayCenter,
-      trayChips: [2],
-      cellSize: 20,
-      cornersAt,
-      draggingTray: true,
-      offset: { x: 5, y: 10 },
-    });
+    // When
+    api.whenThePlayAreaIsBuilt();
 
-    // Assert
-    expect(result.cells).toHaveLength(2);
-    expect(result.floatingCells).toHaveLength(1);
-    expect(result.floatingCells[0]?.corners).toEqual(
-      cornersAt({ x: 25, y: 90 }, ARCILLA_GEOMETRY.tileScale),
-    );
-    expect(result.floatingCells[0]?.color).toBe(chipColor(2));
+    // Then
+    api.thenEveryBaseIsShiftedByTheBleed();
   });
 
-  it('should_align_count_label_with_top_chip_when_stack_grows', () => {
-    // Arrange
-    const cells = chipStackPolygons(
-      { x: 30, y: 100 },
-      20,
-      [0, 1, 2],
-      cornersAt,
-    );
+  it('should_move_the_tray_stack_to_the_floating_cells_when_the_tray_is_dragged', () => {
+    // Given
+    api
+      .givenAnEmptyBoardCell()
+      .givenATrayWithChips(2)
+      .givenTheTrayIsDragged()
+      .givenABleedOf(5, 10);
 
-    // Act
-    const topY = chipTowerTopY(100, 3, 20);
+    // When
+    api.whenThePlayAreaIsBuilt();
 
-    // Assert
-    expect(cells[cells.length - 1]?.corners).toEqual(
-      cornersAt({ x: 30, y: topY }, ARCILLA_GEOMETRY.tileScale),
-    );
+    // Then
+    api.thenTheTrayStackFloats();
   });
 
-  it('should_draw_only_valid_polygons_when_a_color_contains_short_paths', () => {
-    // Arrange
-    const square = projection.cornersOf(new SquareCoord(0, 0));
-    const cells = [
-      { corners: [], color: '#111111' },
-      { corners: square.slice(0, 2), color: '#111111' },
-      { corners: square, color: '#111111' },
-    ];
-    const builder = Skia.PathBuilder.Make();
-    const make = jest.spyOn(Skia.PathBuilder, 'Make').mockReturnValue(builder);
-    const moveTo = jest.spyOn(builder, 'moveTo');
-    const lineTo = jest.spyOn(builder, 'lineTo');
-    const close = jest.spyOn(builder, 'close');
+  it('should_keep_the_tray_stack_inline_when_the_tray_is_not_dragged', () => {
+    // Given
+    api.givenAnEmptyBoardCell().givenATrayWithChips(2);
 
-    // Act
-    const layers = buildPolygonLayers(cells);
+    // When
+    api.whenThePlayAreaIsBuilt();
 
-    // Assert
-    expect(layers).toHaveLength(1);
-    expect(moveTo).toHaveBeenCalledTimes(1);
-    expect(lineTo).toHaveBeenCalledTimes(3);
-    expect(close).toHaveBeenCalledTimes(1);
-    make.mockRestore();
-    moveTo.mockRestore();
-    lineTo.mockRestore();
-    close.mockRestore();
+    // Then
+    api.thenTheTrayStackStaysInline();
   });
 
-  it('should_preserve_painter_draw_order_when_batching_square_polygons', () => {
-    // Arrange
-    const cells = [
-      {
-        corners: projection.cornersOf(new SquareCoord(0, 0)),
-        color: '#111111',
-      },
-      {
-        corners: projection.cornersOf(new SquareCoord(1, 0)),
-        color: '#111111',
-      },
-      {
-        corners: projection.cornersOf(new SquareCoord(0, 1)),
-        color: '#222222',
-      },
-      {
-        corners: projection.cornersOf(new SquareCoord(0, 2)),
-        color: '#111111',
-      },
-    ];
+  it('should_align_the_count_label_with_the_top_chip_when_the_stack_grows', () => {
+    // Given
+    api.givenAStackOf(3);
 
-    const builder = Skia.PathBuilder.Make();
-    const make = jest.spyOn(Skia.PathBuilder, 'Make').mockReturnValue(builder);
-    const moveTo = jest.spyOn(builder, 'moveTo');
-    const lineTo = jest.spyOn(builder, 'lineTo');
-    const close = jest.spyOn(builder, 'close');
+    // When
+    api.whenTheStackIsDrawn();
 
-    // Act
-    const layers = buildOrderedPolygonLayers(cells);
+    // Then
+    api.thenTheTopChipSitsAtTheTopOfTheTower();
+  });
 
-    // Assert
-    expect(moveTo.mock.calls.slice(0, 1)).toEqual([[-10, -10]]);
-    expect(lineTo.mock.calls.slice(0, 3)).toEqual([
-      [10, -10],
-      [10, 10],
-      [-10, 10],
-    ]);
-    expect(lineTo).toHaveBeenCalledTimes(12);
-    expect(close).toHaveBeenCalledTimes(4);
-    make.mockRestore();
-    moveTo.mockRestore();
-    lineTo.mockRestore();
-    close.mockRestore();
+  it('should_stack_chips_bottom_to_top_in_their_own_colors_when_the_stack_has_several_chips', () => {
+    // Given
+    api.givenAStackOf(3);
 
-    expect(layers.map((layer) => layer.color)).toEqual([
-      '#111111',
-      '#222222',
-      '#111111',
-    ]);
+    // When
+    api.whenTheStackIsDrawn();
+
+    // Then
+    api.thenChipsRiseInOrderInTheirOwnColors();
+  });
+
+  it('should_draw_the_symbol_on_the_top_chip_only_when_the_stack_has_several_chips', () => {
+    // Given
+    api.givenAStackOf(3);
+
+    // When
+    api.whenTheStackIsDrawn();
+
+    // Then
+    api.thenOnlyTheTopChipHasASymbol();
+  });
+
+  it('should_keep_a_visible_side_when_the_cell_is_tiny', () => {
+    // Given
+    api.givenATinyAndABigCell();
+
+    // When
+    api.whenTheStackIsDrawn();
+
+    // Then
+    api.thenTheSideStaysVisibleOnTinyCells();
   });
 });

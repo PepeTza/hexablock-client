@@ -116,22 +116,27 @@ components, and `HexBoardProjection` is wired by the composition root only
 for the screens and the menu demo: no use case or presenter goes through
 them for game logic, and UI components have no tests. So each keeps its
 own three-level suite in `board-drawing/` instead of being tested through
-a presenter. The main menu's carousel helpers, `stepCarouselIndex` and
+a presenter. The same holds for the polygon helpers of the Skia components
+(`chipStackPolygons`, `buildSortPlayAreaPolygons`, `buildPolygonLayers`,
+`appendRoundedPolygon`...) in `ui-drawing/`, the layout helpers
+(`fitTrayFootprint`, `buildZigzagLevelMap`, `sortChipFlightWindow`) in
+`ui-layout/` and the `GameScreenRegistry` in `game-screen-registry/`. The
+main menu's carousel helpers, `stepCarouselIndex` and
 `resolveCarouselSwipe`, are the same exception: only the menu view calls
 them, so they have their own `describe` with `MenuCarouselTestAPI`
 (`app-presenters/`).
 
-The SQLite adapter suites check a refusal by the text of its message
-(`thenItFailsNaming` in `local-database/`): the adapters throw plain
-`Error`s whose message names the field, column or reason, so the text is
-the only thing that tells two refusals apart. Call it before the `then`
-that read what is still stored: those fail on an error no test expected.
 The Skia stand-in (`test/support/native-modules/react-native-skia.tsx`)
 records the commands of every path builder: `Skia.PathBuilder.Make()` gives
 a fresh builder and `commandsOf(path)` reads back what was drawn on the path
 it built, so no test spies on Skia. Nothing is shared between builders, so
 there is nothing to reset.
 
+The SQLite adapter suites check a refusal by the text of its message
+(`thenItFailsNaming` in `local-database/`): the adapters throw plain
+`Error`s whose message names the field, column or reason, so the text is
+the only thing that tells two refusals apart. Call it before the `then`
+that read what is still stored: those fail on an error no test expected.
 
 `test/architecture/eslint-boundaries.test.ts` is not migrated yet: it keeps
 `new Linter`, `expect` and Arrange / Act / Assert comments, and its own
@@ -139,14 +144,11 @@ helper `lint`. It is an optional follow-up (8f).
 
 ## Not migrated yet (#281)
 
-The flat files in this folder (`*-test-builder.ts`,
-`square-geometry.ts`, …) predate the three-level structure. Each layer's
-migration moves the files it uses into a topic folder or `fakes/`; until
-then, do not add new flat files.
+The flat files in this folder (`*-test-builder.ts`, …) predate the
+three-level structure. Each layer's migration moves the files it uses into
+a topic folder or `fakes/`; until then, do not add new flat files.
 
-`square-geometry.ts` keeps only the square cell (the grid's `GridCoord`)
-and `SquareProjection` that the frameworks UI tests read; the frameworks
-migration moves them. `sort-variant-factory-test-builder.ts` only re-exports
+`sort-variant-factory-test-builder.ts` only re-exports
 the Sort level that `composition-root.test.ts` still reads; it goes away
 with the frameworks migration. `content-test-builder.ts` keeps only the
 level data and fakes that `composition-root.test.ts` reads, and
