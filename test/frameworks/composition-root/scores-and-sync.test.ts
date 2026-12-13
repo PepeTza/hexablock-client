@@ -7,6 +7,10 @@ describe('what the composition root sends for the account', () => {
     account = new AppScoresAndSyncTestAPI();
   });
 
+  afterEach(() => {
+    account.close();
+  });
+
   it('should_submit_pending_scores_when_a_session_starts', async () => {
     // Given
     account.givenTheScoreServerIsUnreachableAtFirst();

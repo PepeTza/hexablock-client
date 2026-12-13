@@ -16,37 +16,47 @@ type LogoutFeedback = Awaited<ReturnType<AppServices['account']['logout']>>;
  * server took, what the phone kept and what the screen was told.
  */
 export class AppLogoutTestAPI extends AppAccountTestAPI {
-  private readonly progressServer = new InMemoryProgressServer(
-    this.player.accessToken,
-  );
-  private readonly delay = new RecordingDelay();
-  private readonly queued: PlayerProgress =
-    PlayerProgressMother.aPlayerProgress({ gameId: 'hexa-lines' });
+  private serverIsOffline = false;
+  private progressServer: InMemoryProgressServer | undefined;
+  private delay: RecordingDelay | undefined;
+  private queued: PlayerProgress | undefined;
   private feedback: LogoutFeedback | undefined;
 
   givenTheServerCannotBeReached(): this {
-    this.progressServer.answering('offline');
+    this.serverIsOffline = true;
     return this;
   }
 
   /** The player logs out with Hexa Lines progress saved and queued on the phone. */
   async whenThePlayerLogsOutWithQueuedProgress(): Promise<this> {
+    const progressServer = new InMemoryProgressServer(this.player.accessToken);
+    if (this.serverIsOffline) progressServer.answering('offline');
+    const delay = new RecordingDelay();
+    const queued = PlayerProgressMother.aPlayerProgress({
+      gameId: 'hexa-lines',
+    });
+    this.progressServer = progressServer;
+    this.delay = delay;
+    this.queued = queued;
     this.wire({
       authSessions: this.sessionsOf(this.player),
-      progressApi: this.progressServer,
-      delay: this.delay,
+      progressApi: progressServer,
+      delay,
     });
-    await this.saveAndQueueOnThePhone(this.queued);
+    await this.saveAndQueueOnThePhone(queued);
     this.feedback = await this.theApp().services.account.logout();
     return this;
   }
 
   thenTheQueuedProgressReachedTheServer(): this {
-    expect(this.progressServer.progressOf('hexa-lines')).toEqual(this.queued);
+    expect(this.theProgressServer().progressOf('hexa-lines')).toEqual(
+      this.queued,
+    );
     return this;
   }
 
   async thenThePlayerIsAGuestWithNothingSavedOnThePhone(): Promise<this> {
+    this.theApp();
     const feedback = this.feedback;
     expect(feedback?.status === 'done' && feedback.account.status).toBe(
       'guest',
@@ -56,14 +66,23 @@ export class AppLogoutTestAPI extends AppAccountTestAPI {
   }
 
   thenTheScreenAsksToConfirm(): this {
+    this.theApp();
     expect(this.feedback?.status).toBe('confirm');
     return this;
   }
 
   /** One attempt, and no growing waits before asking. */
   thenTheServerWasTriedOnceWithoutWaiting(): this {
-    expect(this.progressServer.pushesReceived()).toBe(1);
-    expect(this.delay.waits()).toEqual([]);
+    expect(this.theProgressServer().pushesReceived()).toBe(1);
+    expect(this.delay?.waits()).toEqual([]);
     return this;
+  }
+
+  private theProgressServer(): InMemoryProgressServer {
+    this.theApp();
+    if (this.progressServer === undefined) {
+      throw new Error('No progress server was built');
+    }
+    return this.progressServer;
   }
 }

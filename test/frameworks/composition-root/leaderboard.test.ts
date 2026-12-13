@@ -7,6 +7,10 @@ describe('the leaderboard of the composition root', () => {
     leaderboard = new AppLeaderboardTestAPI();
   });
 
+  afterEach(() => {
+    leaderboard.close();
+  });
+
   it('should_fetch_again_when_another_account_logs_in_within_the_cache_interval', async () => {
     // Given
     leaderboard.givenEachAccountHasItsOwnPosition();

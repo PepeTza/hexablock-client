@@ -7,6 +7,10 @@ describe('logging out in the composition root', () => {
     logout = new AppLogoutTestAPI();
   });
 
+  afterEach(() => {
+    logout.close();
+  });
+
   it('should_send_the_queued_progress_and_erase_it_from_the_phone_when_the_player_logs_out', async () => {
     // Given progress saved and queued on the phone
 

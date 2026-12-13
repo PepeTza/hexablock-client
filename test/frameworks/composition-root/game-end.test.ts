@@ -7,6 +7,10 @@ describe('the end of a game in the composition root', () => {
     end = new AppGameEndTestAPI();
   });
 
+  afterEach(() => {
+    end.close();
+  });
+
   it('should_log_the_result_once_when_the_same_lines_game_finishes_twice', async () => {
     // Given a Hexa Lines game played until no piece fits
 

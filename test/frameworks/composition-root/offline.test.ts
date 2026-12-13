@@ -7,6 +7,10 @@ describe('the composition root with no API URL configured', () => {
     offline = new AppOfflineTestAPI();
   });
 
+  afterEach(() => {
+    offline.close();
+  });
+
   it('should_refresh_nothing_and_count_the_unreachable_downloads_when_no_server_is_configured', async () => {
     // Given an app with no server behind it
 
