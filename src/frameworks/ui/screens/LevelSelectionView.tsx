@@ -6,6 +6,7 @@ import { MAX_STARS } from '@domain/progress/player-progress';
 import { Canvas, Path, Skia } from '@shopify/react-native-skia';
 import {
   type ComponentRef,
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -76,7 +77,7 @@ interface LevelSelectionViewProps {
  * zigzag map with completed jade nodes, current golden callout, and locked
  * stone nodes.
  */
-export function LevelSelectionView({
+export const LevelSelectionView = memo(function LevelSelectionView({
   sessionOnly,
   gameId = 'hexa-fit',
   title,
@@ -430,7 +431,7 @@ export function LevelSelectionView({
       )}
     </View>
   );
-}
+});
 
 function LegendChip({
   color,

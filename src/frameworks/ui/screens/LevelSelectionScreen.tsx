@@ -1,4 +1,3 @@
-import { sameLevelSelection } from '../layout/level-map-selection';
 import type { LevelSelection } from '@application/use-cases/load-levels';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -13,6 +12,7 @@ import {
   ArcillaWordmark,
 } from '../components/ArcillaChrome';
 import { useLanguage, useMessages } from '../i18n/LanguageContext';
+import { sameLevelSelection } from '../layout/level-map-selection';
 import type { RootStackParamList } from '../navigation/routes';
 import { useServices } from '../services/ServicesContext';
 import { arcillaCopy } from '../theme/arcilla-copy';
@@ -94,15 +94,23 @@ export function LevelSelectionScreen({
     };
   }, [fetchLevels, onContentRefreshed]);
 
+  // Focus changes alone should not rebuild an unchanged native map.
+  const selectLevel = useCallback(
+    (levelId: string) =>
+      navigation.navigate('Variant', { gameId, name, levelId }),
+    [gameId, name, navigation],
+  );
+  const goBack = useCallback(() => navigation.goBack(), [navigation]);
+  const openSettings = useCallback(
+    () => navigation.navigate('Settings'),
+    [navigation],
+  );
+
   const header = (
     <ArcillaHeader
       left={
         navigation.canGoBack() ? (
-          <ArcillaIconButton
-            icon="‹"
-            label={copy.back}
-            onPress={() => navigation.goBack()}
-          />
+          <ArcillaIconButton icon="‹" label={copy.back} onPress={goBack} />
         ) : undefined
       }
       center={
@@ -112,7 +120,7 @@ export function LevelSelectionScreen({
         <ArcillaIconButton
           icon="settings"
           label={t.navigation.settings}
-          onPress={() => navigation.navigate('Settings')}
+          onPress={openSettings}
         />
       }
     />
@@ -169,11 +177,9 @@ export function LevelSelectionScreen({
       showStars={showStars}
       sessionOnly={sessionOnlyProgress?.() ?? false}
       selection={state.selection}
-      onSelectLevel={(levelId) =>
-        navigation.navigate('Variant', { gameId, name, levelId })
-      }
-      onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
-      onOpenSettings={() => navigation.navigate('Settings')}
+      onSelectLevel={selectLevel}
+      onBack={navigation.canGoBack() ? goBack : undefined}
+      onOpenSettings={openSettings}
     />
   );
 }
