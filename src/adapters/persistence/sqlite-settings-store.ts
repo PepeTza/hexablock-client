@@ -1,8 +1,12 @@
 import type { IAudioSettingsStore } from '@application/ports/audio-settings-store';
+import type { IHapticsSettingStore } from '@application/ports/haptics-setting-store';
 import type { ILanguageSettingStore } from '@application/ports/language-setting-store';
 import {
   type AudioSettings,
   DEFAULT_AUDIO_SETTINGS,
+  DEFAULT_EFFECTS_VOLUME,
+  DEFAULT_MUSIC_VOLUME,
+  isVolume,
 } from '@domain/settings/audio-settings';
 import type { Language } from '@domain/settings/language';
 
@@ -15,6 +19,9 @@ const SOUND_EFFECTS_KEY = 'sound_effects';
 const MUSIC_KEY = 'music';
 const MUSIC_VOLUME_KEY = 'music_volume';
 const EFFECTS_VOLUME_KEY = 'effects_volume';
+const PLACEMENT_HAPTICS_KEY = 'placement_haptics';
+
+const DECIMAL_INTEGER = /^\d+$/;
 
 const UPSERT_SETTING_SQL = `INSERT INTO settings (key, value) VALUES (?, ?)
   ON CONFLICT (key) DO UPDATE SET value = excluded.value`;
@@ -23,6 +30,17 @@ function parseBooleanSetting(raw: string, key: string): boolean {
   if (raw === 'true') return true;
   if (raw === 'false') return false;
   throw new Error(`Corrupt local data in setting "${key}"`);
+}
+
+function parseVolumeSetting(raw: string, key: string): number {
+  if (!DECIMAL_INTEGER.test(raw)) {
+    throw new Error(`Corrupt local data in setting "${key}"`);
+  }
+  const parsed = Number(raw);
+  if (!isVolume(parsed)) {
+    throw new Error(`Corrupt local data in setting "${key}"`);
+  }
+  return parsed;
 }
 
 async function readSetting(
@@ -34,8 +52,9 @@ async function readSetting(
 }
 
 /**
- * Adapter: the device settings on the local SQLite database (D-06), one row
- * per setting, so they survive closing the app and are never synced (RN-41).
+ * Adapter: the device language on the local SQLite database (D-06), stored in
+ * the shared `settings` table so it survives closing the app and is never
+ * synced (RN-41).
  */
 export class SqliteSettingsStore implements ILanguageSettingStore {
   constructor(private readonly schema: SqliteSchema) {}
@@ -49,8 +68,17 @@ export class SqliteSettingsStore implements ILanguageSettingStore {
     const db = await this.schema.open();
     await db.run(UPSERT_SETTING_SQL, [LANGUAGE_KEY, language]);
   }
+}
 
-  async loadAudioSettings(): Promise<AudioSettings | null> {
+/**
+ * Adapter (ISP): `IAudioSettingsStore` backed by the shared `settings` table
+ * (D-06, CU-09, HU05). Older rows without volumes fall back to the domain
+ * defaults; corrupt toggles or volumes throw consistently.
+ */
+export class SqliteAudioSettingsStore implements IAudioSettingsStore {
+  constructor(private readonly schema: SqliteSchema) {}
+
+  async load(): Promise<AudioSettings | null> {
     const db = await this.schema.open();
     const rows = await db.all(
       'SELECT key, value FROM settings WHERE key IN (?, ?, ?, ?)',
@@ -63,19 +91,9 @@ export class SqliteSettingsStore implements ILanguageSettingStore {
     }
     const rawSoundEffects = byKey.get(SOUND_EFFECTS_KEY);
     const rawMusic = byKey.get(MUSIC_KEY);
-    const rawVolume = byKey.get(MUSIC_VOLUME_KEY);
-    const volume =
-      rawVolume === undefined || rawVolume.trim() === ''
-        ? NaN
-        : Number(rawVolume);
-    const effects = Number(byKey.get(EFFECTS_VOLUME_KEY) || NaN);
+    const rawEffectsVolume = byKey.get(EFFECTS_VOLUME_KEY);
+    const rawMusicVolume = byKey.get(MUSIC_VOLUME_KEY);
     return {
-      ...(Number.isInteger(effects) && effects >= 0 && effects <= 100
-        ? { effectsVolume: effects }
-        : {}),
-      ...(Number.isInteger(volume) && volume >= 0 && volume <= 100
-        ? { musicVolume: volume }
-        : {}),
       soundEffectsEnabled:
         rawSoundEffects === undefined
           ? DEFAULT_AUDIO_SETTINGS.soundEffectsEnabled
@@ -84,10 +102,18 @@ export class SqliteSettingsStore implements ILanguageSettingStore {
         rawMusic === undefined
           ? DEFAULT_AUDIO_SETTINGS.musicEnabled
           : parseBooleanSetting(rawMusic, MUSIC_KEY),
+      effectsVolume:
+        rawEffectsVolume === undefined
+          ? DEFAULT_EFFECTS_VOLUME
+          : parseVolumeSetting(rawEffectsVolume, EFFECTS_VOLUME_KEY),
+      musicVolume:
+        rawMusicVolume === undefined
+          ? DEFAULT_MUSIC_VOLUME
+          : parseVolumeSetting(rawMusicVolume, MUSIC_VOLUME_KEY),
     };
   }
 
-  async saveAudioSettings(settings: AudioSettings): Promise<void> {
+  async save(settings: AudioSettings): Promise<void> {
     const db = await this.schema.open();
     await db.transaction(async (tx) => {
       await tx.run(UPSERT_SETTING_SQL, [
@@ -98,38 +124,38 @@ export class SqliteSettingsStore implements ILanguageSettingStore {
         MUSIC_KEY,
         settings.musicEnabled ? 'true' : 'false',
       ]);
-      if (settings.effectsVolume !== undefined) {
-        await tx.run(UPSERT_SETTING_SQL, [
-          EFFECTS_VOLUME_KEY,
-          String(settings.effectsVolume),
-        ]);
-      }
-      if (settings.musicVolume !== undefined) {
-        await tx.run(UPSERT_SETTING_SQL, [
-          MUSIC_VOLUME_KEY,
-          String(settings.musicVolume),
-        ]);
-      }
+      await tx.run(UPSERT_SETTING_SQL, [
+        EFFECTS_VOLUME_KEY,
+        String(settings.effectsVolume),
+      ]);
+      await tx.run(UPSERT_SETTING_SQL, [
+        MUSIC_VOLUME_KEY,
+        String(settings.musicVolume),
+      ]);
     });
   }
 }
 
 /**
- * Adapter (ISP): `IAudioSettingsStore` backed by the shared `settings` table
- * in `SqliteSettingsStore`.
+ * Adapter (ISP): `IHapticsSettingStore` backed by the shared `settings` table
+ * (D-06, CU-09, RN-41).
  */
-export class SqliteAudioSettingsStore implements IAudioSettingsStore {
-  private readonly settings: SqliteSettingsStore;
+export class SqliteHapticsSettingStore implements IHapticsSettingStore {
+  constructor(private readonly schema: SqliteSchema) {}
 
-  constructor(schema: SqliteSchema) {
-    this.settings = new SqliteSettingsStore(schema);
+  async load(): Promise<boolean | null> {
+    const db = await this.schema.open();
+    const raw = await readSetting(db, PLACEMENT_HAPTICS_KEY);
+    return raw === null
+      ? null
+      : parseBooleanSetting(raw, PLACEMENT_HAPTICS_KEY);
   }
 
-  load(): Promise<AudioSettings | null> {
-    return this.settings.loadAudioSettings();
-  }
-
-  save(audioSettings: AudioSettings): Promise<void> {
-    return this.settings.saveAudioSettings(audioSettings);
+  async save(enabled: boolean): Promise<void> {
+    const db = await this.schema.open();
+    await db.run(UPSERT_SETTING_SQL, [
+      PLACEMENT_HAPTICS_KEY,
+      enabled ? 'true' : 'false',
+    ]);
   }
 }

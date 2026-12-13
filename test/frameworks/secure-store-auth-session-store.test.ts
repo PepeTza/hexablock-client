@@ -61,6 +61,28 @@ describe('SecureStoreAuthSessionStore', () => {
     api.thenTheSessionIsNotActive();
   });
 
+  it('should_return_the_session_when_loading_an_active_session', async () => {
+    // Given
+    const api = new SecureStoreAuthSessionTestAPI().givenAPlayerSaved();
+
+    // When
+    await api.whenWeLoadTheActiveSession();
+
+    // Then
+    api.thenTheyAreStillLoggedIn();
+  });
+
+  it('should_return_null_when_loading_an_expired_session_as_active', async () => {
+    // Given
+    const api = new SecureStoreAuthSessionTestAPI().givenAnExpiredPlayerSaved();
+
+    // When
+    await api.whenWeLoadTheActiveSession();
+
+    // Then
+    api.thenThereIsNoSession();
+  });
+
   it.each<CorruptValueKind>([
     'aNotJsonValue',
     'aJsonNull',

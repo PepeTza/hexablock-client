@@ -48,6 +48,17 @@ describe('FinishGameUseCase', () => {
       // Then
       api.thenGameFinishedIsPublished();
     });
+
+    it('should_queue_nothing_when_the_session_is_expired', async () => {
+      // Given (CU-07 A2, CU-11 A5)
+      const api = new FinishGameTestAPI().givenAnExpiredSession();
+
+      // When
+      await api.whenTheGameFinishes();
+
+      // Then
+      api.thenNothingIsQueued();
+    });
   });
 
   describe('a logged-in player finishes a game', () => {

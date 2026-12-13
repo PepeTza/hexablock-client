@@ -27,74 +27,77 @@ function firstOf(levels: readonly LevelDefinition[]): LevelDefinition {
  */
 export class AppMoveLoggingTestAPI extends AppTestAPI {
   // WHEN
-  whenALinesMoveIsPlayed(): this {
+  async whenALinesMoveIsPlayed(): Promise<this> {
     this.wire();
-    const game = this.startLinesGame();
+    const game = await this.startLinesGame();
     for (const slot of [0, 1, 2]) {
       for (const { coord } of game.view.board) {
-        if (game.place(slot, coord)) return this;
+        if (game.place(slot, coord)) {
+          game.resolutionDone();
+          return this;
+        }
       }
     }
     throw new Error('No Lines move was accepted');
   }
 
-  whenAMergeMoveIsPlayed(): this {
+  async whenAMergeMoveIsPlayed(): Promise<this> {
     this.wire();
-    this.mergeSlide(this.startMergeGame());
+    this.mergeSlide(await this.startMergeGame());
     return this;
   }
 
-  whenAMergeMoveIsUndone(): this {
+  async whenAMergeMoveIsUndone(): Promise<this> {
     this.wire();
-    const game = this.startMergeGame();
+    const game = await this.startMergeGame();
     this.mergeSlide(game);
     game.undo();
     return this;
   }
 
-  whenAFitMoveIsPlayed(): this {
+  async whenAFitMoveIsPlayed(): Promise<this> {
     this.wire();
-    this.fitPlace(this.startFitLevel(firstOf(FIT_LEVELS)));
+    this.fitPlace(await this.startFitLevel(firstOf(FIT_LEVELS)));
     return this;
   }
 
-  whenAFitMoveIsUndone(): this {
+  async whenAFitMoveIsUndone(): Promise<this> {
     this.wire();
-    const game = this.startFitLevel(firstOf(FIT_LEVELS));
+    const game = await this.startFitLevel(firstOf(FIT_LEVELS));
     this.fitPlace(game);
     game.undo();
     return this;
   }
 
-  whenAFitMoveIsRedone(): this {
+  async whenAFitMoveIsRedone(): Promise<this> {
     this.wire();
-    const game = this.startFitLevel(firstOf(FIT_LEVELS));
+    const game = await this.startFitLevel(firstOf(FIT_LEVELS));
     this.fitPlace(game);
     game.undo();
     game.redo();
     return this;
   }
 
-  whenASortMoveIsPlayed(): this {
+  async whenASortMoveIsPlayed(): Promise<this> {
     this.wire();
-    const game = this.startSortLevel(firstOf(SORT_LEVELS));
+    const game = await this.startSortLevel(firstOf(SORT_LEVELS));
     for (const { coord } of game.view.board) {
       if (game.place(coord).kind === 'placed') return this;
     }
     throw new Error('No Sort move was accepted');
   }
 
-  whenALinesGameIsPausedAndResumed(): this {
+  async whenALinesGameIsPausedAndResumed(): Promise<this> {
     this.wire();
-    const { controls } = this.startLinesGame();
+    const { controls } = await this.startLinesGame();
     controls.pause();
     controls.resume();
     return this;
   }
 
-  whenASortGameIsPausedAndResumed(): this {
+  async whenASortGameIsPausedAndResumed(): Promise<this> {
     this.wire();
-    const { controls } = this.startSortLevel(firstOf(SORT_LEVELS));
+    const { controls } = await this.startSortLevel(firstOf(SORT_LEVELS));
     controls.pause();
     controls.resume();
     return this;
@@ -141,7 +144,10 @@ export class AppMoveLoggingTestAPI extends AppTestAPI {
   private mergeSlide(game: MergeGamePresenter<HexCoord>): void {
     for (let turn = 0; turn < MAX_TRIES; turn += 1) {
       const direction = Object.values(HexDirection)[turn % 6];
-      if (direction !== undefined && game.slide(direction)) return;
+      if (direction !== undefined && game.slide(direction)) {
+        game.resolutionDone();
+        return;
+      }
     }
     throw new Error('No Merge move was accepted');
   }
@@ -149,7 +155,10 @@ export class AppMoveLoggingTestAPI extends AppTestAPI {
   private fitPlace(game: FitGamePresenter<HexCoord>): void {
     for (const { id } of game.view.tray) {
       for (const { coord } of game.view.board) {
-        if (game.place(id, coord) === null) return;
+        if (game.place(id, coord).kind === 'applied') {
+          game.resolutionDone();
+          return;
+        }
       }
     }
     throw new Error('No Fit move was accepted');

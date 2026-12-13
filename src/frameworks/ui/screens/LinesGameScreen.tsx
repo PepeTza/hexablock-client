@@ -2,6 +2,7 @@ import { Image as TrayArtwork } from 'expo-image';
 import trayArtwork from '../../../../assets/arcilla/undulating-tray.png';
 import { extentOf, originFor } from '@adapters/presentation/board/board-layout';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
+import type { Either } from '@application/common/either';
 import { useFocusEffect } from '@react-navigation/native';
 import type {
   BoardPoint,
@@ -41,7 +42,6 @@ import {
   GameplayRewardNotice,
   useGameplayReward,
 } from '../components/GameplayRewardNotice';
-import { playComboSound } from '../components/combo-sound';
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
 import {
   ArcillaRestartButton,
@@ -66,10 +66,7 @@ import {
 import { useBoardGeometry } from '../layout/use-board-geometry';
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import {
-  resolveFinishOutcome,
-  useGameResultOverlay,
-} from '../navigation/game-result-overlay-context';
+import { useGameResultOverlay } from '../navigation/game-result-overlay-context';
 import type {
   GameScreen,
   GameScreenProps,
@@ -268,10 +265,8 @@ const LINES_TRAY = { height: 6, pieceCenterY: 3.05, minWidth: 16.5 } as const;
 
 /** What the composition root gives the Hexa Lines screen (#241). */
 export interface LinesGameScreenWiring<TCoord extends ICoord> {
-  /** Starts a game with the seed, or a random one when there is none. */
-  readonly start: (seed?: number) => LinesGamePresenter<TCoord>;
-  /** The seed the admin fixed (RN-05), read before the game starts. */
-  readonly loadSeed?: () => Promise<number | undefined>;
+  /** Starts a game (CU-01) with the seed the admin fixed or a random one. */
+  readonly start: () => Promise<Either<Error, LinesGamePresenter<TCoord>>>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
 }
 
@@ -282,21 +277,24 @@ export interface LinesGameScreenWiring<TCoord extends ICoord> {
  */
 export function linesGameScreen<TCoord extends ICoord>({
   start,
-  loadSeed,
   createProjection,
 }: LinesGameScreenWiring<TCoord>): GameScreen {
   return function LinesGameScreen({ navigation, route }: GameScreenProps) {
     const insets = useSafeAreaInsets();
     const t = useMessages();
-    const [game, setGame] = useState(() => (loadSeed ? null : start()));
+    const [game, setGame] = useState<LinesGamePresenter<TCoord> | null>(null);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
-      if (!loadSeed) return;
       let active = true;
-      void loadSeed()
-        .catch(() => undefined)
-        .then((seed) => {
-          if (active) setGame(start(seed));
+      void start()
+        .then((started) => {
+          if (!active) return;
+          if (started.isLeft()) setFailed(true);
+          else setGame(started.value);
+        })
+        .catch(() => {
+          if (active) setFailed(true);
         });
       return () => {
         active = false;
@@ -319,7 +317,7 @@ export function linesGameScreen<TCoord extends ICoord>({
                   accessibilityLiveRegion="polite"
                   style={styles.waitingText}
                 >
-                  {t.lines.starting}
+                  {failed ? t.common.unexpected : t.lines.starting}
                 </Text>
               </View>
             </View>
@@ -366,24 +364,8 @@ function LinesGameView<TCoord extends ICoord>({
 }: LinesGameViewProps<TCoord>) {
   const t = useMessages();
   const isSpanish = useLanguage() === 'es';
-  const { audioPlayer, loadHighScore } = useServices();
-  const highScore = useRef<number | undefined>(undefined);
-  const recordAnnounced = useRef(false);
-  useEffect(() => {
-    let active = true;
-    void loadHighScore(GAME_ID).then((score) => {
-      if (active) highScore.current = score;
-    });
-    return () => {
-      active = false;
-    };
-  }, [loadHighScore]);
-  const { reward, showReward } = useGameplayReward();
-  useEffect(() => {
-    if (reward?.record) audioPlayer.playEffect('new-record');
-    if (reward?.chainStep !== undefined)
-      playComboSound(audioPlayer, reward.chainStep);
-  }, [audioPlayer, reward]);
+  const { audioPlayer } = useServices();
+  const { reward, showReward } = useGameplayReward(audioPlayer);
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(GAME_ID);
   const { boardMotionStyle, triggerPlace, triggerReject } =
@@ -401,7 +383,6 @@ function LinesGameView<TCoord extends ICoord>({
   const clearOpacity = useDerivedValue(
     () => clearTileFrame(clearTime.value, clearDelay).opacity,
   );
-  const clearedInChain = useRef(0);
   const [view, setView] = useState(() => game.view);
   useEffect(() => {
     if (clearing === null) return;
@@ -413,11 +394,32 @@ function LinesGameView<TCoord extends ICoord>({
   }, [clearing, clearDelay, clearTime]);
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   const [message, setMessage] = useLocalizedText((m) => m.lines.instructions);
-  const runFinish = useCallback(() => {
-    resolveFinishOutcome(game, setResult, () =>
-      setMessage((m) => m.common.resultNotSaved),
-    );
-  }, [game, setMessage]);
+  // The game tells when it ended (after the last move or on resume).
+  useEffect(
+    () =>
+      game.onFinished((finished, sound) => {
+        if (sound) audioPlayer.playEffect(sound);
+        setResult(finished);
+      }),
+    [audioPlayer, game],
+  );
+  const retryFinish = useCallback(() => game.retryFinish(), [game]);
+  // RN-06: the move stays `resolving` until its animation ends.
+  const resolutionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const finishResolution = useCallback(() => {
+    resolutionTimer.current = null;
+    game.resolutionDone();
+    setView(game.view);
+  }, [game]);
+  useEffect(
+    () => () => {
+      if (resolutionTimer.current === null) return;
+      clearTimeout(resolutionTimer.current);
+      resolutionTimer.current = null;
+      game.resolutionDone();
+    },
+    [game],
+  );
   const showResult = useGameResultOverlay();
   useFocusEffect(
     useCallback(() => {
@@ -429,10 +431,10 @@ function LinesGameView<TCoord extends ICoord>({
             levelId: null,
             result,
           },
-          result.saveFailed ? runFinish : undefined,
+          result.saveFailed ? retryFinish : undefined,
         );
       }
-    }, [clearing, result, runFinish, showResult]),
+    }, [clearing, result, retryFinish, showResult]),
   );
   const [selected, setSelected] = useState<number | null>(null);
   const [dragSlot, setDragSlot] = useState<number | null>(null);
@@ -471,13 +473,19 @@ function LinesGameView<TCoord extends ICoord>({
   }
 
   function place(slot: number, anchor: TCoord, origin?: BoardPoint) {
+    if (game.view.isResolving) {
+      if (origin) returnTo(origin, clearDrag);
+      else clearDrag();
+      return;
+    }
     const removal = reducedMotion
       ? []
       : game.preview(slot, anchor).clearing.map((coord) => ({
           coord,
           slot: game.placedSlot(coord) ?? slot,
         }));
-    if (!game.place(slot, anchor)) {
+    const placement = game.place(slot, anchor);
+    if (placement === null) {
       setDragPreview(null);
       if (origin) returnTo(origin, clearDrag);
       else clearDrag();
@@ -487,52 +495,48 @@ function LinesGameView<TCoord extends ICoord>({
     }
     clearDrag();
     const nextView = game.view;
-    const lines = game.lastClear;
-    triggerPlace(lines === 0);
-    if (lines === 0) clearedInChain.current = 0;
-    else {
+    const { combo, points, newRecord, sounds } = placement;
+    audioPlayer.playEffect(sounds.place);
+    triggerPlace(combo === 0);
+    if (combo > 0) {
       playPlacementHaptics('reward');
-      const previousCount = clearedInChain.current;
-      clearedInChain.current += lines;
+      // One notice per line of this placement: the combo is the lines one
+      // move clears (RN-09), so it starts again at every placement.
       showReward(
-        ...Array.from({ length: lines }, (_, index) => {
-          const chainStep = previousCount + index + 1;
-          const last = index === lines - 1;
+        ...Array.from({ length: combo }, (_, index) => {
+          const chainStep = index + 1;
+          const last = chainStep === combo;
           let title = isSpanish ? '¡Línea completa!' : 'Line cleared!';
           if (chainStep > 1) title = `Combo ×${chainStep}`;
-          if (last && lines === 2 && chainStep === 2) {
+          if (last && combo === 2) {
             title = isSpanish ? '¡Doble línea! ×2' : 'Double line! ×2';
           }
           return {
             title,
-            chainStep,
-            points: last ? nextView.score - view.score : undefined,
+            sound: sounds.lines[index],
+            points: last ? points : undefined,
             accent: ARCILLA_COLORS.reward.linesAccent,
             durationMs: last ? 880 : 510,
           };
         }),
       );
     }
-    if (
-      !recordAnnounced.current &&
-      highScore.current !== undefined &&
-      nextView.score > highScore.current
-    ) {
-      recordAnnounced.current = true;
+    if (newRecord) {
       showReward({
         title: isSpanish ? '¡Nuevo récord!' : 'New record!',
         record: true,
+        sound: sounds.record,
         accent: ARCILLA_COLORS.reward.recordAccent,
       });
-    }
-    if (removal.length > 0) {
-      clearTime.value = 0;
-      setClearing({ serial: (clearing?.serial ?? 0) + 1, cells: removal });
     }
     setSelected(null);
     setView(nextView);
     setMessage((m) => m.lines.instructions);
-    runFinish();
+    if (removal.length > 0) {
+      clearTime.value = 0;
+      setClearing({ serial: (clearing?.serial ?? 0) + 1, cells: removal });
+      resolutionTimer.current = setTimeout(finishResolution, 375);
+    } else finishResolution();
   }
 
   /** The board, the tray and the dragged piece at the fitted cell size. */

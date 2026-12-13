@@ -3,9 +3,9 @@ import type { BoardConfigDownload } from '@application/ports/board-config-api';
 import type { GameId } from '@domain/progress/player-progress';
 
 import {
-  BASE_URL,
   type ContractAnswer,
   HttpAdapterTestAPI,
+  httpClientFor,
   type Request,
 } from './http-adapter-test-api';
 
@@ -58,6 +58,6 @@ export class BoardConfigHttpTestAPI extends HttpAdapterTestAPI<
   }
 
   private adapter(request: Request): HttpBoardConfigReader {
-    return new HttpBoardConfigReader(BASE_URL, request);
+    return new HttpBoardConfigReader(httpClientFor(request));
   }
 }

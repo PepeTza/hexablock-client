@@ -33,9 +33,44 @@ export interface TileMerged<
 }
 
 /**
+ * Observer event: where `tile` (its value before merging) went in a slide.
+ * Emitted for every tile on the board, also when `from` equals `to`, so the
+ * UI can draw the whole board while it animates the move.
+ */
+export interface TileMoved<
+  TCoord extends ICoord,
+  TCell extends IMergeable<TCell>,
+> extends DomainEvent {
+  readonly type: 'TileMoved';
+  readonly from: TCoord;
+  readonly to: TCoord;
+  readonly tile: TCell;
+}
+
+/** Where one tile went in a slide: `tile` is its value before merging. */
+export interface TileTravel<
+  TCoord extends ICoord,
+  TCell extends IMergeable<TCell>,
+> {
+  readonly from: TCoord;
+  readonly to: TCoord;
+  readonly tile: TCell;
+}
+
+/** What `mergeTiles` did: the merges and where every tile went. */
+export interface MergedLines<
+  TCoord extends ICoord,
+  TCell extends IMergeable<TCell>,
+> {
+  readonly merges: readonly MergedTile<TCoord, TCell>[];
+  readonly travels: readonly TileTravel<TCoord, TCell>[];
+}
+
+/**
  * Merges compatible tiles that collide along `direction` (RN-27) and packs
  * every line against the target edge, returning the merges with the cell
- * where each new tile ends.
+ * where each new tile ends and where every tile travelled, also the tiles
+ * that stay where they are.
  *
  * Each line is walked from the target edge backwards, so the tiles closest
  * to that edge merge first, and both tiles of a merge are consumed, so a
@@ -49,21 +84,22 @@ export function mergeTiles<
 >(
   board: Board<TCell, TCoord>,
   direction: Direction,
-  onTravel?: (from: TCoord, to: TCoord, tile: TCell) => void,
-): MergedTile<TCoord, TCell>[] {
+): MergedLines<TCoord, TCell> {
   const merges: MergedTile<TCoord, TCell>[] = [];
+  const travels: TileTravel<TCoord, TCell>[] = [];
   for (const ray of raysInDirection(board, direction)) {
-    merges.push(...mergeRay(board, ray, onTravel));
+    mergeRay(board, ray, merges, travels);
   }
-  return merges;
+  return { merges, travels };
 }
 
 /** Rebuilds one line, index 0 at the target edge, with its merges applied. */
 function mergeRay<TCoord extends ICoord, TCell extends IMergeable<TCell>>(
   board: Board<TCell, TCoord>,
   ray: readonly TCoord[],
-  onTravel?: (from: TCoord, to: TCoord, tile: TCell) => void,
-): MergedTile<TCoord, TCell>[] {
+  merges: MergedTile<TCoord, TCell>[],
+  travels: TileTravel<TCoord, TCell>[],
+): void {
   const tiles: { from: TCoord; tile: TCell }[] = [];
   for (const cell of ray) {
     const tile = board.cellAt(cell);
@@ -73,7 +109,6 @@ function mergeRay<TCoord extends ICoord, TCell extends IMergeable<TCell>>(
     }
   }
 
-  const merges: MergedTile<TCoord, TCell>[] = [];
   let index = 0;
   for (const cell of ray) {
     const front = tiles[index];
@@ -85,15 +120,13 @@ function mergeRay<TCoord extends ICoord, TCell extends IMergeable<TCell>>(
       const merged = front.tile.mergeWith(behind.tile);
       board.place(cell, merged);
       merges.push({ cell, tile: merged });
-      onTravel?.(front.from, cell, front.tile);
-      onTravel?.(behind.from, cell, behind.tile);
+      travels.push({ from: front.from, to: cell, tile: front.tile });
+      travels.push({ from: behind.from, to: cell, tile: behind.tile });
       index += 2;
     } else {
       board.place(cell, front.tile);
-      onTravel?.(front.from, cell, front.tile);
+      travels.push({ from: front.from, to: cell, tile: front.tile });
       index += 1;
     }
   }
-
-  return merges;
 }

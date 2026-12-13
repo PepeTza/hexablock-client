@@ -1,4 +1,8 @@
-import type { AudioSettings } from '@domain/settings/audio-settings';
+import {
+  type AudioSettings,
+  isVolume,
+  VOLUME_RANGE,
+} from '@domain/settings/audio-settings';
 import type { AudioSettingsChanged } from '@domain/settings/settings-events';
 
 import { Either } from '../common/either';
@@ -7,7 +11,7 @@ import type { IAudioSettingsStore } from '../ports/audio-settings-store';
 import type { IEventBus } from '../ports/event-bus';
 import type { AsyncCommandService } from './use-case';
 
-/** The updated sound-effect and music toggles chosen in settings (CU-09). */
+/** The updated sound-effect and music toggles and volumes chosen in settings (CU-09). */
 export type UpdateAudioSettingsCommand = AudioSettings;
 
 /** Ports injected into `UpdateAudioSettingsUseCase` (DIP). */
@@ -19,7 +23,7 @@ export interface UpdateAudioSettingsDeps {
 
 /**
  * CU-09 change settings, for sound effects and music (HU05): persists the new
- * toggles on the device (never synced, RN-41), applies them to `IAudioPlayer`
+ * settings on the device (never synced, RN-41), applies them to `IAudioPlayer`
  * immediately, and publishes `AudioSettingsChanged` (Observer).
  */
 export class UpdateAudioSettingsUseCase implements AsyncCommandService<
@@ -34,31 +38,21 @@ export class UpdateAudioSettingsUseCase implements AsyncCommandService<
     const next: AudioSettings = {
       soundEffectsEnabled: command.soundEffectsEnabled,
       musicEnabled: command.musicEnabled,
-      ...(command.effectsVolume === undefined
-        ? {}
-        : { effectsVolume: command.effectsVolume }),
-      ...(command.musicVolume === undefined
-        ? {}
-        : { musicVolume: command.musicVolume }),
+      effectsVolume: command.effectsVolume,
+      musicVolume: command.musicVolume,
     };
-    if (
-      next.musicVolume !== undefined &&
-      (!Number.isInteger(next.musicVolume) ||
-        next.musicVolume < 0 ||
-        next.musicVolume > 100)
-    ) {
+    if (!isVolume(next.musicVolume)) {
       return Either.left(
-        new RangeError('Music volume must be an integer from 0 to 100'),
+        new RangeError(
+          `Music volume must be an integer from ${VOLUME_RANGE.min} to ${VOLUME_RANGE.max}`,
+        ),
       );
     }
-    if (
-      next.effectsVolume !== undefined &&
-      (!Number.isInteger(next.effectsVolume) ||
-        next.effectsVolume < 0 ||
-        next.effectsVolume > 100)
-    ) {
+    if (!isVolume(next.effectsVolume)) {
       return Either.left(
-        new RangeError('Effects volume must be an integer from 0 to 100'),
+        new RangeError(
+          `Effects volume must be an integer from ${VOLUME_RANGE.min} to ${VOLUME_RANGE.max}`,
+        ),
       );
     }
     await this.deps.settings.save(next);

@@ -10,6 +10,8 @@ import {
   type PlayerProgress,
 } from '@domain/progress/player-progress';
 
+import type { HttpClient } from './http-client';
+
 /** A level as the API contract writes it (`api-contracts.md` §4). */
 interface ContractLevel {
   readonly levelId: string;
@@ -33,25 +35,19 @@ interface ContractLevel {
  * (decision 22).
  */
 export class HttpProgressApi implements IProgressApi {
-  constructor(
-    private readonly baseUrl: string,
-    private readonly request: (
-      url: string,
-      init?: RequestInit,
-    ) => Promise<Response> = (url, init) => fetch(url, init),
-    private readonly timeoutMs = 10000,
-  ) {}
+  constructor(private readonly client: HttpClient) {}
 
   async push(
     progress: PlayerProgress,
     accessToken: string,
   ): Promise<ProgressPushResult> {
-    const answer = await this.send(
-      `/progress/${encodeURIComponent(progress.gameId)}`,
+    const answer = await this.client.send({
+      method: 'PUT',
+      path: `/progress/${encodeURIComponent(progress.gameId)}`,
       accessToken,
-      { method: 'PUT', body: JSON.stringify(toContract(progress)) },
-    );
-    if (answer === 'unreachable') return { status: 'retry-later' };
+      body: toContract(progress),
+    });
+    if (answer.kind === 'unreachable') return { status: 'retry-later' };
     if (answer.status === 400) return { status: 'invalid' };
     if (answer.status === 401) return { status: 'unauthorized' };
     if (!answer.ok) return { status: 'retry-later' };
@@ -62,8 +58,12 @@ export class HttpProgressApi implements IProgressApi {
   }
 
   async pull(accessToken: string): Promise<ProgressPullResult> {
-    const answer = await this.send('/progress', accessToken, { method: 'GET' });
-    if (answer === 'unreachable') return { status: 'retry-later' };
+    const answer = await this.client.send({
+      method: 'GET',
+      path: '/progress',
+      accessToken,
+    });
+    if (answer.kind === 'unreachable') return { status: 'retry-later' };
     if (answer.status === 401) return { status: 'unauthorized' };
     if (!answer.ok || !isRecord(answer.body)) return { status: 'retry-later' };
     const list = answer.body.progress;
@@ -76,39 +76,10 @@ export class HttpProgressApi implements IProgressApi {
     }
     return { status: 'ok', progress };
   }
+}
 
-  private async send(
-    path: string,
-    accessToken: string,
-    init: RequestInit,
-  ): Promise<
-    | { readonly ok: boolean; readonly status: number; readonly body: unknown }
-    | 'unreachable'
-  > {
-    const controller = new AbortController();
-    const deadline = setTimeout(() => controller.abort(), this.timeoutMs);
-    try {
-      const response = await this.request(
-        this.baseUrl.replace(/\/$/, '') + path,
-        {
-          ...init,
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: 'Bearer ' + accessToken,
-          },
-          signal: controller.signal,
-        },
-      );
-      const body: unknown = response.ok
-        ? await response.json().catch(() => null)
-        : null;
-      return { ok: response.ok, status: response.status, body };
-    } catch {
-      return 'unreachable';
-    } finally {
-      clearTimeout(deadline);
-    }
-  }
+function isInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value);
 }
 
 function toContract(progress: PlayerProgress): {
@@ -133,7 +104,7 @@ function fromContract(value: unknown): PlayerProgress | null {
   const { gameId, bestScore, levels } = value;
   if (
     typeof gameId !== 'string' ||
-    typeof bestScore !== 'number' ||
+    !isInteger(bestScore) ||
     !Array.isArray(levels)
   )
     return null;
@@ -143,8 +114,8 @@ function fromContract(value: unknown): PlayerProgress | null {
     const { levelId, bestScore: levelScore, stars } = item;
     if (
       typeof levelId !== 'string' ||
-      typeof levelScore !== 'number' ||
-      (stars !== null && typeof stars !== 'number')
+      !isInteger(levelScore) ||
+      (stars !== null && !isInteger(stars))
     )
       return null;
     entries[levelId] = {

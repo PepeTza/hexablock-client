@@ -2719,6 +2719,42 @@ One entry per significant use. Copy the template.
 - **Team modifications:** PepeTza made the design checks and decisions at gate 1: he approved the plan with the recommended options for RN-06, StartGame and splitting the work into PR A and PR B, and decided that `resolutionDone()` stays outside CU-02, that CU-03 has no use-case class, and that the menu demo is not logged.
 - **Lessons / limitations:** mutation checks showed the new tests detect regressions: removing the `ApplyMove` logging failed 4 HU11 tests, making pause call the engine failed 2 `PauseGame` tests, and a presenter calling `applyMove` produced a lint error. A stale "CU-03" label for ApplyMove in `apply-move-test-api.ts` was corrected to CU-02.
 
+### 2026-12-13 — Games start through StartGame and RN-06 in the four variants, PR B (issue #309)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (`claude-opus-5-5`) planned and reviewed; Claude Sonnet subagents read the code and wrote the changes.
+- **Issue / PR:** #309 (PR B of two).
+- **Prompt (paraphrase):** continue issue #309 with PR B: make every screen start its game through a per-variant `StartGameUseCase`, and apply RN-06 the same way in Lines, Merge, Fit and Sort.
+- **Result:** variant factories typed by session and options (`IVariantFactory<TSession, TOptions>`); one `StartGameUseCase` per variant with seed (fixed via `LoadFixedSeed`, else `ClockSeedGenerator`) and unlock check; screens start through it and show the unavailable card on refusal; `LoadLevelUseCase` removed; presenters leave the session `resolving` and the screens call `resolutionDone` at the end of their animation, ignore input and undo meanwhile, and Merge's buffered swipe was dropped; tests and documentation (D-37, `use-cases.md`, `implementation-plan.md`).
+- **Team modifications:** PepeTza made the design checks and decisions at gate 1: he approved the options for StartGame and RN-06 and the split into two PRs. Opus corrected the generated code in review: a silent `.catch` on the seed lookup was replaced by the injected wrapped `LoadFixedSeed` service so the failure is logged; `LoadLevelUseCase` was removed instead of left without callers; the screens re-run the finish check after a pause, like Sort.
+- **Lessons / limitations:** mutation checks showed the new tests detect regressions: changing the `StartGame` log name and disabling the lock check failed 3 new tests, and putting `resolutionDone` back in the Lines `place()` failed the resolving test. No automated test renders the screens, so the timer, pause and unmount paths are not covered.
+
+### 2026-12-13 — A move returns what it produced, PR A (issue #310)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (`claude-opus-5-5`) planned, wrote most of the code and reviewed; Claude Sonnet subagents read the code for the plan and wrote the engine and domain events.
+- **Issue / PR:** #310 (PR A of three).
+- **Prompt (paraphrase):** implement issue #310 following the 4-gate harness workflow: one way to report what a move produced, the end of a game and its sounds; PR A covers the move results.
+- **Result:** the applied `MoveResult` and `ApplyMoveOutput` list the variant events of that move; Hexa Lines emits `LinesResolved` (combo and streak) and Hexa Merge emits `TileMoved` for every tile from the same pass that merges; `mergeTiles` returns the travels instead of taking `onTravel`; one `HighScoreProgress` with `beatsHighScore` replaces two identical progress models; the Lines, Merge and Sort presenters return combo, streak, goals, points and whether the move first beat the saved high score, loaded at start; the screens stop reading `last*` getters, subtracting views and loading the high score; Sort no longer subscribes around a move.
+- **Team modifications:** PepeTza made the design checks and decisions at gate 1: move results instead of getters, the end of a game as a returned result, sounds carried in results, three PRs, and the Lines notice showing only the combo of one placement (RN-09). Opus corrected the generated code in review: `TileMoved` must also report tiles that stay and carry the tile, because the Merge screen draws the whole board from it while animating; assertions loosened to `toMatchObject` were made strict again.
+- **Lessons / limitations:** mutation checks showed the new tests detect regressions: an empty event list failed 2 engine and use-case tests, `>=` in the record rule failed 2 presenter tests, and Sort reporting 0 points failed 1 test. No automated test renders the screens, so the notice and sound timing are checked by playing the web build.
+
+### 2026-12-13 — The end of a game reaches the screen by an event, PR B (issue #310)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (`claude-opus-5-5`) planned, wrote the code and reviewed.
+- **Issue / PR:** #310 (PR B of three).
+- **Prompt (paraphrase):** continue issue #310 with PR B: reach the end of a game the same way in the four variants without polling, build every summary in the variant's domain and put the frame the presenters repeat in one place.
+- **Result:** `GameSessionFrame` holds the play clock, the pause controls and finishing once; it listens to the engine's `GameOver` and tells the screen through `onFinished`, with the unsaved result when saving fails and `retryFinish` for the retry; the four presenters use it; the screens stop calling `finishIfOver` after every move and on pause changes (Sort holds the result while the last goal's reward is shown); `summarizeLinesGame/Quit` and `summarizeMergeGame/Quit` over a shared high-score policy; `resolveFinishOutcome` and two fallback texts removed; the presenter and app tests now wait for the result the screen is told.
+- **Team modifications:** at gate 1 the plan was to return the end of the game as the result of `resolutionDone`. While building, Opus found that a game can also end on resuming from a pause in mid-animation, and the shared pause layer resumes, not the screen. PepeTza chose to reach the end by an event (`onFinished`, like the existing `onPauseChange`) instead of returning it from both `resolutionDone` and `resume`.
+- **Lessons / limitations:** mutation check: ignoring `GameOver` in the frame failed 18 presenter and app tests. A new test covers the end reached on resume. No automated test renders the screens, so the result overlay timing (including Sort's hold) is checked by playing the web build.
+
+### 2026-12-13 — Presenters decide the sounds and screens time them, PR C (issue #310)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (`claude-opus-5-5`) planned, wrote the code and reviewed.
+- **Issue / PR:** #310 (PR C of three).
+- **Prompt (paraphrase):** finish issue #310 with PR C: the sounds of a move and of the end of a game come in the presenters' results, the screens only play them at the right moment, and the old audio wiring goes away.
+- **Result:** `game-sounds.ts` with the piano notes of a combo, the record jingle and the end sound (`defeat` only); Lines, Merge and Sort results carry their cues, Sort transfers carry one click per landing chip (at most 8, rising in pitch), Fit actions return `applied` with their sound or `rejected` with the reason; `onFinished` passes the end sound with the first result only; the reward notice plays the cue of each notice it shows; `withMoveAudio`, the `GameFinished` defeat subscription and `combo-sound.ts` removed; D-26 corrected and D-39 written for the whole issue.
+- **Team modifications:** PepeTza approved at gate 1 that sounds travel in the results. Opus moved the composition-root sound tests to presenter tests, since the wiring no longer plays anything; the listener-failure tests, which used the failing audio player as their throwing listener, now wrap the start service to add a listener that throws.
+- **Lessons / limitations:** mutation checks showed the new tests detect regressions: no defeat sound failed 3 tests, playing the end sound on every result failed 1, the wrong Fit placement cue failed 1, no record jingle failed 2, a pop on every slide failed 1 and a flat chip pitch failed 1. Behaviour change: quitting from the pause menu while a defeat is still pending no longer plays `defeat`. No automated test renders the screens, so when each cue plays is checked by playing the web build.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.

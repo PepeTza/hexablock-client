@@ -6,7 +6,7 @@ import {
   SubmitPendingScoresUseCase,
 } from '@application/use-cases/submit-pending-scores';
 
-import { AuthSessionMother, NOW } from '../auth-session/auth-session-mother';
+import { AuthSessionMother } from '../auth-session/auth-session-mother';
 import {
   type SessionState,
   storedSessionFor,
@@ -81,9 +81,13 @@ export class SubmitPendingScoresTestAPI {
   /** The queued scores of these owners are still waiting, in order. */
   async thenTheOutboxHolds(...owners: Owner[]): Promise<this> {
     this.theReport();
-    expect(await this.pending.list()).toEqual(
-      owners.map((owner) => PendingScoreMother.ownedBy(owner)),
-    );
+    expect(await this.pending.list()).toEqual(scoresFor(owners));
+    return this;
+  }
+
+  thenTheServerReceivedCalls(count: number): this {
+    this.theReport();
+    expect(this.theServer().callsReceived()).toBe(count);
     return this;
   }
 
@@ -117,15 +121,13 @@ export class SubmitPendingScoresTestAPI {
 
   private async theUseCase(): Promise<SubmitPendingScoresUseCase> {
     if (this.useCase !== undefined) return this.useCase;
-    for (const owner of this.owners)
-      await this.pending.add(PendingScoreMother.ownedBy(owner));
+    for (const score of scoresFor(this.owners)) await this.pending.add(score);
     const account = AuthSessionMother.aPlayer();
     this.server = new InMemoryScoreServer(account.accessToken, this.answers);
     this.useCase = new SubmitPendingScoresUseCase({
       pending: this.pending,
       api: this.server,
       sessions: new InMemoryAuthSessionStore(storedSessionFor(this.session)),
-      clock: { now: () => NOW },
       logger: this.logger,
     });
     return this.useCase;
@@ -153,4 +155,15 @@ export class SubmitPendingScoresTestAPI {
     }
     return this.server;
   }
+}
+
+function scoresFor(owners: readonly Owner[]) {
+  let playerCount = 0;
+  return owners.map((owner) => {
+    if (owner !== 'player') return PendingScoreMother.ownedBy(owner);
+    playerCount += 1;
+    return PendingScoreMother.aScoreOfThePlayer({
+      sessionId: `score-${playerCount}`,
+    });
+  });
 }

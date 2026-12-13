@@ -23,7 +23,7 @@ import {
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 import type { GameId } from '@domain/progress/player-progress';
 
-import { AuthSessionMother, NOW } from '../auth-session/auth-session-mother';
+import { AuthSessionMother } from '../auth-session/auth-session-mother';
 import {
   type SessionState,
   storedSessionFor,
@@ -228,7 +228,6 @@ export class LeaderboardPresenterTestAPI {
     return new GetLeaderboardUseCase({
       api: server,
       sessions: new InMemoryAuthSessionStore(storedSessionFor(this.session)),
-      clock: { now: () => NOW },
     });
   }
 

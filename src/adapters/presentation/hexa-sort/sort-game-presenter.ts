@@ -1,8 +1,8 @@
-import type { Either } from '@application/common/either';
 import type {
   FinishGameCommand,
   FinishGameOutput,
 } from '@application/use-cases/finish-game';
+import type { AudioEffectCue } from '@application/ports/audio-player';
 import type {
   ApplyMoveInput,
   ApplyMoveOutput,
@@ -15,13 +15,14 @@ import type {
   AsyncCommandService,
   CommandService,
 } from '@application/use-cases/use-case';
-import type { MoveRejectionReason } from '@domain/engine/game/session-states';
+import type {
+  MoveRejectionReason,
+  MoveResult,
+} from '@domain/engine/game/session-states';
 import type { GameEngine } from '@domain/engine/game/game-engine';
-import { PlayClock } from '@domain/engine/game/play-clock';
 import type { IClock } from '@domain/engine/time/clock';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
-import type { FinishedGameSummary } from '@domain/progress/progress-model';
 import {
   cascadeFrames,
   type SortCell,
@@ -39,11 +40,12 @@ import {
 import type { Messages } from '../i18n/messages';
 import { LanguageTexts, type ITextSource } from '../i18n/text-source';
 
+import type { GameSessionControls } from '../game-session/game-session-controls';
+import { comboNotes } from '../game-session/game-sounds';
 import {
-  FinishGameOnce,
-  unsavedFinishOutput,
-} from '../game-session/finish-game-once';
-import { GameSessionControls } from '../game-session/game-session-controls';
+  GameSessionFrame,
+  type FinishedListener,
+} from '../game-session/game-session-frame';
 
 /**
  * Why a placement did not happen: the session's or the rules' reason, or an
@@ -82,7 +84,23 @@ export interface SortTransferView<TCoord extends ICoord> {
   readonly to: TCoord;
   /** The moved run, bottom to top. */
   readonly chips: readonly number[];
+  /** The clicks the screen plays as chips land, rising in pitch (RF-18). */
+  readonly clicks: readonly SortChipClick[];
 }
+
+/** One click of a transfer: the chip (index in `chips`) it plays with. */
+export interface SortChipClick {
+  readonly chip: number;
+  readonly sound: AudioEffectCue;
+}
+
+/** At most this many clicks per transfer, so a tall run does not rattle. */
+const MAX_CLICKS = 8;
+const CHIP_PITCHES = [
+  'sort-chip-low',
+  'sort-chip-mid',
+  'sort-chip-high',
+] as const;
 
 /**
  * One step of a cascade: the board after it and, for a transfer, the chips
@@ -96,16 +114,31 @@ export interface SortStepView<TCoord extends ICoord> {
 }
 
 /**
- * What a placement did: the steps of its cascade, or the reason the session
- * rejected it, so the screen never guesses.
+ * What a placement did: the steps of its cascade, the goals it completed
+ * (RN-23, the combo the screen shows) and the points it added, or the reason
+ * the session rejected it, so the screen never guesses.
  */
 export type SortPlacementView<TCoord extends ICoord> =
-  | { readonly kind: 'placed'; readonly steps: readonly SortStepView<TCoord>[] }
+  | {
+      readonly kind: 'placed';
+      readonly steps: readonly SortStepView<TCoord>[];
+      readonly goals: number;
+      readonly points: number;
+      readonly sounds: SortSounds;
+    }
   | {
       readonly kind: 'rejected';
       readonly reason: SortMoveRejectionReason;
       readonly message: string;
     };
+
+/** The sounds of a placement besides the chip clicks of each transfer. */
+export interface SortSounds {
+  /** As the stack lands. */
+  readonly place: AudioEffectCue;
+  /** One rising note per completed goal, with its notice. */
+  readonly goals: readonly AudioEffectCue[];
+}
 
 /** Read-only view model rendered by `SortGameScreen`. */
 export interface SortGameViewModel<TCoord extends ICoord> {
@@ -126,8 +159,13 @@ export interface SortGameViewModel<TCoord extends ICoord> {
 export interface SortGameCommands<TCoord extends ICoord> {
   readonly pause: CommandService<PauseGameInput, PauseGameOutput>;
   readonly apply: CommandService<
-    ApplyMoveInput<PlaceStackMove<TCoord>, SortGameState, SortRejectionReason>,
-    ApplyMoveOutput<SortGameState, SortRejectionReason>
+    ApplyMoveInput<
+      PlaceStackMove<TCoord>,
+      SortGameState,
+      SortRejectionReason,
+      SortEvent<TCoord>
+    >,
+    ApplyMoveOutput<SortGameState, SortRejectionReason, SortEvent<TCoord>>
   >;
 }
 
@@ -141,8 +179,7 @@ export interface SortGameCommands<TCoord extends ICoord> {
 export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
   /** Pause, resume and quit (CU-06). */
   readonly controls: GameSessionControls;
-  private readonly playClock: PlayClock;
-  private readonly finishOnce: FinishGameOnce;
+  private readonly frame: GameSessionFrame;
 
   constructor(
     private readonly game: SortGameSession<TCoord>,
@@ -154,15 +191,18 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
     clock: IClock,
     private readonly texts: ITextSource = new LanguageTexts(),
   ) {
-    this.playClock = new PlayClock(game, clock);
-    this.finishOnce = new FinishGameOnce(finishGame);
-    this.controls = new GameSessionControls(
+    this.frame = new GameSessionFrame(
       game,
       'hexa-sort',
+      finishGame,
       commands.pause,
-      () =>
-        this.finish(summarizeSortQuit(game, levelId, this.playClock.elapsedMs)),
+      clock,
+      {
+        ended: (durationMs) => summarizeSortGame(game, levelId, durationMs),
+        quit: (durationMs) => summarizeSortQuit(game, levelId, durationMs),
+      },
     );
+    this.controls = this.frame.controls;
   }
 
   get view(): SortGameViewModel<TCoord> {
@@ -203,29 +243,21 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
   place(cell: TCoord): SortPlacementView<TCoord> {
     const before = this.cells();
     const stack = this.game.state.tray;
-    const events: SortEvent<TCoord>[] = [];
-    const stopListening = this.game.subscribe((event) => {
-      if (event.type === 'StackMerged' || event.type === 'GoalCompleted') {
-        events.push(event);
-      }
-    });
-    const output = this.commands.apply.execute({
-      gameId: 'hexa-sort',
-      engine: this.game,
-      move: { cell },
-    });
-    stopListening();
-    const rejection = output.fold<SortMoveRejectionReason | null>(
-      () => 'unexpected',
-      ({ result }) => (result.kind === 'rejected' ? result.reason : null),
-    );
-    if (rejection !== null) {
+    const result = this.commands.apply
+      .execute({ gameId: 'hexa-sort', engine: this.game, move: { cell } })
+      .fold<MoveResult<SortRejectionReason, SortEvent<TCoord>> | null>(
+        () => null,
+        (output) => output.result,
+      );
+    if (result === null || result.kind === 'rejected') {
+      const rejection = result?.reason ?? 'unexpected';
       return {
         kind: 'rejected',
         reason: rejection,
         message: this.rejectionMessage(rejection),
       };
     }
+    const { events, points } = result;
     // Frame 0 is the placement; frame i + 1 is the board after event i.
     const steps = cascadeFrames(before, { cell, stack }, events).map(
       (frame, index) => {
@@ -237,7 +269,16 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
         };
       },
     );
-    return { kind: 'placed', steps };
+    const goals = events.filter(
+      (event) => event.type === 'GoalCompleted',
+    ).length;
+    return {
+      kind: 'placed',
+      steps,
+      goals,
+      points,
+      sounds: { place: 'move', goals: comboNotes(goals) },
+    };
   }
 
   /** The screen finished showing the cascade: input is accepted again. */
@@ -245,32 +286,14 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
     this.game.resolutionDone();
   }
 
-  /** Finishes the game once, or retries after a failed save (CU-07). */
-  finishIfOver(): Promise<Either<Error, FinishGameOutput>> | null {
-    const summary = summarizeSortGame(
-      this.game,
-      this.levelId,
-      this.playClock.elapsedMs,
-    );
-    if (summary === null) return null;
-    return this.finish(summary);
+  /** Observer: the result once the game has ended (CU-07); see the frame. */
+  onFinished(listener: FinishedListener): () => void {
+    return this.frame.onFinished(listener);
   }
 
-  /** Played result marked unsaved, for when `finishIfOver` returns `Left` or rejects. */
-  unsavedResult(): FinishGameOutput | null {
-    const summary = summarizeSortGame(
-      this.game,
-      this.levelId,
-      this.playClock.elapsedMs,
-    );
-    return summary === null ? null : unsavedFinishOutput(summary);
-  }
-
-  /** Runs CU-07 once, or retries after a failed save, whether ended or quit. */
-  private finish(
-    summary: FinishedGameSummary,
-  ): Promise<Either<Error, FinishGameOutput>> {
-    return this.finishOnce.execute(summary);
+  /** Saves the ended game again, after the result screen's retry. */
+  retryFinish(): void {
+    this.frame.retryFinish();
   }
 
   private cells(): SortCell<TCoord>[] {
@@ -300,5 +323,20 @@ function toTransferView<TCoord extends ICoord>(
     from: event.from,
     to: event.to,
     chips: Array<number>(event.count).fill(event.color),
+    clicks: chipClicks(event.count),
   };
+}
+
+/**
+ * The clicks of a run of `count` chips: up to `MAX_CLICKS`, spread over the
+ * run from its first to its last chip, the pitch rising in three steps.
+ */
+function chipClicks(count: number): SortChipClick[] {
+  const clicks = Math.min(count, MAX_CLICKS);
+  return Array.from({ length: clicks }, (_, index) => ({
+    chip: clicks === 1 ? 0 : Math.round((index * (count - 1)) / (clicks - 1)),
+    sound:
+      CHIP_PITCHES[Math.floor((index * CHIP_PITCHES.length) / clicks)] ??
+      'sort-chip-high',
+  }));
 }

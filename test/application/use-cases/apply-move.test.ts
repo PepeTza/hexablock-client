@@ -39,6 +39,7 @@ describe('ApplyMoveUseCase', () => {
     // Then
     api
       .thenTheMoveIsAppliedFor(7)
+      .thenTheOutputCarriesTheMoveEvents()
       .thenTheScoreIs(7)
       .thenTheMoveCountIs(1)
       .thenTheGameIsResolvingTheMove();

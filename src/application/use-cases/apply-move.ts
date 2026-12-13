@@ -1,3 +1,4 @@
+import type { DomainEvent } from '@domain/engine/events/domain-event';
 import type { GameState } from '@domain/engine/game/game-state';
 import type {
   GameStatus,
@@ -14,9 +15,10 @@ export interface ApplyMoveInput<
   TMove,
   TState extends GameState = GameState,
   TReason extends string = string,
+  TEvent extends DomainEvent = DomainEvent,
 > {
   readonly gameId: GameId;
-  readonly engine: IGameSession<TMove, TState, TReason>;
+  readonly engine: IGameSession<TMove, TState, TReason, TEvent>;
   readonly move: TMove;
 }
 
@@ -28,8 +30,9 @@ export interface ApplyMoveInput<
 export interface ApplyMoveOutput<
   TState extends GameState = GameState,
   TReason extends string = string,
+  TEvent extends DomainEvent = DomainEvent,
 > {
-  readonly result: MoveResult<TReason>;
+  readonly result: MoveResult<TReason, TEvent>;
   readonly state: TState;
   readonly status: GameStatus;
 }
@@ -45,13 +48,14 @@ export class ApplyMoveUseCase<
   TMove,
   TState extends GameState = GameState,
   TReason extends string = string,
+  TEvent extends DomainEvent = DomainEvent,
 > implements CommandService<
-  ApplyMoveInput<TMove, TState, TReason>,
-  ApplyMoveOutput<TState, TReason>
+  ApplyMoveInput<TMove, TState, TReason, TEvent>,
+  ApplyMoveOutput<TState, TReason, TEvent>
 > {
   execute(
-    input: ApplyMoveInput<TMove, TState, TReason>,
-  ): Either<Error, ApplyMoveOutput<TState, TReason>> {
+    input: ApplyMoveInput<TMove, TState, TReason, TEvent>,
+  ): Either<Error, ApplyMoveOutput<TState, TReason, TEvent>> {
     const result = input.engine.applyMove(input.move);
     return Either.right({
       result,

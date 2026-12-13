@@ -9,16 +9,20 @@ import type { GameId } from '@domain/progress/player-progress';
 import { AuthSessionMother } from '../auth-session/auth-session-mother';
 import { LeaderboardTableMother } from '../leaderboard/leaderboard-table-mother';
 import {
-  BASE_URL,
   type ContractAnswer,
   HttpAdapterTestAPI,
+  httpClientFor,
 } from './http-adapter-test-api';
 
 type TableAnswer =
   | 'with-the-player'
   | 'without-the-player'
   | 'unreadable-date'
-  | 'unreadable-player-row';
+  | 'unreadable-player-row'
+  | 'fractional-entry-rank'
+  | 'fractional-entry-score'
+  | 'fractional-player-rank'
+  | 'fractional-player-score';
 
 /**
  * Testing API: `HttpLeaderboardApi` (`GET /leaderboard/{gameId}?levelId=`).
@@ -52,6 +56,22 @@ export class LeaderboardHttpTestAPI extends HttpAdapterTestAPI<
     return this.givenTheServerSends('unreadable-date');
   }
 
+  givenATableWithAFractionalEntryRank(): this {
+    return this.givenTheServerSends('fractional-entry-rank');
+  }
+
+  givenATableWithAFractionalEntryScore(): this {
+    return this.givenTheServerSends('fractional-entry-score');
+  }
+
+  givenATableWithAFractionalPlayerRank(): this {
+    return this.givenTheServerSends('fractional-player-rank');
+  }
+
+  givenATableWithAFractionalPlayerScore(): this {
+    return this.givenTheServerSends('fractional-player-score');
+  }
+
   whenThePlayerOpens(
     gameId: GameId,
     levelId: string | null = null,
@@ -59,7 +79,7 @@ export class LeaderboardHttpTestAPI extends HttpAdapterTestAPI<
     const query = { gameId, levelId };
     this.query = query;
     return this.call((request) =>
-      new HttpLeaderboardApi(BASE_URL, request).fetch(
+      new HttpLeaderboardApi(httpClientFor(request)).fetch(
         query,
         AuthSessionMother.aPlayer().accessToken,
       ),
@@ -97,8 +117,16 @@ export class LeaderboardHttpTestAPI extends HttpAdapterTestAPI<
       body: {
         gameId: table.gameId,
         levelId: table.levelId,
-        entries: table.entries.map((entry) => ({
+        entries: table.entries.map((entry, index) => ({
           ...entry,
+          rank:
+            index === 0 && answer === 'fractional-entry-rank'
+              ? 1.5
+              : entry.rank,
+          score:
+            index === 0 && answer === 'fractional-entry-score'
+              ? 99.5
+              : entry.score,
           achievedAt: new Date(entry.achievedAt).toISOString(),
         })),
         me: meOf(table, answer),
@@ -127,5 +155,9 @@ function tableFor({ gameId, levelId }: LeaderboardQuery): LeaderboardTable {
 function meOf(table: LeaderboardTable, answer: TableAnswer): unknown {
   if (answer === 'without-the-player') return null;
   if (answer === 'unreadable-player-row') return { rank: 'second', score: 1 };
+  if (answer === 'fractional-player-rank' && table.me !== null)
+    return { ...table.me, rank: 2.5 };
+  if (answer === 'fractional-player-score' && table.me !== null)
+    return { ...table.me, score: 10.5 };
   return table.me;
 }

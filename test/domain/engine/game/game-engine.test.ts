@@ -60,6 +60,17 @@ describe('GameEngine', () => {
       api.thenTheEventsAre(['GameStarted', 'MoveApplied', 'NumberPlaced']);
     });
 
+    it('should_carry_only_the_events_of_the_move_when_it_is_applied', () => {
+      // Given
+      const api = new GameSessionTestAPI().givenTheyPlaced(0, 0, 4);
+
+      // When
+      api.whenPlacing(1, 0, 7);
+
+      // Then
+      api.thenTheMoveCarriesTheEvents({ type: 'NumberPlaced', value: 7 });
+    });
+
     it('should_not_change_anything_when_previewing', () => {
       // Given
       const api = new GameSessionTestAPI();

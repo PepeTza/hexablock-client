@@ -2,6 +2,7 @@ import type { IAccountLocalData } from '@application/ports/account-local-data';
 import type { SeedSettingsEntry } from '@application/ports/admin-seed-config-repository';
 import type { IAudioSettingsStore } from '@application/ports/audio-settings-store';
 import type { IBoardConfigStore } from '@application/ports/board-config-store';
+import type { IHapticsSettingStore } from '@application/ports/haptics-setting-store';
 import type { ILanguageSettingStore } from '@application/ports/language-setting-store';
 import type { ILevelRepository } from '@application/ports/level-repository';
 import type { ILevelStore } from '@application/ports/level-store';
@@ -54,6 +55,7 @@ export interface PersistedLocalStores {
   readonly pendingProgressSyncs: IPendingProgressSyncStore & IAccountLocalData;
   readonly languageSettings: ILanguageSettingStore;
   readonly audioSettings: IAudioSettingsStore;
+  readonly hapticsSettings: IHapticsSettingStore;
 }
 
 /** Options to build `createSessionStorage`. */
@@ -121,6 +123,7 @@ export function createSessionStorage({
       persisted.languageSettings,
     ),
     audioSettings: createAudioStore(sessionOnly, persisted.audioSettings),
+    hapticsSettings: createHapticsStore(sessionOnly, persisted.hapticsSettings),
     sessionOnly: () => temporary,
   };
 }
@@ -345,6 +348,22 @@ function createAudioStore(
     async save(settings) {
       if (await sessionOnly()) stored = settings;
       else await persisted.save(settings);
+    },
+  };
+}
+
+function createHapticsStore(
+  sessionOnly: SessionGate,
+  persisted: IHapticsSettingStore,
+): IHapticsSettingStore {
+  let stored: boolean | null = null;
+  return {
+    async load() {
+      return (await sessionOnly()) ? stored : persisted.load();
+    },
+    async save(enabled) {
+      if (await sessionOnly()) stored = enabled;
+      else await persisted.save(enabled);
     },
   };
 }

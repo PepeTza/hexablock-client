@@ -5,7 +5,7 @@ import {
 } from '@application/use-cases/get-leaderboard';
 import type { GameId } from '@domain/progress/player-progress';
 
-import { AuthSessionMother, NOW } from '../auth-session/auth-session-mother';
+import { AuthSessionMother } from '../auth-session/auth-session-mother';
 import {
   type SessionState,
   storedSessionFor,
@@ -72,7 +72,6 @@ export class GetLeaderboardTestAPI {
     this.outcome = await new GetLeaderboardUseCase({
       api: server,
       sessions: new InMemoryAuthSessionStore(storedSessionFor(this.session)),
-      clock: { now: () => NOW },
     }).execute({ gameId, levelId });
     return this;
   }

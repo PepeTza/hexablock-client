@@ -58,6 +58,13 @@ export class SecureStoreAuthSessionStore
     return raw === null ? null : readSession(raw);
   }
 
+  async loadActive(): Promise<AuthSession | null> {
+    const session = await this.load();
+    return session !== null && !isSessionExpired(session, this.clock.now())
+      ? session
+      : null;
+  }
+
   save(session: AuthSession): Promise<void> {
     return this.storage.setItemAsync(SESSION_KEY, JSON.stringify(session));
   }
@@ -67,7 +74,6 @@ export class SecureStoreAuthSessionStore
   }
 
   async hasActiveSession(): Promise<boolean> {
-    const session = await this.load();
-    return session !== null && !isSessionExpired(session, this.clock.now());
+    return (await this.loadActive()) !== null;
   }
 }

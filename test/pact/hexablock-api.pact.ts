@@ -19,6 +19,17 @@ describe('hexablock-api contract', () => {
     contract.thenItGetsASession();
   });
 
+  it('should_get_a_renewed_session_when_a_player_refreshes_their_token', async () => {
+    // Arrange
+    const contract = anApiContract().givenARegisteredPlayer();
+
+    // Act
+    await contract.whenTheAppRenewsTheSession();
+
+    // Assert
+    contract.thenItGetsARenewedSession();
+  });
+
   it('should_get_the_merged_progress_when_a_player_pushes_progress', async () => {
     // Given
     const contract = anApiContract().givenARegisteredPlayer();

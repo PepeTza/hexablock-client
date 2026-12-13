@@ -1,4 +1,4 @@
-import type { Either } from '@application/common/either';
+import type { AudioEffectCue } from '@application/ports/audio-player';
 import type {
   FinishGameCommand,
   FinishGameOutput,
@@ -26,11 +26,9 @@ import type {
 import type { DomainEvent } from '@domain/engine/events/domain-event';
 import type { MoveRejectionReason } from '@domain/engine/game/session-states';
 import type { GameEngine } from '@domain/engine/game/game-engine';
-import { PlayClock } from '@domain/engine/game/play-clock';
 import type { IClock } from '@domain/engine/time/clock';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
-import type { FinishedGameSummary } from '@domain/progress/progress-model';
 import {
   summarizeFitQuit,
   summarizeFitVictory,
@@ -44,11 +42,11 @@ import type { FitState, PieceId } from '@domain/variants/hexa-fit/fit-state';
 import type { Messages } from '../i18n/messages';
 import { LanguageTexts, type ITextSource } from '../i18n/text-source';
 
+import type { GameSessionControls } from '../game-session/game-session-controls';
 import {
-  FinishGameOnce,
-  unsavedFinishOutput,
-} from '../game-session/finish-game-once';
-import { GameSessionControls } from '../game-session/game-session-controls';
+  GameSessionFrame,
+  type FinishedListener,
+} from '../game-session/game-session-frame';
 
 /**
  * Why a move did not happen: the session's or the rules' reason, or an
@@ -56,6 +54,14 @@ import { GameSessionControls } from '../game-session/game-session-controls';
  */
 export type FitMoveRejectionReason =
   MoveRejectionReason<FitRejectionReason> | 'unexpected';
+
+/**
+ * What a Fit action did: applied, with the sound the screen plays as the
+ * piece lands (RF-18, `null` for none), or rejected with its reason.
+ */
+export type FitMoveOutcome =
+  | { readonly kind: 'applied'; readonly sound: AudioEffectCue | null }
+  | { readonly kind: 'rejected'; readonly reason: FitMoveRejectionReason };
 
 export type FitGameSession<TCoord extends ICoord> = GameEngine<
   PieceId,
@@ -88,9 +94,7 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
   readonly pieceCount: number;
   /** Pause, resume and quit (CU-06). */
   readonly controls: GameSessionControls;
-  /** Stops while paused (RN-07) and once the level is won. */
-  private readonly playClock: PlayClock;
-  private readonly finishOnce: FinishGameOnce;
+  private readonly frame: GameSessionFrame;
 
   constructor(
     private readonly game: FitGameSession<TCoord>,
@@ -101,18 +105,22 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
     private readonly texts: ITextSource = new LanguageTexts(),
   ) {
     this.pieceCount = game.state.pendingPieces.length;
-    this.playClock = new PlayClock(game, clock);
-    this.finishOnce = new FinishGameOnce(finishGame);
-    this.controls = new GameSessionControls(
+    this.frame = new GameSessionFrame(
       game,
       'hexa-fit',
+      finishGame,
       commands.pause,
-      () => this.finish(summarizeFitQuit(game, levelId, this.durationMs)),
+      clock,
+      {
+        ended: (durationMs) => summarizeFitVictory(game, levelId, durationMs),
+        quit: (durationMs) => summarizeFitQuit(game, levelId, durationMs),
+      },
     );
+    this.controls = this.frame.controls;
   }
 
   get view() {
-    const { board, state, canUndo, canRedo } = this.game;
+    const { board, state, canUndo, canRedo, status } = this.game;
     return {
       board: board.shape.coords.map((coord) => ({
         coord,
@@ -128,11 +136,18 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
       moveCount: state.moveCount,
       canUndo,
       canRedo,
+      isResolving: status === 'resolving',
     };
   }
 
+  /** The screen finished showing the resolution (RN-06): input is accepted again. */
+  resolutionDone(): void {
+    this.game.resolutionDone();
+  }
+
+  /** Stops while paused (RN-07) and once the level is won. */
   get durationMs(): number {
-    return this.playClock.elapsedMs;
+    return this.frame.elapsedMs;
   }
 
   preview(pieceId: PieceId, anchor: TCoord) {
@@ -163,16 +178,18 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
     return messages.fit.moveRejected[reason];
   }
 
-  place(pieceId: PieceId, anchor: TCoord): FitMoveRejectionReason | null {
-    return this.apply(this.placement(pieceId, anchor));
+  /** Places a tray piece, or moves a placed one, with the landing sound. */
+  place(pieceId: PieceId, anchor: TCoord): FitMoveOutcome {
+    return this.apply(this.placement(pieceId, anchor), 'fit-place');
   }
 
-  rotate(pieceId: PieceId): FitMoveRejectionReason | null {
-    return this.apply({ kind: 'rotate', pieceId, rotationSteps: 1 });
+  /** Turns a piece; turning makes no sound. */
+  rotate(pieceId: PieceId): FitMoveOutcome {
+    return this.apply({ kind: 'rotate', pieceId, rotationSteps: 1 }, null);
   }
 
-  remove(pieceId: PieceId): FitMoveRejectionReason | null {
-    return this.apply({ kind: 'remove', pieceId });
+  remove(pieceId: PieceId): FitMoveOutcome {
+    return this.apply({ kind: 'remove', pieceId }, 'move');
   }
 
   undo(): void {
@@ -183,31 +200,14 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
     this.commands.redo.execute({ gameId: 'hexa-fit', engine: this.game });
   }
 
-  finishIfOver(): Promise<Either<Error, FinishGameOutput>> | null {
-    const summary = summarizeFitVictory(
-      this.game,
-      this.levelId,
-      this.durationMs,
-    );
-    if (summary === null) return null;
-    return this.finish(summary);
+  /** Observer: the result once the level is won (CU-07); see the frame. */
+  onFinished(listener: FinishedListener): () => void {
+    return this.frame.onFinished(listener);
   }
 
-  /** Played result marked unsaved, for when `finishIfOver` returns `Left` or rejects. */
-  unsavedResult(): FinishGameOutput | null {
-    const summary = summarizeFitVictory(
-      this.game,
-      this.levelId,
-      this.durationMs,
-    );
-    return summary === null ? null : unsavedFinishOutput(summary);
-  }
-
-  /** Runs CU-07 once, or retries after a failed save, whether won or quit. */
-  private finish(
-    summary: FinishedGameSummary,
-  ): Promise<Either<Error, FinishGameOutput>> {
-    return this.finishOnce.execute(summary);
+  /** Saves the won level again, after the result screen's retry. */
+  retryFinish(): void {
+    this.frame.retryFinish();
   }
 
   private placement(pieceId: PieceId, anchor: TCoord): FitMove<TCoord> {
@@ -217,16 +217,18 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
     return { kind: placed ? 'relocate' : 'place', pieceId, anchor };
   }
 
-  private apply(move: FitMove<TCoord>): FitMoveRejectionReason | null {
+  private apply(
+    move: FitMove<TCoord>,
+    sound: AudioEffectCue | null,
+  ): FitMoveOutcome {
     return this.commands.apply
       .execute({ gameId: 'hexa-fit', engine: this.game, move })
-      .fold<FitMoveRejectionReason | null>(
-        () => 'unexpected',
-        ({ result }) => {
-          if (result.kind === 'rejected') return result.reason;
-          this.game.resolutionDone();
-          return null;
-        },
+      .fold<FitMoveOutcome>(
+        () => ({ kind: 'rejected', reason: 'unexpected' }),
+        ({ result }) =>
+          result.kind === 'rejected'
+            ? { kind: 'rejected', reason: result.reason }
+            : { kind: 'applied', sound },
       );
   }
 }

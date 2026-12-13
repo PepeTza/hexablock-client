@@ -7,79 +7,31 @@ describe('HttpSeedConfigReader', () => {
     api = new SeedConfigHttpTestAPI();
   });
 
-  describe('findSeedConfig', () => {
-    it('should_return_a_fixed_seed_when_the_lines_configuration_is_available', async () => {
+  describe('fetch', () => {
+    it('should_return_a_fixed_seed_entry_when_the_lines_configuration_is_available', async () => {
       // Given (CU-18)
       api.givenTheServerSendsAFixedSeed('hexa-lines', 0);
 
       // When
-      await api.whenTheSeedIsLookedUp('hexa-lines');
+      await api.whenTheSeedsAreDownloaded('hexa-lines');
 
       // Then
-      api.thenTheSeedIs(0).thenTheRequestWas('GET', 'seed-config/hexa-lines');
+      api
+        .thenTheFixedSeedDownloadIs(0)
+        .thenTheRequestWas('GET', 'seed-config/hexa-lines');
     });
 
-    it('should_use_only_the_chosen_level_when_sort_returns_multiple_configurations', async () => {
+    it('should_encode_the_game_id_in_the_request_path', async () => {
       // Given
-      api.givenTheServerSendsTheLevelSeeds(
-        'hexa-sort',
-        { levelId: 'first', seed: 42 },
-        { levelId: 'second', seed: 'random' },
-      );
+      api.givenTheServerSendsAFixedSeed('hexa/lines', 7);
 
       // When
-      await api.whenTheSeedIsLookedUp('hexa-sort', 'second');
+      await api.whenTheSeedsAreDownloaded('hexa/lines');
 
       // Then
-      api.thenTheSeedIs('random');
+      api.thenTheRequestWas('GET', 'seed-config/hexa%2Flines');
     });
 
-    it('should_return_no_configuration_when_the_network_is_unavailable', async () => {
-      // Given
-      api.givenTheNetworkFails();
-
-      // When
-      await api.whenTheSeedIsLookedUp('hexa-lines');
-
-      // Then
-      api.thenThereIsNoSeed();
-    });
-
-    it('should_return_no_configuration_when_the_server_rejects_a_game_without_a_seed', async () => {
-      // Given: `400` is the contract's answer for a variant without a seed.
-      api.givenTheServerAnswers(400);
-
-      // When
-      await api.whenTheSeedIsLookedUp('hexa-fit');
-
-      // Then
-      api.thenThereIsNoSeed();
-    });
-
-    it('should_return_no_configuration_when_the_answer_is_for_another_game', async () => {
-      // Given
-      api.givenTheServerSendsAFixedSeed('hexa-merge', 3);
-
-      // When
-      await api.whenTheSeedIsLookedUp('hexa-lines');
-
-      // Then
-      api.thenThereIsNoSeed();
-    });
-
-    it('should_fall_back_and_cancel_when_the_seed_request_never_settles', async () => {
-      // Given
-      api.givenTheServerNeverAnswers();
-
-      // When
-      await api.whenTheSeedIsLookedUp('hexa-lines');
-
-      // Then
-      api.thenThereIsNoSeed().thenTheRequestWasCancelled();
-    });
-  });
-
-  describe('fetch', () => {
     it('should_read_the_level_list_when_any_variant_answers_with_levels', async () => {
       // Given: a fifth, level-based variant the reader has never heard of.
       api.givenTheServerSendsTheLevelSeeds('hexa-quest', {
@@ -122,6 +74,39 @@ describe('HttpSeedConfigReader', () => {
 
       // When
       await api.whenTheSeedsAreDownloaded('hexa-sort');
+
+      // Then
+      api.thenItIsUnavailable();
+    });
+
+    it('should_be_unavailable_when_the_network_fails', async () => {
+      // Given
+      api.givenTheNetworkFails();
+
+      // When
+      await api.whenTheSeedsAreDownloaded('hexa-lines');
+
+      // Then
+      api.thenItIsUnavailable();
+    });
+
+    it('should_be_unavailable_when_the_server_rejects_a_game_without_a_seed', async () => {
+      // Given: `400` is the contract's answer for a variant without a seed.
+      api.givenTheServerAnswers(400);
+
+      // When
+      await api.whenTheSeedsAreDownloaded('hexa-fit');
+
+      // Then
+      api.thenItIsUnavailable();
+    });
+
+    it('should_be_unavailable_when_the_answer_is_for_another_game', async () => {
+      // Given
+      api.givenTheServerSendsAFixedSeed('hexa-merge', 3);
+
+      // When
+      await api.whenTheSeedsAreDownloaded('hexa-lines');
 
       // Then
       api.thenItIsUnavailable();

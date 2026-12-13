@@ -13,9 +13,9 @@ import type {
   SortTransferView,
 } from '@adapters/presentation/hexa-sort/sort-game-presenter';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
-import type { LevelDefinition } from '@domain/content/level-definition';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { ColorStack } from '@domain/variants/hexa-sort/color-stack';
+import type { Either } from '@application/common/either';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   useCallback,
@@ -47,7 +47,6 @@ import {
   GameplayRewardNotice,
   useGameplayReward,
 } from '../components/GameplayRewardNotice';
-import { playComboSound } from '../components/combo-sound';
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
 import {
   ArcillaProgressBar,
@@ -87,10 +86,7 @@ import {
   sortChipFlightWindow,
   sortFlightLayout,
 } from '../layout/sort-chip-flight';
-import {
-  resolveFinishOutcome,
-  useGameResultOverlay,
-} from '../navigation/game-result-overlay-context';
+import { useGameResultOverlay } from '../navigation/game-result-overlay-context';
 import type {
   GameScreen,
   GameScreenProps,
@@ -179,15 +175,13 @@ export const sortCellRenderer: ICellRenderer<ColorStack> = {
 
 /** What the composition root gives the Hexa Sort screen (#241). */
 export interface SortGameScreenWiring<TCoord extends ICoord> {
-  /** Starts the level's spec with the seed, or a random one when there is none. */
+  /**
+   * Starts the level (CU-01) with the seed the admin fixed for it or a random
+   * one; `Left` when it does not exist, is locked (RN-19, RN-25) or cannot start.
+   */
   readonly start: (
-    level: LevelDefinition,
-    seed?: number,
-  ) => SortGamePresenter<TCoord>;
-  /** The chosen level, bundled or downloaded (RN-38), read before it starts. */
-  readonly loadLevel: (levelId: string) => Promise<LevelDefinition | undefined>;
-  /** The seed the admin fixed for the level (RN-05, D-15), read before it starts. */
-  readonly loadSeed: (levelId: string) => Promise<number | undefined>;
+    levelId: string,
+  ) => Promise<Either<Error, SortGamePresenter<TCoord>>>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
 }
 
@@ -195,15 +189,13 @@ export interface SortGameScreenWiring<TCoord extends ICoord> {
 type Waiting = 'starting' | 'unavailable';
 
 /**
- * Factory of the passive Hexa Sort screen: it loads the chosen level and its
- * seed, starts the level and renders it. The typed presenter stays inside
+ * Factory of the passive Hexa Sort screen: it starts the chosen level and
+ * renders it. The typed presenter stays inside
  * this closure, so the `Variant` route only sees a `GameScreen` (#241, no
  * casts).
  */
 export function sortGameScreen<TCoord extends ICoord>({
   start,
-  loadLevel,
-  loadSeed,
   createProjection,
 }: SortGameScreenWiring<TCoord>): GameScreen {
   return function SortGameScreen({ navigation, route }: GameScreenProps) {
@@ -218,24 +210,18 @@ export function sortGameScreen<TCoord extends ICoord>({
       let active = true;
       setGame(null);
       setWaiting('starting');
-      void Promise.all([
-        loadLevel(levelId).catch(() => undefined),
-        loadSeed(levelId).catch(() => undefined),
-      ]).then(([level, seed]) => {
-        if (!active) return;
-        if (level === undefined) {
-          setWaiting('unavailable');
-          return;
-        }
-        try {
-          setGame(start(level, seed));
-        } catch (error) {
+      void start(levelId)
+        .then((started) => {
+          if (!active) return;
+          if (started.isLeft()) setWaiting('unavailable');
+          else setGame(started.value);
+        })
+        .catch((error: unknown) => {
           // A level that cannot start (an invalid spec, a bug) must not leave
           // the screen on "Starting" forever: say it and log why.
           console.error('The Hexa Sort level could not start', error);
-          setWaiting('unavailable');
-        }
-      });
+          if (active) setWaiting('unavailable');
+        });
       return () => {
         active = false;
       };
@@ -323,11 +309,7 @@ function SortGameView<TCoord extends ICoord>({
   const t = useMessages();
   const isSpanish = useLanguage() === 'es';
   const { audioPlayer } = useServices();
-  const { reward, showReward } = useGameplayReward();
-  useEffect(() => {
-    if (reward?.chainStep !== undefined)
-      playComboSound(audioPlayer, reward.chainStep);
-  }, [audioPlayer, reward]);
+  const { reward, showReward } = useGameplayReward(audioPlayer);
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(GAME_ID);
   const { width: windowWidth } = useGameFrame();
@@ -397,16 +379,23 @@ function SortGameView<TCoord extends ICoord>({
   }, []);
   useEffect(() => clearTimers, [clearTimers]);
 
-  const finish = useCallback(() => {
-    resolveFinishOutcome(game, setResult, () =>
-      setMessage((m) => m.common.resultNotSaved),
-    );
-  }, [game, setMessage]);
+  // The game tells when it ended (after the last cascade or on resume).
+  useEffect(
+    () =>
+      game.onFinished((finished, sound) => {
+        if (sound) audioPlayer.playEffect(sound);
+        setResult(finished);
+      }),
+    [audioPlayer, game],
+  );
+  const retryFinish = useCallback(() => game.retryFinish(), [game]);
+  // The result waits while the last goal's reward is still shown.
+  const [holdingResult, setHoldingResult] = useState(false);
 
   const showResult = useGameResultOverlay();
   useFocusEffect(
     useCallback(() => {
-      if (result !== null) {
+      if (result !== null && !holdingResult) {
         showResult(
           {
             gameId: GAME_ID,
@@ -414,38 +403,33 @@ function SortGameView<TCoord extends ICoord>({
             levelId,
             result,
           },
-          result.saveFailed ? finish : undefined,
+          result.saveFailed ? retryFinish : undefined,
         );
       }
       // Cascade timers keep running on blur: the last one releases the lock
       // (D-22). An explicit pause releases it immediately.
-    }, [finish, levelId, showResult, result, variantName]),
+    }, [holdingResult, levelId, retryFinish, showResult, result, variantName]),
   );
 
   // Pausing mid-cascade drops the lock (D-22): on resume the board is shown
-  // as it is and, if that cascade ended the game, it finishes.
+  // as it is; if that cascade ended the game, `onFinished` brings the result.
   useEffect(
     () =>
       game.controls.onPauseChange(() => {
         setView(game.view);
-        if (game.controls.isPaused) {
-          if (timers.current.length > 0) {
-            clearTimers();
-            setShown(null);
-            setCleared(null);
-            setMessage((m) => m.sort.instructions);
-          }
-          return;
+        if (game.controls.isPaused && timers.current.length > 0) {
+          clearTimers();
+          setShown(null);
+          setCleared(null);
+          setMessage((m) => m.sort.instructions);
         }
-        finish();
       }),
-    [game, finish, clearTimers, setMessage],
+    [game, clearTimers, setMessage],
   );
 
   const place = useCallback(
     (coord: TCoord) => {
       if (game.view.isResolving || game.view.isOver) return false;
-      const before = game.view;
       const placement = game.place(coord);
       if (placement.kind === 'rejected') {
         triggerReject();
@@ -455,9 +439,8 @@ function SortGameView<TCoord extends ICoord>({
       triggerPlace();
       clearTimers();
       setCleared(null);
-      const { steps } = placement;
-      const after = game.view;
-      const goals = after.goals - before.goals;
+      const { steps, goals, points, sounds } = placement;
+      audioPlayer.playEffect(sounds.place);
       let completed = 0;
       const celebrateColumn = () => {
         completed++;
@@ -474,16 +457,17 @@ function SortGameView<TCoord extends ICoord>({
                   ? '¡Columna completada! ×1'
                   : 'Stack cleared! ×1'
                 : `Combo ×${completed}`,
-          points: last ? after.score - before.score : undefined,
+          points: last ? points : undefined,
           accent: ARCILLA_COLORS.reward.sortAccent,
-          chainStep: completed,
+          sound: sounds.goals[completed - 1],
           durationMs: last ? 1080 : 480,
         });
       };
-      const finishWithReward = () => {
-        if (goals > 0 && game.view.isOver)
-          timers.current.push(setTimeout(finish, 1080));
-        else finish();
+      const holdResultForTheReward = () => {
+        if (goals > 0 && game.view.isOver) {
+          setHoldingResult(true);
+          timers.current.push(setTimeout(() => setHoldingResult(false), 1080));
+        }
       };
       if (reducedMotion) {
         game.resolutionDone();
@@ -494,7 +478,7 @@ function SortGameView<TCoord extends ICoord>({
           completed = goals - 1;
           celebrateColumn();
         }
-        finishWithReward();
+        holdResultForTheReward();
         return true;
       }
       const flightMs = steps.length > 5 ? 280 : FLY_MS;
@@ -542,23 +526,12 @@ function SortGameView<TCoord extends ICoord>({
             easing: Easing.linear,
           });
         });
-        const pitches = [
-          'sort-chip-low',
-          'sort-chip-mid',
-          'sort-chip-high',
-        ] as const;
-        const clicks = Math.min(transfer.chips.length, 8);
-        for (let i = 0; i < clicks; i++) {
-          const chip =
-            clicks === 1
-              ? 0
-              : Math.round((i * (transfer.chips.length - 1)) / (clicks - 1));
+        // Each click sounds as its chip lands, at the end of its flight.
+        for (const { chip, sound } of transfer.clicks) {
           const { end } = sortChipFlightWindow(chip, transfer.chips.length);
-          const pitch = pitches[Math.min(2, Math.floor((i * 3) / clicks))];
-          if (pitch !== undefined)
-            at(start + Math.round(end * duration), () =>
-              audioPlayer.playEffect(pitch),
-            );
+          at(start + Math.round(end * duration), () =>
+            audioPlayer.playEffect(sound),
+          );
         }
         at(start + duration, () =>
           setShown({ board: step.board, flight: null }),
@@ -570,14 +543,13 @@ function SortGameView<TCoord extends ICoord>({
         setShown(null);
         setView(game.view);
         setMessage((m) => m.sort.instructions);
-        finishWithReward();
+        holdResultForTheReward();
       });
       return true;
     },
     [
       audioPlayer,
       clearTimers,
-      finish,
       flightProgress,
       game,
       isSpanish,

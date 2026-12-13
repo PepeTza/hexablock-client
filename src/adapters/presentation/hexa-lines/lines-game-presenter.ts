@@ -1,8 +1,8 @@
-import type { Either } from '@application/common/either';
 import type {
   FinishGameCommand,
   FinishGameOutput,
 } from '@application/use-cases/finish-game';
+import type { AudioEffectCue } from '@application/ports/audio-player';
 import type {
   ApplyMoveInput,
   ApplyMoveOutput,
@@ -16,27 +16,25 @@ import type {
   CommandService,
 } from '@application/use-cases/use-case';
 import type { GameEngine } from '@domain/engine/game/game-engine';
-import { PlayClock } from '@domain/engine/game/play-clock';
 import type { IClock } from '@domain/engine/time/clock';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
+import { beatsHighScore } from '@domain/progress/high-score-progress';
 import {
-  quitReason,
-  type FinishedGameSummary,
-  type FinishReason,
-} from '@domain/progress/progress-model';
-import type {
-  LinesGameState,
-  LinesRejectionReason,
-  PlacePieceMove,
+  summarizeLinesGame,
+  summarizeLinesQuit,
+  type LinesGameState,
+  type LinesRejectionReason,
+  type PlacePieceMove,
 } from '@domain/variants/hexa-lines/lines-game';
-import type { LineCleared } from '@domain/variants/hexa-lines/resolve-lines';
+import type { LinesEvent } from '@domain/variants/hexa-lines/resolve-lines';
 
+import type { GameSessionControls } from '../game-session/game-session-controls';
+import { comboNotes, recordSound } from '../game-session/game-sounds';
 import {
-  FinishGameOnce,
-  unsavedFinishOutput,
-} from '../game-session/finish-game-once';
-import { GameSessionControls } from '../game-session/game-session-controls';
+  GameSessionFrame,
+  type FinishedListener,
+} from '../game-session/game-session-frame';
 import {
   previewLinesPlacement,
   type LinesPlacementPreview,
@@ -47,7 +45,7 @@ export type LinesGameSession<TCoord extends ICoord> = GameEngine<
   TCoord,
   PlacePieceMove<TCoord>,
   LinesGameState<TCoord>,
-  LineCleared<TCoord>,
+  LinesEvent<TCoord>,
   LinesRejectionReason
 >;
 
@@ -58,43 +56,70 @@ export interface LinesGameCommands<TCoord extends ICoord> {
     ApplyMoveInput<
       PlacePieceMove<TCoord>,
       LinesGameState<TCoord>,
-      LinesRejectionReason
+      LinesRejectionReason,
+      LinesEvent<TCoord>
     >,
-    ApplyMoveOutput<LinesGameState<TCoord>, LinesRejectionReason>
+    ApplyMoveOutput<
+      LinesGameState<TCoord>,
+      LinesRejectionReason,
+      LinesEvent<TCoord>
+    >
   >;
+}
+
+/** What one placement produced, returned to the screen (CU-02). */
+export interface LinesPlacement {
+  /** Lines this placement cleared (RN-09). */
+  readonly combo: number;
+  /** Consecutive placements that cleared lines, this one included (RN-10). */
+  readonly streak: number;
+  /** Points this placement added to the score. */
+  readonly points: number;
+  /** This placement is the first of the game to beat the saved high score. */
+  readonly newRecord: boolean;
+  /** What the screen plays, each when it shows that part (RF-18). */
+  readonly sounds: LinesSounds;
+}
+
+/** The sounds of one placement, in the order the screen shows them. */
+export interface LinesSounds {
+  /** As the piece lands. */
+  readonly place: AudioEffectCue;
+  /** One rising note per cleared line, with its notice. */
+  readonly lines: readonly AudioEffectCue[];
+  /** With the new-record notice. */
+  readonly record: AudioEffectCue | null;
 }
 
 /** Presenter: exposes Lines board, tray and session actions independently of board geometry. */
 export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
   /** Pause, resume and quit (CU-06). */
   readonly controls: GameSessionControls;
-  private readonly playClock: PlayClock;
-  private readonly finishOnce: FinishGameOnce;
+  private readonly frame: GameSessionFrame;
 
   constructor(
     private readonly game: LinesGameSession<TCoord>,
     finishGame: AsyncCommandService<FinishGameCommand, FinishGameOutput>,
     private readonly commands: LinesGameCommands<TCoord>,
     clock: IClock,
+    /** The saved high score when the game started, or `null` if unknown. */
+    private readonly highScore: number | null = null,
   ) {
-    this.playClock = new PlayClock(game, clock);
-    this.finishOnce = new FinishGameOnce(finishGame);
-    game.subscribe((event) => {
-      if (event.type === 'LineCleared') this.clearCount += event.linesCleared;
-    });
-    this.controls = new GameSessionControls(
+    this.frame = new GameSessionFrame(
       game,
       'hexa-lines',
+      finishGame,
       commands.pause,
-      () => this.finish(this.summary(quitReason(game))),
+      clock,
+      {
+        ended: (durationMs) => summarizeLinesGame(game, durationMs),
+        quit: (durationMs) => summarizeLinesQuit(game, durationMs),
+      },
     );
+    this.controls = this.frame.controls;
   }
 
-  private clearCount = 0;
-
-  get lastClear(): number {
-    return this.clearCount;
-  }
+  private recordBeaten = false;
 
   private readonly placedSlots = new Map<string, number>();
 
@@ -111,6 +136,7 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
       tray: this.game.state.tray.map((piece) => piece?.cells() ?? null),
       score: this.game.state.score,
       streak: this.game.state.streak,
+      isResolving: this.game.status === 'resolving',
     };
   }
 
@@ -118,57 +144,72 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
     return previewLinesPlacement(this.game, { slot, anchor });
   }
 
-  place(slot: number, anchor: TCoord): boolean {
+  /** Places a tray piece; `null` when the move was rejected (CU-02 A1). */
+  place(slot: number, anchor: TCoord): LinesPlacement | null {
     const cells = this.game.state.tray[slot]?.cellsAt(anchor) ?? [];
-    this.clearCount = 0;
-    const applied = this.commands.apply
+    const placement = this.commands.apply
       .execute({
         gameId: 'hexa-lines',
         engine: this.game,
         move: { slot, anchor },
       })
       .fold(
-        () => false,
-        ({ result }) => result.kind === 'applied',
+        () => null,
+        ({ result }) =>
+          result.kind === 'applied'
+            ? this.placementOf(result.points, result.events)
+            : null,
       );
-    if (!applied) return false;
+    if (placement === null) return null;
     for (const cell of cells) this.placedSlots.set(cell.key(), slot);
     for (const cell of this.game.board.shape.coords) {
       if (this.game.board.isEmpty(cell)) this.placedSlots.delete(cell.key());
     }
-    this.game.resolutionDone();
-    return true;
+    return placement;
   }
 
-  finishIfOver(): Promise<Either<Error, FinishGameOutput>> | null {
-    const reason = this.game.outcome;
-    if (reason === null) return null;
-    return this.finish(this.summary(reason));
-  }
-
-  /** Played result marked unsaved, for when `finishIfOver` returns `Left` or rejects. */
-  unsavedResult(): FinishGameOutput | null {
-    const reason = this.game.outcome;
-    if (reason === null) return null;
-    return unsavedFinishOutput(this.summary(reason));
-  }
-
-  /** Runs CU-07 once, or retries after a failed save, whether ended or quit. */
-  private finish(
-    summary: FinishedGameSummary,
-  ): Promise<Either<Error, FinishGameOutput>> {
-    return this.finishOnce.execute(summary);
-  }
-
-  private summary(reason: FinishReason): FinishedGameSummary {
+  private placementOf(
+    points: number,
+    events: readonly LinesEvent<TCoord>[],
+  ): LinesPlacement {
+    let combo = 0;
+    let streak = 0;
+    for (const event of events) {
+      if (event.type === 'LinesResolved') ({ combo, streak } = event);
+    }
+    const newRecord = this.beatsRecordNow();
     return {
-      gameId: 'hexa-lines',
-      levelId: null,
-      reason,
-      score: this.game.state.score,
-      moveCount: this.game.state.moveCount,
-      durationMs: this.playClock.elapsedMs,
-      seed: this.game.seed,
+      combo,
+      streak,
+      points,
+      newRecord,
+      sounds: {
+        place: 'move',
+        lines: comboNotes(combo),
+        record: recordSound(newRecord),
+      },
     };
+  }
+
+  /** True only for the first move whose score beats the high score. */
+  private beatsRecordNow(): boolean {
+    if (this.recordBeaten || this.highScore === null) return false;
+    this.recordBeaten = beatsHighScore(this.game.state.score, this.highScore);
+    return this.recordBeaten;
+  }
+
+  /** The screen finished showing the resolution (RN-06): input is accepted again. */
+  resolutionDone(): void {
+    this.game.resolutionDone();
+  }
+
+  /** Observer: the result once the game has ended (CU-07); see the frame. */
+  onFinished(listener: FinishedListener): () => void {
+    return this.frame.onFinished(listener);
+  }
+
+  /** Saves the ended game again, after the result screen's retry. */
+  retryFinish(): void {
+    this.frame.retryFinish();
   }
 }

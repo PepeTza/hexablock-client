@@ -12,66 +12,66 @@ describe('a game on screen in the composition root', () => {
     session.close();
   });
 
-  it('should_pause_the_game_on_screen_when_the_app_goes_to_the_background', () => {
+  it('should_pause_the_game_on_screen_when_the_app_goes_to_the_background', async () => {
     // Given the app watching the game on screen
 
     // When
-    session.whenTheAppGoesToTheBackgroundAndBack();
+    await session.whenTheAppGoesToTheBackgroundAndBack();
 
     // Then (RN-07, CU-06 A3)
     session.thenTheGameIsPaused();
   });
 
-  it('should_not_pause_the_game_when_the_app_cannot_watch_the_background', () => {
+  it('should_not_pause_the_game_when_the_app_cannot_watch_the_background', async () => {
     // Given
     session.givenTheAppCannotWatchTheBackground();
 
     // When
-    session.whenTheAppGoesToTheBackgroundAndBack();
+    await session.whenTheAppGoesToTheBackgroundAndBack();
 
     // Then
     session.thenTheGameIsNotPaused();
   });
 
-  it('should_log_the_event_type_when_a_wired_game_listener_throws', () => {
+  it('should_log_the_event_type_when_a_wired_game_listener_throws', async () => {
     // Given
-    session.givenTheAudioFailsOnEveryEffect();
+    session.givenAGameListenerFailsOnEveryEvent();
 
     // When
-    session.whenTwoLinesMovesArePlayed();
+    await session.whenTwoLinesMovesArePlayed();
 
     // Then
     session.thenTheFailedListenerWasLoggedWithTheEventType('MoveApplied');
   });
 
-  it('should_keep_a_lines_game_playable_when_a_wired_game_listener_throws', () => {
+  it('should_keep_a_lines_game_playable_when_a_wired_game_listener_throws', async () => {
     // Given
-    session.givenTheAudioFailsOnEveryEffect();
+    session.givenAGameListenerFailsOnEveryEvent();
 
     // When
-    session.whenTwoLinesMovesArePlayed();
+    await session.whenTwoLinesMovesArePlayed();
 
     // Then
     session.thenBothMovesWereApplied();
   });
 
-  it('should_keep_a_sort_level_playable_when_a_wired_game_listener_throws', () => {
+  it('should_keep_a_sort_level_playable_when_a_wired_game_listener_throws', async () => {
     // Given
-    session.givenTheAudioFailsOnEveryEffect();
+    session.givenAGameListenerFailsOnEveryEvent();
 
     // When
-    session.whenTwoSortPlacementsArePlayed();
+    await session.whenTwoSortPlacementsArePlayed();
 
     // Then
     session.thenBothSortPlacementsWerePlaced();
   });
 
-  it('should_keep_a_fit_level_playable_when_a_wired_game_listener_throws', () => {
+  it('should_keep_a_fit_level_playable_when_a_wired_game_listener_throws', async () => {
     // Given
-    session.givenTheAudioFailsOnEveryEffect();
+    session.givenAGameListenerFailsOnEveryEvent();
 
     // When
-    session.whenAFitPieceIsPlacedAndRemoved();
+    await session.whenAFitPieceIsPlacedAndRemoved();
 
     // Then
     session.thenTheFitPlacementAndRemovalWereApplied();

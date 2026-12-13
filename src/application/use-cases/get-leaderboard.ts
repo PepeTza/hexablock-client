@@ -1,12 +1,10 @@
 import { Either } from '../common/either';
 import type { IAuthSessionStore } from '../ports/auth-session-store';
-import { isSessionExpired } from '../ports/auth-session-store';
 import type {
   ILeaderboardApi,
   LeaderboardQuery,
   LeaderboardTable,
 } from '../ports/leaderboard-api';
-import type { IClock } from '../ports/logger';
 import type { AsyncCommandService } from './use-case';
 
 /**
@@ -29,8 +27,7 @@ export type LeaderboardResult =
 /** Ports injected into `GetLeaderboardUseCase` (DIP). */
 export interface GetLeaderboardDeps {
   readonly api: ILeaderboardApi;
-  readonly sessions: Pick<IAuthSessionStore, 'load'>;
-  readonly clock: IClock;
+  readonly sessions: Pick<IAuthSessionStore, 'loadActive'>;
 }
 
 /**
@@ -48,9 +45,8 @@ export class GetLeaderboardUseCase implements AsyncCommandService<
   async execute(
     query: LeaderboardQuery,
   ): Promise<Either<Error, LeaderboardResult>> {
-    const session = await this.deps.sessions.load();
-    if (session === null || isSessionExpired(session, this.deps.clock.now()))
-      return Either.right({ status: 'guest' });
+    const session = await this.deps.sessions.loadActive();
+    if (session === null) return Either.right({ status: 'guest' });
 
     const answer = await this.deps.api.fetch(query, session.accessToken);
     switch (answer.status) {

@@ -41,6 +41,15 @@ export type LoginResult =
 export type RegisterResult =
   LoginResult | { readonly status: 'username-taken' };
 
+/**
+ * Outcome of renewing a session token (`POST /auth/refresh`, CU-11, RNF-10).
+ * `unauthorized` means the server rejected the current token (`401`, A5);
+ * `unavailable` means offline, timeout, `5xx` or an unreadable answer.
+ */
+export type RenewSessionResult =
+  | { readonly status: 'renewed'; readonly session: AuthSession }
+  | { readonly status: 'unauthorized' | 'unavailable' };
+
 /** Port (DIP): the API's log-in endpoint (CU-11). Used by the app and the admin panel. */
 export interface IAuthService {
   login(credentials: Credentials): Promise<LoginResult>;
@@ -53,4 +62,13 @@ export interface IAuthService {
  */
 export interface IAccountRegistration {
   register(credentials: Credentials): Promise<RegisterResult>;
+}
+
+/**
+ * Port (DIP): the API's token renewal endpoint (`POST /auth/refresh`, CU-11,
+ * RNF-10). Kept apart from `IAuthService` (ISP) because only the mobile app
+ * persists and renews sessions; the admin panel keeps them in memory only.
+ */
+export interface ISessionRenewal {
+  renew(accessToken: string): Promise<RenewSessionResult>;
 }

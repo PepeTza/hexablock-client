@@ -19,7 +19,6 @@ export const SPANISH: Messages = {
     cell: (key) => `Celda ${key}`,
     piece: (number) => `Pieza ${number}`,
     chooseCell: 'Elige una celda del tablero.',
-    resultNotSaved: 'Fin de la partida. No se pudo guardar el resultado.',
     comingSoon: (variantName) => `${variantName} llegará pronto.`,
   },
   pause: {
@@ -59,6 +58,7 @@ export const SPANISH: Messages = {
     music: 'Música',
     audioSaveFailed:
       'No se pudieron guardar los ajustes de audio. Inténtalo de nuevo.',
+    hapticsSaveFailed: 'No se pudo guardar la vibración.',
   },
   account: {
     loading: 'Cargando la cuenta',
@@ -141,7 +141,6 @@ export const SPANISH: Messages = {
     levelUnavailable: 'Este nivel no está disponible. Elige otro.',
     title: 'Demo de Fit',
     instructions: 'Arrastra una pieza o tócala y luego elige una celda.',
-    resultNotLoaded: 'Figura completa. No se pudo cargar el resultado.',
     moveRejected: {
       'piece-not-pending': 'Elige una pieza de la bandeja.',
       'piece-unavailable': 'Esa pieza no está disponible para esta jugada.',

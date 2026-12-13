@@ -49,11 +49,12 @@ describe('MergeGamePresenter', () => {
     api.givenTheTiles([-2, 0, 2], [0, 0, 2]);
 
     // When
-    api.whenSlidingEastWithMotion();
+    api.whenSlidingEast();
 
     // Then: both tiles end on the merge's cell, so the screen animates each.
     api
       .thenTheTilesTravel(['0,0', '2,0', 2], ['-2,0', '2,0', 2])
+      .thenTheLastSlideScored(4)
       .thenTheScreenShows({ score: 4 });
   });
 
@@ -68,8 +69,9 @@ describe('MergeGamePresenter', () => {
     api
       .thenTheAnswersWere(true)
       .thenTheMergedCellsAre(2)
+      .thenTheLastSlideScored(12)
       .thenTheScreenShows({ score: 12 })
-      .thenTheFeedbackWas({ combo: 0, sound: 0 });
+      .thenTheFeedbackWas({ combo: 0, note: null });
   });
 
   it('should_count_the_combo_and_sound_from_the_third_fusion_when_slides_keep_merging', () => {
@@ -84,18 +86,18 @@ describe('MergeGamePresenter', () => {
     api
       .thenTheAnswersWere(true, true, true)
       .thenTheFeedbackWas(
-        { combo: 0, sound: 0 },
-        { combo: 2, sound: 0 },
-        { combo: 3, sound: 3 },
+        { combo: 0, note: null },
+        { combo: 2, note: null },
+        { combo: 3, note: 'combo-piano-3' },
       );
   });
 
   it.each([
-    { value: 32, sound: 0 },
-    { value: 64, sound: 1 },
+    { value: 32, note: null },
+    { value: 64, note: 'combo-piano-1' as const },
   ])(
-    'should_make_sound_level_$sound_when_two_$value_tiles_fuse',
-    ({ value, sound }) => {
+    'should_play_the_note_$note_when_two_$value_tiles_fuse',
+    ({ value, note }) => {
       // Given
       api.givenTheTiles([-1, 0, value], [0, 0, value]);
 
@@ -103,9 +105,93 @@ describe('MergeGamePresenter', () => {
       api.whenSlidingEast();
 
       // Then
-      api.thenTheAnswersWere(true).thenTheFeedbackWas({ combo: 0, sound });
+      api.thenTheAnswersWere(true).thenTheFeedbackWas({ combo: 0, note });
     },
   );
+
+  it('should_pop_when_a_slide_merges_tiles', () => {
+    // Given
+    api.givenTheTiles([-1, 0, 2], [0, 0, 2]);
+
+    // When
+    api.whenSlidingEast();
+
+    // Then (RF-18)
+    api.thenTheLastSlideSounded({
+      merge: 'merge-pop',
+      combo: null,
+      record: null,
+    });
+  });
+
+  it('should_play_nothing_when_a_slide_only_moves_tiles', () => {
+    // Given
+    api.givenTheTiles([-2, 0, 2], [0, 0, 4]);
+
+    // When
+    api.whenSlidingEast();
+
+    // Then
+    api.thenTheLastSlideSounded({ merge: null, combo: null, record: null });
+  });
+
+  it('should_ignore_the_next_move_when_the_previous_one_is_still_resolving', () => {
+    // Given
+    api.givenTheTiles([-2, 0, 2], [0, 0, 2]);
+
+    // When: the screen has not finished showing the first slide.
+    api
+      .whenSlidingEastBeforeTheResolutionIsShown()
+      .whenSlidingEastBeforeTheResolutionIsShown();
+
+    // Then: RN-06, the second slide did not happen.
+    api
+      .thenTheAnswersWere(true, false)
+      .thenTheScreenShows({ moveCount: 1, isResolving: true });
+  });
+
+  it('should_accept_the_next_move_when_the_resolution_is_done', () => {
+    // Given
+    api.givenTheTiles([-2, 0, 2], [0, 0, 2], [1, 0, 4]);
+
+    // When
+    api
+      .whenSlidingEastBeforeTheResolutionIsShown()
+      .whenTheResolutionIsShown()
+      .whenSlidingEastBeforeTheResolutionIsShown();
+
+    // Then
+    api
+      .thenTheAnswersWere(true, true)
+      .thenTheScreenShows({ moveCount: 2, isResolving: true });
+  });
+
+  it('should_not_report_the_end_when_the_last_move_is_still_resolving', async () => {
+    // Given
+    api.givenTheSeed(99).givenOneMoveFromDefeat();
+
+    // When
+    api.whenSlidingEastBeforeTheResolutionIsShown();
+
+    // Then: the game ends only once the resolution is shown (RN-06).
+    await api.thenNothingFinished().thenTheScreenWasNotToldTheGameEnded();
+  });
+
+  it('should_finish_and_tell_the_screen_when_the_game_ends_on_resuming_from_pause', async () => {
+    // Given
+    api.givenTheSeed(99).givenOneMoveFromDefeat();
+
+    // When: paused in mid-animation, the last move ends the game on resume.
+    api
+      .whenSlidingEastBeforeTheResolutionIsShown()
+      .whenThePlayerPauses()
+      .whenThePlayerResumes();
+
+    // Then
+    await api
+      .thenTheGameFinishedOnceAs({ gameId: 'hexa-merge', reason: 'defeat' })
+      .thenTheScreenWasToldTheResultOnce();
+  });
 
   it('should_keep_the_board_when_no_tile_can_slide', () => {
     // Given
@@ -162,31 +248,53 @@ describe('MergeGamePresenter', () => {
     api
       .thenTheAnswersWere(true, true, true, true)
       .thenTheFeedbackWas(
-        { combo: 0, sound: 0 },
-        { combo: 2, sound: 0 },
-        { combo: 0, sound: 0 },
-        { combo: 0, sound: 0 },
+        { combo: 0, note: null },
+        { combo: 2, note: null },
+        { combo: 0, note: null },
       );
   });
 
-  it('should_finish_once_with_defeat_when_the_last_slide_leaves_no_move', async () => {
+  it('should_announce_the_record_once_when_the_score_beats_the_saved_high_score', () => {
+    // Given: the slides score 4, then 8, then 16.
+    api
+      .givenTheTiles([-2, 0, 2], [-1, 0, 2], [0, 0, 4], [1, 0, 8])
+      .givenTheSavedHighScoreIs(4);
+
+    // When
+    api.whenSlidingEast(3);
+
+    // Then: 4 only ties the record; 12 beats it; 28 is not announced again.
+    api.thenTheRecordWasAnnouncedOn(false, true, false);
+  });
+
+  it('should_play_the_record_jingle_with_the_slide_that_beats_the_high_score', () => {
+    // Given: the slides score 4, then 8.
+    api
+      .givenTheTiles([-2, 0, 2], [-1, 0, 2], [0, 0, 4], [1, 0, 8])
+      .givenTheSavedHighScoreIs(4);
+
+    // When
+    api.whenSlidingEast(2);
+
+    // Then
+    api.thenTheLastSlideSounded({
+      merge: 'merge-pop',
+      combo: null,
+      record: 'new-record',
+    });
+  });
+
+  it('should_finish_once_and_tell_the_screen_when_the_last_slide_leaves_no_move', async () => {
     // Given
     api.givenTheSeed(99).givenOneMoveFromDefeat();
 
     // When
-    api
-      .whenTheGameIsAskedToFinish()
-      .whenTimePasses(3_500)
-      .whenSlidingEast()
-      .whenTheGameIsAskedToFinish()
-      .whenTheGameIsAskedToFinish();
+    api.whenTimePasses(3_500).whenSlidingEast();
 
     // Then
     await api
       .thenTheAnswersWere(true)
       .thenTheScreenShows({ isOver: true })
-      .thenTheGameWasNotOverWhenFirstAsked()
-      .thenEveryLaterAskGetsTheSameFinish()
       .thenTheGameFinishedOnceAs({
         gameId: 'hexa-merge',
         levelId: null,
@@ -196,7 +304,18 @@ describe('MergeGamePresenter', () => {
         durationMs: 3_500,
         seed: 99,
       })
-      .thenTheFinishSucceeded();
+      .thenTheScreenWasToldTheResultOnce();
+  });
+
+  it('should_play_the_defeat_with_the_result_when_the_last_slide_leaves_no_move', async () => {
+    // Given
+    api.givenTheSeed(99).givenOneMoveFromDefeat();
+
+    // When
+    api.whenSlidingEast();
+
+    // Then (D-26)
+    await api.thenTheEndSounded('defeat');
   });
 
   it('should_end_as_quit_with_the_score_so_far_when_the_player_quits_from_pause', () => {
@@ -232,20 +351,17 @@ describe('MergeGamePresenter', () => {
       .thenTheTileAt(2, 0, 4);
   });
 
-  it('should_retry_finish_and_provide_unsaved_result_when_first_finish_returns_left', async () => {
+  it('should_show_the_unsaved_result_and_save_it_on_retry_when_the_first_finish_fails', async () => {
     // Given
     api.givenTheSeed(99).givenOneMoveFromDefeat().givenTheFirstFinishFails();
 
     // When
-    api
-      .whenSlidingEast()
-      .whenTheGameIsAskedToFinish()
-      .whenAskingForUnsavedResult();
+    api.whenSlidingEast();
     await api.whenRetryingFinish();
 
-    // Then
-    api
-      .thenTheUnsavedResultMatchesTheGame({ reason: 'defeat', seed: 99 })
-      .thenTheRetrySucceededAfterAttempts(2);
+    // Then: the screen first shows the played game unsaved, then saved.
+    await api
+      .thenTheRetrySucceededAfterAttempts(2)
+      .thenTheScreenFirstGotTheUnsavedResult({ reason: 'defeat', seed: 99 });
   });
 });

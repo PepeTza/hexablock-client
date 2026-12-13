@@ -1,6 +1,9 @@
+import type { AuthSession } from '@application/ports/auth-service';
 import type { GameId, PlayerProgress } from '@domain/progress/player-progress';
 
 import { RecordingAuthServer } from '../account/recording-auth-server';
+import { AuthSessionMother } from '../auth-session/auth-session-mother';
+import type { InMemoryAuthSessionStore } from '../fakes/in-memory-auth-session-store';
 import { InMemoryProgressServer } from '../fakes/in-memory-progress-server';
 import { InMemoryScoreServer } from '../fakes/in-memory-score-server';
 import { PlayerProgressMother } from '../player-progress/player-progress-mother';
@@ -21,6 +24,8 @@ export class AppScoresAndSyncTestAPI extends AppAccountTestAPI {
   private queuedBefore: PlayerProgress | undefined;
   private scoreServer: InMemoryScoreServer | undefined;
   private progressServer: InMemoryProgressServer | undefined;
+  private renewalStore: InMemoryAuthSessionStore | undefined;
+  private expectedRenewedSession: AuthSession | undefined;
 
   /** The score server cannot be reached the first time and takes the score the second. */
   givenTheScoreServerIsUnreachableAtFirst(): this {
@@ -99,6 +104,34 @@ export class AppScoresAndSyncTestAPI extends AppAccountTestAPI {
     return this;
   }
 
+  /** The app opens with an active session and the auth server renews it. */
+  async whenTheAppOpensWithARenewableSession(): Promise<this> {
+    const renewed = AuthSessionMother.aPlayer({
+      accessToken: 'renewed-token',
+      expiresAt: this.player.expiresAt + 24 * 60 * 60 * 1000,
+    });
+    const authSessions = this.sessionsOf(this.player);
+    const saved = authSessions.waitForSave();
+    this.renewalStore = authSessions;
+    this.expectedRenewedSession = renewed;
+    this.wire({
+      authSessions,
+      auth: new RecordingAuthServer(
+        { status: 'authenticated', session: this.player },
+        { status: 'authenticated', session: this.player },
+        { status: 'renewed', session: renewed },
+      ),
+    });
+    this.theApp().services.onAppOpen();
+    await this.orFailAfterAWhile(saved, 'The renewed session was never saved');
+    return this;
+  }
+
+  thenTheSessionWasRenewed(): this {
+    expect(this.renewalStore?.stored()).toEqual(this.expectedRenewedSession);
+    return this;
+  }
+
   /** The score went to the server twice with the same session id, and the second time it was taken. */
   thenTheQueuedScoreWasTakenOnTheSecondTry(): this {
     expect(this.theScoreServer().acceptedSessionIds()).toEqual(['score-1']);
@@ -137,10 +170,8 @@ export class AppScoresAndSyncTestAPI extends AppAccountTestAPI {
   }
 
   private async playAndFinishALinesGame(): Promise<void> {
-    const game = this.startLinesGame();
+    const game = await this.startLinesGame();
     this.playLinesUntilNoPieceFits(game);
-    const finishing = game.finishIfOver();
-    if (finishing === null) throw new Error('The game is not over');
-    await finishing;
+    await this.resultOf(game);
   }
 }

@@ -17,6 +17,7 @@ export class CoalescingTestAPI {
   private callsDuringTheRun = 0;
   private useCase = new GatedCommandService();
   private answers: readonly Either<Error, number>[] = [];
+  private runsAtEachMoment: readonly number[] = [];
 
   givenARunAlreadyFinished(): this {
     this.finishedRunsBefore = 1;
@@ -39,6 +40,38 @@ export class CoalescingTestAPI {
       calls.push(coalescing.execute());
     }
     this.answers = await this.settle(calls);
+    return this;
+  }
+
+  /**
+   * One run, then one late call `turns` microtasks after the last pass was
+   * released, for every `turns` up to `moments` (#330): whatever the moment,
+   * the late call must still cause a pass of its own.
+   */
+  async whenALateCallArrivesAtEachMomentAfterTheLastPass(
+    moments: number,
+  ): Promise<this> {
+    const runs: number[] = [];
+    for (let turns = 0; turns <= moments; turns++) {
+      this.useCase = new GatedCommandService();
+      const coalescing = new AsyncCoalescingCommandServiceDecorator(
+        this.useCase,
+      );
+      const first = coalescing.execute();
+      await this.useCase.releaseTheWaitingRunAtOnce();
+      for (let turn = 0; turn < turns; turn++) await Promise.resolve();
+      const late = coalescing.execute();
+      await this.settle([first, late]);
+      runs.push(this.useCase.runCount());
+    }
+    this.runsAtEachMoment = runs;
+    return this;
+  }
+
+  thenTheUseCaseRanTimesAtEveryMoment(times: number): this {
+    expect(this.runsAtEachMoment).toEqual(
+      this.runsAtEachMoment.map(() => times),
+    );
     return this;
   }
 

@@ -8,6 +8,7 @@ import { MERGE_DEMO_SCRIPT } from '@adapters/presentation/hexa-merge/merge-demo-
 import { FIT_DEMO_SCRIPT } from '@adapters/presentation/hexa-fit/fit-demo-script';
 import { SORT_DEMO_SCRIPT } from '@adapters/presentation/hexa-sort/sort-demo-script';
 import { HttpAuthService } from '@adapters/http/http-auth-service';
+import { HttpClient } from '@adapters/http/http-client';
 import { HttpLeaderboardApi } from '@adapters/http/http-leaderboard-api';
 import { HttpLevelCatalogApi } from '@adapters/http/http-level-catalog-api';
 import { HttpProgressApi } from '@adapters/http/http-progress-api';
@@ -26,6 +27,7 @@ import { SqliteProgressRepository } from '@adapters/persistence/sqlite-progress-
 import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import {
   SqliteAudioSettingsStore,
+  SqliteHapticsSettingStore,
   SqliteSettingsStore,
 } from '@adapters/persistence/sqlite-settings-store';
 import {
@@ -40,6 +42,7 @@ import { LeaderboardPresenter } from '@adapters/presentation/leaderboard/leaderb
 import type { BoardProjectionFactory } from '@adapters/presentation/board/board-projection';
 import { HexBoardProjection } from '@adapters/presentation/board/hex-board-projection';
 import type { IAudioSettingsStore } from '@application/ports/audio-settings-store';
+import type { IHapticsSettingStore } from '@application/ports/haptics-setting-store';
 import type { ILanguageSettingStore } from '@application/ports/language-setting-store';
 import type { ILevelCatalogApi } from '@application/ports/level-catalog-api';
 import type { IPendingProgressSyncStore } from '@application/ports/pending-progress-sync-store';
@@ -106,10 +109,14 @@ import { LoadAudioSettingsUseCase } from '@application/use-cases/load-audio-sett
 import { UpdateAudioSettingsUseCase } from '@application/use-cases/update-audio-settings';
 import type { GameState } from '@domain/engine/game/game-state';
 import type { ILevelValidator } from '@domain/content/level-validator';
-import type { ListenerErrorHandler } from '@domain/engine/events/domain-event';
+import type {
+  DomainEvent,
+  ListenerErrorHandler,
+} from '@domain/engine/events/domain-event';
 import {
   type IGameSession,
   type IVariantFactory,
+  type RegisteredVariantFactory,
   VariantFactoryRegistry,
 } from '@domain/engine/game/variant-factory';
 import type { GameId } from '@domain/progress/player-progress';
@@ -117,36 +124,54 @@ import { LoadLanguageUseCase } from '@application/use-cases/load-language';
 import type { IAudioPlayer } from '@application/ports/audio-player';
 import { LoadFixedSeedUseCase } from '@application/use-cases/load-fixed-seed';
 import { LoadBoardRadiusUseCase } from '@application/use-cases/load-board-radius';
-import { LoadLevelUseCase } from '@application/use-cases/load-level';
+import {
+  StartGameUseCase,
+  type StartGameInput,
+  type StartGameOutput,
+} from '@application/use-cases/start-game';
+import { ClockSeedGenerator } from '@adapters/seed/clock-seed-generator';
+import { Either } from '@application/common/either';
 import type { IAppActivity } from '@application/ports/app-activity';
 import {
   type IPausableGame,
   PauseOnBackgroundUseCase,
   type StopWatching,
 } from '@application/use-cases/pause-on-background';
-import type { VariantSeedUsage } from '@domain/content/seed-config';
 import type { LevelDefinition } from '@domain/content/level-definition';
 import type { IDeviceLanguage } from '@application/ports/device-language';
 import {
   type AudioSettings,
   DEFAULT_AUDIO_SETTINGS,
+  DEFAULT_PLACEMENT_HAPTICS_ENABLED,
+  isVolume,
 } from '@domain/settings/audio-settings';
 import { isSupportedLanguage } from '@domain/settings/language';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
 import { createLinesGame } from '@domain/variants/hexa-lines/lines-game';
-import { LinesVariantFactory } from '@domain/variants/hexa-lines/lines-variant-factory';
-import { FitVariantFactory } from '@domain/variants/hexa-fit/fit-variant-factory';
+import {
+  LinesVariantFactory,
+  type LinesSession,
+} from '@domain/variants/hexa-lines/lines-variant-factory';
+import {
+  FitVariantFactory,
+  type FitSession,
+} from '@domain/variants/hexa-fit/fit-variant-factory';
 import { createHexFitLevelValidator } from '@domain/variants/hexa-fit/hex-fit-level-validator';
 import { createHexSortGame } from '@domain/variants/hexa-sort/hex-sort-game';
 import { createHexSortLevelValidator } from '@domain/variants/hexa-sort/hex-sort-level-validator';
 import { startMergeGame } from '@domain/variants/hexa-merge/merge-game';
-import { MergeVariantFactory } from '@domain/variants/hexa-merge/merge-variant-factory';
+import {
+  MergeVariantFactory,
+  type MergeSession,
+  type MergeStartOptions,
+} from '@domain/variants/hexa-merge/merge-variant-factory';
 import { GameResultPresenter } from '@adapters/presentation/game-result/game-result-presenter';
 import { MainMenuPresenter } from '@adapters/presentation/main-menu/main-menu-presenter';
 import { MENU_VARIANTS } from '@adapters/presentation/main-menu/menu-variants';
 import type {
   IAccountRegistration,
   IAuthService,
+  ISessionRenewal,
 } from '@application/ports/auth-service';
 import type { IAccountLocalData } from '@application/ports/account-local-data';
 import type { IAuthSessionStore } from '@application/ports/auth-session-store';
@@ -176,10 +201,16 @@ import {
 } from '@application/use-cases/logout';
 import { PullProgressUseCase } from '@application/use-cases/pull-progress';
 import {
+  LoadPlacementHapticsUseCase,
+  type UpdatePlacementHapticsCommand,
+  UpdatePlacementHapticsUseCase,
+} from '@application/use-cases/placement-haptics';
+import {
   RefreshContentUseCase,
   type RefreshContentReport,
 } from '@application/use-cases/refresh-content';
 import { RegisterUserUseCase } from '@application/use-cases/register-user';
+import { RenewSessionUseCase } from '@application/use-cases/renew-session';
 import {
   SubmitPendingScoresUseCase,
   type SubmitPendingScoresReport,
@@ -194,17 +225,20 @@ import type {
 } from '@application/use-cases/use-case';
 
 import { createFitDemo } from './fit-demo';
-import { FIT_FACTORY, FIT_LEVELS } from './fit-levels';
+import { FIT_LEVELS } from './fit-levels';
 import { SORT_DEMO_SPEC } from './sort-demo';
 import { SORT_FACTORY, SORT_LEVELS } from './sort-levels';
+import type { SortSession } from '@domain/variants/hexa-sort/sort-variant-factory';
 import { ExpoAudioPlayer } from './audio/expo-audio-player';
 import { ExpoCryptoIdGenerator } from './ids/expo-crypto-id-generator';
 import { ReactNativeAppActivity } from './lifecycle/react-native-app-activity';
 import { ExpoDeviceLanguage } from './localization/expo-device-language';
 import { createSessionStorage } from './storage/session-storage';
 import { ExpoSqliteDatabase } from './storage/expo-sqlite-database';
+import { platformKeyValueStorage } from './storage/platform-key-value-storage';
 import { SecureStoreAuthSessionStore } from './storage/secure-store-auth-session-store';
 import { TimeoutDelay } from './timers/timeout-delay';
+import { syncPlacementHaptics } from './ui/components/placement-haptics';
 import {
   type GameScreen,
   GameScreenRegistry,
@@ -241,6 +275,11 @@ export interface AppServices {
    * to both enabled) and applies them to `IAudioPlayer` (HU05, CU-09 A1).
    */
   readonly loadAudioSettings: () => Promise<void>;
+  /**
+   * Called once before the first screen: loads placement vibration preference
+   * (with one-time legacy migration) and syncs it (CU-09).
+   */
+  readonly loadPlacementHaptics: () => Promise<void>;
   readonly sessionOnlyProgress?: () => boolean;
   readonly loadLevels?: AsyncCommandService<LoadLevelsInput, LevelSelection>;
   /** The game screen of each registered variant, by `gameId` (#241). */
@@ -276,7 +315,7 @@ export interface AppServiceDependencies {
   readonly boardConfigApi?: IBoardConfigApi;
   /** Validators of downloaded levels by variant (D-16, CU-15 A2). */
   readonly levelValidators?: ReadonlyMap<GameId, ILevelValidator>;
-  readonly auth?: IAuthService & IAccountRegistration;
+  readonly auth?: IAuthService & IAccountRegistration & ISessionRenewal;
   readonly authSessions?: IAuthSessionStore & ISessionProvider;
   readonly scoreApi?: IScoreApi;
   readonly ids?: IIdGenerator;
@@ -305,9 +344,10 @@ export interface GameCommandServices {
     TMove,
     TState extends GameState,
     TReason extends string,
+    TEvent extends DomainEvent,
   >(): CommandService<
-    ApplyMoveInput<TMove, TState, TReason>,
-    ApplyMoveOutput<TState, TReason>
+    ApplyMoveInput<TMove, TState, TReason, TEvent>,
+    ApplyMoveOutput<TState, TReason, TEvent>
   >;
   undoMove<TState extends GameState>(): CommandService<
     UndoMoveInput<TState>,
@@ -383,28 +423,23 @@ export interface VariantWiring {
   readonly commands: GameCommandServices;
   readonly createBoardProjection: BoardProjectionFactory<HexCoord>;
   /**
-   * The seed the admin fixed for the variant, or for the level when its
-   * seeds are per level (RN-05, D-15); `undefined` for a random seed.
-   */
-  readonly loadFixedSeed: (
-    variant: VariantSeedUsage,
-    levelId?: string,
-  ) => Promise<number | undefined>;
-  /**
-   * The whole level about to start, spec included, bundled or downloaded
-   * (CU-01, RN-38); `undefined` when the variant has no level with that id.
-   */
-  readonly loadLevel: (
-    gameId: GameId,
-    levelId: string,
-  ) => Promise<LevelDefinition | undefined>;
-  /**
    * The board radius the content refresh cached for the game (#348);
    * `undefined`, the default board, when none is cached or it cannot be read.
    */
   readonly loadBoardRadius: (gameId: GameId) => Promise<number | undefined>;
-  /** Audio playback adapter for move effects (RF-18). */
-  readonly audioPlayer: IAudioPlayer;
+  /**
+   * The saved high score of a game, or `undefined` when it cannot be read;
+   * the presenter announces a new record against it during the game.
+   */
+  readonly loadHighScore: (gameId: GameId) => Promise<number | undefined>;
+  /**
+   * Builds the wrapped CU-01 service of one variant, over the factory the
+   * variant registers: it checks the level and its lock, draws the seed
+   * (RN-05, RN-19, RN-25) and starts the engine, logged as `StartGame`.
+   */
+  readonly startGame: <TSession extends IGameSession, TOptions = undefined>(
+    factory: IVariantFactory<TSession, TOptions>,
+  ) => StartGameService<TSession, TOptions>;
   /** Reports listener errors to the app logger so a faulty listener never freezes a game. */
   readonly onListenerError: ListenerErrorHandler;
   readonly texts: ITextSource;
@@ -416,7 +451,7 @@ export interface VariantWiring {
  * without the other.
  */
 export interface VariantRegistration {
-  readonly factory: IVariantFactory;
+  readonly factory: RegisteredVariantFactory;
   readonly screen: GameScreen;
   /** The levels bundled with the app (RN-38); none when omitted. */
   readonly bundledLevels?: readonly LevelDefinition[];
@@ -434,9 +469,10 @@ export interface VariantRegistration {
 }
 
 /** Used when no API URL is configured: every account action is `unavailable`. */
-const OFFLINE_AUTH: IAuthService & IAccountRegistration = {
+const OFFLINE_AUTH: IAuthService & IAccountRegistration & ISessionRenewal = {
   login: () => Promise.resolve({ status: 'unavailable' }),
   register: () => Promise.resolve({ status: 'unavailable' }),
+  renew: () => Promise.resolve({ status: 'unavailable' }),
 };
 
 /** Used when no API URL is configured: scores stay queued. */
@@ -470,6 +506,9 @@ const OFFLINE_LEADERBOARD: ILeaderboardApi = {
   fetch: () => Promise.resolve({ status: 'unavailable' }),
 };
 
+/** Shared deadline for every API request (`api-contracts.md`). */
+const API_TIMEOUT_MS = 10_000;
+
 /** Short cache interval for the leaderboard aspect (CU-14, 1 minute). */
 const LEADERBOARD_CACHE_TTL_MS = 60_000;
 
@@ -493,10 +532,9 @@ export function appVariants({
   finishGame,
   commands,
   createBoardProjection,
-  loadFixedSeed,
   loadBoardRadius,
-  loadLevel,
-  audioPlayer,
+  loadHighScore,
+  startGame,
   onListenerError,
   texts,
 }: VariantWiring): readonly VariantRegistration[] {
@@ -508,7 +546,7 @@ export function appVariants({
   // Demos play with the move command but never log it: a looping demo
   // would flood the log.
   const linesDemoMove: LinesGameCommands<HexCoord>['apply'] = demoMove();
-  const mergeDemoMove: MergeGameCommands['apply'] = demoMove();
+  const mergeDemoMove: MergeGameCommands<HexCoord>['apply'] = demoMove();
   const fitDemoMove: FitGameCommands<HexCoord>['apply'] = demoMove();
   const sortDemoMove: SortGameCommands<HexCoord>['apply'] = demoMove();
   return [
@@ -518,10 +556,9 @@ export function appVariants({
         start: startLinesWith(
           finishGame,
           commands,
-          audioPlayer,
-          onListenerError,
+          startGame(linesFactory),
+          () => loadHighScore(linesFactory.gameId),
         ),
-        loadSeed: () => loadFixedSeed(linesFactory),
         createProjection: createBoardProjection,
       }),
       demo: () =>
@@ -537,8 +574,12 @@ export function appVariants({
     {
       factory: mergeFactory,
       screen: mergeGameScreen({
-        start: startMergeWith(finishGame, commands, onListenerError),
-        loadSeed: () => loadFixedSeed(mergeFactory),
+        start: startMergeWith(
+          finishGame,
+          commands,
+          startGame(mergeFactory),
+          () => loadHighScore(mergeFactory.gameId),
+        ),
         loadBoardRadius: () => loadBoardRadius(mergeFactory.gameId),
         createProjection: createBoardProjection,
       }),
@@ -557,15 +598,7 @@ export function appVariants({
       bundledLevels: FIT_LEVELS,
       levelValidator: createHexFitLevelValidator(),
       screen: fitGameScreen({
-        start: startFitWith(
-          finishGame,
-          commands,
-          audioPlayer,
-          fitFactory,
-          texts,
-          onListenerError,
-        ),
-        loadLevel: (levelId) => loadLevel(fitFactory.gameId, levelId),
+        start: startFitWith(finishGame, commands, startGame(fitFactory), texts),
         createProjection: createBoardProjection,
       }),
       demo: () =>
@@ -586,12 +619,9 @@ export function appVariants({
         start: startSortWith(
           finishGame,
           commands,
-          audioPlayer,
+          startGame(SORT_FACTORY),
           texts,
-          onListenerError,
         ),
-        loadLevel: (levelId) => loadLevel(SORT_FACTORY.gameId, levelId),
-        loadSeed: (levelId) => loadFixedSeed(SORT_FACTORY, levelId),
         createProjection: createBoardProjection,
       }),
       demo: () =>
@@ -615,116 +645,138 @@ export function appVariants({
  */
 const GAME_CLOCK: IClock = { now: () => performance.now() };
 
+/** The wrapped CU-01 service of one variant: its session and start options keep their types. */
+export type StartGameService<
+  TSession extends IGameSession,
+  TOptions = undefined,
+> = AsyncCommandService<StartGameInput<TOptions>, StartGameOutput<TSession>>;
+
 /**
- * How the app starts a Hexa Lines game: with the seed, or a random one, and
- * its end wired to `finishGame` (CU-01, CU-07).
+ * How the app starts a Hexa Lines game through CU-01: with the seed the
+ * admin fixed or a random one, and its end wired to `finishGame` (CU-07).
  */
 export function startLinesWith(
   finishGame: VariantWiring['finishGame'],
   commands: GameCommandServices,
-  audioPlayer: IAudioPlayer,
-  onListenerError?: ListenerErrorHandler,
-): (seed?: number) => LinesGamePresenter<HexCoord> {
+  startGame: StartGameService<LinesSession>,
+  loadHighScore: () => Promise<number | undefined> = () =>
+    Promise.resolve(undefined),
+): () => Promise<Either<Error, LinesGamePresenter<HexCoord>>> {
   const linesCommands: LinesGameCommands<HexCoord> = {
     apply: commands.applyMove(),
     pause: commands.pauseGame(),
   };
-  return (seed = Date.now() >>> 0) =>
-    new LinesGamePresenter(
-      withMoveAudio(createLinesGame(seed, { onListenerError }), audioPlayer),
-      finishGame,
-      linesCommands,
-      GAME_CLOCK,
+  return async () => {
+    const started = await startGame.execute({});
+    const highScore = started.isRight() ? await loadHighScore() : undefined;
+    return started.map(
+      ({ engine }) =>
+        new LinesGamePresenter(
+          engine,
+          finishGame,
+          linesCommands,
+          GAME_CLOCK,
+          highScore ?? null,
+        ),
     );
+  };
 }
 
 /**
- * How the app starts a Hexa Merge game: with the seed, or a random one, and
- * its end wired to `finishGame` (CU-01, CU-07).
+ * How the app starts a Hexa Merge game through CU-01: with the seed the
+ * admin fixed or a random one, on the board radius it is given, and its end
+ * wired to `finishGame` (CU-07).
  */
 export function startMergeWith(
   finishGame: VariantWiring['finishGame'],
   commands: GameCommandServices,
-  onListenerError?: ListenerErrorHandler,
-): (seed?: number, boardRadius?: number) => MergeGamePresenter<HexCoord> {
-  const mergeCommands: MergeGameCommands = {
+  startGame: StartGameService<MergeSession, MergeStartOptions>,
+  loadHighScore: () => Promise<number | undefined> = () =>
+    Promise.resolve(undefined),
+): (
+  options: MergeStartOptions,
+) => Promise<Either<Error, MergeGamePresenter<HexCoord>>> {
+  const mergeCommands: MergeGameCommands<HexCoord> = {
     apply: commands.applyMove(),
     pause: commands.pauseGame(),
     undo: commands.undoMove(),
   };
-  return (seed = Date.now() >>> 0, boardRadius) =>
-    new MergeGamePresenter(
-      startMergeGame(seed, { onListenerError, boardRadius }),
-      finishGame,
-      mergeCommands,
-      GAME_CLOCK,
+  return async (options) => {
+    const started = await startGame.execute({ options });
+    const highScore = started.isRight() ? await loadHighScore() : undefined;
+    return started.map(
+      ({ engine }) =>
+        new MergeGamePresenter(
+          engine,
+          finishGame,
+          mergeCommands,
+          GAME_CLOCK,
+          highScore ?? null,
+        ),
     );
+  };
 }
 
 /**
- * How the app starts a Hexa Fit level: the figure and pieces of its spec, with
- * its end wired to `finishGame` (CU-01, CU-07).
+ * How the app starts a Hexa Fit level through CU-01: the level must exist and
+ * be unlocked (RN-19, RN-25), and its end is wired to `finishGame` (CU-07).
  */
 export function startFitWith(
   finishGame: VariantWiring['finishGame'],
   commands: GameCommandServices,
-  audioPlayer: IAudioPlayer,
-  factory: FitVariantFactory = FIT_FACTORY,
+  startGame: StartGameService<FitSession>,
   texts?: ITextSource,
-  onListenerError?: ListenerErrorHandler,
-): (level: LevelDefinition) => FitGamePresenter<HexCoord> {
+): (levelId: string) => Promise<Either<Error, FitGamePresenter<HexCoord>>> {
   const fitCommands: FitGameCommands<HexCoord> = {
     apply: commands.applyMove(),
     undo: commands.undoMove(),
     redo: commands.redoMove(),
     pause: commands.pauseGame(),
   };
-  return (level) => {
-    const spec = factory.readLevel(level);
-    return new FitGamePresenter(
-      withMoveAudio(
-        factory.createEngineFor(spec, { onListenerError }),
-        audioPlayer,
-        true,
-      ),
-      level.id,
-      finishGame,
-      fitCommands,
-      GAME_CLOCK,
-      texts,
+  return async (levelId) => {
+    const started = await startGame.execute({ levelId });
+    return started.map(
+      ({ engine }) =>
+        new FitGamePresenter(
+          engine,
+          levelId,
+          finishGame,
+          fitCommands,
+          GAME_CLOCK,
+          texts,
+        ),
     );
   };
 }
 
 /**
- * How the app starts a Hexa Sort level: the board and goals of its spec, with
- * the seed the admin fixed for it or a random one, and its end wired to
- * `finishGame` (CU-01, CU-07).
+ * How the app starts a Hexa Sort level through CU-01: the level must exist
+ * and be unlocked (RN-19, RN-25), with the seed the admin fixed for it or a
+ * random one, and its end wired to `finishGame` (CU-07).
  */
 export function startSortWith(
   finishGame: VariantWiring['finishGame'],
   commands: GameCommandServices,
-  audioPlayer: IAudioPlayer,
+  startGame: StartGameService<SortSession>,
   texts?: ITextSource,
-  onListenerError?: ListenerErrorHandler,
-): (level: LevelDefinition, seed?: number) => SortGamePresenter<HexCoord> {
+): (levelId: string) => Promise<Either<Error, SortGamePresenter<HexCoord>>> {
   const sortCommands: SortGameCommands<HexCoord> = {
     apply: commands.applyMove(),
     pause: commands.pauseGame(),
   };
-  return (level, seed = Date.now() >>> 0) => {
-    const spec = SORT_FACTORY.readLevel(level);
-    return new SortGamePresenter(
-      withMoveAudio(
-        SORT_FACTORY.createEngineFor(seed, spec, { onListenerError }),
-        audioPlayer,
-      ),
-      level.id,
-      spec.goalTarget,
-      finishGame,
-      sortCommands,
-      GAME_CLOCK,
-      texts,
+  return async (levelId) => {
+    const started = await startGame.execute({ levelId });
+    return started.map(
+      ({ engine, level }) =>
+        new SortGamePresenter(
+          engine,
+          levelId,
+          SORT_FACTORY.readLevel(level).goalTarget,
+          finishGame,
+          sortCommands,
+          GAME_CLOCK,
+          texts,
+        ),
     );
   };
 }
@@ -737,12 +789,13 @@ function demoMove<
   TMove,
   TState extends GameState,
   TReason extends string,
+  TEvent extends DomainEvent,
 >(): CommandService<
-  ApplyMoveInput<TMove, TState, TReason>,
-  ApplyMoveOutput<TState, TReason>
+  ApplyMoveInput<TMove, TState, TReason, TEvent>,
+  ApplyMoveOutput<TState, TReason, TEvent>
 > {
   return new ExceptionHandlingCommandServiceDecorator(
-    new ApplyMoveUseCase<TMove, TState, TReason>(),
+    new ApplyMoveUseCase<TMove, TState, TReason, TEvent>(),
   );
 }
 
@@ -779,6 +832,7 @@ export function createAppServices(
       pendingProgressSyncs: new SqlitePendingProgressSyncStore(schema),
       languageSettings: new SqliteSettingsStore(schema),
       audioSettings: new SqliteAudioSettingsStore(schema),
+      hapticsSettings: new SqliteHapticsSettingStore(schema),
     },
     web: process.env.EXPO_OS === 'web',
   });
@@ -830,19 +884,25 @@ export function createAppServices(
   const pendingScores = storage.pendingScores;
   const pendingProgressSyncs = storage.pendingProgressSyncs;
   const audioPlayer = deps.audioPlayer ?? new ExpoAudioPlayer();
-  const { settings, loadLanguage, loadAudioSettings } = createSettings({
-    languageStore: storage.languageSettings,
-    audioStore: storage.audioSettings,
-    device: deps.deviceLanguage ?? new ExpoDeviceLanguage(),
-    audio: audioPlayer,
-    texts,
-    events,
-    logger,
-    clock,
-  });
+  const { settings, loadLanguage, loadAudioSettings, loadPlacementHaptics } =
+    createSettings({
+      languageStore: storage.languageSettings,
+      audioStore: storage.audioSettings,
+      hapticsStore: storage.hapticsSettings,
+      device: deps.deviceLanguage ?? new ExpoDeviceLanguage(),
+      audio: audioPlayer,
+      texts,
+      events,
+      logger,
+      clock,
+    });
+  const httpClient = configuredHttpClient();
   const { scoreQueue, submitPendingScores } = createScoreQueue(
     pendingScores,
-    deps.scoreApi ?? configuredScoreApi(),
+    deps.scoreApi ??
+      (httpClient === undefined
+        ? OFFLINE_SCORES
+        : new HttpScoreApi(httpClient)),
     deps.ids ?? new ExpoCryptoIdGenerator(),
     authSessions,
     logger,
@@ -853,7 +913,10 @@ export function createAppServices(
     createProgressSync(
       pendingProgressSyncs,
       progress,
-      deps.progressApi ?? configuredProgressApi(),
+      deps.progressApi ??
+        (httpClient === undefined
+          ? OFFLINE_PROGRESS
+          : new HttpProgressApi(httpClient)),
       deps.delay ?? new TimeoutDelay(),
       authSessions,
       progressUpdates,
@@ -876,8 +939,21 @@ export function createAppServices(
     clock,
     { output: (result) => ({ ...result }) },
   );
+  const auth =
+    deps.auth ??
+    (httpClient === undefined ? OFFLINE_AUTH : new HttpAuthService(httpClient));
+  // CU-11 automatic renewal (RNF-10): keeps only the status in logs (decision 22).
+  const renewSession = new AsyncLoggingCommandServiceDecorator(
+    'RenewSession',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new RenewSessionUseCase({ auth, sessions: authSessions }),
+    ),
+    logger,
+    clock,
+    { output: ({ status }) => ({ status }) },
+  );
   const account = createAccountPresenter(
-    deps.auth ?? configuredAuthService(),
+    auth,
     authSessions,
     logout,
     events,
@@ -886,7 +962,10 @@ export function createAppServices(
     texts,
   );
   const { leaderboard, clearLeaderboardCache } = createLeaderboardPresenter(
-    deps.leaderboardApi ?? configuredLeaderboardApi(),
+    deps.leaderboardApi ??
+      (httpClient === undefined
+        ? OFFLINE_LEADERBOARD
+        : new HttpLeaderboardApi(httpClient)),
     authSessions,
     loadLevels,
     logger,
@@ -940,40 +1019,39 @@ export function createAppServices(
       output: (radius) => ({ cached: radius !== undefined }),
     },
   );
-  // A failing level lookup is reported as no level: the screen says so.
-  const loadLevel = new AsyncLoggingCommandServiceDecorator(
-    'LoadLevel',
-    new AsyncExceptionHandlingCommandServiceDecorator(
-      new LoadLevelUseCase(levels),
-    ),
-    logger,
-    clock,
-    {
-      input: ({ gameId, levelId }) => ({ gameId, levelId }),
-      output: (level) => ({ found: level !== undefined }),
-    },
-  );
+  const onListenerError = logListenerError(logger);
   // Each variant registers its factory and its screen together (#241).
+  const loadHighScore = async (gameId: GameId) =>
+    (await loadSummary.execute({ gameIds: [gameId] })).fold(
+      () => undefined,
+      ([summary]) => summary?.highScore,
+    );
   const registrations = (deps.variants ?? appVariants)({
     finishGame,
     commands,
     texts,
     createBoardProjection: (origin, size) =>
       new HexBoardProjection(origin, size),
-    loadFixedSeed: async (variant, levelId) => {
-      const outcome = await loadFixedSeed.execute({ variant, levelId });
-      return outcome.fold(
-        () => undefined,
-        (seed) => seed,
-      );
-    },
-    loadLevel: async (gameId, levelId) => {
-      const outcome = await loadLevel.execute({ gameId, levelId });
-      return outcome.fold(
-        () => undefined,
-        (level) => level,
-      );
-    },
+    startGame: (factory) =>
+      new AsyncLoggingCommandServiceDecorator(
+        'StartGame',
+        new AsyncExceptionHandlingCommandServiceDecorator(
+          new StartGameUseCase({
+            factory,
+            levels,
+            progress,
+            fixedSeed: loadFixedSeed,
+            seedGenerator: new ClockSeedGenerator(clock),
+            onListenerError,
+          }),
+        ),
+        logger,
+        clock,
+        {
+          input: ({ levelId }) => ({ levelId }),
+          output: ({ gameId, levelId, seed }) => ({ gameId, levelId, seed }),
+        },
+      ),
     loadBoardRadius: async (gameId) => {
       const outcome = await loadBoardRadius.execute(gameId);
       return outcome.fold(
@@ -981,8 +1059,8 @@ export function createAppServices(
         (radius) => radius,
       );
     },
-    audioPlayer,
-    onListenerError: logListenerError(logger),
+    loadHighScore,
+    onListenerError,
   });
   // Each variant brings its own data: bundled levels and level validator.
   const gameScreens = new GameScreenRegistry();
@@ -1012,12 +1090,24 @@ export function createAppServices(
   const variants = registrations.map(({ factory }) => factory);
   const refreshContent = createContentRefresh({
     variants,
-    levelApi: deps.levelApi ?? configuredLevelApi(),
+    levelApi:
+      deps.levelApi ??
+      (httpClient === undefined
+        ? OFFLINE_LEVELS
+        : new HttpLevelCatalogApi(httpClient)),
     levels: storage.levels,
     validators: deps.levelValidators ?? levelValidators,
-    seedApi: deps.seedConfigApi ?? configuredSeedConfigApi(),
+    seedApi:
+      deps.seedConfigApi ??
+      (httpClient === undefined
+        ? OFFLINE_SEED_CONFIG
+        : new HttpSeedConfigReader(httpClient)),
     seedConfigs: storage.seedConfigs,
-    boardApi: deps.boardConfigApi ?? configuredBoardConfigApi(),
+    boardApi:
+      deps.boardConfigApi ??
+      (httpClient === undefined
+        ? OFFLINE_BOARD_CONFIG
+        : new HttpBoardConfigReader(httpClient)),
     boardConfigs: storage.boardConfigs,
     events,
     logger,
@@ -1026,11 +1116,7 @@ export function createAppServices(
   return {
     mainMenu,
     gameResult,
-    loadHighScore: async (gameId) =>
-      (await loadSummary.execute({ gameIds: [gameId] })).fold(
-        () => undefined,
-        ([summary]) => summary?.highScore,
-      ),
+    loadHighScore,
     audioPlayer,
     account,
     leaderboard,
@@ -1038,6 +1124,7 @@ export function createAppServices(
     texts,
     loadLanguage,
     loadAudioSettings,
+    loadPlacementHaptics,
     loadLevels,
     sessionOnlyProgress: storage.sessionOnly,
     gameScreens,
@@ -1048,7 +1135,9 @@ export function createAppServices(
         (stop) => stop,
       ),
     onAppOpen: () => {
-      void syncProgress.execute(undefined);
+      void renewSession.execute(undefined).finally(() => {
+        void syncProgress.execute(undefined);
+      });
       void refreshContent.execute(undefined);
     },
     onContentRefreshed: (listener) =>
@@ -1119,7 +1208,6 @@ function createAccountPresenter(
     register,
     logout,
     sessions,
-    clock,
     texts,
   });
 }
@@ -1146,7 +1234,7 @@ function createScoreQueue(
   const submit = new AsyncLoggingCommandServiceDecorator(
     'SubmitPendingScores',
     new AsyncExceptionHandlingCommandServiceDecorator(
-      new SubmitPendingScoresUseCase({ pending, api, sessions, clock, logger }),
+      new SubmitPendingScoresUseCase({ pending, api, sessions, logger }),
     ),
     logger,
     clock,
@@ -1155,7 +1243,6 @@ function createScoreQueue(
   return {
     scoreQueue: new ScoreSubmissionQueue({
       pending,
-      sessions,
       ids,
       clock,
       submit,
@@ -1194,7 +1281,6 @@ function createProgressSync(
     progress,
     api,
     sessions,
-    clock,
     logger,
     progressUpdates,
   });
@@ -1228,7 +1314,6 @@ function createProgressSync(
         pending,
         api,
         sessions,
-        clock,
         gameIds: MENU_VARIANTS.map((variant) => variant.gameId),
         sync: syncProgress,
         progressUpdates,
@@ -1241,7 +1326,6 @@ function createProgressSync(
   return {
     progressSyncQueue: new ProgressSyncQueue({
       pending,
-      sessions,
       sync: syncProgress,
     }),
     syncProgress,
@@ -1267,7 +1351,7 @@ function createLeaderboardPresenter(
   readonly clearLeaderboardCache: () => void;
 } {
   const cache = new AsyncCachingCommandServiceDecorator(
-    new GetLeaderboardUseCase({ api, sessions, clock }),
+    new GetLeaderboardUseCase({ api, sessions }),
     clock,
     {
       ttlMs: LEADERBOARD_CACHE_TTL_MS,
@@ -1321,28 +1405,12 @@ function createContentRefresh({
   );
 }
 
-function configuredLevelApi(): ILevelCatalogApi {
-  const url = apiUrl();
-  return url === undefined ? OFFLINE_LEVELS : new HttpLevelCatalogApi(url);
-}
-
-function configuredSeedConfigApi(): ISeedConfigApi {
-  const url = apiUrl();
-  return url === undefined
-    ? OFFLINE_SEED_CONFIG
-    : new HttpSeedConfigReader(url);
-}
-
-function configuredBoardConfigApi(): IBoardConfigApi {
-  const url = apiUrl();
-  return url === undefined
-    ? OFFLINE_BOARD_CONFIG
-    : new HttpBoardConfigReader(url);
-}
+const LEGACY_PLACEMENT_HAPTICS_KEY = 'hexahub.placement-haptics';
 
 interface SettingsWiringDeps {
   readonly languageStore: ILanguageSettingStore;
   readonly audioStore: IAudioSettingsStore;
+  readonly hapticsStore: IHapticsSettingStore;
   readonly device: IDeviceLanguage;
   readonly audio: IAudioPlayer;
   readonly texts: LanguageTexts;
@@ -1358,34 +1426,12 @@ function isAudioSettings(value: unknown): value is AudioSettings {
     'soundEffectsEnabled' in value &&
     typeof value.soundEffectsEnabled === 'boolean' &&
     'musicEnabled' in value &&
-    typeof value.musicEnabled === 'boolean'
+    typeof value.musicEnabled === 'boolean' &&
+    'effectsVolume' in value &&
+    isVolume(value.effectsVolume) &&
+    'musicVolume' in value &&
+    isVolume(value.musicVolume)
   );
-}
-
-function withMoveAudio<TSession extends Pick<IGameSession, 'subscribe'>>(
-  session: TSession,
-  audio: IAudioPlayer,
-  fitPlacementSound = false,
-): TSession {
-  session.subscribe((event) => {
-    if (event.type !== 'MoveApplied') return;
-    const move = 'move' in event ? event.move : undefined;
-    if (
-      typeof move === 'object' &&
-      move !== null &&
-      'kind' in move &&
-      move.kind === 'rotate'
-    )
-      return;
-    const placedFitPiece =
-      fitPlacementSound &&
-      typeof move === 'object' &&
-      move !== null &&
-      'kind' in move &&
-      (move.kind === 'place' || move.kind === 'relocate');
-    audio.playEffect(placedFitPiece ? 'fit-place' : 'move');
-  });
-  return session;
 }
 
 /**
@@ -1396,6 +1442,7 @@ function withMoveAudio<TSession extends Pick<IGameSession, 'subscribe'>>(
 function createSettings({
   languageStore,
   audioStore,
+  hapticsStore,
   device,
   audio,
   texts,
@@ -1406,6 +1453,7 @@ function createSettings({
   readonly settings: SettingsPresenter;
   readonly loadLanguage: () => Promise<void>;
   readonly loadAudioSettings: () => Promise<void>;
+  readonly loadPlacementHaptics: () => Promise<void>;
 } {
   const loadLanguageUseCase = new AsyncLoggingCommandServiceDecorator(
     'LoadLanguage',
@@ -1449,9 +1497,46 @@ function createSettings({
       output: (audioSettings) => ({ ...audioSettings }),
     },
   );
+  const loadHapticsUseCase = new AsyncLoggingCommandServiceDecorator(
+    'LoadPlacementHaptics',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new LoadPlacementHapticsUseCase({
+        settings: hapticsStore,
+        legacyRead: async () => {
+          const raw = await platformKeyValueStorage.getItemAsync(
+            LEGACY_PLACEMENT_HAPTICS_KEY,
+          );
+          return raw === null ? null : raw !== 'off';
+        },
+      }),
+    ),
+    logger,
+    clock,
+    { output: (enabled) => ({ enabled }) },
+  );
+  const innerUpdateHaptics = new UpdatePlacementHapticsUseCase({
+    settings: hapticsStore,
+  });
+  const updatePlacementHaptics = new AsyncLoggingCommandServiceDecorator(
+    'UpdatePlacementHaptics',
+    new AsyncExceptionHandlingCommandServiceDecorator({
+      execute: async (command: UpdatePlacementHapticsCommand) => {
+        const outcome = await innerUpdateHaptics.execute(command);
+        if (outcome.isRight()) syncPlacementHaptics(outcome.value);
+        return outcome;
+      },
+    }),
+    logger,
+    clock,
+    {
+      input: ({ enabled }) => ({ enabled }),
+      output: (enabled) => ({ enabled }),
+    },
+  );
   const settings = new SettingsPresenter({
     changeLanguage,
     updateAudioSettings,
+    updatePlacementHaptics,
     previewAudioSettings: (settings) => audio.applySettings(settings),
     texts,
   });
@@ -1462,10 +1547,6 @@ function createSettings({
   events.subscribe('AudioSettingsChanged', (event) => {
     if ('settings' in event && isAudioSettings(event.settings))
       settings.setAudioSettings(event.settings);
-  });
-  events.subscribe('GameFinished', (event) => {
-    if ('reason' in event && event.reason === 'defeat')
-      audio.playEffect('defeat');
   });
   return {
     settings,
@@ -1486,30 +1567,23 @@ function createSettings({
       audio.applySettings(DEFAULT_AUDIO_SETTINGS);
       settings.setAudioSettings(DEFAULT_AUDIO_SETTINGS);
     },
+    loadPlacementHaptics: async () => {
+      const outcome = await loadHapticsUseCase
+        .execute(undefined)
+        .catch(() => null);
+      const enabled =
+        outcome !== null && outcome.isRight()
+          ? outcome.value
+          : DEFAULT_PLACEMENT_HAPTICS_ENABLED;
+      syncPlacementHaptics(enabled);
+      settings.setPlacementHapticsEnabled(enabled);
+    },
   };
 }
 
-function configuredLeaderboardApi(): ILeaderboardApi {
-  const url = apiUrl();
-  return url === undefined ? OFFLINE_LEADERBOARD : new HttpLeaderboardApi(url);
-}
-
-function configuredProgressApi(): IProgressApi {
-  const url = apiUrl();
-  return url === undefined ? OFFLINE_PROGRESS : new HttpProgressApi(url);
-}
-
-function apiUrl(): string | undefined {
+function configuredHttpClient(): HttpClient | undefined {
   const url: unknown = process.env.EXPO_PUBLIC_API_URL;
-  return typeof url === 'string' && url.length > 0 ? url : undefined;
-}
-
-function configuredAuthService(): IAuthService & IAccountRegistration {
-  const url = apiUrl();
-  return url === undefined ? OFFLINE_AUTH : new HttpAuthService(url);
-}
-
-function configuredScoreApi(): IScoreApi {
-  const url = apiUrl();
-  return url === undefined ? OFFLINE_SCORES : new HttpScoreApi(url);
+  return typeof url === 'string' && url.length > 0
+    ? new HttpClient(url, API_TIMEOUT_MS)
+    : undefined;
 }

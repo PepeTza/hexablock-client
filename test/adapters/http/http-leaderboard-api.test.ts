@@ -73,6 +73,25 @@ describe('HttpLeaderboardApi', () => {
     api.thenTheAnswerIs('unavailable');
   });
 
+  it.each([
+    ['entry rank', () => api.givenATableWithAFractionalEntryRank()],
+    ['entry score', () => api.givenATableWithAFractionalEntryScore()],
+    ['player rank', () => api.givenATableWithAFractionalPlayerRank()],
+    ['player score', () => api.givenATableWithAFractionalPlayerScore()],
+  ] as const)(
+    'should_return_unavailable_when_%s_is_not_an_integer',
+    async (_field, setup) => {
+      // Given
+      setup();
+
+      // When
+      await api.whenThePlayerOpens('hexa-fit');
+
+      // Then
+      api.thenTheAnswerIs('unavailable');
+    },
+  );
+
   it('should_return_unauthorized_when_the_server_answers_401', async () => {
     // Given (CU-11 A5)
     api.givenTheServerAnswers(401);

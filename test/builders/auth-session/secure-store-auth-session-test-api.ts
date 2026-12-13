@@ -70,6 +70,13 @@ export class SecureStoreAuthSessionTestAPI {
     return this;
   }
 
+  async whenWeLoadTheActiveSession(): Promise<this> {
+    const storage = await this.prepare();
+    this.loadedSession = await this.openStore(storage).loadActive();
+    this.ran = true;
+    return this;
+  }
+
   // THEN
   thenTheyAreStillLoggedIn(): this {
     this.ensureRan();

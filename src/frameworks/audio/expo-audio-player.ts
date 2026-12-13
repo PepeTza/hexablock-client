@@ -13,7 +13,7 @@ import type {
 import {
   type AudioSettings,
   DEFAULT_AUDIO_SETTINGS,
-  DEFAULT_MUSIC_VOLUME,
+  VOLUME_RANGE,
 } from '@domain/settings/audio-settings';
 
 import newRecordSound from '../../../assets/sounds/new-record.mp3';
@@ -174,10 +174,10 @@ export class ExpoAudioPlayer implements IAudioPlayer {
     }
     if (this.musicPlayer !== null) {
       this.musicPlayer.loop = true;
-      const volume = this.settings.musicVolume ?? DEFAULT_MUSIC_VOLUME;
+      const volume = this.settings.musicVolume;
       const muted = !this.settings.musicEnabled;
       if (this.musicPlayer.muted !== muted) this.musicPlayer.muted = muted;
-      this.musicPlayer.volume = volume / 100;
+      this.musicPlayer.volume = volume / VOLUME_RANGE.max;
       if (this.settings.musicEnabled && volume > 0) {
         if (!this.musicPlayer.playing) this.musicPlayer.play();
       } else if (this.musicPlayer.playing) {
@@ -188,15 +188,12 @@ export class ExpoAudioPlayer implements IAudioPlayer {
       const muted = !this.settings.soundEffectsEnabled;
       if (player.muted !== muted) player.muted = muted;
       if (this.settings.soundEffectsEnabled)
-        player.volume = (this.settings.effectsVolume ?? 100) / 100;
+        player.volume = this.settings.effectsVolume / VOLUME_RANGE.max;
     }
   }
 
   private get effectsAudible(): boolean {
-    return (
-      this.settings.soundEffectsEnabled &&
-      (this.settings.effectsVolume ?? 100) > 0
-    );
+    return this.settings.soundEffectsEnabled && this.settings.effectsVolume > 0;
   }
 
   private effectFor(cue: AudioEffectCue): NativeAudioHandle | undefined {
@@ -221,7 +218,7 @@ export class ExpoAudioPlayer implements IAudioPlayer {
       .seekTo(0)
       .then(() => {
         if (!this.disposed && this.effectsAudible) {
-          player.volume = (this.settings.effectsVolume ?? 100) / 100;
+          player.volume = this.settings.effectsVolume / VOLUME_RANGE.max;
           player.play();
         }
       })

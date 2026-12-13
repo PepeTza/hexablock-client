@@ -28,6 +28,16 @@ export class GatedCommandService implements AsyncCommandService<void, number> {
     await letPromisesSettle();
   }
 
+  /**
+   * Lets the oldest waiting run finish, once one starts, without waiting for
+   * the callers: the test decides how many turns pass next.
+   */
+  async releaseTheWaitingRunAtOnce(): Promise<void> {
+    for (let turn = 0; turn < TURNS_TO_WAIT && this.gates.length === 0; turn++)
+      await Promise.resolve();
+    this.gates.shift()?.();
+  }
+
   runCount(): number {
     return this.runs;
   }

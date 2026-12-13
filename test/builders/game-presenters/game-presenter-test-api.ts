@@ -1,3 +1,5 @@
+import type { DomainEvent } from '@domain/engine/events/domain-event';
+import type { AudioEffectCue } from '@application/ports/audio-player';
 import type { Either } from '@application/common/either';
 import { UnexpectedError } from '@application/common/unexpected-error';
 import type {
@@ -42,8 +44,18 @@ type Finishing = Promise<Either<Error, FinishGameOutput>> | null;
 /** What every game presenter offers to end its game (CU-06, CU-07). */
 export interface FinishingPresenter {
   readonly controls: GameSessionControls;
-  finishIfOver(): Finishing;
-  unsavedResult(): FinishGameOutput | null;
+  /** Observer: the result once the game ended on its own. */
+  onFinished(
+    listener: (result: FinishGameOutput, sound: AudioEffectCue | null) => void,
+  ): () => void;
+  retryFinish(): void;
+  /** The screen finished showing the last move's resolution (RN-06). */
+  resolutionDone(): void;
+}
+
+/** Lets every pending promise settle, as the screen would see it later. */
+function settled(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
 }
 
 /** A presenter that also turns a rejected move into text (RNF-09). */
@@ -73,9 +85,12 @@ export abstract class GamePresenterTestAPI<
   private failFirstFinish = false;
   private movesFail = false;
   private current: TPresenter | undefined;
-  private readonly finishes: Finishing[] = [];
-  private retryOutcome: Either<Error, FinishGameOutput> | null | undefined;
-  private unsaved: FinishGameOutput | null | undefined;
+  /** What the quit from the pause menu answered. */
+  private readonly quits: Finishing[] = [];
+  /** What the screen was told, in order, through `onFinished`. */
+  private readonly results: FinishGameOutput[] = [];
+  /** The sound that came with each result. */
+  private readonly endSounds: (AudioEffectCue | null)[] = [];
 
   // GIVEN
   givenTheGameIsPaused(): this {
@@ -105,6 +120,11 @@ export abstract class GamePresenterTestAPI<
     return this.played(() => this.clock.advance(ms));
   }
 
+  /** The screen finished showing the last move's resolution (RN-06). */
+  whenTheResolutionIsShown(): this {
+    return this.played((presenter) => presenter.resolutionDone());
+  }
+
   whenThePlayerPauses(): this {
     return this.played((presenter) => presenter.controls.pause());
   }
@@ -113,56 +133,52 @@ export abstract class GamePresenterTestAPI<
     return this.played((presenter) => presenter.controls.resume());
   }
 
-  /** The screen asks the game to finish, as it does after every move. */
-  whenTheGameIsAskedToFinish(): this {
-    return this.played((presenter) =>
-      this.finishes.push(presenter.finishIfOver()),
-    );
-  }
-
-  whenAskingForUnsavedResult(): this {
-    return this.played((presenter) => {
-      this.unsaved = presenter.unsavedResult();
-    });
-  }
-
+  /** The result screen asks to save the ended game again. */
   async whenRetryingFinish(): Promise<this> {
-    const previous = this.finishes.at(-1);
-    if (previous !== undefined && previous !== null) {
-      await previous;
-    }
-    this.retryOutcome = await this.presenter().finishIfOver();
+    await settled();
+    this.presenter().retryFinish();
+    await settled();
     return this;
   }
 
   whenThePlayerQuitsFromPause(): this {
     return this.played((presenter) => {
       presenter.controls.pause();
-      this.finishes.push(presenter.controls.quit());
+      this.quits.push(presenter.controls.quit());
     });
   }
 
   // THEN
-  /** The first time the game was asked to finish, it was not over yet. */
-  thenTheGameWasNotOverWhenFirstAsked(): this {
-    expect(this.finishes.length).toBeGreaterThan(0);
-    expect(this.finishes[0]).toBeNull();
+  /** The screen was told the game ended exactly once, and saved. */
+  async thenTheScreenWasToldTheResultOnce(): Promise<this> {
+    this.presenter();
+    await settled();
+    expect(this.results).toHaveLength(1);
+    expect(this.results[0]?.saveFailed).toBe(false);
     return this;
   }
 
-  /** Every ask after the game ended got the same, single finish. */
-  thenEveryLaterAskGetsTheSameFinish(): this {
-    const later = this.finishes.filter((finishing) => finishing !== null);
-    expect(later.length).toBeGreaterThan(1);
-    later.forEach((finishing) => expect(finishing).toBe(later[0]));
+  /** The sound that came with each result the screen was told, in order. */
+  async thenTheEndSounded(...sounds: (AudioEffectCue | null)[]): Promise<this> {
+    this.presenter();
+    await settled();
+    expect(this.endSounds).toEqual(sounds);
     return this;
   }
 
-  /** Every finish the screen got answers with success (CU-07). */
-  async thenTheFinishSucceeded(): Promise<this> {
-    const finishing = this.finishes.filter((ask) => ask !== null);
-    expect(finishing.length).toBeGreaterThan(0);
-    const outcomes = await Promise.all(finishing);
+  /** The screen was never told that the game ended. */
+  async thenTheScreenWasNotToldTheGameEnded(): Promise<this> {
+    this.presenter();
+    await settled();
+    expect(this.results).toEqual([]);
+    return this;
+  }
+
+  /** Quitting from the pause menu answered with success (CU-07). */
+  async thenTheQuitSucceeded(): Promise<this> {
+    const quitting = this.quits.filter((quit) => quit !== null);
+    expect(quitting.length).toBeGreaterThan(0);
+    const outcomes = await Promise.all(quitting);
     outcomes.forEach((outcome) => expect(outcome.isRight()).toBe(true));
     return this;
   }
@@ -182,10 +198,12 @@ export abstract class GamePresenterTestAPI<
     return this;
   }
 
-  thenTheUnsavedResultMatchesTheGame(
+  /** The first result the screen got is the played game, marked unsaved. */
+  async thenTheScreenFirstGotTheUnsavedResult(
     expected: Partial<FinishGameOutput>,
-  ): this {
-    expect(this.unsaved).toEqual(
+  ): Promise<this> {
+    await settled();
+    expect(this.results[0]).toEqual(
       expect.objectContaining({
         ...expected,
         isNewRecord: false,
@@ -197,12 +215,10 @@ export abstract class GamePresenterTestAPI<
     return this;
   }
 
+  /** The game was saved on attempt `count`, and the screen got that result. */
   thenTheRetrySucceededAfterAttempts(count: number): this {
     expect(this.finishGame.finished).toHaveLength(count);
-    expect(this.retryOutcome?.isRight()).toBe(true);
-    if (this.retryOutcome?.isRight()) {
-      expect(this.retryOutcome.value.saveFailed).toBe(false);
-    }
+    expect(this.results.at(-1)?.saveFailed).toBe(false);
     return this;
   }
 
@@ -211,13 +227,14 @@ export abstract class GamePresenterTestAPI<
     TMove,
     TState extends GameState,
     TReason extends string,
+    TEvent extends DomainEvent,
   >(): CommandService<
-    ApplyMoveInput<TMove, TState, TReason>,
-    ApplyMoveOutput<TState, TReason>
+    ApplyMoveInput<TMove, TState, TReason, TEvent>,
+    ApplyMoveOutput<TState, TReason, TEvent>
   > {
     return this.movesFail
       ? new ScriptedCommandService({ kind: 'fails', error: unexpected() })
-      : new ApplyMoveUseCase<TMove, TState, TReason>();
+      : new ApplyMoveUseCase<TMove, TState, TReason, TEvent>();
   }
 
   protected undoMove<TState extends GameState>(): CommandService<
@@ -253,6 +270,10 @@ export abstract class GamePresenterTestAPI<
         this.finishGame.failNextWithLeft(new Error('finish failed'));
       }
       this.current = this.start();
+      this.current.onFinished((result, sound) => {
+        this.results.push(result);
+        this.endSounds.push(sound);
+      });
       if (this.paused) this.current.controls.pause();
     }
     act(this.current);

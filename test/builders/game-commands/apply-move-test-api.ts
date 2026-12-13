@@ -8,6 +8,7 @@ import {
 } from '@application/use-cases/apply-move';
 
 import { cell, GameSessionMother } from '../game-session/game-session-mother';
+import { withoutEvents } from '../game-session/game-session-test-api';
 import type { PlaceColour, PlaceNumber } from '../game-session/test-variants';
 
 const THE_CELL = cell(0, 0);
@@ -64,7 +65,7 @@ export class ApplyMoveTestAPI {
   }
 
   thenTheMoveIsAppliedFor(points: number): this {
-    expect(this.result().result).toEqual({
+    expect(withoutEvents(this.result().result)).toEqual({
       kind: 'applied',
       points,
       pendingOutcome: null,
@@ -72,8 +73,17 @@ export class ApplyMoveTestAPI {
     return this;
   }
 
+  /** The output carries the event the variant emitted for this move. */
+  thenTheOutputCarriesTheMoveEvents(): this {
+    const result = this.result().result;
+    expect(
+      result.kind === 'applied' ? result.events.map((e) => e.type) : [],
+    ).toEqual(['NumberPlaced']);
+    return this;
+  }
+
   thenTheMoveEndsTheGameWith(outcome: GameOutcome): this {
-    expect(this.result().result).toEqual({
+    expect(withoutEvents(this.result().result)).toEqual({
       kind: 'applied',
       points: this.placedValue,
       pendingOutcome: outcome,

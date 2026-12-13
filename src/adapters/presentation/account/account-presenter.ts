@@ -3,11 +3,7 @@ import type {
   Credentials,
   RegisterResult,
 } from '@application/ports/auth-service';
-import {
-  type IAuthSessionStore,
-  isSessionExpired,
-} from '@application/ports/auth-session-store';
-import type { IClock } from '@application/ports/logger';
+import type { IAuthSessionStore } from '@application/ports/auth-session-store';
 import type {
   LogoutCommand,
   LogoutResult,
@@ -32,8 +28,7 @@ export interface AccountPresenterDependencies {
   readonly login: AsyncCommandService<Credentials, RegisterResult>;
   readonly register: AsyncCommandService<Credentials, RegisterResult>;
   readonly logout: AsyncCommandService<LogoutCommand, LogoutResult>;
-  readonly sessions: Pick<IAuthSessionStore, 'load'>;
-  readonly clock: IClock;
+  readonly sessions: Pick<IAuthSessionStore, 'load' | 'loadActive'>;
   readonly texts: ITextSource;
   readonly policy?: CredentialPolicy;
 }
@@ -86,11 +81,12 @@ export class AccountPresenter {
 
   async load(): Promise<AccountViewModel> {
     const text = this.deps.texts.messages().account;
-    const session = await this.deps.sessions.load().catch(() => null);
-    if (session === null) return { status: 'guest', headline: text.guest };
-    if (isSessionExpired(session, this.deps.clock.now()))
-      return { status: 'expired', headline: text.expired };
-    return { status: 'logged-in', headline: text.loggedIn(session.username) };
+    const active = await this.deps.sessions.loadActive().catch(() => null);
+    if (active !== null)
+      return { status: 'logged-in', headline: text.loggedIn(active.username) };
+    const stored = await this.deps.sessions.load().catch(() => null);
+    if (stored !== null) return { status: 'expired', headline: text.expired };
+    return { status: 'guest', headline: text.guest };
   }
 
   login(form: Credentials): Promise<AccountFormFeedback> {

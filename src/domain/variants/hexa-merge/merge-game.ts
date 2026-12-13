@@ -12,6 +12,12 @@ import { HexGeometry } from '../../engine/hex/hex-geometry';
 import type { WeightedEntry } from '../../engine/random/random-source';
 import { SeededRandom } from '../../engine/random/seeded-random';
 import { Snapshot } from '../../engine/state/snapshot';
+import {
+  summarizeHighScoreGame,
+  summarizeHighScoreQuit,
+  type HighScoreGame,
+} from '../../progress/high-score-progress';
+import type { FinishedGameSummary } from '../../progress/progress-model';
 import { DEFAULT_MERGE_RULES } from './merge-rules-config';
 import {
   DEFAULT_MERGE_TARGET_TILE,
@@ -144,4 +150,20 @@ export function startMergeGame(
     listeners: options.listeners,
     onListenerError: options.onListenerError,
   });
+}
+
+/** Domain policy (CU-07): the summary of a Hexa Merge game that ended, or `null`. */
+export function summarizeMergeGame(
+  game: HighScoreGame,
+  durationMs: number,
+): FinishedGameSummary | null {
+  return summarizeHighScoreGame('hexa-merge', game, durationMs);
+}
+
+/** Domain policy (CU-06 A5): the summary of a Hexa Merge game quit from pause. */
+export function summarizeMergeQuit(
+  game: HighScoreGame,
+  durationMs: number,
+): FinishedGameSummary {
+  return summarizeHighScoreQuit('hexa-merge', game, durationMs);
 }

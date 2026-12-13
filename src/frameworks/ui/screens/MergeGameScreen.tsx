@@ -18,6 +18,7 @@ import type {
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { Tile } from '@domain/variants/hexa-merge/tile';
+import type { Either } from '@application/common/either';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -37,7 +38,6 @@ import {
   GameplayRewardNotice,
   useGameplayReward,
 } from '../components/GameplayRewardNotice';
-import { playComboSound } from '../components/combo-sound';
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
 import {
   ArcillaButton,
@@ -62,10 +62,7 @@ import {
 import { useBoardGeometry } from '../layout/use-board-geometry';
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import {
-  resolveFinishOutcome,
-  useGameResultOverlay,
-} from '../navigation/game-result-overlay-context';
+import { useGameResultOverlay } from '../navigation/game-result-overlay-context';
 import type {
   GameScreen,
   GameScreenProps,
@@ -117,50 +114,47 @@ interface MergeGameViewProps<TCoord extends ICoord> {
 /** What the composition root gives the Hexa Merge screen (#241). */
 export interface MergeGameScreenWiring<TCoord extends ICoord> {
   /**
-   * Starts a game with the seed, or a random one when there is none, on the
-   * board radius, or the default board when there is none.
+   * Starts a game (CU-01) with the seed the admin fixed or a random one, on
+   * the board radius, or the default board when there is none.
    */
-  readonly start: (
-    seed?: number,
-    boardRadius?: number,
-  ) => MergeGamePresenter<TCoord>;
-  /** The seed the admin fixed (RN-05), read before the game starts. */
-  readonly loadSeed?: () => Promise<number | undefined>;
+  readonly start: (options: {
+    readonly boardRadius?: number;
+  }) => Promise<Either<Error, MergeGamePresenter<TCoord>>>;
   /** The board radius the server configured (#348), read before the game starts. */
   readonly loadBoardRadius?: () => Promise<number | undefined>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
 }
 
 /**
- * Factory of the passive Hexa Merge screen: it loads the seed and the board
- * radius, starts the
- * game and renders `MergeGameView`. The typed presenter stays inside this
+ * Factory of the passive Hexa Merge screen: it loads the board radius,
+ * starts the game and renders `MergeGameView`. The typed presenter stays inside this
  * closure, so the `Variant` route only sees a `GameScreen` (#241, no casts).
  */
 export function mergeGameScreen<TCoord extends ICoord>({
   start,
-  loadSeed,
   loadBoardRadius,
   createProjection,
 }: MergeGameScreenWiring<TCoord>): GameScreen {
   return function MergeGameScreen({ navigation, route }: GameScreenProps) {
     const insets = useSafeAreaInsets();
     const t = useMessages();
-    const loads = loadSeed !== undefined || loadBoardRadius !== undefined;
-    const [game, setGame] = useState(() => (loads ? null : start()));
+    const [game, setGame] = useState<MergeGamePresenter<TCoord> | null>(null);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
-      if (!loads) return;
       let active = true;
-      // Each lookup falls back on its own, so neither blocks the game.
-      void Promise.all([
-        (loadSeed?.() ?? Promise.resolve(undefined)).catch(() => undefined),
-        (loadBoardRadius?.() ?? Promise.resolve(undefined)).catch(
-          () => undefined,
-        ),
-      ]).then(([seed, boardRadius]) => {
-        if (active) setGame(start(seed, boardRadius));
-      });
+      // A failing radius lookup never blocks the game: the default board.
+      void (loadBoardRadius?.() ?? Promise.resolve(undefined))
+        .catch(() => undefined)
+        .then((boardRadius) => start({ boardRadius }))
+        .then((started) => {
+          if (!active) return;
+          if (started.isLeft()) setFailed(true);
+          else setGame(started.value);
+        })
+        .catch(() => {
+          if (active) setFailed(true);
+        });
       return () => {
         active = false;
       };
@@ -182,7 +176,7 @@ export function mergeGameScreen<TCoord extends ICoord>({
                   accessibilityLiveRegion="polite"
                   style={styles.waitingText}
                 >
-                  {t.merge.starting}
+                  {failed ? t.common.unexpected : t.merge.starting}
                 </Text>
               </View>
             </View>
@@ -229,19 +223,8 @@ function MergeGameView<TCoord extends ICoord>({
 }: MergeGameViewProps<TCoord>) {
   const t = useMessages();
   const isSpanish = useLanguage() === 'es';
-  const { audioPlayer, loadHighScore } = useServices();
-  const { reward, showReward } = useGameplayReward();
-  const highScore = useRef<number | undefined>(undefined);
-  const recordAnnounced = useRef(false);
-  useEffect(() => {
-    let active = true;
-    void loadHighScore(GAME_ID).then((score) => {
-      if (active) highScore.current = score;
-    });
-    return () => {
-      active = false;
-    };
-  }, [loadHighScore]);
+  const { audioPlayer } = useServices();
+  const { reward, showReward } = useGameplayReward(audioPlayer);
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(GAME_ID);
   const { boardMotionStyle, triggerReject } = useBoardFeedbackMotion();
@@ -254,22 +237,30 @@ function MergeGameView<TCoord extends ICoord>({
   const travelProgress = useSharedValue(0);
   const motionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recordTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingSwipe = useRef<(() => void) | null>(null);
 
   useEffect(
     () => () => {
-      if (motionTimer.current !== null) clearTimeout(motionTimer.current);
+      if (motionTimer.current !== null) {
+        clearTimeout(motionTimer.current);
+        motionTimer.current = null;
+        game.resolutionDone();
+      }
       if (recordTimer.current !== null) clearTimeout(recordTimer.current);
     },
-    [],
+    [game],
   );
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   const [message, setMessage] = useLocalizedText((m) => m.merge.instructions);
-  const runFinish = useCallback(() => {
-    resolveFinishOutcome(game, setResult, () =>
-      setMessage((m) => m.common.resultNotSaved),
-    );
-  }, [game, setMessage]);
+  // The game tells when it ended (after the last move or on resume).
+  useEffect(
+    () =>
+      game.onFinished((finished, sound) => {
+        if (sound) audioPlayer.playEffect(sound);
+        setResult(finished);
+      }),
+    [audioPlayer, game],
+  );
+  const retryFinish = useCallback(() => game.retryFinish(), [game]);
 
   const showResult = useGameResultOverlay();
   useFocusEffect(
@@ -282,28 +273,20 @@ function MergeGameView<TCoord extends ICoord>({
             levelId: null,
             result,
           },
-          result.saveFailed ? runFinish : undefined,
+          result.saveFailed ? retryFinish : undefined,
         );
       }
-    }, [result, runFinish, showResult, travel]),
+    }, [result, retryFinish, showResult, travel]),
   );
 
   const handleSwipe = useCallback(
     function swipe(dx: number, dy: number) {
-      if (game.view.isOver) return;
+      // RN-06: swipes are ignored while the last move is being shown.
+      if (game.view.isOver || game.view.isResolving) return;
       const direction = resolveHexSwipeDirection(dx, dy);
       if (direction === null) return;
-      if (motionTimer.current !== null) {
-        pendingSwipe.current = () => swipe(dx, dy);
-        return;
-      }
-      const previousScore = game.view.score;
-      const applied = reducedMotion
-        ? game.slide(direction)
-          ? []
-          : null
-        : game.slideWithMotion(direction);
-      if (applied === null) {
+      const slid = game.slide(direction);
+      if (slid === null) {
         triggerReject();
         setMessage((m) => m.merge.cannotMove);
         return;
@@ -312,24 +295,22 @@ function MergeGameView<TCoord extends ICoord>({
       const nextView = game.view;
       setView(nextView);
       setMessage((m) => m.merge.instructions);
-      const mergedCells = game.lastMergedCells;
-      const { combo, sound } = game.lastMergeFeedback;
-      const record =
-        !recordAnnounced.current &&
-        highScore.current !== undefined &&
-        nextView.score > highScore.current;
-      if (record) recordAnnounced.current = true;
+      const {
+        merged: mergedCells,
+        combo,
+        points,
+        newRecord: record,
+        sounds,
+      } = slid;
       function celebrate() {
         playPlacementHaptics(combo >= 2 || record ? 'reward' : 'place');
-        if (mergedCells.length > 0) {
-          setMerged(mergedCells);
-          audioPlayer.playEffect('merge-pop');
-        }
-        if (sound > 0) playComboSound(audioPlayer, sound);
+        if (mergedCells.length > 0) setMerged(mergedCells);
+        if (sounds.merge) audioPlayer.playEffect(sounds.merge);
+        if (sounds.combo) audioPlayer.playEffect(sounds.combo);
         if (combo >= 2) {
           showReward({
             title: `Combo ×${combo}`,
-            points: nextView.score - previousScore,
+            points,
             accent: ARCILLA_COLORS.reward.mergeComboAccent,
           });
         }
@@ -338,9 +319,10 @@ function MergeGameView<TCoord extends ICoord>({
             showReward({
               title: isSpanish ? '¡Nuevo récord!' : 'New record!',
               record: true,
+              sound: sounds.record,
               accent: ARCILLA_COLORS.reward.recordAccent,
             });
-          if (sound > 0 && combo < 2) {
+          if (sounds.combo && combo < 2) {
             // A single large fusion has no combo badge to space the two sounds.
             recordTimer.current = setTimeout(announceRecord, 1100);
           } else {
@@ -349,31 +331,30 @@ function MergeGameView<TCoord extends ICoord>({
         }
       }
       if (reducedMotion) {
+        game.resolutionDone();
+        setView(game.view);
         celebrate();
       } else {
-        setTravel(applied);
+        setTravel(slid.travels);
         travelProgress.value = 0;
         travelProgress.value = withTiming(1, {
           duration: 260,
           easing: Easing.out(Easing.cubic),
         });
         motionTimer.current = setTimeout(() => {
-          const nextSwipe = pendingSwipe.current;
-          pendingSwipe.current = null;
           motionTimer.current = null;
+          game.resolutionDone();
+          setView(game.view);
           setTravel(null);
           celebrate();
-          nextSwipe?.();
         }, 265);
       }
-      runFinish();
     },
     [
       audioPlayer,
       game,
       isSpanish,
       reducedMotion,
-      runFinish,
       setMessage,
       showReward,
       travelProgress,
@@ -382,10 +363,7 @@ function MergeGameView<TCoord extends ICoord>({
   );
 
   const handleUndo = useCallback(() => {
-    if (!game.undo()) return;
-    if (motionTimer.current !== null) clearTimeout(motionTimer.current);
-    motionTimer.current = null;
-    pendingSwipe.current = null;
+    if (game.view.isResolving || !game.undo()) return;
     setTravel(null);
     setMerged([]);
     setView(game.view);
@@ -406,10 +384,6 @@ function MergeGameView<TCoord extends ICoord>({
       if (!canceled) handleSwipe(translationX, translationY);
     },
   });
-
-  useEffect(() => {
-    if (reward?.record) audioPlayer.playEffect('new-record');
-  }, [audioPlayer, reward]);
 
   // Merge moves values between a fixed set of cells throughout a session.
   const coordinates = useMemo(

@@ -22,8 +22,10 @@ const UNCHANGED_PROGRESS: IProgressModel = {
 };
 
 /** Fake: a variant factory that keeps the start of every game it creates. */
-export class RecordingVariantFactory implements IVariantFactory {
-  private readonly starts: VariantStartContext[] = [];
+export class RecordingVariantFactory<
+  TOptions = undefined,
+> implements IVariantFactory<IGameSession, TOptions> {
+  private readonly starts: VariantStartContext<TOptions>[] = [];
   readonly usesSeed: boolean;
   readonly usesLevels: boolean;
 
@@ -35,7 +37,7 @@ export class RecordingVariantFactory implements IVariantFactory {
     this.usesLevels = usage.usesLevels;
   }
 
-  createEngine(context: VariantStartContext): IGameSession {
+  createEngine(context: VariantStartContext<TOptions>): IGameSession {
     this.starts.push(context);
     return {
       seed: context.seed,
@@ -54,7 +56,7 @@ export class RecordingVariantFactory implements IVariantFactory {
     return UNCHANGED_PROGRESS;
   }
 
-  gamesStarted(): readonly VariantStartContext[] {
+  gamesStarted(): readonly VariantStartContext<TOptions>[] {
     return [...this.starts];
   }
 }

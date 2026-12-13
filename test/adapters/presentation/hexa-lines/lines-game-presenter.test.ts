@@ -28,18 +28,31 @@ describe.each(['hexagonal', 'two-cell line'] as const)(
       // Then: the placed cell and the cleared line both score (RN-09, RN-11).
       api
         .thenTheAnswersWere(true)
-        .thenTheCountersAre({ lastClear: 1, streak: 1, score: 11 })
+        .thenTheCountersAre({ streak: 1, score: 11 })
+        .thenTheLastPlacementWas({ combo: 1, streak: 1, points: 11 })
         .thenTheCellIsTaken('the gap', false)
         .thenTheSlotOf('the gap', undefined)
         .thenTheSlotOf('the near end', undefined);
     });
 
-    it('should_reset_the_last_clear_when_the_next_placement_clears_nothing', () => {
+    it('should_play_the_landing_and_one_note_per_cleared_line_when_the_gap_is_filled', () => {
+      // When
+      api.whenPlacing(0, 'the gap');
+
+      // Then (RF-18)
+      api.thenTheLastPlacementWas({
+        sounds: { place: 'move', lines: ['combo-piano-1'], record: null },
+      });
+    });
+
+    it('should_report_no_combo_and_no_streak_when_the_next_placement_clears_nothing', () => {
       // When: the line was cleared, so the near end is free again.
       api.whenPlacing(0, 'the gap').whenPlacing(1, 'the near end');
 
       // Then
-      api.thenTheAnswersWere(true, true).thenTheCountersAre({ lastClear: 0 });
+      api
+        .thenTheAnswersWere(true, true)
+        .thenTheLastPlacementWas({ combo: 0, streak: 0 });
     });
   },
 );
@@ -62,7 +75,7 @@ describe('LinesGamePresenter', () => {
     api
       .thenTheAnswersWere(false)
       .thenTheCellIsTaken([0, 0], false)
-      .thenTheCountersAre({ score: 0, streak: 0, lastClear: 0 });
+      .thenTheCountersAre({ score: 0, streak: 0 });
   });
 
   it('should_keep_the_slot_of_each_placed_cell_when_no_line_clears', () => {
@@ -77,7 +90,43 @@ describe('LinesGamePresenter', () => {
       .thenTheAnswersWere(true)
       .thenTheSlotOf([0, 0], 1)
       .thenTheSlotOf([1, 0], undefined)
-      .thenTheCountersAre({ score: 1, lastClear: 0 });
+      .thenTheCountersAre({ score: 1 })
+      .thenTheLastPlacementWas({ combo: 0, points: 1 });
+  });
+
+  it('should_announce_the_record_once_when_the_score_beats_the_saved_high_score', () => {
+    // Given: every monomino scores one point.
+    api.givenOnlyMonominoesAreDealt().givenTheSavedHighScoreIs(1);
+
+    // When
+    api.whenPlacing(0, [0, 0]).whenPlacing(1, [1, 0]).whenPlacing(2, [2, 0]);
+
+    // Then: 1 only ties the record; 2 beats it; 3 is not announced again.
+    api.thenTheRecordWasAnnouncedOn(false, true, false);
+  });
+
+  it('should_play_the_record_jingle_with_the_placement_that_beats_the_high_score', () => {
+    // Given
+    api.givenOnlyMonominoesAreDealt().givenTheSavedHighScoreIs(1);
+
+    // When
+    api.whenPlacing(0, [0, 0]).whenPlacing(1, [1, 0]);
+
+    // Then (RF-18): no line cleared, so no note.
+    api.thenTheLastPlacementWas({
+      sounds: { place: 'move', lines: [], record: 'new-record' },
+    });
+  });
+
+  it('should_not_announce_a_record_when_the_high_score_is_unknown', () => {
+    // Given
+    api.givenOnlyMonominoesAreDealt();
+
+    // When
+    api.whenPlacing(0, [0, 0]).whenPlacing(1, [1, 0]);
+
+    // Then
+    api.thenTheRecordWasAnnouncedOn(false, false);
   });
 
   it('should_refuse_the_preview_when_the_piece_leaves_the_board', () => {
@@ -116,29 +165,81 @@ describe('LinesGamePresenter', () => {
       .thenTheCountersAre({ score: 1 });
   });
 
-  it('should_finish_once_with_defeat_when_no_tray_piece_fits', () => {
+  it('should_ignore_the_next_move_when_the_previous_one_is_still_resolving', () => {
+    // Given
+    api.givenOnlyMonominoesAreDealt();
+
+    // When: the screen has not finished showing the first move.
+    api
+      .whenPlacingBeforeTheResolutionIsShown(0, [0, 0])
+      .whenPlacingBeforeTheResolutionIsShown(1, [1, 0]);
+
+    // Then: RN-06, the second piece did not land.
+    api
+      .thenTheAnswersWere(true, false)
+      .thenTheCellIsTaken([1, 0], false)
+      .thenTheCountersAre({ score: 1 });
+  });
+
+  it('should_accept_the_next_move_when_the_resolution_is_done', () => {
+    // Given
+    api.givenOnlyMonominoesAreDealt();
+
+    // When
+    api
+      .whenPlacingBeforeTheResolutionIsShown(0, [0, 0])
+      .whenTheResolutionIsShown()
+      .whenPlacingBeforeTheResolutionIsShown(1, [1, 0]);
+
+    // Then
+    api
+      .thenTheAnswersWere(true, true)
+      .thenTheCellIsTaken([1, 0], true)
+      .thenTheCountersAre({ score: 2 });
+  });
+
+  // should_not_report_the_end_when_the_last_move_is_still_resolving is not
+  // written for Lines: no Mother builds a game one move from defeat.
+
+  it('should_finish_once_and_tell_the_screen_when_no_tray_piece_fits', async () => {
     // Given
     api.givenOnlyPentominoesAreDealt();
 
     // When
-    api
-      .whenTheGameIsAskedToFinish()
-      .whenTimePasses(6_000)
-      .whenPiecesArePlayedUntilNoneFits()
-      .whenTheGameIsAskedToFinish()
-      .whenTheGameIsAskedToFinish();
+    api.whenTimePasses(6_000).whenPiecesArePlayedUntilNoneFits();
 
     // Then
-    api
-      .thenTheGameWasNotOverWhenFirstAsked()
-      .thenEveryLaterAskGetsTheSameFinish()
+    await api
       .thenTheGameFinishedOnceAs({
         gameId: 'hexa-lines',
         levelId: null,
         reason: 'defeat',
         durationMs: 6_000,
         seed: DEFAULT_SEED,
-      });
+      })
+      .thenTheScreenWasToldTheResultOnce();
+  });
+
+  it('should_play_the_defeat_with_the_result_when_no_tray_piece_fits', async () => {
+    // Given
+    api.givenOnlyPentominoesAreDealt();
+
+    // When
+    api.whenPiecesArePlayedUntilNoneFits();
+
+    // Then (D-26)
+    await api.thenTheEndSounded('defeat');
+  });
+
+  it('should_not_tell_the_screen_anything_when_the_game_goes_on', async () => {
+    // Given
+    api.givenOnlyMonominoesAreDealt();
+
+    // When
+    api.whenPlacing(0, [0, 0]);
+
+    // Then
+    await api.thenNothingFinished().thenTheScreenWasNotToldTheGameEnded();
   });
 
   it('should_end_as_quit_with_the_score_so_far_when_the_player_quits_from_pause', () => {
@@ -163,23 +264,32 @@ describe('LinesGamePresenter', () => {
     });
   });
 
-  it('should_retry_finish_and_provide_unsaved_result_when_first_finish_returns_left', async () => {
+  it('should_show_the_unsaved_result_and_save_it_on_retry_when_the_first_finish_fails', async () => {
     // Given
     api.givenOnlyPentominoesAreDealt().givenTheFirstFinishFails();
 
     // When
-    api
-      .whenPiecesArePlayedUntilNoneFits()
-      .whenTheGameIsAskedToFinish()
-      .whenAskingForUnsavedResult();
+    api.whenPiecesArePlayedUntilNoneFits();
     await api.whenRetryingFinish();
 
-    // Then
-    api
-      .thenTheUnsavedResultMatchesTheGame({
+    // Then: the screen first shows the played game unsaved, then saved.
+    await api
+      .thenTheRetrySucceededAfterAttempts(2)
+      .thenTheScreenFirstGotTheUnsavedResult({
         reason: 'defeat',
         seed: DEFAULT_SEED,
-      })
-      .thenTheRetrySucceededAfterAttempts(2);
+      });
+  });
+
+  it('should_play_the_defeat_only_once_when_the_retry_saves_the_result', async () => {
+    // Given
+    api.givenOnlyPentominoesAreDealt().givenTheFirstFinishFails();
+
+    // When
+    api.whenPiecesArePlayedUntilNoneFits();
+    await api.whenRetryingFinish();
+
+    // Then: the saved result arrives silent.
+    await api.thenTheEndSounded('defeat', null);
   });
 });

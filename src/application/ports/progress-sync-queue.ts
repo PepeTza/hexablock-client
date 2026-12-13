@@ -5,5 +5,5 @@ import type { GameId } from '@domain/progress/player-progress';
  * (CU-07 step 4, CU-12). Split from the score queue (ISP); implemented by #74.
  */
 export interface IProgressSyncQueue {
-  enqueue(gameId: GameId): Promise<void>;
+  enqueue(gameId: GameId, userId: string): Promise<void>;
 }

@@ -13,6 +13,7 @@ export class InMemoryAuthSessionStore
   implements IAuthSessionStore, ISessionProvider
 {
   private loadError: Error | null = null;
+  private readonly saveWaiters: (() => void)[] = [];
 
   /** `now` tells when a stored session expires; the real clock by default. */
   constructor(
@@ -29,9 +30,22 @@ export class InMemoryAuthSessionStore
     return Promise.resolve(this.session);
   }
 
+  async loadActive(): Promise<AuthSession | null> {
+    const session = await this.load();
+    return session !== null && !isSessionExpired(session, this.now())
+      ? session
+      : null;
+  }
+
   save(session: AuthSession): Promise<void> {
     this.session = session;
+    for (const resolve of this.saveWaiters.splice(0)) resolve();
     return Promise.resolve();
+  }
+
+  /** Resolves once the store receives a new saved session, without timers. */
+  waitForSave(): Promise<void> {
+    return new Promise((resolve) => this.saveWaiters.push(resolve));
   }
 
   clear(): Promise<void> {
@@ -40,8 +54,7 @@ export class InMemoryAuthSessionStore
   }
 
   async hasActiveSession(): Promise<boolean> {
-    const session = await this.load();
-    return session !== null && !isSessionExpired(session, this.now());
+    return (await this.loadActive()) !== null;
   }
 
   /** The session the phone keeps now, or `null`. */

@@ -26,7 +26,7 @@ describe('HttpScoreApi', () => {
     [200, 'accepted'],
     [422, 'implausible'],
     [400, 'invalid'],
-    [401, 'retry-later'],
+    [401, 'unauthorized'],
     [429, 'retry-later'],
     [500, 'retry-later'],
   ] as const)(

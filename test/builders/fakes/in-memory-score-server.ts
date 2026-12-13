@@ -8,7 +8,7 @@ import type {
  * Fake: the server's `POST /scores` and its leaderboard, kept in memory. It
  * answers with the scripted results in order (then the last one) and keeps
  * the session id of every score it accepted. A score that comes
- * without the account's token is answered `retry-later`, as a `401` is.
+ * without the account's token is answered `unauthorized`, as a `401` is.
  */
 export class InMemoryScoreServer implements IScoreApi {
   private readonly accepted: string[] = [];
@@ -25,7 +25,7 @@ export class InMemoryScoreServer implements IScoreApi {
     accessToken: string,
   ): Promise<ScoreSubmissionResult> {
     if (accessToken !== this.accountToken)
-      return Promise.resolve('retry-later');
+      return Promise.resolve('unauthorized');
     this.answered += 1;
     this.wakeWaiters();
     const index = Math.min(this.answered, this.results.length) - 1;
@@ -43,6 +43,11 @@ export class InMemoryScoreServer implements IScoreApi {
   /** The session ids of every score the leaderboard took, in order. */
   acceptedSessionIds(): readonly string[] {
     return [...this.accepted];
+  }
+
+  /** How many requests reached the server with a matching token. */
+  callsReceived(): number {
+    return this.answered;
   }
 
   private wakeWaiters(): void {

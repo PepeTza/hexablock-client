@@ -2,6 +2,7 @@ import { Image as TrayArtwork } from 'expo-image';
 import trayArtwork from '../../../../assets/arcilla/undulating-tray.png';
 import { originFor } from '@adapters/presentation/board/board-layout';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
+import type { Either } from '@application/common/either';
 import { useFocusEffect } from '@react-navigation/native';
 import type {
   BoardPoint,
@@ -10,9 +11,8 @@ import type {
 } from '@adapters/presentation/board/board-projection';
 import type {
   FitGamePresenter,
-  FitMoveRejectionReason,
+  FitMoveOutcome,
 } from '@adapters/presentation/hexa-fit/fit-game-presenter';
-import type { LevelDefinition } from '@domain/content/level-definition';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { ICellRenderer } from '@adapters/presentation/board/cell-renderer';
 import type { PieceId } from '@domain/variants/hexa-fit/fit-state';
@@ -54,10 +54,7 @@ import { fitTrayFootprint } from '../layout/fit-tray-footprint';
 import { useBoardGeometry } from '../layout/use-board-geometry';
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import {
-  resolveFinishOutcome,
-  useGameResultOverlay,
-} from '../navigation/game-result-overlay-context';
+import { useGameResultOverlay } from '../navigation/game-result-overlay-context';
 import type {
   GameScreen,
   GameScreenProps,
@@ -70,6 +67,7 @@ import {
   arcillaVariantTheme,
 } from '../theme/arcilla-theme';
 import { BOARD_COLORS } from '../theme/board-colors';
+import { useServices } from '../services/ServicesContext';
 
 const GAME_ID = 'hexa-fit';
 
@@ -131,10 +129,13 @@ interface FitLayout<TCoord extends ICoord> {
 
 /** What the composition root gives the Hexa Fit screen (#241). */
 export interface FitGameScreenWiring<TCoord extends ICoord> {
-  /** Starts the level's spec; throws if the spec is invalid. */
-  readonly start: (level: LevelDefinition) => FitGamePresenter<TCoord>;
-  /** The chosen level, bundled or downloaded (RN-38), read before it starts. */
-  readonly loadLevel: (levelId: string) => Promise<LevelDefinition | undefined>;
+  /**
+   * Starts the level (CU-01); `Left` when it does not exist, is locked
+   * (RN-19, RN-25) or cannot start.
+   */
+  readonly start: (
+    levelId: string,
+  ) => Promise<Either<Error, FitGamePresenter<TCoord>>>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
   /** Colours of the pieces, by piece id; a default palette otherwise. */
   readonly piecePalette?: PiecePalette;
@@ -150,7 +151,6 @@ type Waiting = 'starting' | 'unavailable';
  */
 export function fitGameScreen<TCoord extends ICoord>({
   start,
-  loadLevel,
   createProjection,
   piecePalette = DEFAULT_PIECE_PALETTE,
 }: FitGameScreenWiring<TCoord>): GameScreen {
@@ -166,22 +166,17 @@ export function fitGameScreen<TCoord extends ICoord>({
       let active = true;
       setGame(null);
       setWaiting('starting');
-      void loadLevel(levelId)
-        .catch(() => undefined)
-        .then((level) => {
+      void start(levelId)
+        .then((started) => {
           if (!active) return;
-          if (level === undefined) {
-            setWaiting('unavailable');
-            return;
-          }
-          try {
-            setGame(start(level));
-          } catch (error) {
-            // A level that cannot start (an invalid spec, a bug) must not leave
-            // the screen on "Starting" forever: say it and log why.
-            console.error('The Hexa Fit level could not start', error);
-            setWaiting('unavailable');
-          }
+          if (started.isLeft()) setWaiting('unavailable');
+          else setGame(started.value);
+        })
+        .catch((error: unknown) => {
+          // A level that cannot start (an invalid spec, a bug) must not leave
+          // the screen on "Starting" forever: say it and log why.
+          console.error('The Hexa Fit level could not start', error);
+          if (active) setWaiting('unavailable');
         });
       return () => {
         active = false;
@@ -255,6 +250,7 @@ function FitGameView<TCoord extends ICoord>({
   onRestart,
 }: FitGameViewProps<TCoord>) {
   const t = useMessages();
+  const { audioPlayer } = useServices();
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(GAME_ID);
   const { boardMotionStyle, triggerPlace, triggerReject } =
@@ -274,11 +270,32 @@ function FitGameView<TCoord extends ICoord>({
   }, [landing]);
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   const [message, setMessage] = useLocalizedText((m) => m.fit.instructions);
-  const runFinish = useCallback(() => {
-    resolveFinishOutcome(game, setResult, () =>
-      setMessage((m) => m.fit.resultNotLoaded),
-    );
-  }, [game, setMessage]);
+  // The game tells when the level is won (after the last move or on resume).
+  useEffect(
+    () =>
+      game.onFinished((finished, sound) => {
+        if (sound) audioPlayer.playEffect(sound);
+        setResult(finished);
+      }),
+    [audioPlayer, game],
+  );
+  const retryFinish = useCallback(() => game.retryFinish(), [game]);
+  // RN-06: the move stays `resolving` until its landing ends.
+  const resolutionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const finishResolution = useCallback(() => {
+    resolutionTimer.current = null;
+    game.resolutionDone();
+    setView(game.view);
+  }, [game]);
+  useEffect(
+    () => () => {
+      if (resolutionTimer.current === null) return;
+      clearTimeout(resolutionTimer.current);
+      resolutionTimer.current = null;
+      game.resolutionDone();
+    },
+    [game],
+  );
   const showResult = useGameResultOverlay();
   useFocusEffect(
     useCallback(() => {
@@ -291,10 +308,10 @@ function FitGameView<TCoord extends ICoord>({
             levelId: game.levelId,
             result,
           },
-          result.saveFailed ? runFinish : undefined,
+          result.saveFailed ? retryFinish : undefined,
         );
       }
-    }, [game.levelId, landing, result, runFinish, showResult]),
+    }, [game.levelId, landing, result, retryFinish, showResult]),
   );
   const [selected, setSelected] = useState<PieceId | null>(null);
   const [draggedPiece, setDraggedPiece] = useState<PieceId | null>(null);
@@ -330,20 +347,27 @@ function FitGameView<TCoord extends ICoord>({
   }
 
   function run(
-    action: () => FitMoveRejectionReason | null | void,
+    action: () => FitMoveOutcome | void,
     keepSelection = false,
     placement?: PieceId,
     returnOrigin?: BoardPoint,
   ) {
-    const reason = action();
-    if (reason) {
+    if (game.view.isResolving) {
+      if (returnOrigin) returnTo(returnOrigin, clearDrag);
+      else clearDrag();
+      return;
+    }
+    const outcome = action();
+    if (outcome?.kind === 'rejected') {
       setPreview(null);
       if (returnOrigin) returnTo(returnOrigin, clearDrag);
       else clearDrag();
       triggerReject();
-      setMessage((m) => game.rejectionMessage(reason, m));
+      setMessage((m) => game.rejectionMessage(outcome.reason, m));
       return;
     }
+    if (outcome?.kind === 'applied' && outcome.sound)
+      audioPlayer.playEffect(outcome.sound);
     clearDrag();
     triggerPlace(placement !== undefined);
     if (placement !== undefined && !reducedMotion) {
@@ -353,15 +377,16 @@ function FitGameView<TCoord extends ICoord>({
         duration: 155,
         easing: Easing.out(Easing.cubic),
       });
+      resolutionTimer.current = setTimeout(finishResolution, 240);
     } else {
       setLanding(null);
+      finishResolution();
     }
     setView(game.view);
     if (!keepSelection) setSelected(null);
     setMessage((m) =>
       keepSelection ? m.common.chooseCell : m.fit.instructions,
     );
-    runFinish();
   }
 
   function select(id: PieceId | null) {

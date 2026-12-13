@@ -88,7 +88,7 @@ export class GameEngine<
   readonly seed: number | null;
   private currentBoard: Board<TCell, TCoord>;
   private currentState: TState;
-  private session: SessionState<TMove, TReason> = new PlayingState();
+  private session: SessionState<TMove, TReason, TEvent> = new PlayingState();
   private readonly rules: IGameRules<
     TCell,
     TCoord,
@@ -106,7 +106,7 @@ export class GameEngine<
   /** Events of the current action, delivered when it is complete. */
   private readonly outbox: SessionEvent<TMove, TEvent, TReason>[] = [];
   private delivering = false;
-  private readonly context: SessionContext<TMove, TReason>;
+  private readonly context: SessionContext<TMove, TReason, TEvent>;
 
   private constructor(
     config: GameEngineConfig<TCell, TCoord, TMove, TState, TEvent, TReason>,
@@ -206,7 +206,7 @@ export class GameEngine<
    * applied with its points and the pending outcome if it ended the game.
    * What happens depends on the session state (D-22).
    */
-  applyMove(move: TMove): MoveResult<TReason> {
+  applyMove(move: TMove): MoveResult<TReason, TEvent> {
     return this.act(() => this.session.applyMove(this.context, move));
   }
 
@@ -269,7 +269,7 @@ export class GameEngine<
    * Plays on a copy and keeps it only if the move is applied. If the rules
    * throw, nothing was kept and the error goes on to the caller (CU-02 A5).
    */
-  private play(move: TMove): MoveResult<TReason> {
+  private play(move: TMove): MoveResult<TReason, TEvent> {
     const beforeBoard = this.currentBoard;
     const beforeState = this.currentState;
     const draft = beforeBoard.clone();
@@ -295,6 +295,7 @@ export class GameEngine<
     return {
       kind: 'applied',
       points: result.points,
+      events: result.events,
       pendingOutcome: result.outcome,
     };
   }
@@ -321,7 +322,7 @@ export class GameEngine<
   private reject(
     move: TMove,
     reason: MoveRejectionReason<TReason>,
-  ): MoveResult<TReason> {
+  ): MoveResult<TReason, TEvent> {
     this.emitEngine({ type: 'MoveRejected', move, reason });
     return { kind: 'rejected', reason };
   }

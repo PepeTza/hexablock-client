@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import { HttpAuthService } from '@adapters/http/http-auth-service';
+import { HttpClient } from '@adapters/http/http-client';
 import { HttpLevelCatalogApi } from '@adapters/http/http-level-catalog-api';
 import { HttpProgressApi } from '@adapters/http/http-progress-api';
 import { HttpScoreApi } from '@adapters/http/http-score-api';
@@ -91,7 +92,34 @@ export class ApiContractTestAPI {
           },
         },
       });
-    return this.run((url) => new HttpAuthService(url).login(player));
+    return this.run((client) => new HttpAuthService(client).login(player));
+  }
+
+  async whenTheAppRenewsTheSession(): Promise<this> {
+    const player = ApiContractMother.aRegisteredPlayer();
+    this.interaction()
+      .uponReceiving('a session renewal with a valid token')
+      .withRequest({
+        method: 'POST',
+        path: `${API}/auth/refresh`,
+        headers: { Authorization: BEARER },
+      })
+      .willRespondWith({
+        status: 200,
+        headers: JSON_BODY,
+        body: {
+          accessToken: like(ApiContractMother.anExampleToken()),
+          expiresAt: datetime(ISO_INSTANT, ApiContractMother.anExpiry()),
+          user: {
+            id: uuid(ApiContractMother.anExampleUserId()),
+            username: like(player.username),
+            role: regex(/^(player|admin)$/, 'player'),
+          },
+        },
+      });
+    return this.run((client) =>
+      new HttpAuthService(client).renew(ApiContractMother.anExampleToken()),
+    );
   }
 
   async whenTheAppPushesLinesProgress(): Promise<this> {
@@ -118,8 +146,8 @@ export class ApiContractTestAPI {
           updatedAt: AN_INSTANT,
         },
       });
-    return this.run((url) =>
-      new HttpProgressApi(url).push(
+    return this.run((client) =>
+      new HttpProgressApi(client).push(
         progress,
         ApiContractMother.anExampleToken(),
       ),
@@ -147,8 +175,8 @@ export class ApiContractTestAPI {
           }),
         },
       });
-    return this.run((url) =>
-      new HttpProgressApi(url).pull(ApiContractMother.anExampleToken()),
+    return this.run((client) =>
+      new HttpProgressApi(client).pull(ApiContractMother.anExampleToken()),
     );
   }
 
@@ -174,8 +202,11 @@ export class ApiContractTestAPI {
       // Only the status: the adapter never reads the body, so the contract
       // does not tie the API to it (consumer-driven: pin what is used).
       .willRespondWith({ status: 201 });
-    return this.run((url) =>
-      new HttpScoreApi(url).submit(score, ApiContractMother.anExampleToken()),
+    return this.run((client) =>
+      new HttpScoreApi(client).submit(
+        score,
+        ApiContractMother.anExampleToken(),
+      ),
     );
   }
 
@@ -201,14 +232,25 @@ export class ApiContractTestAPI {
           }),
         },
       });
-    return this.run((url) =>
-      new HttpLevelCatalogApi(url).fetchAfter('hexa-sort', 0),
+    return this.run((client) =>
+      new HttpLevelCatalogApi(client).fetchAfter('hexa-sort', 0),
     );
   }
 
   thenItGetsASession(): this {
     expect(this.theOutcome()).toMatchObject({
       status: 'authenticated',
+      session: {
+        accessToken: ApiContractMother.anExampleToken(),
+        username: ApiContractMother.aRegisteredPlayer().username,
+      },
+    });
+    return this;
+  }
+
+  thenItGetsARenewedSession(): this {
+    expect(this.theOutcome()).toMatchObject({
+      status: 'renewed',
       session: {
         accessToken: ApiContractMother.anExampleToken(),
         username: ApiContractMother.aRegisteredPlayer().username,
@@ -265,9 +307,13 @@ export class ApiContractTestAPI {
    * Runs the adapter call against the mock server, which fails the test if
    * the request differs from the recorded one, and keeps what it returned.
    */
-  private async run(call: (apiUrl: string) => Promise<unknown>): Promise<this> {
+  private async run(
+    call: (client: HttpClient) => Promise<unknown>,
+  ): Promise<this> {
     await provider.executeTest(async (server: V3MockServer) => {
-      this.outcome = { value: await call(server.url + API) };
+      this.outcome = {
+        value: await call(new HttpClient(server.url + API, 10_000)),
+      };
     });
     return this;
   }

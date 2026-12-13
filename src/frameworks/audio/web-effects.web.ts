@@ -1,6 +1,7 @@
 import { Asset } from 'expo-asset';
 
 import type { AudioEffectCue } from '@application/ports/audio-player';
+import { VOLUME_RANGE } from '@domain/settings/audio-settings';
 
 import type { WebEffects } from './web-effects';
 
@@ -72,7 +73,7 @@ export function createWebEffects(
   return {
     applySettings(settings) {
       gain.gain.value = settings.soundEffectsEnabled
-        ? (settings.effectsVolume ?? 100) / 100
+        ? settings.effectsVolume / VOLUME_RANGE.max
         : 0;
     },
     play(cue) {

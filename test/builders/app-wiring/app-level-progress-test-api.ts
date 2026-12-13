@@ -44,26 +44,23 @@ export class AppLevelProgressTestAPI extends AppLevelsTestAPI {
 
   /** The player finishes the bundled Fit level of `order`. */
   async whenTheFitLevelIsFinished(order: BundledOrder): Promise<this> {
-    const { wiring } = this.theAppIfWired() ?? this.wireTheApp();
-    const level = await wiring.loadLevel(
-      FIT_FACTORY.gameId,
-      theBundledFitLevel(order).id,
-    );
-    if (level === undefined) throw new Error(`Fit level ${order} not found`);
-    await this.playAndFinish(level);
+    if (this.theAppIfWired() === undefined) this.wireTheApp();
+    await this.playAndFinish(theBundledFitLevel(order));
     this.lastFinishedOrder = order;
     return this;
   }
 
   /** The Fit screen starts the level the server published. */
   async whenTheDownloadedFitLevelIsStarted(): Promise<this> {
-    this.fitGame = this.startFitLevel(await this.theDownloadedLevel());
+    const level = this.theDownloadedLevel();
+    await this.completeTheLevelsBefore(FIT_FACTORY.gameId, level);
+    this.fitGame = await this.startFitLevel(level);
     return this;
   }
 
   /** The player finishes the Fit level the server published. */
   async whenTheDownloadedFitLevelIsFinished(): Promise<this> {
-    await this.playAndFinish(await this.theDownloadedLevel());
+    await this.playAndFinish(this.theDownloadedLevel());
     return this;
   }
 
@@ -125,33 +122,28 @@ export class AppLevelProgressTestAPI extends AppLevelsTestAPI {
     );
   }
 
-  private async theDownloadedLevel(): Promise<LevelDefinition> {
-    const [level] = await this.lookUpThePublishedLevels();
-    if (level === undefined) throw new Error('The level was not found');
+  private theDownloadedLevel(): LevelDefinition {
+    const level = this.publishedLevel();
+    if (level === undefined) throw new Error('The server published no level');
     return level;
   }
 
   /** Places the pieces of the level's solution, finishes, and lists the levels again. */
   private async playAndFinish(level: LevelDefinition): Promise<void> {
-    const game = this.startFitLevel(level);
+    await this.completeTheLevelsBefore(FIT_FACTORY.gameId, level);
+    const game = await this.startFitLevel(level);
     this.fitGame = game;
     // Both solutions put the first piece on the origin and the second beside it.
     for (const [piece, cell] of [
       [0, HexCoord.ORIGIN],
       [1, new HexCoord(1, 0)],
     ] as const) {
-      if (game.place(piece, cell) !== null) {
+      if (game.place(piece, cell).kind === 'rejected') {
         throw new Error('The game refused a piece of the solution');
       }
+      game.resolutionDone();
     }
-    const finishing = game.finishIfOver();
-    if (finishing === null) throw new Error('The level is not over');
-    this.lastFinish = (await finishing).fold(
-      (error) => {
-        throw error;
-      },
-      (output) => output,
-    );
+    this.lastFinish = await this.resultOf(game);
     await this.whenTheLevelsAreLoaded('fit');
   }
 

@@ -1,11 +1,9 @@
-import { LevelBuilder } from '@domain/content/level-builder';
 import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import {
   type AudioSettings,
   DEFAULT_AUDIO_SETTINGS,
 } from '@domain/settings/audio-settings';
 
-import { FitLevelMother } from '../fit-game/fit-level-mother';
 import { RecordingAudioPlayer } from '../audio-settings/audio-fakes';
 import {
   aTemporaryDatabaseFile,
@@ -17,17 +15,17 @@ import { AppTestAPI } from './app-test-api';
 const NOT_A_BOOLEAN = 'maybe';
 
 /**
- * Testing API: the audio settings the app applies and the effects it plays
+ * Testing API: the audio settings the app applies
  * (CU-09, HU05, RF-18). `given` records the settings the phone holds from an
  * earlier launch; `when` loads them on the real SQLite settings (in a
- * temporary file when the app was closed and opened again), plays a Hexa
- * Lines game or drags the music slider; `then` checks the settings the
- * audio player and the settings screen ended with, and the effects played.
+ * temporary file when the app was closed and opened again) or drags the
+ * music slider; `then` checks the settings the audio player and the settings
+ * screen ended with. The effects a game plays are in each move's result,
+ * checked by the presenter tests.
  */
 export class AppAudioTestAPI extends AppTestAPI {
   private mutedMusicEarlier = false;
   private corruptRow = false;
-  private placements = 0;
 
   /** The app was closed after the player muted the music, and opened again. */
   givenThePlayerMutedMusicInAnEarlierLaunch(): this {
@@ -51,76 +49,15 @@ export class AppAudioTestAPI extends AppTestAPI {
     return this;
   }
 
-  /** A Hexa Lines game is played until no piece fits, and finished. */
-  async whenALinesGamePlaysAndFinishes(): Promise<this> {
-    await this.wire().services.loadAudioSettings();
-    const game = this.startLinesGame();
-    this.placements = this.playLinesUntilNoPieceFits(game);
-    const finishing = game.finishIfOver();
-    if (finishing === null) throw new Error('The game is not over');
-    await finishing;
-    return this;
-  }
-
   /** The player drags the music slider to `percent` without letting it go. */
   whenThePlayerDragsTheMusicVolumeTo(percent: number): this {
     this.wire().services.settings.previewMusicVolume(percent);
     return this;
   }
 
-  /** The player turns the first piece of a Hexa Fit level. */
-  whenAFitPieceIsRotated(): this {
-    this.wire();
-    const game = this.startFitLevel(
-      LevelBuilder.fromData(FitLevelMother.aFitLevel()),
-    );
-    const [piece] = game.view.tray;
-    if (piece === undefined) throw new Error('The level has no piece');
-    if (game.rotate(piece.id) !== null) {
-      throw new Error('The game refused to rotate the piece');
-    }
-    return this;
-  }
-
-  /** The player places the first piece of a Hexa Fit level where it fits, and moves it elsewhere if asked. */
-  whenAFitPieceIsPlaced(moveItToo = false): this {
-    this.wire();
-    const game = this.startFitLevel(
-      LevelBuilder.fromData(FitLevelMother.aFitLevel()),
-    );
-    const places = game.view.tray.map((piece) => ({
-      piece,
-      anchors: game.view.board
-        .map(({ coord }) => coord)
-        .filter((coord) => game.preview(piece.id, coord).valid),
-    }));
-    // A piece that fits in two places, so it can be moved.
-    const { piece, anchors } =
-      places.find(({ anchors: each }) => each.length > 1) ?? {};
-    if (piece === undefined || anchors === undefined) {
-      throw new Error('No piece of the level fits in two places');
-    }
-    const [first, second] = anchors;
-    if (first === undefined) throw new Error('The piece fits nowhere');
-    if (game.place(piece.id, first) !== null) {
-      throw new Error('The game refused to place the piece');
-    }
-    if (moveItToo) {
-      if (second === undefined) throw new Error('The piece has no other place');
-      if (game.place(piece.id, second) !== null) {
-        throw new Error('The game refused to move the piece');
-      }
-    }
-    return this;
-  }
-
-  thenNoPlacementSoundPlayed(): this {
-    expect(this.audioPlayer.effects()).toEqual([]);
-    return this;
-  }
-
   thenMusicIsOffAndSoundEffectsOn(): this {
     return this.thenTheSettingsAre({
+      ...DEFAULT_AUDIO_SETTINGS,
       soundEffectsEnabled: true,
       musicEnabled: false,
     });
@@ -128,23 +65,6 @@ export class AppAudioTestAPI extends AppTestAPI {
 
   thenBothSoundsAreOn(): this {
     return this.thenTheSettingsAre(DEFAULT_AUDIO_SETTINGS);
-  }
-
-  /** One move effect for each piece placed, then the defeat: nothing else makes a sound. */
-  thenOnlyMoveEffectsPlayedAndTheDefeatCameLast(): this {
-    expect(this.placements).toBeGreaterThan(0);
-    expect(this.audioPlayer.effects()).toEqual([
-      ...Array.from({ length: this.placements }, () => 'move'),
-      'defeat',
-    ]);
-    return this;
-  }
-
-  thenTheFitPlacementSoundPlayedTimes(times: number): this {
-    expect(this.audioPlayer.effects()).toEqual(
-      Array.from({ length: times }, () => 'fit-place'),
-    );
-    return this;
   }
 
   thenTheAudioPlayerPlaysTheMusicAt(percent: number): this {

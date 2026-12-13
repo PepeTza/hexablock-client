@@ -31,6 +31,8 @@ describe('SettingsPresenter', () => {
       musicEnabled: true,
       musicVolume: 35,
       effectsVolume: 100,
+      volumeRange: { min: 0, max: 100 },
+      placementHapticsEnabled: true,
     });
   });
 
@@ -196,5 +198,19 @@ describe('SettingsPresenter', () => {
         effectsVolume: 40,
       })
       .thenTheScreenShowsTheVolume('effects', 40);
+  });
+
+  it('should_toggle_placement_haptics_when_the_player_switches_it', async () => {
+    // Given
+    settings.givenThePlacementHapticsIs(true);
+
+    // When
+    await settings.whenThePlayerTogglesPlacementHaptics();
+
+    // Then
+    settings
+      .thenItSucceeds()
+      .thenPlacementHapticsIsSaved(false)
+      .thenTheScreenShowsPlacementHaptics(false);
   });
 });

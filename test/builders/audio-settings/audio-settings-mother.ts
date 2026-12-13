@@ -62,12 +62,8 @@ export class AudioSettingsMother {
     return {
       musicEnabled: data.musicEnabled,
       soundEffectsEnabled: data.soundEffectsEnabled,
-      ...(data.musicVolume === undefined
-        ? {}
-        : { musicVolume: data.musicVolume }),
-      ...(data.effectsVolume === undefined
-        ? {}
-        : { effectsVolume: data.effectsVolume }),
+      musicVolume: data.musicVolume ?? DEFAULT_AUDIO_SETTINGS.musicVolume,
+      effectsVolume: data.effectsVolume ?? DEFAULT_AUDIO_SETTINGS.effectsVolume,
     };
   }
 }

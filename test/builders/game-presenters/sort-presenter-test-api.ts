@@ -2,7 +2,9 @@ import {
   SortGamePresenter,
   type SortGameViewModel,
   type SortMoveRejectionReason,
+  type SortChipClick,
   type SortPlacementView,
+  type SortSounds,
 } from '@adapters/presentation/hexa-sort/sort-game-presenter';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { SortRejectionReason } from '@domain/variants/hexa-sort/sort-game';
@@ -69,6 +71,8 @@ export class SortPresenterTestAPI extends TranslatingPresenterTestAPI<
   private overrides: SortGameOverrides = {};
   private readonly stacks: { cell: SortCell; stack: SortStackKind }[] = [];
   private readonly placements: SortPlacementView<ICoord>[] = [];
+  /** What the view gained with each placement: goals and score. */
+  private readonly gains: { goals: number; points: number }[] = [];
   private trayBefore: readonly number[] | undefined;
 
   // GIVEN
@@ -92,8 +96,13 @@ export class SortPresenterTestAPI extends TranslatingPresenterTestAPI<
     for (const cell of cells) {
       this.played((presenter) => {
         this.trayBefore ??= presenter.view.tray;
+        const before = presenter.view;
         const placement = presenter.place(cell);
         this.placements.push(placement);
+        this.gains.push({
+          goals: presenter.view.goals - before.goals,
+          points: presenter.view.score - before.score,
+        });
         this.rejected(placement.kind === 'rejected' ? placement.reason : null);
       });
     }
@@ -187,6 +196,42 @@ export class SortPresenterTestAPI extends TranslatingPresenterTestAPI<
     return this;
   }
 
+  /**
+   * The last placement says how many goals it completed (the combo the
+   * screen shows) and the points it added, the same the view gained.
+   */
+  thenThePlacementCompletedGoals(goals: number): this {
+    this.presenter();
+    const placement = this.placements.at(-1);
+    expect(placement?.kind).toBe('placed');
+    if (placement?.kind !== 'placed') return this;
+    expect({ goals: placement.goals, points: placement.points }).toEqual(
+      this.gains.at(-1),
+    );
+    expect(placement.goals).toBe(goals);
+    return this;
+  }
+
+  /** The sounds of the last placement besides the chip clicks (RF-18). */
+  thenThePlacementSounded(sounds: SortSounds): this {
+    this.presenter();
+    const placement = this.placements.at(-1);
+    expect(placement?.kind).toBe('placed');
+    if (placement?.kind !== 'placed') return this;
+    expect(placement.sounds).toEqual(sounds);
+    return this;
+  }
+
+  /** The clicks the transfer of step `step` plays as its chips land. */
+  thenTheTransferAtClicked(step: number, ...clicks: SortChipClick[]): this {
+    this.presenter();
+    const placement = this.placements.at(-1);
+    expect(placement?.kind).toBe('placed');
+    if (placement?.kind !== 'placed') return this;
+    expect(placement.steps[step]?.transfer?.clicks).toEqual(clicks);
+    return this;
+  }
+
   /** Step `step` clears the goal on `cell` and moves no chip (RN-23). */
   thenTheGoalIsClearedAt(step: number, cell: SortCell): this {
     expect(this.steps()[step]).toEqual(
@@ -252,8 +297,8 @@ export class SortPresenterTestAPI extends TranslatingPresenterTestAPI<
       drawn: () => drawnOf(presenter.view.board),
       place: (cell) => presenter.place(coordOf(cell)),
       resolutionDone: () => presenter.resolutionDone(),
-      finishIfOver: () => presenter.finishIfOver(),
-      unsavedResult: () => presenter.unsavedResult(),
+      onFinished: (listener) => presenter.onFinished(listener),
+      retryFinish: () => presenter.retryFinish(),
       rejectionMessage: (reason) => presenter.rejectionMessage(reason),
     };
   }

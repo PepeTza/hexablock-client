@@ -1,3 +1,4 @@
+import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import { SqliteProgressRepository } from '@adapters/persistence/sqlite-progress-repository';
 import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import { HexDirection } from '@domain/engine/hex/hex-geometry';
@@ -26,42 +27,42 @@ export class AppGameEndTestAPI extends AppTestAPI {
   private finishedWell: boolean | undefined;
   private scoreBeforeQuitting = 0;
   private quitWell: boolean | undefined;
-  private finishedAfterQuitting: unknown;
+  /** What the screen was told after the player quit: nothing, it was a quit. */
+  private toldAfterQuitting: FinishGameOutput[] = [];
   private progressBefore: PlayerProgress | null = null;
 
-  /** A Hexa Lines game is played until no piece fits, and its end is asked for twice. */
-  async whenTheSameLinesGameFinishesTwice(): Promise<this> {
+  /** A Hexa Lines game is played until no piece fits, and the screen listens twice. */
+  async whenALinesGameEndsWithTwoListeners(): Promise<this> {
     this.wire();
-    const game = this.startLinesGame();
+    const game = await this.startLinesGame();
+    const second = this.resultOf(game);
     this.playLinesUntilNoPieceFits(game);
-    const first = game.finishIfOver();
-    const duplicate = game.finishIfOver();
-    const result = await first;
-    await duplicate;
-    this.finishedWell = result?.isRight();
+    const result = await this.resultOf(game);
+    await second;
+    this.finishedWell = !result.saveFailed;
     return this;
   }
 
   /** A few Hexa Lines pieces are placed, then the player pauses and quits. */
   async whenALinesGameIsQuitFromPause(): Promise<this> {
     this.wire();
-    const game = this.startLinesGame();
+    const game = await this.startLinesGame();
     for (let placed = 0; placed < PIECES_PLACED_BEFORE_QUITTING; placed += 1) {
       if (!this.placeFirstFittingLinesPiece(game)) {
         throw new Error('No place for the piece');
       }
     }
     this.scoreBeforeQuitting = game.view.score;
+    game.onFinished((result) => this.toldAfterQuitting.push(result));
     game.controls.pause();
     this.quitWell = (await game.controls.quit())?.isRight();
-    this.finishedAfterQuitting = game.finishIfOver();
     return this;
   }
 
   /** A Hexa Merge game slides round the six directions until a merge scores, then the player quits. */
   async whenAMergeGameIsQuitFromPause(): Promise<this> {
     this.wire();
-    const game = this.startMergeGame();
+    const game = await this.startMergeGame();
     const directions = Object.values(HexDirection);
     for (let turn = 0; game.view.score === 0; turn += 1) {
       if (turn >= MOST_SLIDES_TO_SCORE) {
@@ -70,12 +71,15 @@ export class AppGameEndTestAPI extends AppTestAPI {
         );
       }
       const direction = directions[turn % directions.length];
-      if (direction !== undefined) game.slide(direction);
+      if (direction !== undefined) {
+        game.slide(direction);
+        game.resolutionDone();
+      }
     }
     this.scoreBeforeQuitting = game.view.score;
+    game.onFinished((result) => this.toldAfterQuitting.push(result));
     game.controls.pause();
     this.quitWell = (await game.controls.quit())?.isRight();
-    this.finishedAfterQuitting = game.finishIfOver();
     return this;
   }
 
@@ -85,7 +89,7 @@ export class AppGameEndTestAPI extends AppTestAPI {
     this.progressBefore = await this.savedProgressOf('hexa-sort');
     const [first] = SORT_LEVELS;
     if (first === undefined) throw new Error('No bundled Sort level');
-    const game = this.startSortLevel(first);
+    const game = await this.startSortLevel(first);
     game.controls.pause();
     this.quitWell = (await game.controls.quit())?.isRight();
     return this;
@@ -122,7 +126,7 @@ export class AppGameEndTestAPI extends AppTestAPI {
     expect((await this.savedProgressOf(gameId))?.highScore).toBe(
       this.scoreBeforeQuitting,
     );
-    expect(this.finishedAfterQuitting).toBeNull();
+    expect(this.toldAfterQuitting).toEqual([]);
     return this;
   }
 
