@@ -1,4 +1,5 @@
 import type { ICoord } from '../geometry/coord';
+import { isRecord } from '../guards/type-guards';
 import { PieceShape, type PieceGeometry } from './piece-shape';
 
 /**
@@ -104,8 +105,4 @@ export class PieceCatalog<TCoord extends ICoord> {
     }
     return shape;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

@@ -3,6 +3,7 @@ import type {
   ProgressPullResult,
   ProgressPushResult,
 } from '@application/ports/progress-api';
+import { isRecord } from '@domain/engine/guards/type-guards';
 import {
   NO_STARS,
   type LevelProgressEntry,
@@ -153,8 +154,4 @@ function fromContract(value: unknown): PlayerProgress | null {
     };
   }
   return { gameId, highScore: bestScore, levels: entries };
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

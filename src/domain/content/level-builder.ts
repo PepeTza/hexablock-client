@@ -1,3 +1,4 @@
+import { isRecord } from '../engine/guards/type-guards';
 import type { LevelDefinition, LevelSpec } from './level-definition';
 
 /** Builder: checks common level data and takes an immutable snapshot (RN-37). */
@@ -30,14 +31,6 @@ export class LevelBuilder {
       spec,
     });
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-  const prototype: unknown = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
 }
 
 function readIdentifier(value: unknown, field: string): string {

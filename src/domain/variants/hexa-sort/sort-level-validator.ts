@@ -6,6 +6,7 @@ import type {
 } from '../../content/level-validator';
 import type { BoardShape } from '../../engine/board/board-shape';
 import type { ICoord } from '../../engine/geometry/coord';
+import { isIntIn, isRecord } from '../../engine/guards/type-guards';
 import {
   MAX_COLORS,
   MAX_HEIGHT,
@@ -68,10 +69,6 @@ const fail = (field: string, message: string): Read<never> => ({
   error: { field, message },
 });
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function hasExactly(
   value: Record<string, unknown>,
   fields: readonly string[],
@@ -82,17 +79,8 @@ function hasExactly(
   );
 }
 
-function isIntIn(value: unknown, min: number, max: number): value is number {
-  return (
-    typeof value === 'number' &&
-    Number.isInteger(value) &&
-    value >= min &&
-    value <= max
-  );
-}
-
 function readTray(value: unknown, colors: number): Read<SortTrayConfig> {
-  if (!isObject(value) || !hasExactly(value, TRAY_FIELDS)) {
+  if (!isRecord(value) || !hasExactly(value, TRAY_FIELDS)) {
     return fail('spec.tray', `Expected exactly ${TRAY_FIELDS.join(', ')}`);
   }
   const { size, minHeight, maxHeight, maxColorsPerStack } = value;
@@ -158,7 +146,7 @@ export class SortLevelValidator<
   }
 
   private read(spec: unknown): Read<SortLevelSpec<TCoord>> {
-    if (!isObject(spec) || !hasExactly(spec, SPEC_FIELDS)) {
+    if (!isRecord(spec) || !hasExactly(spec, SPEC_FIELDS)) {
       return fail('spec', `Expected exactly ${SPEC_FIELDS.join(', ')}`);
     }
     if (spec.radius !== SORT_SPEC_V1.radius) {
@@ -226,7 +214,7 @@ export class SortLevelValidator<
     used: Set<string>,
     colors: number,
   ): Read<{ readonly cell: TCoord; readonly chips: readonly number[] }> {
-    if (!isObject(value) || !hasExactly(value, STACK_FIELDS)) {
+    if (!isRecord(value) || !hasExactly(value, STACK_FIELDS)) {
       return fail(field, `Expected exactly ${STACK_FIELDS.join(', ')}`);
     }
     const cell = this.claimCell(value.cell, `${field}.cell`, board, used);

@@ -3,10 +3,7 @@ import type {
   IAuthService,
   LoginResult,
 } from '@application/ports/auth-service';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
+import { isRecord } from '@domain/engine/guards/type-guards';
 
 function decodeRole(token: string): unknown {
   const payload = token.split('.')[1];

@@ -1,3 +1,4 @@
+import { isIntIn } from '../../engine/guards/type-guards';
 import {
   assertDrawCount,
   type IPieceSource,
@@ -88,28 +89,26 @@ export class SortStackSource implements IPieceSource<ColorStack> {
 
 function assertTrayConfig(config: SortTrayConfig): void {
   const { colors, minHeight, maxHeight, maxColorsPerStack } = config;
+  // isIntIn is a type guard, so a field that fails it narrows to never; the
+  // messages wrap the fields in String() to keep printing the number.
   if (!isIntIn(colors, MIN_COLORS, MAX_COLORS)) {
     throw new RangeError(
-      `colors must be an integer from ${MIN_COLORS} to ${MAX_COLORS}: ${colors}`,
+      `colors must be an integer from ${MIN_COLORS} to ${MAX_COLORS}: ${String(colors)}`,
     );
   }
   if (!isIntIn(minHeight, 1, MAX_HEIGHT)) {
     throw new RangeError(
-      `minHeight must be an integer from 1 to ${MAX_HEIGHT}: ${minHeight}`,
+      `minHeight must be an integer from 1 to ${MAX_HEIGHT}: ${String(minHeight)}`,
     );
   }
   if (!isIntIn(maxHeight, minHeight, MAX_HEIGHT)) {
     throw new RangeError(
-      `maxHeight must be an integer from minHeight to ${MAX_HEIGHT}: ${maxHeight}`,
+      `maxHeight must be an integer from minHeight to ${MAX_HEIGHT}: ${String(maxHeight)}`,
     );
   }
   if (!isIntIn(maxColorsPerStack, 1, colors)) {
     throw new RangeError(
-      `maxColorsPerStack must be an integer from 1 to colors: ${maxColorsPerStack}`,
+      `maxColorsPerStack must be an integer from 1 to colors: ${String(maxColorsPerStack)}`,
     );
   }
-}
-
-function isIntIn(value: number, min: number, max: number): boolean {
-  return Number.isInteger(value) && value >= min && value <= max;
 }

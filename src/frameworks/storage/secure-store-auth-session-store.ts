@@ -5,6 +5,7 @@ import {
 } from '@application/ports/auth-session-store';
 import type { IClock } from '@application/ports/logger';
 import type { ISessionProvider } from '@application/ports/session-provider';
+import { isRecord } from '@domain/engine/guards/type-guards';
 
 import { platformKeyValueStorage } from './platform-key-value-storage';
 
@@ -16,10 +17,6 @@ export interface SecureKeyValueStorage {
 }
 
 const SESSION_KEY = 'hexablock.auth-session';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
 
 function readSession(raw: string): AuthSession | null {
   let data: unknown;

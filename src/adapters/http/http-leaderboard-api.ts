@@ -6,6 +6,7 @@ import type {
   LeaderboardQuery,
   LeaderboardTable,
 } from '@application/ports/leaderboard-api';
+import { isRecord } from '@domain/engine/guards/type-guards';
 
 /**
  * Adapter for the API's `GET /leaderboard/{gameId}?levelId=`
@@ -118,8 +119,4 @@ function parseDate(value: unknown): number | null {
   if (typeof value !== 'string') return null;
   const time = Date.parse(value);
   return Number.isNaN(time) ? null : time;
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
