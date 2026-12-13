@@ -116,6 +116,42 @@ describe('LinesGamePresenter', () => {
       .thenTheCountersAre({ score: 1 });
   });
 
+  it('should_ignore_the_next_move_when_the_previous_one_is_still_resolving', () => {
+    // Given
+    api.givenOnlyMonominoesAreDealt();
+
+    // When: the screen has not finished showing the first move.
+    api
+      .whenPlacingBeforeTheResolutionIsShown(0, [0, 0])
+      .whenPlacingBeforeTheResolutionIsShown(1, [1, 0]);
+
+    // Then: RN-06, the second piece did not land.
+    api
+      .thenTheAnswersWere(true, false)
+      .thenTheCellIsTaken([1, 0], false)
+      .thenTheCountersAre({ score: 1 });
+  });
+
+  it('should_accept_the_next_move_when_the_resolution_is_done', () => {
+    // Given
+    api.givenOnlyMonominoesAreDealt();
+
+    // When
+    api
+      .whenPlacingBeforeTheResolutionIsShown(0, [0, 0])
+      .whenTheResolutionIsShown()
+      .whenPlacingBeforeTheResolutionIsShown(1, [1, 0]);
+
+    // Then
+    api
+      .thenTheAnswersWere(true, true)
+      .thenTheCellIsTaken([1, 0], true)
+      .thenTheCountersAre({ score: 2 });
+  });
+
+  // should_not_report_the_end_when_the_last_move_is_still_resolving is not
+  // written for Lines: no Mother builds a game one move from defeat.
+
   it('should_finish_once_with_defeat_when_no_tray_piece_fits', () => {
     // Given
     api.givenOnlyPentominoesAreDealt();

@@ -420,6 +420,26 @@ function LinesGameView<TCoord extends ICoord>({
       setMessage((m) => m.common.resultNotSaved),
     );
   }, [game, setMessage]);
+  // RN-06: the move stays `resolving` until its animation ends.
+  const resolutionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const finishResolution = useCallback(() => {
+    resolutionTimer.current = null;
+    game.resolutionDone();
+    setView(game.view);
+    runFinish();
+  }, [game, runFinish]);
+  useEffect(
+    () => () => {
+      if (resolutionTimer.current === null) return;
+      clearTimeout(resolutionTimer.current);
+      resolutionTimer.current = null;
+      game.resolutionDone();
+    },
+    [game],
+  );
+  // Pausing mid-animation drops the lock (D-22): on resume the game may
+  // have ended, and the timer's own check ran while it was paused.
+  useEffect(() => game.controls.onPauseChange(runFinish), [game, runFinish]);
   const showResult = useGameResultOverlay();
   useFocusEffect(
     useCallback(() => {
@@ -473,6 +493,11 @@ function LinesGameView<TCoord extends ICoord>({
   }
 
   function place(slot: number, anchor: TCoord, origin?: BoardPoint) {
+    if (game.view.isResolving) {
+      if (origin) returnTo(origin, clearDrag);
+      else clearDrag();
+      return;
+    }
     const removal = reducedMotion
       ? []
       : game.preview(slot, anchor).clearing.map((coord) => ({
@@ -527,14 +552,14 @@ function LinesGameView<TCoord extends ICoord>({
         accent: ARCILLA_COLORS.reward.recordAccent,
       });
     }
-    if (removal.length > 0) {
-      clearTime.value = 0;
-      setClearing({ serial: (clearing?.serial ?? 0) + 1, cells: removal });
-    }
     setSelected(null);
     setView(nextView);
     setMessage((m) => m.lines.instructions);
-    runFinish();
+    if (removal.length > 0) {
+      clearTime.value = 0;
+      setClearing({ serial: (clearing?.serial ?? 0) + 1, cells: removal });
+      resolutionTimer.current = setTimeout(finishResolution, 375);
+    } else finishResolution();
   }
 
   /** The board, the tray and the dragged piece at the fitted cell size. */

@@ -51,7 +51,19 @@ export class FitPresenterTestAPI extends TranslatingPresenterTestAPI<
   }
 
   // WHEN
+  /** Places the piece and the screen finishes showing the move (RN-06). */
   whenPlacing(piece: PieceId, target: FitTarget): this {
+    return this.played((presenter) => {
+      this.rejected(presenter.place(piece, this.coordOf(target)));
+      presenter.resolutionDone();
+    });
+  }
+
+  /** Places the piece while the screen is still showing the last move. */
+  whenPlacingBeforeTheResolutionIsShown(
+    piece: PieceId,
+    target: FitTarget,
+  ): this {
     return this.played((presenter) =>
       this.rejected(presenter.place(piece, this.coordOf(target))),
     );
@@ -66,11 +78,17 @@ export class FitPresenterTestAPI extends TranslatingPresenterTestAPI<
   }
 
   whenRotating(piece: PieceId): this {
-    return this.played((presenter) => this.rejected(presenter.rotate(piece)));
+    return this.played((presenter) => {
+      this.rejected(presenter.rotate(piece));
+      presenter.resolutionDone();
+    });
   }
 
   whenRemoving(piece: PieceId): this {
-    return this.played((presenter) => this.rejected(presenter.remove(piece)));
+    return this.played((presenter) => {
+      this.rejected(presenter.remove(piece));
+      presenter.resolutionDone();
+    });
   }
 
   whenUndoing(): this {

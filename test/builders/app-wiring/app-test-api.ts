@@ -253,6 +253,7 @@ export abstract class AppTestAPI {
     if (!game.place(candidate.slot, candidate.coord)) {
       throw new Error('The game refused a placement its preview allowed');
     }
+    game.resolutionDone();
     return true;
   }
 

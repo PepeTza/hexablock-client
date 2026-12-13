@@ -111,6 +111,7 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
       tray: this.game.state.tray.map((piece) => piece?.cells() ?? null),
       score: this.game.state.score,
       streak: this.game.state.streak,
+      isResolving: this.game.status === 'resolving',
     };
   }
 
@@ -136,8 +137,12 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
     for (const cell of this.game.board.shape.coords) {
       if (this.game.board.isEmpty(cell)) this.placedSlots.delete(cell.key());
     }
-    this.game.resolutionDone();
     return true;
+  }
+
+  /** The screen finished showing the resolution (RN-06): input is accepted again. */
+  resolutionDone(): void {
+    this.game.resolutionDone();
   }
 
   finishIfOver(): Promise<Either<Error, FinishGameOutput>> | null {

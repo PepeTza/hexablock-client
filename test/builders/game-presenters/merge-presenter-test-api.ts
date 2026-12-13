@@ -89,9 +89,18 @@ export class MergePresenterTestAPI extends GamePresenterTestAPI<MergeScreen> {
       this.played((presenter) => {
         this.answers.push(presenter.slide(this.east));
         this.feedback.push(presenter.lastMergeFeedback);
+        presenter.resolutionDone();
       });
     }
     return this;
+  }
+
+  /** Slides east while the screen is still showing the last move. */
+  whenSlidingEastBeforeTheResolutionIsShown(): this {
+    return this.played((presenter) => {
+      this.answers.push(presenter.slide(this.east));
+      this.feedback.push(presenter.lastMergeFeedback);
+    });
   }
 
   /** Slides east asking where each tile travels, for the animation. */
@@ -101,6 +110,7 @@ export class MergePresenterTestAPI extends GamePresenterTestAPI<MergeScreen> {
         presenter
           .slideWithMotion(this.east)
           ?.map(({ from, to, value }) => [from.key(), to.key(), value]) ?? null;
+      presenter.resolutionDone();
     });
   }
 

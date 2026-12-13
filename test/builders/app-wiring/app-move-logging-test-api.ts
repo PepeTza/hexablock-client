@@ -32,7 +32,10 @@ export class AppMoveLoggingTestAPI extends AppTestAPI {
     const game = await this.startLinesGame();
     for (const slot of [0, 1, 2]) {
       for (const { coord } of game.view.board) {
-        if (game.place(slot, coord)) return this;
+        if (game.place(slot, coord)) {
+          game.resolutionDone();
+          return this;
+        }
       }
     }
     throw new Error('No Lines move was accepted');
@@ -141,7 +144,10 @@ export class AppMoveLoggingTestAPI extends AppTestAPI {
   private mergeSlide(game: MergeGamePresenter<HexCoord>): void {
     for (let turn = 0; turn < MAX_TRIES; turn += 1) {
       const direction = Object.values(HexDirection)[turn % 6];
-      if (direction !== undefined && game.slide(direction)) return;
+      if (direction !== undefined && game.slide(direction)) {
+        game.resolutionDone();
+        return;
+      }
     }
     throw new Error('No Merge move was accepted');
   }
@@ -149,7 +155,10 @@ export class AppMoveLoggingTestAPI extends AppTestAPI {
   private fitPlace(game: FitGamePresenter<HexCoord>): void {
     for (const { id } of game.view.tray) {
       for (const { coord } of game.view.board) {
-        if (game.place(id, coord) === null) return;
+        if (game.place(id, coord) === null) {
+          game.resolutionDone();
+          return;
+        }
       }
     }
     throw new Error('No Fit move was accepted');

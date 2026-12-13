@@ -107,6 +107,54 @@ describe('MergeGamePresenter', () => {
     },
   );
 
+  it('should_ignore_the_next_move_when_the_previous_one_is_still_resolving', () => {
+    // Given
+    api.givenTheTiles([-2, 0, 2], [0, 0, 2]);
+
+    // When: the screen has not finished showing the first slide.
+    api
+      .whenSlidingEastBeforeTheResolutionIsShown()
+      .whenSlidingEastBeforeTheResolutionIsShown();
+
+    // Then: RN-06, the second slide did not happen.
+    api
+      .thenTheAnswersWere(true, false)
+      .thenTheScreenShows({ moveCount: 1, isResolving: true });
+  });
+
+  it('should_accept_the_next_move_when_the_resolution_is_done', () => {
+    // Given
+    api.givenTheTiles([-2, 0, 2], [0, 0, 2], [1, 0, 4]);
+
+    // When
+    api
+      .whenSlidingEastBeforeTheResolutionIsShown()
+      .whenTheResolutionIsShown()
+      .whenSlidingEastBeforeTheResolutionIsShown();
+
+    // Then
+    api
+      .thenTheAnswersWere(true, true)
+      .thenTheScreenShows({ moveCount: 2, isResolving: true });
+  });
+
+  it('should_not_report_the_end_when_the_last_move_is_still_resolving', () => {
+    // Given
+    api.givenTheSeed(99).givenOneMoveFromDefeat();
+
+    // When
+    api
+      .whenSlidingEastBeforeTheResolutionIsShown()
+      .whenTheGameIsAskedToFinish()
+      .whenTheResolutionIsShown()
+      .whenTheGameIsAskedToFinish();
+
+    // Then: only once the resolution is shown does the game end.
+    api
+      .thenTheGameWasNotOverWhenFirstAsked()
+      .thenTheGameFinishedOnceAs({ gameId: 'hexa-merge', reason: 'defeat' });
+  });
+
   it('should_keep_the_board_when_no_tile_can_slide', () => {
     // Given
     api.givenTheTiles([2, 0, 2]);

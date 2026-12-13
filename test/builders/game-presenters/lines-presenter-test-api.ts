@@ -99,7 +99,19 @@ export class LinesPresenterTestAPI extends GamePresenterTestAPI<LinesScreen> {
     });
   }
 
+  /** Places the piece and the screen finishes showing the move (RN-06). */
   whenPlacing(slot: number, target: LinesTarget): this {
+    return this.played((presenter) => {
+      this.answers.push(presenter.place(slot, target));
+      presenter.resolutionDone();
+    });
+  }
+
+  /** Places the piece while the screen is still showing the last move. */
+  whenPlacingBeforeTheResolutionIsShown(
+    slot: number,
+    target: LinesTarget,
+  ): this {
     return this.played((presenter) =>
       this.answers.push(presenter.place(slot, target)),
     );
@@ -208,10 +220,19 @@ export class LinesPresenterTestAPI extends GamePresenterTestAPI<LinesScreen> {
       if (coord === undefined) throw new Error(`No cell is ${target}`);
       return coord;
     };
+    const firstFit = () => {
+      for (let slot = 0; slot < TRAY_SLOTS; slot++) {
+        for (const cell of game.board.shape.coords) {
+          if (presenter.preview(slot, cell).valid) return { slot, cell };
+        }
+      }
+      return null;
+    };
     return {
       controls: presenter.controls,
       finishIfOver: () => presenter.finishIfOver(),
       unsavedResult: () => presenter.unsavedResult(),
+      resolutionDone: () => presenter.resolutionDone(),
       get score() {
         return presenter.view.score;
       },
@@ -244,14 +265,11 @@ export class LinesPresenterTestAPI extends GamePresenterTestAPI<LinesScreen> {
       },
       place: (slot, target) => presenter.place(slot, coordOf(target)),
       placeAnyFittingPiece: () => {
-        for (let slot = 0; slot < TRAY_SLOTS; slot++) {
-          for (const cell of game.board.shape.coords) {
-            if (presenter.preview(slot, cell).valid) {
-              return presenter.place(slot, cell);
-            }
-          }
-        }
-        return false;
+        const fit = firstFit();
+        if (fit === null) return false;
+        const placed = presenter.place(fit.slot, fit.cell);
+        presenter.resolutionDone();
+        return placed;
       },
     };
   }

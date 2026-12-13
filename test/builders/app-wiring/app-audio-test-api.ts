@@ -78,6 +78,7 @@ export class AppAudioTestAPI extends AppTestAPI {
     if (game.rotate(piece.id) !== null) {
       throw new Error('The game refused to rotate the piece');
     }
+    game.resolutionDone();
     return this;
   }
 
@@ -103,6 +104,7 @@ export class AppAudioTestAPI extends AppTestAPI {
     if (game.place(piece.id, first) !== null) {
       throw new Error('The game refused to place the piece');
     }
+    game.resolutionDone();
     if (moveItToo) {
       if (second === undefined) throw new Error('The piece has no other place');
       if (game.place(piece.id, second) !== null) {

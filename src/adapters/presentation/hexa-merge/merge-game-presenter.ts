@@ -79,6 +79,7 @@ export interface MergeGameViewModel<TCoord extends ICoord> {
   readonly targetReached: boolean;
   readonly canUndo: boolean;
   readonly isOver: boolean;
+  readonly isResolving: boolean;
   readonly seed: number | null;
 }
 
@@ -140,7 +141,7 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
   }
 
   get view(): MergeGameViewModel<TCoord> {
-    const { board, state, canUndo, outcome, seed } = this.game;
+    const { board, state, canUndo, outcome, seed, status } = this.game;
     return {
       board: board.shape.coords.map((coord) => ({
         coord,
@@ -151,6 +152,7 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
       targetReached: state.targetReached,
       canUndo,
       isOver: outcome !== null,
+      isResolving: status === 'resolving',
       seed,
     };
   }
@@ -176,8 +178,12 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
     );
     this.fusionStreak = feedback.nextStreak;
     this.mergeFeedback = { combo: feedback.combo, sound: feedback.sound };
-    this.game.resolutionDone();
     return true;
+  }
+
+  /** The screen finished showing the resolution (RN-06): input is accepted again. */
+  resolutionDone(): void {
+    this.game.resolutionDone();
   }
 
   /** Uses the same lane compaction as the rules to identify each original tile. */
