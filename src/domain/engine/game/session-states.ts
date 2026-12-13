@@ -1,4 +1,4 @@
-import type { GameOutcome } from '../events/domain-event';
+import type { DomainEvent, GameOutcome } from '../events/domain-event';
 
 /** The status of a game as the UI sees it (D-22). */
 export type GameStatus = 'playing' | 'resolving' | 'paused' | 'finished';
@@ -8,15 +8,20 @@ export type MoveRejectionReason<TReason extends string = string> =
 
 /**
  * What happened with a move, as the UI needs it (CU-02): rejected with its
- * reason (the piece goes back, CU-02 A1), or applied with its points and,
- * when the move ended the game, the pending outcome. The game reaches
- * `finished` with that outcome once the UI calls `resolutionDone`.
+ * reason (the piece goes back, CU-02 A1), or applied with its points, the
+ * variant events that move produced (only that move's) and, when the move
+ * ended the game, the pending outcome. The game reaches `finished` with that
+ * outcome once the UI calls `resolutionDone`.
  */
-export type MoveResult<TReason extends string = string> =
+export type MoveResult<
+  TReason extends string = string,
+  TEvent extends DomainEvent = DomainEvent,
+> =
   | { readonly kind: 'rejected'; readonly reason: MoveRejectionReason<TReason> }
   | {
       readonly kind: 'applied';
       readonly points: number;
+      readonly events: readonly TEvent[];
       readonly pendingOutcome: GameOutcome | null;
     };
 
@@ -24,20 +29,24 @@ export type MoveResult<TReason extends string = string> =
  * What a session state may ask the engine to do. The engine gives the states
  * this small view of itself instead of its whole public interface.
  */
-export interface SessionContext<TMove, TReason extends string = string> {
+export interface SessionContext<
+  TMove,
+  TReason extends string = string,
+  TEvent extends DomainEvent = DomainEvent,
+> {
   /** Plays the move on a copy and keeps it if applied. */
-  play(move: TMove): MoveResult<TReason>;
+  play(move: TMove): MoveResult<TReason, TEvent>;
   /** Emits `MoveRejected` without touching the game and returns the rejection. */
   reject(
     move: TMove,
     reason: MoveRejectionReason<TReason>,
-  ): MoveResult<TReason>;
+  ): MoveResult<TReason, TEvent>;
   /** Undoes the last applied move if permitted and available (CU-04). */
   undo(): boolean;
   /** Redoes the last undone move if permitted and available (CU-05). */
   redo(): boolean;
   /** Replaces the current session state. */
-  moveTo(state: SessionState<TMove, TReason>): void;
+  moveTo(state: SessionState<TMove, TReason, TEvent>): void;
   emitPaused(): void;
   emitResumed(): void;
   /** Moves to `FinishedState` and emits `GameOver`. */
@@ -53,7 +62,11 @@ export interface SessionContext<TMove, TReason extends string = string> {
  * "rejected" means `MoveRejected` is emitted and the game stays as it was.
  * The transition table is in docs/use-cases.md, CU-06.
  */
-export abstract class SessionState<TMove, TReason extends string = string> {
+export abstract class SessionState<
+  TMove,
+  TReason extends string = string,
+  TEvent extends DomainEvent = DomainEvent,
+> {
   abstract readonly status: GameStatus;
 
   /** How the game ended: `null` unless a state says otherwise. */
@@ -72,34 +85,34 @@ export abstract class SessionState<TMove, TReason extends string = string> {
 
   /** Plays or rejects `move`, and says which (CU-02). */
   abstract applyMove(
-    context: SessionContext<TMove, TReason>,
+    context: SessionContext<TMove, TReason, TEvent>,
     move: TMove,
-  ): MoveResult<TReason>;
+  ): MoveResult<TReason, TEvent>;
 
   /** Ignored unless a state says otherwise. */
-  undo(context: SessionContext<TMove, TReason>): boolean {
+  undo(context: SessionContext<TMove, TReason, TEvent>): boolean {
     void context;
     return false;
   }
 
   /** Ignored unless a state says otherwise. */
-  redo(context: SessionContext<TMove, TReason>): boolean {
+  redo(context: SessionContext<TMove, TReason, TEvent>): boolean {
     void context;
     return false;
   }
 
   /** Ignored unless a state says otherwise. */
-  pause(context: SessionContext<TMove, TReason>): void {
+  pause(context: SessionContext<TMove, TReason, TEvent>): void {
     void context;
   }
 
   /** Ignored unless a state says otherwise. */
-  resume(context: SessionContext<TMove, TReason>): void {
+  resume(context: SessionContext<TMove, TReason, TEvent>): void {
     void context;
   }
 
   /** Ignored unless a state says otherwise. */
-  resolutionDone(context: SessionContext<TMove, TReason>): void {
+  resolutionDone(context: SessionContext<TMove, TReason, TEvent>): void {
     void context;
   }
 }
@@ -108,13 +121,14 @@ export abstract class SessionState<TMove, TReason extends string = string> {
 export class PlayingState<
   TMove,
   TReason extends string = string,
-> extends SessionState<TMove, TReason> {
+  TEvent extends DomainEvent = DomainEvent,
+> extends SessionState<TMove, TReason, TEvent> {
   readonly status = 'playing';
 
   applyMove(
-    context: SessionContext<TMove, TReason>,
+    context: SessionContext<TMove, TReason, TEvent>,
     move: TMove,
-  ): MoveResult<TReason> {
+  ): MoveResult<TReason, TEvent> {
     const result = context.play(move);
     if (result.kind === 'applied') {
       context.moveTo(new ResolvingState(result.pendingOutcome));
@@ -122,15 +136,15 @@ export class PlayingState<
     return result;
   }
 
-  undo(context: SessionContext<TMove, TReason>): boolean {
+  undo(context: SessionContext<TMove, TReason, TEvent>): boolean {
     return context.undo();
   }
 
-  redo(context: SessionContext<TMove, TReason>): boolean {
+  redo(context: SessionContext<TMove, TReason, TEvent>): boolean {
     return context.redo();
   }
 
-  pause(context: SessionContext<TMove, TReason>): void {
+  pause(context: SessionContext<TMove, TReason, TEvent>): void {
     context.moveTo(new PausedState(null));
     context.emitPaused();
   }
@@ -144,7 +158,8 @@ export class PlayingState<
 export class ResolvingState<
   TMove,
   TReason extends string = string,
-> extends SessionState<TMove, TReason> {
+  TEvent extends DomainEvent = DomainEvent,
+> extends SessionState<TMove, TReason, TEvent> {
   readonly status = 'resolving';
 
   constructor(private readonly pending: GameOutcome | null) {
@@ -156,19 +171,19 @@ export class ResolvingState<
   }
 
   applyMove(
-    context: SessionContext<TMove, TReason>,
+    context: SessionContext<TMove, TReason, TEvent>,
     move: TMove,
-  ): MoveResult<TReason> {
+  ): MoveResult<TReason, TEvent> {
     return context.reject(move, 'resolving');
   }
 
   /** Pausing mid-animation drops the lock: on resume the animation is gone. */
-  pause(context: SessionContext<TMove, TReason>): void {
+  pause(context: SessionContext<TMove, TReason, TEvent>): void {
     context.moveTo(new PausedState(this.pending));
     context.emitPaused();
   }
 
-  resolutionDone(context: SessionContext<TMove, TReason>): void {
+  resolutionDone(context: SessionContext<TMove, TReason, TEvent>): void {
     continueAfter(context, this.pending);
   }
 }
@@ -177,7 +192,8 @@ export class ResolvingState<
 export class PausedState<
   TMove,
   TReason extends string = string,
-> extends SessionState<TMove, TReason> {
+  TEvent extends DomainEvent = DomainEvent,
+> extends SessionState<TMove, TReason, TEvent> {
   readonly status = 'paused';
 
   constructor(private readonly pending: GameOutcome | null) {
@@ -189,13 +205,13 @@ export class PausedState<
   }
 
   applyMove(
-    context: SessionContext<TMove, TReason>,
+    context: SessionContext<TMove, TReason, TEvent>,
     move: TMove,
-  ): MoveResult<TReason> {
+  ): MoveResult<TReason, TEvent> {
     return context.reject(move, 'paused');
   }
 
-  resume(context: SessionContext<TMove, TReason>): void {
+  resume(context: SessionContext<TMove, TReason, TEvent>): void {
     context.emitResumed();
     continueAfter(context, this.pending);
   }
@@ -205,7 +221,8 @@ export class PausedState<
 export class FinishedState<
   TMove,
   TReason extends string = string,
-> extends SessionState<TMove, TReason> {
+  TEvent extends DomainEvent = DomainEvent,
+> extends SessionState<TMove, TReason, TEvent> {
   readonly status = 'finished';
 
   constructor(private readonly finalOutcome: GameOutcome) {
@@ -217,16 +234,20 @@ export class FinishedState<
   }
 
   applyMove(
-    context: SessionContext<TMove, TReason>,
+    context: SessionContext<TMove, TReason, TEvent>,
     move: TMove,
-  ): MoveResult<TReason> {
+  ): MoveResult<TReason, TEvent> {
     return context.reject(move, 'finished');
   }
 }
 
 /** Back to playing, or to the end if the last move ended the game. */
-function continueAfter<TMove, TReason extends string>(
-  context: SessionContext<TMove, TReason>,
+function continueAfter<
+  TMove,
+  TReason extends string,
+  TEvent extends DomainEvent,
+>(
+  context: SessionContext<TMove, TReason, TEvent>,
   pending: GameOutcome | null,
 ): void {
   if (pending === null) {
