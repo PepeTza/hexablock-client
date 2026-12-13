@@ -1,83 +1,85 @@
 import {
-  type SecureKeyValueStorage,
-  SecureStoreAuthSessionStore,
-} from '@frameworks/storage/secure-store-auth-session-store';
-import { aSession, NOW } from '@test/builders/auth-test-builder';
-
-class FakeSecureStorage implements SecureKeyValueStorage {
-  readonly items = new Map<string, string>();
-
-  getItemAsync(key: string): Promise<string | null> {
-    return Promise.resolve(this.items.get(key) ?? null);
-  }
-
-  setItemAsync(key: string, value: string): Promise<void> {
-    this.items.set(key, value);
-    return Promise.resolve();
-  }
-
-  deleteItemAsync(key: string): Promise<void> {
-    this.items.delete(key);
-    return Promise.resolve();
-  }
-}
-
-const clock = { now: () => NOW };
+  type CorruptValueKind,
+  SecureStoreAuthSessionTestAPI,
+} from '@test/builders/auth-session/secure-store-auth-session-test-api';
 
 describe('SecureStoreAuthSessionStore', () => {
   it('should_load_the_saved_session_when_the_app_opens_again', async () => {
-    // Arrange
-    const storage = new FakeSecureStorage();
-    const session = aSession();
-    await new SecureStoreAuthSessionStore(clock, storage).save(session);
+    // Given
+    const api = new SecureStoreAuthSessionTestAPI().givenAPlayerSaved();
 
-    // Act
-    const loaded = await new SecureStoreAuthSessionStore(clock, storage).load();
+    // When
+    await api.whenTheAppOpensAgain();
 
-    // Assert
-    expect(loaded).toEqual(session);
+    // Then
+    api.thenTheyAreStillLoggedIn();
+  });
+
+  it('should_load_no_session_when_the_player_logged_out', async () => {
+    // Given
+    const api = new SecureStoreAuthSessionTestAPI()
+      .givenAPlayerSaved()
+      .givenTheyLoggedOut();
+
+    // When
+    await api.whenTheAppOpensAgain();
+
+    // Then
+    api.thenThereIsNoSession();
   });
 
   it('should_report_no_active_session_when_the_stored_session_has_expired', async () => {
-    // Arrange
-    const store = new SecureStoreAuthSessionStore(
-      clock,
-      new FakeSecureStorage(),
-    );
-    await store.save(aSession({ expiresAt: NOW }));
+    // Given
+    const api = new SecureStoreAuthSessionTestAPI().givenAnExpiredPlayerSaved();
 
-    // Act
-    const active = await store.hasActiveSession();
+    // When
+    await api.whenWeAskIfThereIsAnActiveSession();
 
-    // Assert
-    expect(active).toBe(false);
+    // Then
+    api.thenTheSessionIsNotActive();
   });
 
   it('should_report_an_active_session_when_the_stored_session_is_valid', async () => {
-    // Arrange
-    const store = new SecureStoreAuthSessionStore(
-      clock,
-      new FakeSecureStorage(),
-    );
-    await store.save(aSession());
+    // Given
+    const api = new SecureStoreAuthSessionTestAPI().givenAPlayerSaved();
 
-    // Act
-    const active = await store.hasActiveSession();
+    // When
+    await api.whenWeAskIfThereIsAnActiveSession();
 
-    // Assert
-    expect(active).toBe(true);
+    // Then
+    api.thenTheSessionIsActive();
   });
 
-  it('should_load_no_session_when_the_stored_value_is_corrupt', async () => {
-    // Arrange
-    const storage = new FakeSecureStorage();
-    storage.items.set('hexablock.auth-session', '{not json');
-    const store = new SecureStoreAuthSessionStore(clock, storage);
+  it('should_report_no_active_session_when_nothing_is_stored', async () => {
+    // Given
+    const api = new SecureStoreAuthSessionTestAPI();
 
-    // Act
-    const loaded = await store.load();
+    // When
+    await api.whenWeAskIfThereIsAnActiveSession();
 
-    // Assert
-    expect(loaded).toBeNull();
+    // Then
+    api.thenTheSessionIsNotActive();
   });
+
+  it.each<CorruptValueKind>([
+    'aNotJsonValue',
+    'aJsonNull',
+    'aValueWithoutTheToken',
+    'aValueWithoutTheUser',
+    'aValueWithATextExpiry',
+    'aValueWithAnUnknownRole',
+  ])(
+    'should_load_no_session_when_the_stored_value_is_corrupt_%s',
+    async (kind) => {
+      // Given
+      const api =
+        new SecureStoreAuthSessionTestAPI().givenTheStoredValueIsDamaged(kind);
+
+      // When
+      await api.whenTheAppOpensAgain();
+
+      // Then
+      api.thenThereIsNoSession();
+    },
+  );
 });

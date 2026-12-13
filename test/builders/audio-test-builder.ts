@@ -2,21 +2,9 @@ import type {
   AudioEffectCue,
   IAudioPlayer,
 } from '@application/ports/audio-player';
-import {
-  type AudioSettings,
-  DEFAULT_AUDIO_SETTINGS,
-} from '@domain/settings/audio-settings';
+import type { AudioSettings } from '@domain/settings/audio-settings';
 
 /** Object Mother / Test Doubles for audio settings and playback (CU-09, HU05, RF-18). */
-
-export function anAudioSettings(
-  overrides: Partial<AudioSettings> = {},
-): AudioSettings {
-  return {
-    ...DEFAULT_AUDIO_SETTINGS,
-    ...overrides,
-  };
-}
 
 /** Records applied settings and played sound-effect cues without native audio. */
 export class FakeAudioPlayer implements IAudioPlayer {
