@@ -113,6 +113,7 @@ export class BoardLayoutTestAPI {
   thenEveryCellIsInside(): this {
     const { fit } = this.fitted();
     const projection = new HexBoardProjection(fit.origin, fit.cellSize);
+    expect(this.cells().length).toBeGreaterThan(0);
     for (const coord of this.cells()) {
       const { x, y } = projection.centerOf(coord);
       expect(x - fit.cellSize).toBeGreaterThanOrEqual(-TOLERANCE);

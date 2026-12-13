@@ -43,6 +43,8 @@ export class HexSwipeTestAPI {
   }
 
   whenThePlayerDragsBy(dx: number, dy: number): this {
+    this.direction = undefined;
+    this.failure = undefined;
     try {
       this.direction = resolveHexSwipeDirection(dx, dy, this.minDistance);
     } catch (error: unknown) {
@@ -53,13 +55,13 @@ export class HexSwipeTestAPI {
   }
 
   thenTheDirectionIs(name: DirectionName): this {
-    this.ensureRan();
+    this.ensureResolved();
     expect(this.direction).toBe(HexDirection[name]);
     return this;
   }
 
   thenNoDirectionIsChosen(): this {
-    this.ensureRan();
+    this.ensureResolved();
     expect(this.direction).toBeNull();
     return this;
   }
@@ -68,6 +70,12 @@ export class HexSwipeTestAPI {
     this.ensureRan();
     expect(this.failure).toBeInstanceOf(type);
     return this;
+  }
+
+  /** The drag was resolved: an error no test expected fails, and Jest shows it. */
+  private ensureResolved(): void {
+    this.ensureRan();
+    expect(this.failure).toBeUndefined();
   }
 
   private ensureRan(): void {
