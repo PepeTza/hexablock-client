@@ -16,7 +16,7 @@ export class InMemoryProgressRepository
   private saveError: Error | null = null;
   private loadError: Error | null = null;
   private eraseError: Error | null = null;
-  private readonly onRead = new Map<number, () => void>();
+  private readonly onRead = new Map<number, () => void | Promise<void>>();
   private readCount = 0;
 
   /** Progress that was already saved before the test: `saved()` leaves it out. */
@@ -36,22 +36,21 @@ export class InMemoryProgressRepository
     this.eraseError = error;
   }
 
-  /** Fires `action` once on the `nth` `findByGame` call before it resolves. */
-  onNthRead(nth: number, action: () => void): void {
+  /** Fires `action` once on the `nth` `findByGame` call before returning `snapshot`. */
+  onNthRead(nth: number, action: () => void | Promise<void>): void {
     this.onRead.set(nth, action);
   }
 
-  findByGame(gameId: GameId): Promise<PlayerProgress | null> {
+  async findByGame(gameId: GameId): Promise<PlayerProgress | null> {
+    if (this.loadError !== null) throw this.loadError;
+    const snapshot = this.byGame.get(gameId) ?? this.held.get(gameId) ?? null;
     this.readCount += 1;
     const hook = this.onRead.get(this.readCount);
     if (hook !== undefined) {
       this.onRead.delete(this.readCount);
-      hook();
+      await hook();
     }
-    if (this.loadError !== null) return Promise.reject(this.loadError);
-    return Promise.resolve(
-      this.byGame.get(gameId) ?? this.held.get(gameId) ?? null,
-    );
+    return snapshot;
   }
 
   save(progress: PlayerProgress): Promise<void> {

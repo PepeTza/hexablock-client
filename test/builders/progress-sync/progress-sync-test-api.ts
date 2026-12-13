@@ -279,8 +279,9 @@ export class SyncProgressTestAPI extends ProgressSyncScenario<SyncProgressReport
       );
     const betweenRereadAndSave = this.finishesBetweenRereadAndSave;
     if (betweenRereadAndSave !== null) {
-      this.progress.onNthRead(2, () => {
+      this.progress.onNthRead(2, async () => {
         this.finishedGames.push(this.finishLinesGame(betweenRereadAndSave));
+        await flushMicrotasks();
       });
     }
     return new SyncProgressUseCase({ ...this.deps(), logger: this.logger });
@@ -302,8 +303,9 @@ export class PullProgressTestAPI extends ProgressSyncScenario<PullProgressReport
     await this.prepare();
     const duringPull = this.finishesDuringPull;
     if (duringPull !== null) {
-      this.progress.onNthRead(1, () => {
+      this.progress.onNthRead(1, async () => {
         this.finishedGames.push(this.finishLinesGame(duringPull));
+        await flushMicrotasks();
       });
     }
     this.outcome = await new PullProgressUseCase({
@@ -325,6 +327,13 @@ export class PullProgressTestAPI extends ProgressSyncScenario<PullProgressReport
     this.theReport();
     expect(this.sync.timesStarted()).toBe(0);
     return this;
+  }
+}
+
+/** Yields enough microtask turns for unserialized overlapping async chains to finish. */
+async function flushMicrotasks(ticks = 10): Promise<void> {
+  for (let i = 0; i < ticks; i += 1) {
+    await Promise.resolve();
   }
 }
 
