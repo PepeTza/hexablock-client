@@ -63,6 +63,9 @@ or in the domain model is listed here; a new port is added here first.
 | `ISeedConfigApi` | client | CU-15 | CU-15 (`GET /seed-config/{gameId}`, the whole configuration of a variant; split from `ISeedConfigRepository` by ISP, #91) |
 | `ISeedConfigStore` | client (local SQLite, D-06, #91) | CU-15 | CU-15 (replaces the stored configuration of a variant) |
 | `IAdminSeedConfigRepository` | client (`admin/`) | §2 | CU-18 (admin panel seed configuration read/save) |
+| `IBoardConfigApi` | client | CU-15 | CU-15 (`GET /board-config/{gameId}`, the board radius of each game in `BOARD_CONFIG_GAMES`; split from `IBoardConfigStore` by ISP, #348) |
+| `IBoardConfigStore` | client (local SQLite `settings` table, D-06, #348) | CU-15 | CU-15 (caches the downloaded radius); CU-01 (`LoadBoardRadiusUseCase` reads it when a Hexa Merge game starts; nothing cached or a failing store gives the default board) |
+| `IAdminBoardConfigRepository` | client (`admin/`) | §2 | Admin panel board size read/save (`PUT /board-config/{gameId}` with the admin's token, #348) |
 | `ILevelPublisher` | client (`admin/`) | CU-17 | CU-17 (`POST /levels/{gameId}` with the admin's token; `CreateLevelUseCase` runs the game's validator first, so an invalid level never reaches the server, D-16, #93) |
 | `ILeaderboardRepository` | client (future offline cache, CU-14 A2), backend | `domain-model.md` | Client: CU-13, CU-14. Backend: CU-14 (CU-13 updates the leaderboard through `IScoreRepository`) |
 | `ILeaderboardApi` | client | CU-14 | CU-14 (`GET /leaderboard/{gameId}?levelId=`; translates to the application shape, #85) |
