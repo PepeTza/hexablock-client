@@ -19,10 +19,6 @@ import {
   ArcillaIconButton,
   ArcillaWordmark,
 } from '../components/ArcillaChrome';
-import {
-  readPlacementHaptics,
-  setPlacementHaptics,
-} from '../components/placement-haptics';
 import { useLanguage, useMessages } from '../i18n/LanguageContext';
 import type { RootStackParamList } from '../navigation/routes';
 import { useServices } from '../services/ServicesContext';
@@ -56,23 +52,22 @@ export function SettingsScreen({ navigation }: SettingsScreenProps = {}) {
   const volumeLabel = language === 'es' ? 'Volumen de música' : 'Music volume';
   const [error, setError] = useState<string | null>(null);
 
-  const [haptics, setHaptics] = useState<boolean>();
   const hapticsLabel =
     language === 'es' ? 'Vibración al colocar' : 'Placement vibration';
-  useEffect(() => {
-    let mounted = true;
-    void readPlacementHaptics().then((value) => {
-      if (mounted) setHaptics(value);
-    });
-    return () => {
-      mounted = false;
-    };
-  }, []);
+
+  // Clears any active music preview if the player leaves mid-drag.
+  useEffect(() => () => settings.previewMusicVolume(null), [settings]);
 
   // Built again when the language changes, so the marks and labels follow it.
   useEffect(() => {
     setViewModel(settings.load());
   }, [language, settings]);
+
+  function volumePercent(value: number): number {
+    const span = viewModel.volumeRange.max - viewModel.volumeRange.min;
+    if (span <= 0) return 0;
+    return ((value - viewModel.volumeRange.min) / span) * 100;
+  }
 
   const choose = useCallback(
     async (chosen: Language) => {
@@ -170,15 +165,17 @@ export function SettingsScreen({ navigation }: SettingsScreenProps = {}) {
                 <View
                   style={[
                     styles.sliderFill,
-                    { width: `${volumePreview ?? viewModel.musicVolume}%` },
+                    {
+                      width: `${volumePercent(volumePreview ?? viewModel.musicVolume)}%`,
+                    },
                   ]}
                 />
               </View>
               <Slider
                 accessibilityLabel={volumeLabel}
                 style={styles.slider}
-                minimumValue={0}
-                maximumValue={100}
+                minimumValue={viewModel.volumeRange.min}
+                maximumValue={viewModel.volumeRange.max}
                 step={1}
                 value={viewModel.musicVolume}
                 disabled={savingAudio}
@@ -213,15 +210,17 @@ export function SettingsScreen({ navigation }: SettingsScreenProps = {}) {
                 <View
                   style={[
                     styles.sliderFill,
-                    { width: `${effectsPreview ?? viewModel.effectsVolume}%` },
+                    {
+                      width: `${volumePercent(effectsPreview ?? viewModel.effectsVolume)}%`,
+                    },
                   ]}
                 />
               </View>
               <Slider
                 accessibilityLabel={effectsVolumeLabel}
                 style={styles.slider}
-                minimumValue={0}
-                maximumValue={100}
+                minimumValue={viewModel.volumeRange.min}
+                maximumValue={viewModel.volumeRange.max}
                 step={1}
                 value={viewModel.effectsVolume}
                 disabled={savingAudio}
@@ -250,18 +249,11 @@ export function SettingsScreen({ navigation }: SettingsScreenProps = {}) {
               <Text style={styles.toggleLabel}>{hapticsLabel}</Text>
               <Switch
                 accessibilityLabel={hapticsLabel}
-                disabled={haptics === undefined}
-                value={haptics ?? false}
-                onValueChange={(value) => {
-                  setHaptics(value);
-                  void setPlacementHaptics(value).catch(() =>
-                    setError(
-                      language === 'es'
-                        ? 'No se pudo guardar la vibración.'
-                        : 'Could not save vibration.',
-                    ),
-                  );
-                }}
+                disabled={savingAudio}
+                value={viewModel.placementHapticsEnabled}
+                onValueChange={() =>
+                  void updateAudio(() => settings.togglePlacementHaptics())
+                }
                 trackColor={{
                   false: ARCILLA_COLORS.toggleOff,
                   true: ARCILLA_COLORS.toggleOn,

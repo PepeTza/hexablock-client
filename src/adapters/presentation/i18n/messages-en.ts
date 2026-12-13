@@ -58,6 +58,7 @@ export const ENGLISH: Messages = {
     soundEffects: 'Sound effects',
     music: 'Music',
     audioSaveFailed: 'Audio settings could not be saved. Try again.',
+    hapticsSaveFailed: 'Could not save vibration.',
   },
   account: {
     loading: 'Loading account',

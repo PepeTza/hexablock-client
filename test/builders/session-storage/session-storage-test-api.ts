@@ -12,6 +12,7 @@ import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import { SqliteSeedConfigStore } from '@adapters/persistence/sqlite-seed-config-store';
 import {
   SqliteAudioSettingsStore,
+  SqliteHapticsSettingStore,
   SqliteSettingsStore,
 } from '@adapters/persistence/sqlite-settings-store';
 import type { Either } from '@application/common/either';
@@ -450,6 +451,7 @@ export class SessionStorageTestAPI {
         pendingProgressSyncs: new SqlitePendingProgressSyncStore(schema),
         languageSettings: new SqliteSettingsStore(schema),
         audioSettings: new SqliteAudioSettingsStore(schema),
+        hapticsSettings: new SqliteHapticsSettingStore(schema),
       },
       web: this.web,
     });

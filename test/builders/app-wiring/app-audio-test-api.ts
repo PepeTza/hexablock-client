@@ -121,6 +121,7 @@ export class AppAudioTestAPI extends AppTestAPI {
 
   thenMusicIsOffAndSoundEffectsOn(): this {
     return this.thenTheSettingsAre({
+      ...DEFAULT_AUDIO_SETTINGS,
       soundEffectsEnabled: true,
       musicEnabled: false,
     });

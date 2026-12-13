@@ -63,6 +63,7 @@ export interface Messages {
     readonly soundEffects: string;
     readonly music: string;
     readonly audioSaveFailed: string;
+    readonly hapticsSaveFailed: string;
   };
   readonly account: {
     readonly loading: string;

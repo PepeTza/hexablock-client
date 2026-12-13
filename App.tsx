@@ -49,6 +49,7 @@ function AppContent() {
     void Promise.allSettled([
       services.loadLanguage(),
       services.loadAudioSettings(),
+      services.loadPlacementHaptics(),
     ]).finally(() => setSettingsReady(true));
   }, [services]);
 

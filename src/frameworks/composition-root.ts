@@ -27,6 +27,7 @@ import { SqliteProgressRepository } from '@adapters/persistence/sqlite-progress-
 import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import {
   SqliteAudioSettingsStore,
+  SqliteHapticsSettingStore,
   SqliteSettingsStore,
 } from '@adapters/persistence/sqlite-settings-store';
 import {
@@ -41,6 +42,7 @@ import { LeaderboardPresenter } from '@adapters/presentation/leaderboard/leaderb
 import type { BoardProjectionFactory } from '@adapters/presentation/board/board-projection';
 import { HexBoardProjection } from '@adapters/presentation/board/hex-board-projection';
 import type { IAudioSettingsStore } from '@application/ports/audio-settings-store';
+import type { IHapticsSettingStore } from '@application/ports/haptics-setting-store';
 import type { ILanguageSettingStore } from '@application/ports/language-setting-store';
 import type { ILevelCatalogApi } from '@application/ports/level-catalog-api';
 import type { IPendingProgressSyncStore } from '@application/ports/pending-progress-sync-store';
@@ -137,6 +139,8 @@ import type { IDeviceLanguage } from '@application/ports/device-language';
 import {
   type AudioSettings,
   DEFAULT_AUDIO_SETTINGS,
+  DEFAULT_PLACEMENT_HAPTICS_ENABLED,
+  isVolume,
 } from '@domain/settings/audio-settings';
 import { isSupportedLanguage } from '@domain/settings/language';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
@@ -194,6 +198,11 @@ import {
 } from '@application/use-cases/logout';
 import { PullProgressUseCase } from '@application/use-cases/pull-progress';
 import {
+  LoadPlacementHapticsUseCase,
+  type UpdatePlacementHapticsCommand,
+  UpdatePlacementHapticsUseCase,
+} from '@application/use-cases/placement-haptics';
+import {
   RefreshContentUseCase,
   type RefreshContentReport,
 } from '@application/use-cases/refresh-content';
@@ -223,8 +232,10 @@ import { ReactNativeAppActivity } from './lifecycle/react-native-app-activity';
 import { ExpoDeviceLanguage } from './localization/expo-device-language';
 import { createSessionStorage } from './storage/session-storage';
 import { ExpoSqliteDatabase } from './storage/expo-sqlite-database';
+import { platformKeyValueStorage } from './storage/platform-key-value-storage';
 import { SecureStoreAuthSessionStore } from './storage/secure-store-auth-session-store';
 import { TimeoutDelay } from './timers/timeout-delay';
+import { syncPlacementHaptics } from './ui/components/placement-haptics';
 import {
   type GameScreen,
   GameScreenRegistry,
@@ -261,6 +272,11 @@ export interface AppServices {
    * to both enabled) and applies them to `IAudioPlayer` (HU05, CU-09 A1).
    */
   readonly loadAudioSettings: () => Promise<void>;
+  /**
+   * Called once before the first screen: loads placement vibration preference
+   * (with one-time legacy migration) and syncs it (CU-09).
+   */
+  readonly loadPlacementHaptics: () => Promise<void>;
   readonly sessionOnlyProgress?: () => boolean;
   readonly loadLevels?: AsyncCommandService<LoadLevelsInput, LevelSelection>;
   /** The game screen of each registered variant, by `gameId` (#241). */
@@ -800,6 +816,7 @@ export function createAppServices(
       pendingProgressSyncs: new SqlitePendingProgressSyncStore(schema),
       languageSettings: new SqliteSettingsStore(schema),
       audioSettings: new SqliteAudioSettingsStore(schema),
+      hapticsSettings: new SqliteHapticsSettingStore(schema),
     },
     web: process.env.EXPO_OS === 'web',
   });
@@ -851,16 +868,18 @@ export function createAppServices(
   const pendingScores = storage.pendingScores;
   const pendingProgressSyncs = storage.pendingProgressSyncs;
   const audioPlayer = deps.audioPlayer ?? new ExpoAudioPlayer();
-  const { settings, loadLanguage, loadAudioSettings } = createSettings({
-    languageStore: storage.languageSettings,
-    audioStore: storage.audioSettings,
-    device: deps.deviceLanguage ?? new ExpoDeviceLanguage(),
-    audio: audioPlayer,
-    texts,
-    events,
-    logger,
-    clock,
-  });
+  const { settings, loadLanguage, loadAudioSettings, loadPlacementHaptics } =
+    createSettings({
+      languageStore: storage.languageSettings,
+      audioStore: storage.audioSettings,
+      hapticsStore: storage.hapticsSettings,
+      device: deps.deviceLanguage ?? new ExpoDeviceLanguage(),
+      audio: audioPlayer,
+      texts,
+      events,
+      logger,
+      clock,
+    });
   const httpClient = configuredHttpClient();
   const { scoreQueue, submitPendingScores } = createScoreQueue(
     pendingScores,
@@ -1088,6 +1107,7 @@ export function createAppServices(
     texts,
     loadLanguage,
     loadAudioSettings,
+    loadPlacementHaptics,
     loadLevels,
     sessionOnlyProgress: storage.sessionOnly,
     gameScreens,
@@ -1368,9 +1388,12 @@ function createContentRefresh({
   );
 }
 
+const LEGACY_PLACEMENT_HAPTICS_KEY = 'hexahub.placement-haptics';
+
 interface SettingsWiringDeps {
   readonly languageStore: ILanguageSettingStore;
   readonly audioStore: IAudioSettingsStore;
+  readonly hapticsStore: IHapticsSettingStore;
   readonly device: IDeviceLanguage;
   readonly audio: IAudioPlayer;
   readonly texts: LanguageTexts;
@@ -1386,7 +1409,11 @@ function isAudioSettings(value: unknown): value is AudioSettings {
     'soundEffectsEnabled' in value &&
     typeof value.soundEffectsEnabled === 'boolean' &&
     'musicEnabled' in value &&
-    typeof value.musicEnabled === 'boolean'
+    typeof value.musicEnabled === 'boolean' &&
+    'effectsVolume' in value &&
+    isVolume(value.effectsVolume) &&
+    'musicVolume' in value &&
+    isVolume(value.musicVolume)
   );
 }
 
@@ -1424,6 +1451,7 @@ function withMoveAudio<TSession extends Pick<IGameSession, 'subscribe'>>(
 function createSettings({
   languageStore,
   audioStore,
+  hapticsStore,
   device,
   audio,
   texts,
@@ -1434,6 +1462,7 @@ function createSettings({
   readonly settings: SettingsPresenter;
   readonly loadLanguage: () => Promise<void>;
   readonly loadAudioSettings: () => Promise<void>;
+  readonly loadPlacementHaptics: () => Promise<void>;
 } {
   const loadLanguageUseCase = new AsyncLoggingCommandServiceDecorator(
     'LoadLanguage',
@@ -1477,9 +1506,46 @@ function createSettings({
       output: (audioSettings) => ({ ...audioSettings }),
     },
   );
+  const loadHapticsUseCase = new AsyncLoggingCommandServiceDecorator(
+    'LoadPlacementHaptics',
+    new AsyncExceptionHandlingCommandServiceDecorator(
+      new LoadPlacementHapticsUseCase({
+        settings: hapticsStore,
+        legacyRead: async () => {
+          const raw = await platformKeyValueStorage.getItemAsync(
+            LEGACY_PLACEMENT_HAPTICS_KEY,
+          );
+          return raw === null ? null : raw !== 'off';
+        },
+      }),
+    ),
+    logger,
+    clock,
+    { output: (enabled) => ({ enabled }) },
+  );
+  const innerUpdateHaptics = new UpdatePlacementHapticsUseCase({
+    settings: hapticsStore,
+  });
+  const updatePlacementHaptics = new AsyncLoggingCommandServiceDecorator(
+    'UpdatePlacementHaptics',
+    new AsyncExceptionHandlingCommandServiceDecorator({
+      execute: async (command: UpdatePlacementHapticsCommand) => {
+        const outcome = await innerUpdateHaptics.execute(command);
+        if (outcome.isRight()) syncPlacementHaptics(outcome.value);
+        return outcome;
+      },
+    }),
+    logger,
+    clock,
+    {
+      input: ({ enabled }) => ({ enabled }),
+      output: (enabled) => ({ enabled }),
+    },
+  );
   const settings = new SettingsPresenter({
     changeLanguage,
     updateAudioSettings,
+    updatePlacementHaptics,
     previewAudioSettings: (settings) => audio.applySettings(settings),
     texts,
   });
@@ -1513,6 +1579,17 @@ function createSettings({
       }
       audio.applySettings(DEFAULT_AUDIO_SETTINGS);
       settings.setAudioSettings(DEFAULT_AUDIO_SETTINGS);
+    },
+    loadPlacementHaptics: async () => {
+      const outcome = await loadHapticsUseCase
+        .execute(undefined)
+        .catch(() => null);
+      const enabled =
+        outcome !== null && outcome.isRight()
+          ? outcome.value
+          : DEFAULT_PLACEMENT_HAPTICS_ENABLED;
+      syncPlacementHaptics(enabled);
+      settings.setPlacementHapticsEnabled(enabled);
     },
   };
 }

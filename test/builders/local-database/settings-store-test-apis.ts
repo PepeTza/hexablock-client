@@ -1,6 +1,7 @@
 import type { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import {
   SqliteAudioSettingsStore,
+  SqliteHapticsSettingStore,
   SqliteSettingsStore,
 } from '@adapters/persistence/sqlite-settings-store';
 import {
@@ -63,7 +64,7 @@ export class LanguageSettingStoreTestAPI extends LocalDatabaseTestAPI<SqliteSett
  */
 export class AudioSettingsStoreTestAPI extends LocalDatabaseTestAPI<SqliteAudioSettingsStore> {
   private readonly saves: AudioSettings[] = [];
-  private corruptRow = false;
+  private rawRows: readonly (readonly [string, string])[] = [];
   private loaded: AudioSettings | null | undefined;
 
   givenThePlayerSetTheMusicVolumeTo(volume: number): this {
@@ -82,9 +83,26 @@ export class AudioSettingsStoreTestAPI extends LocalDatabaseTestAPI<SqliteAudioS
     return this.saving({ musicEnabled: false });
   }
 
+  givenOnlyTogglesAreStored(): this {
+    this.rawRows = [
+      ['sound_effects', 'false'],
+      ['music', 'true'],
+    ];
+    return this;
+  }
+
   /** The sound effects row holds "maybe" instead of true or false. */
   givenAStoredAudioSettingIsCorrupt(): this {
-    this.corruptRow = true;
+    this.rawRows = [['sound_effects', 'maybe']];
+    return this;
+  }
+
+  givenACorruptVolumeSetting(key: string, value: string): this {
+    this.rawRows = [
+      ['sound_effects', 'true'],
+      ['music', 'true'],
+      [key, value],
+    ];
     return this;
   }
 
@@ -97,6 +115,16 @@ export class AudioSettingsStoreTestAPI extends LocalDatabaseTestAPI<SqliteAudioS
   thenTheLastSavedSettingsAreLoaded(): this {
     this.ensureRan();
     expect(this.loaded).toEqual(this.saves.at(-1));
+    return this;
+  }
+
+  thenDefaultVolumesAreFilled(): this {
+    this.ensureRan();
+    expect(this.loaded).toEqual({
+      ...DEFAULT_AUDIO_SETTINGS,
+      soundEffectsEnabled: false,
+      musicEnabled: true,
+    });
     return this;
   }
 
@@ -115,10 +143,10 @@ export class AudioSettingsStoreTestAPI extends LocalDatabaseTestAPI<SqliteAudioS
     db: NodeSqliteDatabase,
   ): Promise<void> {
     for (const settings of this.saves) await store.save(settings);
-    if (this.corruptRow) {
+    for (const [key, value] of this.rawRows) {
       await db.run('INSERT INTO settings (key, value) VALUES (?, ?)', [
-        'sound_effects',
-        'maybe',
+        key,
+        value,
       ]);
     }
   }
@@ -130,5 +158,56 @@ export class AudioSettingsStoreTestAPI extends LocalDatabaseTestAPI<SqliteAudioS
       ...change,
     });
     return this;
+  }
+}
+
+export class HapticsSettingStoreTestAPI extends LocalDatabaseTestAPI<SqliteHapticsSettingStore> {
+  private readonly saves: boolean[] = [];
+  private loaded: boolean | null = null;
+  private corruptRaw: string | null = null;
+
+  givenThePlayerSavedPlacementHaptics(enabled: boolean): this {
+    this.saves.push(enabled);
+    return this;
+  }
+
+  givenAStoredHapticsSettingIsCorrupt(): this {
+    this.corruptRaw = 'maybe';
+    return this;
+  }
+
+  whenTheHapticsSettingIsLoaded(): Promise<this> {
+    return this.run(async (store) => {
+      this.loaded = await store.load();
+    });
+  }
+
+  thenNoHapticsSettingIsStored(): this {
+    this.ensureRan();
+    expect(this.loaded).toBeNull();
+    return this;
+  }
+
+  thenTheLoadedHapticsSettingIs(expected: boolean): this {
+    this.ensureRan();
+    expect(this.loaded).toBe(expected);
+    return this;
+  }
+
+  protected storeOn(schema: SqliteSchema): SqliteHapticsSettingStore {
+    return new SqliteHapticsSettingStore(schema);
+  }
+
+  protected async holding(
+    store: SqliteHapticsSettingStore,
+    db: NodeSqliteDatabase,
+  ): Promise<void> {
+    for (const enabled of this.saves) await store.save(enabled);
+    if (this.corruptRaw !== null) {
+      await db.run('INSERT INTO settings (key, value) VALUES (?, ?)', [
+        'placement_haptics',
+        this.corruptRaw,
+      ]);
+    }
   }
 }
