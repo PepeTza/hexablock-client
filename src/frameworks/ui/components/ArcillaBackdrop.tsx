@@ -7,6 +7,7 @@ import {
   vec,
   interpolateColors,
 } from '@shopify/react-native-skia';
+import { memo } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
@@ -24,7 +25,7 @@ interface ArcillaBackdropProps {
  * Full-bleed Arcilla gradient + warm radial center glow drawn in Skia behind a
  * screen without modifying layout metrics or requiring extra native packages.
  */
-export function ArcillaBackdrop({
+export const ArcillaBackdrop = memo(function ArcillaBackdrop({
   gameId,
   surface = 'game',
   previousGameId,
@@ -98,4 +99,4 @@ export function ArcillaBackdrop({
       </Canvas>
     </View>
   );
-}
+});

@@ -5,7 +5,6 @@ import {
   Text as SkiaText,
   matchFont,
 } from '@shopify/react-native-skia';
-import { extentOf } from '@adapters/presentation/board/board-layout';
 import type {
   IBoardProjection,
   BoardProjectionFactory,
@@ -65,6 +64,7 @@ import {
   useLocalizedText,
   useMessages,
 } from '../i18n/LanguageContext';
+import { useBoardGeometry } from '../layout/use-board-geometry';
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
 import { useGameResultOverlay } from '../navigation/game-result-overlay-context';
@@ -191,6 +191,7 @@ export function mergeGameScreen<TCoord extends ICoord>({
 
     return (
       <View style={styles.frame}>
+        <ArcillaBackdrop gameId={GAME_ID} />
         <MergeGameView
           navigation={navigation}
           game={game}
@@ -391,11 +392,12 @@ function MergeGameView<TCoord extends ICoord>({
     if (reward?.record) audioPlayer.playEffect('new-record');
   }, [audioPlayer, reward]);
 
-  const unitProjection = createProjection({ x: 0, y: 0 }, 1);
-  const extent = extentOf(
-    view.board.map(({ coord }) => unitProjection.centerOf(coord)),
-    PORTRAIT_LAYOUT.cellMargin,
+  // Merge moves values between a fixed set of cells throughout a session.
+  const coordinates = useMemo(
+    () => game.view.board.map(({ coord }) => coord),
+    [game],
   );
+  const { project, extent } = useBoardGeometry(createProjection, view.board);
 
   return (
     <View
@@ -404,7 +406,6 @@ function MergeGameView<TCoord extends ICoord>({
         { paddingBottom: Math.max(insets.bottom + 8, 10) },
       ]}
     >
-      <ArcillaBackdrop gameId={GAME_ID} />
       <ArcillaHeader
         sideWidth={96}
         left={
@@ -451,32 +452,20 @@ function MergeGameView<TCoord extends ICoord>({
       <Animated.View style={[styles.boardShell, boardMotionStyle]}>
         <BoardArea extent={extent}>
           {({ cellSize: size, width, height, origin }) => {
-            const projection = createProjection(origin, size);
+            const projection = project(origin, size);
             const tiles =
               travel ??
               view.board.flatMap(({ coord, value }) =>
                 value === null ? [] : [{ from: coord, to: coord, value }],
               );
-            const canvasCells: SkiaPolygonCell[] = view.board.map(
-              ({ coord }) => ({
-                corners: projection.cornersOf(
-                  coord,
-                  ARCILLA_GEOMETRY.cellScale,
-                ),
-                color: BOARD_COLORS.emptyCell,
-                kind: 'recess',
-                cutback: ARCILLA_GEOMETRY.cornerCutback,
-                rimColor: ARCILLA_COLORS.cellRim,
-                edgeColor: ARCILLA_COLORS.cellEdge,
-              }),
-            );
             return (
               <GestureDetector gesture={pan}>
                 <View testID="merge-board" style={{ width, height }}>
-                  <SkiaPolygonCanvas
+                  <MergeBase
                     width={width}
                     height={height}
-                    cells={canvasCells}
+                    projection={projection}
+                    coordinates={coordinates}
                   />
                   <Canvas
                     pointerEvents="none"
@@ -560,6 +549,32 @@ interface MergeTileProps<TCoord extends ICoord> {
   readonly progress: SharedValue<number>;
 }
 
+function MergeBase<T extends ICoord>({
+  width,
+  height,
+  coordinates,
+  projection,
+}: {
+  width: number;
+  height: number;
+  coordinates: readonly T[];
+  projection: IBoardProjection<T>;
+}) {
+  const cells = useMemo<SkiaPolygonCell[]>(
+    () =>
+      coordinates.map((coord) => ({
+        corners: projection.cornersOf(coord, ARCILLA_GEOMETRY.cellScale),
+        color: BOARD_COLORS.emptyCell,
+        kind: 'recess',
+        cutback: ARCILLA_GEOMETRY.cornerCutback,
+        rimColor: ARCILLA_COLORS.cellRim,
+        edgeColor: ARCILLA_COLORS.cellEdge,
+      })),
+    [coordinates, projection],
+  );
+  return <SkiaPolygonCanvas width={width} height={height} cells={cells} />;
+}
+
 const MERGE_TILE_SCALE = 0.86;
 
 function MergeTileFace<TCoord extends ICoord>({
@@ -579,17 +594,22 @@ function MergeTileFace<TCoord extends ICoord>({
     { translateY: dy * progress.value },
   ]);
   const swatch = arcillaMergeSwatch(value);
-  const layers = buildOrderedPolygonLayers([
-    {
-      corners: projection.cornersOf(from, MERGE_TILE_SCALE),
-      color: swatch.face,
-      kind: 'tile',
-      edgeColor: swatch.side,
-      highlightColor: swatch.highlight,
-      sideColor: swatch.side,
-      sideDepth: size * 0.09,
-    },
-  ]);
+  const corners = projection.cornersOf(from, MERGE_TILE_SCALE);
+  const layers = useMemo(
+    () =>
+      buildOrderedPolygonLayers([
+        {
+          corners,
+          color: swatch.face,
+          kind: 'tile',
+          edgeColor: swatch.side,
+          highlightColor: swatch.highlight,
+          sideColor: swatch.side,
+          sideDepth: size * 0.09,
+        },
+      ]),
+    [corners, swatch, size],
+  );
   const fontSize = Math.max(12, Math.round(size * tileFontFactor(value)));
   return (
     <Group transform={transform}>
@@ -678,11 +698,10 @@ function NativeTileLabel({
 }
 
 const styles = StyleSheet.create({
-  frame: { flex: 1 },
+  frame: { flex: 1, backgroundColor: ARCILLA_COLORS.surfaceCream },
   screen: {
     flex: 1,
     alignItems: 'center',
-    backgroundColor: ARCILLA_COLORS.surfaceCream,
     paddingBottom: 10,
   },
   hudRow: {

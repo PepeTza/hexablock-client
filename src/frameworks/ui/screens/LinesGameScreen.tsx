@@ -68,6 +68,7 @@ import {
   useLocalizedText,
   useMessages,
 } from '../i18n/LanguageContext';
+import { useBoardGeometry } from '../layout/use-board-geometry';
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
 import { useGameResultOverlay } from '../navigation/game-result-overlay-context';
@@ -342,6 +343,7 @@ export function linesGameScreen<TCoord extends ICoord>({
 
     return (
       <View style={styles.frame}>
+        <ArcillaBackdrop gameId={GAME_ID} />
         <LinesGameView
           navigation={navigation}
           game={game}
@@ -450,11 +452,11 @@ function LinesGameView<TCoord extends ICoord>({
     reducedMotion,
     pickup,
   );
-  const unit = createProjection(ORIGIN, 1);
-  const boardExtent = extentOf(
-    view.board.map(({ coord }) => unit.centerOf(coord)),
-    PORTRAIT_LAYOUT.cellMargin,
-  );
+  const {
+    unit,
+    project,
+    extent: boardExtent,
+  } = useBoardGeometry(createProjection, view.board);
   const remainingPieces = view.tray.filter((slot) => slot !== null).length;
 
   function clearDrag() {
@@ -537,7 +539,7 @@ function LinesGameView<TCoord extends ICoord>({
   /** The board, the tray and the dragged piece at the fitted cell size. */
   function drawAt(size: number, edge: number, spareHeight: number) {
     // Centred across the drawing, which may be wider than the board.
-    const projection = createProjection(
+    const projection = project(
       {
         x: edge / 2 - boardExtent.center.x * size,
         y: originFor(boardExtent, size).y + Math.round(spareHeight * 0.65),
@@ -553,14 +555,16 @@ function LinesGameView<TCoord extends ICoord>({
     });
 
     const canvasCells: SkiaPolygonCell[] = [];
+    const clearingKeys =
+      dragPreview &&
+      new Set(dragPreview.preview.clearing.map((cell) => cell.key()));
+    const previewKeys =
+      dragPreview &&
+      new Set(dragPreview.preview.cells.map((cell) => cell.key()));
     for (const { coord, occupied } of view.board) {
-      const clearing = dragPreview?.preview.clearing.some(
-        (cell) => cell.key() === coord.key(),
-      );
-      const preview = dragPreview?.preview.cells.some(
-        (cell) => cell.key() === coord.key(),
-      );
-      if (clearing) {
+      const key = coord.key();
+      const preview = previewKeys?.has(key);
+      if (clearingKeys?.has(key)) {
         canvasCells.push({
           corners: projection.cornersOf(coord, ARCILLA_GEOMETRY.tileScale),
           color: ARCILLA_COLORS.previewClearing,
@@ -694,7 +698,6 @@ function LinesGameView<TCoord extends ICoord>({
         { paddingBottom: Math.max(insets.bottom + 8, 12) },
       ]}
     >
-      <ArcillaBackdrop gameId={GAME_ID} />
       <ArcillaHeader
         sideWidth={96}
         left={
@@ -933,12 +936,11 @@ function ClearingTile({
 }
 
 const styles = StyleSheet.create({
-  frame: { flex: 1 },
+  frame: { flex: 1, backgroundColor: ARCILLA_COLORS.surfaceCream },
   trayTouch: { flex: 1 },
   screen: {
     flex: 1,
     alignItems: 'center',
-    backgroundColor: ARCILLA_COLORS.surfaceCream,
     paddingBottom: 12,
   },
   hudRow: {

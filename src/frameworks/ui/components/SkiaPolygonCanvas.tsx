@@ -1,6 +1,7 @@
 import type { BoardPoint } from '@adapters/presentation/board/board-projection';
 import {
   Canvas,
+  type CanvasProps,
   Group,
   Path,
   Skia,
@@ -449,7 +450,10 @@ function RotatingTrayGroup({
 }
 
 export interface SkiaPolygonCanvasProps {
+  readonly canvasRef?: CanvasProps['ref'];
   readonly children?: ReactNode;
+  /** Sort hover sits above the stacks but behind the dragged piece. */
+  readonly highlight?: SkiaPolygonCell;
   readonly width: number;
   readonly height: number;
   readonly cells: readonly SkiaPolygonCell[];
@@ -535,7 +539,9 @@ function FloatingPolygonGroup({
  * optionally draws a floating piece translated on the Reanimated UI thread.
  */
 export function SkiaPolygonCanvas({
+  canvasRef,
   children,
+  highlight,
   width,
   height,
   cells,
@@ -558,6 +564,10 @@ export function SkiaPolygonCanvas({
         ? buildOrderedPolygonLayers(cells, disjointBaseCount)
         : buildPolygonLayers(cells),
     [cells, preserveOrder, disjointBaseCount],
+  );
+  const highlightLayers = useMemo(
+    () => (highlight ? buildOrderedPolygonLayers([highlight]) : []),
+    [highlight],
   );
   const floatingLayers = useMemo(
     () =>
@@ -583,6 +593,7 @@ export function SkiaPolygonCanvas({
   // `pointerEvents` prop, so it is also set as a style (#230).
   return (
     <Canvas
+      ref={canvasRef}
       pointerEvents="none"
       style={StyleSheet.flatten([styles.canvas, { width, height }])}
     >
@@ -592,6 +603,9 @@ export function SkiaPolygonCanvas({
           path={layer.path}
           color={layer.color}
         />
+      ))}
+      {highlightLayers.map(({ path, color }, index) => (
+        <Path key={'highlight-' + index} path={path} color={color} />
       ))}
       {rotatingTrayPieces.map((piece) => (
         <RotatingTrayGroup key={piece.id} {...piece} />

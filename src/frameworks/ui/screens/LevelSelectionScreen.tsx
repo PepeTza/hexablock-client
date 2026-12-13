@@ -1,3 +1,4 @@
+import { sameLevelSelection } from '../layout/level-map-selection';
 import type { LevelSelection } from '@application/use-cases/load-levels';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -64,7 +65,13 @@ export function LevelSelectionScreen({
         });
         return;
       }
-      setState({ kind: 'ready', selection: outcome.value });
+      const selection = outcome.value;
+      setState((previous) =>
+        previous.kind === 'ready' &&
+        sameLevelSelection(previous.selection, selection)
+          ? previous
+          : { kind: 'ready', selection },
+      );
     });
     return () => {
       active = false;

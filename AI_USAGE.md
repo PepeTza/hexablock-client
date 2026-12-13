@@ -2696,3 +2696,6 @@ Codex used a fixed seed in temporary Expo Go builds to compare identical stacks,
 
 ### 2026-12-12 — Sort flights and Lines clears (Codex)
 Codex grouped each Sort transfer on a bounded Skia canvas and moved Lines clear effects into the board canvas. Tests cover tower offsets, arc bounds and the shared clear delay observed in the original build. In local Chromium with seed 320, extra canvases fell from three to one for Sort and five to zero for Lines. Median P95 frame intervals did not improve in three DPR 2 trials. On an Infinix X6855, five matched Expo Go trials per version showed median P95 values of 28 to 22 ms for Lines and 22 to 21 ms for Sort. Video review prompted starting the Lines clock after board commit to preserve the initial growth. Release APK and Safari remain unverified.
+
+### 2026-12-13 — Board geometry and Sort pause (Codex)
+Codex added geometry and map comparison tests, reused board geometry across all four games and separated the Sort highlight. A Chromium pause test exposed late sounds during cascades. An Android Expo Go run exposed a missing initial board, prompting a redraw after the opening transition. Matched median P95 stayed at 22 ms in Sort and 23 ms in Lines. The 100-cycle test used the previous release. New release and real Safari verification remain pending.

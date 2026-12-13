@@ -1,7 +1,8 @@
-import { extentOf, originFor } from '@adapters/presentation/board/board-layout';
+import { originFor } from '@adapters/presentation/board/board-layout';
 import type {
   BoardPoint,
   BoardProjectionFactory,
+  IBoardProjection,
 } from '@adapters/presentation/board/board-projection';
 import type { ICellRenderer } from '@adapters/presentation/board/cell-renderer';
 import { chipTowerHeadroom } from '@adapters/presentation/board/chip-tower';
@@ -24,9 +25,15 @@ import {
   useRef,
   useState,
 } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import {
+  Platform,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { Canvas, Group, Path } from '@shopify/react-native-skia';
+import { Canvas, Group, Path, useCanvasRef } from '@shopify/react-native-skia';
 import Reanimated, {
   Easing,
   interpolate,
@@ -72,6 +79,7 @@ import {
   buildOrderedPolygonLayers,
   SkiaPolygonCanvas,
   type SkiaPolygonCell,
+  type SkiaPolygonCanvasProps,
 } from '../components/SkiaPolygonCanvas';
 import { useDragReturn } from '../components/use-drag-return';
 import { usePiecePickup } from '../components/use-piece-pickup';
@@ -82,6 +90,7 @@ import {
   useLocalizedText,
   useMessages,
 } from '../i18n/LanguageContext';
+import { useBoardGeometry } from '../layout/use-board-geometry';
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
 import {
@@ -282,6 +291,7 @@ export function sortGameScreen<TCoord extends ICoord>({
 
     return (
       <View style={styles.frame}>
+        <ArcillaBackdrop gameId={GAME_ID} />
         <SortGameView
           navigation={navigation}
           variantName={route.params.name}
@@ -380,6 +390,16 @@ function SortGameView<TCoord extends ICoord>({
     ],
   }));
 
+  // A newly attached Android texture can miss its first paint during the fade.
+  // Request the same picture once after opening, without rerendering on drag.
+  const boardCanvas = useCanvasRef();
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    return navigation.addListener('transitionEnd', ({ data }) => {
+      if (!data.closing) boardCanvas.current?.redraw();
+    });
+  }, [navigation, boardCanvas]);
+
   const clearTimers = useCallback(() => {
     timers.current.forEach(clearTimeout);
     timers.current = [];
@@ -398,7 +418,7 @@ function SortGameView<TCoord extends ICoord>({
         });
       }
       // Cascade timers keep running on blur: the last one releases the lock
-      // (D-22). They are cleared only when the screen unmounts.
+      // (D-22). An explicit pause releases it immediately.
     }, [levelId, showResult, result, variantName]),
   );
 
@@ -417,9 +437,18 @@ function SortGameView<TCoord extends ICoord>({
     () =>
       game.controls.onPauseChange(() => {
         setView(game.view);
+        if (game.controls.isPaused) {
+          if (timers.current.length > 0) {
+            clearTimers();
+            setShown(null);
+            setCleared(null);
+            setMessage((m) => m.sort.instructions);
+          }
+          return;
+        }
         finish();
       }),
-    [game, finish],
+    [game, finish, clearTimers, setMessage],
   );
 
   const place = useCallback(
@@ -689,14 +718,22 @@ function SortGameView<TCoord extends ICoord>({
 
   const board = shown?.board ?? view.board;
   const flight = shown?.flight ?? null;
-  const unitProjection = createProjection({ x: 0, y: 0 }, 1);
+  const {
+    project,
+    unit,
+    extent: cells,
+  } = useBoardGeometry(createProjection, board);
+  const orderedBoard = useMemo(
+    () =>
+      [...board].sort(
+        (a, b) => unit.centerOf(a.coord).y - unit.centerOf(b.coord).y,
+      ),
+    [board, unit],
+  );
   // Room above the top row for the tallest tower (#249), in slot units:
   // the drawn cell is CELL_SCALE slots, and the headroom grows with it.
   const headroomSpan = chipTowerHeadroom(CELL_SCALE);
-  const cells = extentOf(
-    board.map(({ coord }) => unitProjection.centerOf(coord)),
-    PORTRAIT_LAYOUT.cellMargin,
-  );
+
   // The headroom goes on top, so the extent's centre moves up by half of it
   // and the cells sit lower in the box.
   const boardExtent = {
@@ -713,7 +750,6 @@ function SortGameView<TCoord extends ICoord>({
         { paddingBottom: Math.max(insets.bottom + 8, 10) },
       ]}
     >
-      <ArcillaBackdrop gameId={GAME_ID} />
       <ArcillaHeader
         sideWidth={96}
         left={
@@ -785,7 +821,7 @@ function SortGameView<TCoord extends ICoord>({
               y: trayBoxTop + size + headroom,
             };
             const origin = originFor(boardExtent, size);
-            const projection = createProjection(
+            const projection = project(
               { ...origin, y: origin.y + Math.round(spareHeight * 0.65) },
               size,
             );
@@ -793,14 +829,14 @@ function SortGameView<TCoord extends ICoord>({
             const cornersAt: StackCornersAt = (center, scale = 1) =>
               projection.cornersAt(center, CELL_SCALE * scale);
             // Top to bottom: a tall tower covers part of the cell above it (#249).
-            const cellsTopToBottom = [...board]
-              .map(({ coord, chips, topRun }) => ({
+            const cellsTopToBottom = orderedBoard.map(
+              ({ coord, chips, topRun }) => ({
                 coord,
                 chips,
                 topRun,
                 center: projection.centerOf(coord),
-              }))
-              .sort((a, b) => a.center.y - b.center.y);
+              }),
+            );
             // Bleed around the play area prevents clipping the dragged tower
             // when crossing the top row or edges of the board.
             const bleed = sortCanvasOffset(
@@ -808,21 +844,6 @@ function SortGameView<TCoord extends ICoord>({
               playWidth,
               cellSize * 2 + headroom,
             );
-            const { cells: canvasCells, floatingCells } =
-              buildSortPlayAreaPolygons({
-                boardCells: cellsTopToBottom.map(({ chips, center }) => ({
-                  point: { x: boardLeft + center.x, y: center.y },
-                  chips,
-                })),
-                trayCenter,
-                trayChips: view.tray,
-                cellSize,
-                draggingTray,
-                cornersAt,
-                offset: bleed,
-                trayScale: SORT_TRAY_SCALE,
-              });
-
             resolveDrop.current = (delta) => {
               const x = trayCenter.x + delta.x - boardLeft;
               const y = trayCenter.y + delta.y - 4;
@@ -834,26 +855,23 @@ function SortGameView<TCoord extends ICoord>({
                 ? null
                 : { coord, open: cell.chips === null };
             };
-            const targetCells: readonly SkiaPolygonCell[] =
+            const highlight: SkiaPolygonCell | undefined =
               hover === null
-                ? canvasCells
-                : [
-                    ...canvasCells,
-                    {
-                      kind: 'tile',
-                      corners: projection
-                        .cornersOf(hover.coord, ARCILLA_GEOMETRY.tileScale)
-                        .map(({ x, y }) => ({
-                          x: x + boardLeft + bleed.x,
-                          y: y + bleed.y,
-                        })),
-                      color: hover.open ? '#E9C57199' : '#A9362F44',
-                      edgeColor: hover.open
-                        ? ARCILLA_COLORS.goldStar
-                        : '#993E3666',
-                      cutback: ARCILLA_GEOMETRY.cornerCutback,
-                    },
-                  ];
+                ? undefined
+                : {
+                    kind: 'tile',
+                    corners: projection
+                      .cornersOf(hover.coord, ARCILLA_GEOMETRY.tileScale)
+                      .map(({ x, y }) => ({
+                        x: x + boardLeft + bleed.x,
+                        y: y + bleed.y,
+                      })),
+                    color: hover.open ? '#E9C57199' : '#A9362F44',
+                    edgeColor: hover.open
+                      ? ARCILLA_COLORS.goldStar
+                      : '#993E3666',
+                    cutback: ARCILLA_GEOMETRY.cornerCutback,
+                  };
             return (
               <View style={{ width: playWidth, height: playHeight }}>
                 <View
@@ -872,11 +890,19 @@ function SortGameView<TCoord extends ICoord>({
                   pointerEvents="none"
                   style={[styles.cell, { left: -bleed.x, top: -bleed.y }]}
                 >
-                  <SkiaPolygonCanvas
+                  <SortCanvas
+                    canvasRef={boardCanvas}
+                    board={orderedBoard}
+                    projection={projection}
+                    boardLeft={boardLeft}
+                    tray={view.tray}
+                    cellSize={cellSize}
+                    draggingTray={draggingTray}
+                    trayCenter={trayCenter}
+                    bleed={bleed}
                     width={playWidth + bleed.x * 2}
                     height={playHeight + bleed.y * 2}
-                    cells={targetCells}
-                    floatingCells={floatingCells}
+                    highlight={highlight}
                     dragX={visualX}
                     dragY={visualY}
                     dragRotation={rotation}
@@ -1033,6 +1059,63 @@ function SortGameView<TCoord extends ICoord>({
   );
 }
 
+// Hover changes only the highlight. Keep the board, floating stack and shadow paths.
+function SortCanvas<T extends ICoord>({
+  board,
+  projection,
+  boardLeft,
+  tray,
+  cellSize,
+  draggingTray,
+  trayCenter,
+  bleed,
+  ...props
+}: Omit<SkiaPolygonCanvasProps, 'cells' | 'floatingCells'> & {
+  board: SortFrameView<T>;
+  projection: IBoardProjection<T>;
+  boardLeft: number;
+  tray: readonly number[];
+  cellSize: number;
+  draggingTray: boolean;
+  trayCenter: BoardPoint;
+  bleed: BoardPoint;
+}) {
+  const { x: trayX, y: trayY } = trayCenter;
+  const { x: dx, y: dy } = bleed;
+  const { cells, floatingCells } = useMemo(
+    () =>
+      buildSortPlayAreaPolygons({
+        boardCells: board.map(({ coord, chips }) => {
+          const center = projection.centerOf(coord);
+          return { point: { x: boardLeft + center.x, y: center.y }, chips };
+        }),
+        trayCenter: { x: trayX, y: trayY },
+        trayChips: tray,
+        cellSize,
+        draggingTray,
+        cornersAt: (center, scale = 1) =>
+          projection.cornersAt(center, CELL_SCALE * scale),
+        offset: { x: dx, y: dy },
+        trayScale: SORT_TRAY_SCALE,
+      }),
+    [
+      board,
+      projection,
+      boardLeft,
+      tray,
+      cellSize,
+      draggingTray,
+      trayX,
+      trayY,
+      dx,
+      dy,
+    ],
+  );
+  return (
+    <SkiaPolygonCanvas {...props} cells={cells} floatingCells={floatingCells} />
+  );
+}
+
 /**
  * The chips of one transfer, flying from their stack to the target along a
  * small arc while `progress` goes from 0 to 1.
@@ -1157,11 +1240,10 @@ function FlyingTile({
 }
 
 const styles = StyleSheet.create({
-  frame: { flex: 1 },
+  frame: { flex: 1, backgroundColor: ARCILLA_COLORS.surfaceCream },
   screen: {
     flex: 1,
     alignItems: 'center',
-    backgroundColor: ARCILLA_COLORS.surfaceCream,
     paddingBottom: 10,
   },
   hudContainer: {

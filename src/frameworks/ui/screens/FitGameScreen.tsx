@@ -1,6 +1,6 @@
 import { Image as TrayArtwork } from 'expo-image';
 import trayArtwork from '../../../../assets/arcilla/undulating-tray.png';
-import { extentOf, originFor } from '@adapters/presentation/board/board-layout';
+import { originFor } from '@adapters/presentation/board/board-layout';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import { useFocusEffect } from '@react-navigation/native';
 import type {
@@ -56,6 +56,7 @@ import {
   useMessages,
 } from '../i18n/LanguageContext';
 import { fitTrayFootprint } from '../layout/fit-tray-footprint';
+import { useBoardGeometry } from '../layout/use-board-geometry';
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
 import { useGameResultOverlay } from '../navigation/game-result-overlay-context';
@@ -233,6 +234,7 @@ export function fitGameScreen<TCoord extends ICoord>({
 
     return (
       <View style={styles.frame}>
+        <ArcillaBackdrop gameId={GAME_ID} />
         <FitGameView
           key={game.levelId}
           navigation={navigation}
@@ -314,11 +316,11 @@ function FitGameView<TCoord extends ICoord>({
     pickup,
   );
   const [message, setMessage] = useLocalizedText((m) => m.fit.instructions);
-  const unit = createProjection({ x: 0, y: 0 }, 1);
-  const figure = extentOf(
-    view.board.map(({ coord }) => unit.centerOf(coord)),
-    PORTRAIT_LAYOUT.cellMargin,
-  );
+  const {
+    unit,
+    project,
+    extent: figure,
+  } = useBoardGeometry(createProjection, view.board);
   const selectedPlacement = view.placed.find(({ id }) => id === selected);
   function clearDrag() {
     previewKey.current = null;
@@ -452,7 +454,6 @@ function FitGameView<TCoord extends ICoord>({
         { paddingBottom: Math.max(insets.bottom + 8, 10) },
       ]}
     >
-      <ArcillaBackdrop gameId={GAME_ID} />
       <ArcillaHeader
         sideWidth={96}
         left={
@@ -503,7 +504,7 @@ function FitGameView<TCoord extends ICoord>({
             const slotWidth = edge / game.pieceCount;
 
             const layout: FitLayout<TCoord> = {
-              projection: createProjection(
+              projection: project(
                 {
                   x: edge / 2 - figure.center.x * size,
                   y: boardTop + originFor(figure, size).y,
@@ -948,11 +949,10 @@ function Action({
 }
 
 const styles = StyleSheet.create({
-  frame: { flex: 1 },
+  frame: { flex: 1, backgroundColor: ARCILLA_COLORS.surfaceCream },
   screen: {
     flex: 1,
     alignItems: 'center',
-    backgroundColor: ARCILLA_COLORS.surfaceCream,
     paddingBottom: 10,
   },
   hudRow: {

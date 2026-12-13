@@ -3,6 +3,10 @@ import { HexCoord } from '@domain/engine/hex/hex-coord';
 import type { BoardPoint, IBoardProjection } from './board-projection';
 
 const SQRT_3 = Math.sqrt(3);
+const VERTICES = Array.from({ length: 6 }, (_, side) => {
+  const angle = (Math.PI / 180) * (60 * side - 30);
+  return { x: Math.cos(angle), y: Math.sin(angle) };
+});
 
 /** Strategy: project the D-21 pointy-top grid independently of the renderer. */
 export class HexBoardProjection implements IBoardProjection<HexCoord> {
@@ -33,13 +37,10 @@ export class HexBoardProjection implements IBoardProjection<HexCoord> {
 
   cornersAt(center: BoardPoint, scale = 1): readonly BoardPoint[] {
     const radius = this.size * scale;
-    return Array.from({ length: 6 }, (_, side) => {
-      const angle = (Math.PI / 180) * (60 * side - 30);
-      return {
-        x: center.x + radius * Math.cos(angle),
-        y: center.y + radius * Math.sin(angle),
-      };
-    });
+    return VERTICES.map(({ x, y }) => ({
+      x: center.x + radius * x,
+      y: center.y + radius * y,
+    }));
   }
 
   coordAt({ x, y }: BoardPoint): HexCoord {
