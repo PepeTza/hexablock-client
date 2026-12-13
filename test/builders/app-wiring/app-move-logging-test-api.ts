@@ -84,6 +84,22 @@ export class AppMoveLoggingTestAPI extends AppTestAPI {
     throw new Error('No Sort move was accepted');
   }
 
+  whenALinesGameIsPausedAndResumed(): this {
+    this.wire();
+    const { controls } = this.startLinesGame();
+    controls.pause();
+    controls.resume();
+    return this;
+  }
+
+  whenASortGameIsPausedAndResumed(): this {
+    this.wire();
+    const { controls } = this.startSortLevel(firstOf(SORT_LEVELS));
+    controls.pause();
+    controls.resume();
+    return this;
+  }
+
   // THEN
   /** The use case was logged for the game, with its id and nothing of the move. */
   thenTheLogShows(useCase: string, gameId: GameId): this {
@@ -91,6 +107,22 @@ export class AppMoveLoggingTestAPI extends AppTestAPI {
     expect(entries.length).toBeGreaterThan(0);
     entries.forEach(({ context }) =>
       expect(context).toMatchObject({ useCase, input: { gameId } }),
+    );
+    return this;
+  }
+
+  /** The use case was logged once per action, in order, with the game's id. */
+  thenTheLogShowsTheActions(
+    useCase: string,
+    gameId: GameId,
+    ...actions: readonly string[]
+  ): this {
+    const entries = this.executed(useCase);
+    expect(entries).toHaveLength(actions.length);
+    entries.forEach(({ context }, index) =>
+      expect(context).toMatchObject({
+        input: { gameId, action: actions[index] },
+      }),
     );
     return this;
   }

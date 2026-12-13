@@ -8,6 +8,10 @@ import type {
   ApplyMoveOutput,
 } from '@application/use-cases/apply-move';
 import type {
+  PauseGameInput,
+  PauseGameOutput,
+} from '@application/use-cases/pause-game';
+import type {
   RedoMoveInput,
   RedoMoveOutput,
 } from '@application/use-cases/redo-move';
@@ -62,8 +66,9 @@ export type FitGameSession<TCoord extends ICoord> = GameEngine<
   FitRejectionReason
 >;
 
-/** The move commands the Fit presenter drives its game through (CU-02, CU-04, CU-05). */
-export interface FitGameMoves<TCoord extends ICoord> {
+/** The commands the Fit presenter drives its game through (CU-02, CU-04, CU-05). */
+export interface FitGameCommands<TCoord extends ICoord> {
+  readonly pause: CommandService<PauseGameInput, PauseGameOutput>;
   readonly apply: CommandService<
     ApplyMoveInput<FitMove<TCoord>, FitState<TCoord>, FitRejectionReason>,
     ApplyMoveOutput<FitState<TCoord>, FitRejectionReason>
@@ -91,15 +96,18 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
     private readonly game: FitGameSession<TCoord>,
     readonly levelId: string,
     finishGame: AsyncCommandService<FinishGameCommand, FinishGameOutput>,
-    private readonly moves: FitGameMoves<TCoord>,
+    private readonly commands: FitGameCommands<TCoord>,
     clock: IClock,
     private readonly texts: ITextSource = new LanguageTexts(),
   ) {
     this.pieceCount = game.state.pendingPieces.length;
     this.playClock = new PlayClock(game, clock);
     this.finishOnce = new FinishGameOnce(finishGame);
-    this.controls = new GameSessionControls(game, () =>
-      this.finish(summarizeFitQuit(game, levelId, this.durationMs)),
+    this.controls = new GameSessionControls(
+      game,
+      'hexa-fit',
+      commands.pause,
+      () => this.finish(summarizeFitQuit(game, levelId, this.durationMs)),
     );
   }
 
@@ -168,11 +176,11 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
   }
 
   undo(): void {
-    this.moves.undo.execute({ gameId: 'hexa-fit', engine: this.game });
+    this.commands.undo.execute({ gameId: 'hexa-fit', engine: this.game });
   }
 
   redo(): void {
-    this.moves.redo.execute({ gameId: 'hexa-fit', engine: this.game });
+    this.commands.redo.execute({ gameId: 'hexa-fit', engine: this.game });
   }
 
   finishIfOver(): Promise<Either<Error, FinishGameOutput>> | null {
@@ -210,7 +218,7 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
   }
 
   private apply(move: FitMove<TCoord>): FitMoveRejectionReason | null {
-    return this.moves.apply
+    return this.commands.apply
       .execute({ gameId: 'hexa-fit', engine: this.game, move })
       .fold<FitMoveRejectionReason | null>(
         () => 'unexpected',

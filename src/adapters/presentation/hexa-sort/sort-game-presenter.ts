@@ -8,6 +8,10 @@ import type {
   ApplyMoveOutput,
 } from '@application/use-cases/apply-move';
 import type {
+  PauseGameInput,
+  PauseGameOutput,
+} from '@application/use-cases/pause-game';
+import type {
   AsyncCommandService,
   CommandService,
 } from '@application/use-cases/use-case';
@@ -118,8 +122,9 @@ export interface SortGameViewModel<TCoord extends ICoord> {
   readonly seed: number | null;
 }
 
-/** The move commands the Sort presenter drives its game through (CU-02). */
-export interface SortGameMoves<TCoord extends ICoord> {
+/** The commands the Sort presenter drives its game through (CU-02). */
+export interface SortGameCommands<TCoord extends ICoord> {
+  readonly pause: CommandService<PauseGameInput, PauseGameOutput>;
   readonly apply: CommandService<
     ApplyMoveInput<PlaceStackMove<TCoord>, SortGameState, SortRejectionReason>,
     ApplyMoveOutput<SortGameState, SortRejectionReason>
@@ -145,14 +150,18 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
     /** Goals the level asks for (RN-24), shown next to the counter. */
     private readonly goalTarget: number,
     finishGame: AsyncCommandService<FinishGameCommand, FinishGameOutput>,
-    private readonly moves: SortGameMoves<TCoord>,
+    private readonly commands: SortGameCommands<TCoord>,
     clock: IClock,
     private readonly texts: ITextSource = new LanguageTexts(),
   ) {
     this.playClock = new PlayClock(game, clock);
     this.finishOnce = new FinishGameOnce(finishGame);
-    this.controls = new GameSessionControls(game, () =>
-      this.finish(summarizeSortQuit(game, levelId, this.playClock.elapsedMs)),
+    this.controls = new GameSessionControls(
+      game,
+      'hexa-sort',
+      commands.pause,
+      () =>
+        this.finish(summarizeSortQuit(game, levelId, this.playClock.elapsedMs)),
     );
   }
 
@@ -200,7 +209,7 @@ export class SortGamePresenter<TCoord extends ICoord = HexCoord> {
         events.push(event);
       }
     });
-    const output = this.moves.apply.execute({
+    const output = this.commands.apply.execute({
       gameId: 'hexa-sort',
       engine: this.game,
       move: { cell },

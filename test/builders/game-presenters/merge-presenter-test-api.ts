@@ -2,7 +2,7 @@ import type { FinishingPresenter } from './game-presenter-test-api';
 import { GamePresenterTestAPI } from './game-presenter-test-api';
 import {
   MergeGamePresenter,
-  type MergeGameMoves,
+  type MergeGameCommands,
   type MergeGameViewModel,
   type MergeTileTravel,
 } from '@adapters/presentation/hexa-merge/merge-game-presenter';
@@ -160,8 +160,12 @@ export class MergePresenterTestAPI extends GamePresenterTestAPI<MergeScreen> {
     return this;
   }
 
-  private moves(): MergeGameMoves {
-    return { apply: this.applyMove(), undo: this.undoMove() };
+  private moves(): MergeGameCommands {
+    return {
+      apply: this.applyMove(),
+      undo: this.undoMove(),
+      pause: this.pauseGame(),
+    };
   }
 
   protected start(): MergeScreen {

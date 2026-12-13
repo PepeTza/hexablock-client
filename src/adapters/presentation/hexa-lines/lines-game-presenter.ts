@@ -8,6 +8,10 @@ import type {
   ApplyMoveOutput,
 } from '@application/use-cases/apply-move';
 import type {
+  PauseGameInput,
+  PauseGameOutput,
+} from '@application/use-cases/pause-game';
+import type {
   AsyncCommandService,
   CommandService,
 } from '@application/use-cases/use-case';
@@ -47,8 +51,9 @@ export type LinesGameSession<TCoord extends ICoord> = GameEngine<
   LinesRejectionReason
 >;
 
-/** The move commands the Lines presenter drives its game through (CU-02). */
-export interface LinesGameMoves<TCoord extends ICoord> {
+/** The commands the Lines presenter drives its game through (CU-02). */
+export interface LinesGameCommands<TCoord extends ICoord> {
+  readonly pause: CommandService<PauseGameInput, PauseGameOutput>;
   readonly apply: CommandService<
     ApplyMoveInput<
       PlacePieceMove<TCoord>,
@@ -69,7 +74,7 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
   constructor(
     private readonly game: LinesGameSession<TCoord>,
     finishGame: AsyncCommandService<FinishGameCommand, FinishGameOutput>,
-    private readonly moves: LinesGameMoves<TCoord>,
+    private readonly commands: LinesGameCommands<TCoord>,
     clock: IClock,
   ) {
     this.playClock = new PlayClock(game, clock);
@@ -77,8 +82,11 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
     game.subscribe((event) => {
       if (event.type === 'LineCleared') this.clearCount += event.linesCleared;
     });
-    this.controls = new GameSessionControls(game, () =>
-      this.finish(this.summary(quitReason(game))),
+    this.controls = new GameSessionControls(
+      game,
+      'hexa-lines',
+      commands.pause,
+      () => this.finish(this.summary(quitReason(game))),
     );
   }
 
@@ -113,7 +121,7 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
   place(slot: number, anchor: TCoord): boolean {
     const cells = this.game.state.tray[slot]?.cellsAt(anchor) ?? [];
     this.clearCount = 0;
-    const applied = this.moves.apply
+    const applied = this.commands.apply
       .execute({
         gameId: 'hexa-lines',
         engine: this.game,
