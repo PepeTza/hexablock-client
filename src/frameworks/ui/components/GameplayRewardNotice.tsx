@@ -3,12 +3,12 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
+import { usePrefersReducedMotion } from './ReducedMotionContext';
 
 export interface GameplayReward {
   readonly title: string;
@@ -74,7 +74,7 @@ export function GameplayRewardNotice({
 }
 
 function RewardBadge({ reward }: { readonly reward: GameplayReward }) {
-  const reduced = useReducedMotion();
+  const reduced = usePrefersReducedMotion();
   const opacity = useSharedValue(reduced ? 1 : 0);
   const rise = useSharedValue(reduced ? 0 : 12);
   const pointsScale = useSharedValue(reduced ? 1 : 0.78);
@@ -137,7 +137,7 @@ export function BoardRewardPulse({
   readonly y: number;
   readonly radius: number;
 }) {
-  const reduced = useReducedMotion();
+  const reduced = usePrefersReducedMotion();
   const progress = useSharedValue(0);
   useEffect(() => {
     if (!reduced)

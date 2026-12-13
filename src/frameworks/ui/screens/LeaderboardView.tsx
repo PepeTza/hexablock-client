@@ -25,7 +25,7 @@ import {
   ArcillaIconButton,
   ArcillaWordmark,
 } from '../components/ArcillaChrome';
-import { usePrefersReducedMotion } from '../components/use-prefers-reduced-motion';
+import { usePrefersReducedMotion } from '../components/ReducedMotionContext';
 import { useLanguage, useMessages } from '../i18n/LanguageContext';
 import { ARCILLA_CHROME_ARTWORK } from '../theme/arcilla-artwork';
 import { arcillaCopy } from '../theme/arcilla-copy';

@@ -300,3 +300,46 @@ describe('layer boundaries', () => {
     expect(errors).toEqual([]);
   });
 });
+
+describe('reduced motion source', () => {
+  it('should_report_error_when_a_screen_imports_useReducedMotion_from_reanimated', () => {
+    // Arrange
+    const code =
+      "import { useReducedMotion, withTiming } from 'react-native-reanimated';";
+
+    // Act
+    const errors = lint('src/frameworks/ui/screens/GameResultView.tsx', code);
+
+    // Assert
+    expect(errors).toEqual([RESTRICTED]);
+  });
+
+  it('should_pass_when_the_reduced_motion_provider_imports_useReducedMotion', () => {
+    // Arrange
+    const code = "import { useReducedMotion } from 'react-native-reanimated';";
+
+    // Act
+    const errors = lint(
+      'src/frameworks/ui/components/ReducedMotionContext.tsx',
+      code,
+    );
+
+    // Assert
+    expect(errors).toEqual([]);
+  });
+
+  it('should_still_report_error_when_the_reduced_motion_provider_imports_test', () => {
+    // Arrange
+    const code =
+      "import { MergeGameMother } from '@test/builders/merge-game/merge-game-mother';";
+
+    // Act
+    const errors = lint(
+      'src/frameworks/ui/components/ReducedMotionContext.tsx',
+      code,
+    );
+
+    // Assert
+    expect(errors).toEqual([RESTRICTED]);
+  });
+});

@@ -20,7 +20,6 @@ import {
 import Animated, {
   Easing,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
@@ -28,6 +27,7 @@ import Animated, {
 import { ArcillaButton, ArcillaGameTitle } from '../components/ArcillaChrome';
 import { useLanguage, useMessages } from '../i18n/LanguageContext';
 import { ARCILLA_COLORS, ARCILLA_MOTION } from '../theme/arcilla-theme';
+import { usePrefersReducedMotion } from '../components/ReducedMotionContext';
 
 /** Props for the passive `GameResultView`. */
 export interface GameResultViewProps {
@@ -53,7 +53,7 @@ function VictoryStars({
   readonly earnedStars: number;
   readonly onStarRevealed: (index: number) => void;
 }) {
-  const reducedMotion = useReducedMotion();
+  const reducedMotion = usePrefersReducedMotion();
   const [revealed, setRevealed] = useState(0);
   useEffect(() => {
     const delays = reducedMotion ? [0] : [500, 800, 1120];
@@ -148,7 +148,7 @@ function ResultScore({
   readonly countUp: boolean;
 }) {
   const t = useMessages();
-  const reducedMotion = useReducedMotion();
+  const reducedMotion = usePrefersReducedMotion();
   const animate = countUp && !reducedMotion;
   const [display, setDisplay] = useState(0);
   useEffect(() => {

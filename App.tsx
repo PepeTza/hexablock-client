@@ -6,15 +6,30 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { createAppServices } from './src/frameworks/composition-root';
 import { ArcillaLoading } from './src/frameworks/ui/components/ArcillaLoading';
-import { usePrefersReducedMotion } from './src/frameworks/ui/components/use-prefers-reduced-motion';
+import {
+  ReducedMotionProvider,
+  usePrefersReducedMotion,
+} from './src/frameworks/ui/components/ReducedMotionContext';
 import { LanguageProvider } from './src/frameworks/ui/i18n/LanguageContext';
 import { RootNavigator } from './src/frameworks/ui/navigation/RootNavigator';
 import { ServicesProvider } from './src/frameworks/ui/services/ServicesContext';
 
 const INTRO_DURATION_MS = 720;
 
-/** Application root. It wires dependencies and mounts navigation; it holds no game logic. */
+/**
+ * Application root. The reduce motion preference is read once for the whole
+ * app (#341), above the intro, which skips its animation when it is on.
+ */
 export default function App() {
+  return (
+    <ReducedMotionProvider>
+      <AppContent />
+    </ReducedMotionProvider>
+  );
+}
+
+/** Wires dependencies and mounts navigation; it holds no game logic. */
+function AppContent() {
   const [services] = useState(createAppServices);
   const [settingsReady, setSettingsReady] = useState(false);
   const [introFinished, setIntroFinished] = useState(false);
