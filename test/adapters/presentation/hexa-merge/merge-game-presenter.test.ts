@@ -1,245 +1,175 @@
-import { MergeGamePresenter } from '@adapters/presentation/hexa-merge/merge-game-presenter';
-import { Board } from '@domain/engine/board/board';
-import { BoardShape } from '@domain/engine/board/board-shape';
-import { CommandHistory } from '@domain/engine/commands/command-history';
-import { GameEngine } from '@domain/engine/game/game-engine';
-import { HexDirection } from '@domain/engine/hex/hex-geometry';
-import { SeededRandom } from '@domain/engine/random/seeded-random';
-import { Snapshot } from '@domain/engine/state/snapshot';
-import { tileTargetSpec } from '@domain/variants/hexa-merge/merge-game';
-import { MergeRules } from '@domain/variants/hexa-merge/merge-rules';
-import { MergeScoringPolicy } from '@domain/variants/hexa-merge/merge-scoring-policy';
-import { DEFAULT_MERGE_SPAWN_WEIGHTS } from '@domain/variants/hexa-merge/spawn-tile';
-import type { SlideMove } from '@domain/variants/hexa-merge/slide-tiles';
-import { Tile } from '@domain/variants/hexa-merge/tile';
-import { HexaMergeTestBuilder } from '@test/builders/hexa-merge-test-builder';
-import {
-  LineSquareGeometry,
-  SQUARE_RIGHT,
-  SquareCoord,
-} from '@test/builders/square-geometry';
-import { createFinishGameStub } from '@test/builders/use-case-test-builder';
+import { MergePresenterTestAPI } from '@test/builders/game-presenters/merge-presenter-test-api';
 
 describe('MergeGamePresenter', () => {
-  it('should_expose_board_tiles_score_and_undo_flag_when_game_starts', () => {
-    // Arrange
-    const { session } = new HexaMergeTestBuilder()
-      .givenSeed(42)
-      .givenTiles([
-        [0, 0, 2],
-        [-1, 0, 4],
-      ])
-      .build();
-    const { finishGame } = createFinishGameStub();
-    const presenter = new MergeGamePresenter(session, finishGame, {
-      now: () => 1000,
-    });
+  let api: MergePresenterTestAPI;
 
-    // Act
-    const { view } = presenter;
-
-    // Assert
-    expect(view.board).toHaveLength(19);
-    expect(view.score).toBe(0);
-    expect(view.moveCount).toBe(0);
-    expect(view.targetReached).toBe(false);
-    expect(view.canUndo).toBe(false);
-    expect(view.isOver).toBe(false);
-    expect(view.seed).toBe(42);
-    expect(view.board.find((cell) => cell.coord.key() === '0,0')?.value).toBe(
-      2,
-    );
-    expect(view.board.find((cell) => cell.coord.key() === '-1,0')?.value).toBe(
-      4,
-    );
+  beforeEach(() => {
+    api = new MergePresenterTestAPI();
   });
 
-  it('should_apply_valid_slide_and_enable_undo_when_tiles_can_move', () => {
-    // Arrange
-    const { session } = new HexaMergeTestBuilder()
-      .givenTiles([
-        [-2, 0, 2],
-        [0, 0, 2],
-      ])
-      .build();
-    const { finishGame } = createFinishGameStub();
-    const presenter = new MergeGamePresenter(session, finishGame, {
-      now: () => 1000,
-    });
+  it('should_show_the_tiles_counters_and_seed_when_the_game_starts', () => {
+    // Given
+    api.givenTheSeed(42).givenTheTiles([0, 0, 2], [-1, 0, 4]);
 
-    // Act
-    const applied = presenter.slide(HexDirection.EAST);
-    const { view } = presenter;
+    // When
+    api.whenTheGameStarts();
 
-    // Assert
-    expect(applied).toBe(true);
-    expect(view.score).toBe(4);
-    expect(view.moveCount).toBe(1);
-    expect(view.canUndo).toBe(true);
-    expect(view.board.find((cell) => cell.coord.key() === '2,0')?.value).toBe(
-      4,
-    );
+    // Then
+    api
+      .thenTheBoardHasCells(19)
+      .thenTheScreenShows({
+        score: 0,
+        moveCount: 0,
+        targetReached: false,
+        canUndo: false,
+        isOver: false,
+        seed: 42,
+      })
+      .thenTheTileAt(0, 0, 2)
+      .thenTheTileAt(-1, 0, 4);
   });
 
-  it('tracks both original tiles into the same merge destination', () => {
-    const { session } = new HexaMergeTestBuilder()
-      .givenTiles([
-        [-2, 0, 2],
-        [0, 0, 2],
-      ])
-      .build();
-    const { finishGame } = createFinishGameStub();
-    const presenter = new MergeGamePresenter(session, finishGame, {
-      now: () => 0,
-    });
+  it('should_merge_the_tiles_and_allow_undo_when_a_slide_moves_them', () => {
+    // Given
+    api.givenTheTiles([-2, 0, 2], [0, 0, 2]);
 
-    const motion = presenter.slideWithMotion(HexDirection.EAST);
+    // When
+    api.whenSlidingEast();
 
-    expect(
-      motion?.map(({ from, to, value }) => [from.key(), to.key(), value]),
-    ).toEqual([
-      ['0,0', '2,0', 2],
-      ['-2,0', '2,0', 2],
-    ]);
-    expect(presenter.view.score).toBe(4);
+    // Then
+    api
+      .thenTheAnswersWere(true)
+      .thenTheScreenShows({ score: 4, moveCount: 1, canUndo: true })
+      .thenTheTileAt(2, 0, 4);
   });
 
-  it('reports two merge destinations and the actual points earned in one swipe', () => {
-    const { session } = new HexaMergeTestBuilder()
-      .givenTiles([
-        [-1, 0, 2],
-        [0, 0, 2],
-        [-1, 1, 4],
-        [0, 1, 4],
-      ])
-      .build();
-    const { finishGame } = createFinishGameStub();
-    const presenter = new MergeGamePresenter(session, finishGame, {
-      now: () => 0,
-    });
+  it('should_say_where_each_tile_travels_when_two_tiles_merge', () => {
+    // Given
+    api.givenTheTiles([-2, 0, 2], [0, 0, 2]);
 
-    expect(presenter.slide(HexDirection.EAST)).toBe(true);
-    expect(presenter.lastMergedCells).toHaveLength(2);
-    expect(presenter.view.score).toBe(12);
+    // When
+    api.whenSlidingEastWithMotion();
+
+    // Then: both tiles end on the merge's cell, so the screen animates each.
+    api
+      .thenTheTilesTravel(['0,0', '2,0', 2], ['-2,0', '2,0', 2])
+      .thenTheScreenShows({ score: 4 });
   });
 
-  it('counts consecutive successful fusions and only sounds the third small combo', () => {
-    const { session } = new HexaMergeTestBuilder()
-      .givenTiles([
-        [-2, 0, 2],
-        [-1, 0, 2],
-        [0, 0, 4],
-        [1, 0, 8],
-      ])
-      .build();
-    const { finishGame } = createFinishGameStub();
-    const presenter = new MergeGamePresenter(session, finishGame, {
-      now: () => 0,
-    });
+  it('should_name_every_merged_cell_and_add_their_points_when_one_slide_merges_twice', () => {
+    // Given
+    api.givenTheTiles([-1, 0, 2], [0, 0, 2], [-1, 1, 4], [0, 1, 4]);
 
-    expect(presenter.slide(HexDirection.EAST)).toBe(true);
-    expect(presenter.lastMergeFeedback).toEqual({ combo: 0, sound: 0 });
-    expect(presenter.slide(HexDirection.EAST)).toBe(true);
-    expect(presenter.lastMergeFeedback).toEqual({ combo: 2, sound: 0 });
-    expect(presenter.slide(HexDirection.EAST)).toBe(true);
-    expect(presenter.lastMergeFeedback).toEqual({ combo: 3, sound: 3 });
+    // When
+    api.whenSlidingEast();
+
+    // Then: two fusions in one slide are not yet a combo.
+    api
+      .thenTheAnswersWere(true)
+      .thenTheMergedCellsAre(2)
+      .thenTheScreenShows({ score: 12 })
+      .thenTheFeedbackWas({ combo: 0, sound: 0 });
+  });
+
+  it('should_count_the_combo_and_sound_from_the_third_fusion_when_slides_keep_merging', () => {
+    // Given
+    api.givenTheTiles([-2, 0, 2], [-1, 0, 2], [0, 0, 4], [1, 0, 8]);
+
+    // When
+    api.whenSlidingEast(3);
+
+    // Then: a small combo is counted from the second fusion in a row and
+    // sounds from the third.
+    api
+      .thenTheAnswersWere(true, true, true)
+      .thenTheFeedbackWas(
+        { combo: 0, sound: 0 },
+        { combo: 2, sound: 0 },
+        { combo: 3, sound: 3 },
+      );
   });
 
   it.each([
     [32, 0],
     [64, 1],
   ])(
-    'only sounds a single fusion from the 64 input threshold',
+    'should_sound_a_single_fusion_only_when_it_reaches_128_from_two_%i_tiles',
     (value, sound) => {
-      const { session } = new HexaMergeTestBuilder()
-        .givenTiles([
-          [-1, 0, value],
-          [0, 0, value],
-        ])
-        .build();
-      const { finishGame } = createFinishGameStub();
-      const presenter = new MergeGamePresenter(session, finishGame, {
-        now: () => 0,
-      });
+      // Given
+      api.givenTheTiles([-1, 0, value], [0, 0, value]);
 
-      expect(presenter.slide(HexDirection.EAST)).toBe(true);
-      expect(presenter.lastMergeFeedback).toEqual({ combo: 0, sound });
+      // When
+      api.whenSlidingEast();
+
+      // Then
+      api.thenTheAnswersWere(true).thenTheFeedbackWas({ combo: 0, sound });
     },
   );
 
-  it('should_return_false_and_keep_state_when_slide_cannot_move_any_tile', () => {
-    // Arrange
-    const { session } = new HexaMergeTestBuilder().givenTile(2, 0, 2).build();
-    const { finishGame } = createFinishGameStub();
-    const presenter = new MergeGamePresenter(session, finishGame, {
-      now: () => 1000,
-    });
+  it('should_keep_the_board_when_no_tile_can_slide', () => {
+    // Given
+    api.givenTheTiles([2, 0, 2]);
 
-    // Act
-    const applied = presenter.slide(HexDirection.EAST);
+    // When
+    api.whenSlidingEast();
 
-    // Assert
-    expect(applied).toBe(false);
-    expect(presenter.view.moveCount).toBe(0);
-    expect(presenter.view.canUndo).toBe(false);
+    // Then
+    api
+      .thenTheAnswersWere(false)
+      .thenTheScreenShows({ moveCount: 0, canUndo: false });
   });
 
-  it('should_restore_previous_board_and_disable_undo_when_undo_is_called', () => {
-    // Arrange
-    const { session } = new HexaMergeTestBuilder()
-      .givenTiles([
-        [-2, 0, 2],
-        [0, 0, 2],
-      ])
-      .build();
-    const { finishGame } = createFinishGameStub();
-    const presenter = new MergeGamePresenter(session, finishGame, {
-      now: () => 1000,
-    });
-    presenter.slide(HexDirection.EAST);
+  it('should_restore_the_previous_board_when_the_slide_is_undone', () => {
+    // Given
+    api.givenTheTiles([-2, 0, 2], [0, 0, 2]);
 
-    // Act
-    const undone = presenter.undo();
-    const secondUndo = presenter.undo();
+    // When
+    api.whenSlidingEast().whenUndoing(2);
 
-    // Assert
-    expect(undone).toBe(true);
-    expect(secondUndo).toBe(false);
-    expect(presenter.view.score).toBe(0);
-    expect(presenter.view.moveCount).toBe(0);
-    expect(presenter.view.canUndo).toBe(false);
-    expect(
-      presenter.view.board.find((cell) => cell.coord.key() === '-2,0')?.value,
-    ).toBe(2);
+    // Then: one undo per move, so the second is refused.
+    api
+      .thenTheAnswersWere(true, true, false)
+      .thenTheScreenShows({ score: 0, moveCount: 0, canUndo: false })
+      .thenTheTileAt(-2, 0, 2);
   });
 
-  it('should_call_finish_game_once_when_defeat_is_reached', async () => {
-    // Arrange
-    const { session } = new HexaMergeTestBuilder()
-      .givenSeed(99)
-      .givenOneMoveFromDefeat()
-      .build();
-    let currentTime = 1_000;
-    const { finishGame, calls } = createFinishGameStub();
-    const presenter = new MergeGamePresenter(session, finishGame, {
-      now: () => currentTime,
-    });
+  it('should_start_the_combo_again_when_a_slide_is_undone', () => {
+    // Given
+    api.givenTheTiles([-2, 0, 2], [-1, 0, 2], [0, 0, 4], [1, 0, 8]);
 
-    // Act
-    expect(presenter.finishIfOver()).toBeNull();
-    currentTime = 4_500;
-    const moved = presenter.slide(HexDirection.EAST);
-    const first = presenter.finishIfOver();
-    const second = presenter.finishIfOver();
-    const outcome = await first;
+    // When
+    api.whenSlidingEast(2).whenUndoing().whenSlidingEast();
 
-    // Assert
-    expect(moved).toBe(true);
-    expect(presenter.view.isOver).toBe(true);
-    expect(first).not.toBeNull();
-    expect(second).toBe(first);
-    expect(calls).toEqual([
-      {
+    // Then: the slide after the undo is the first fusion of a new streak.
+    api
+      .thenTheAnswersWere(true, true, true, true)
+      .thenTheFeedbackWas(
+        { combo: 0, sound: 0 },
+        { combo: 2, sound: 0 },
+        { combo: 0, sound: 0 },
+        { combo: 0, sound: 0 },
+      );
+  });
+
+  it('should_finish_once_with_defeat_when_the_last_slide_leaves_no_move', () => {
+    // Given
+    api.givenTheSeed(99).givenOneMoveFromDefeat();
+
+    // When
+    api
+      .whenTheGameIsAskedToFinish()
+      .whenTimePasses(3_500)
+      .whenSlidingEast()
+      .whenTheGameIsAskedToFinish()
+      .whenTheGameIsAskedToFinish();
+
+    // Then
+    api
+      .thenTheAnswersWere(true)
+      .thenTheScreenShows({ isOver: true })
+      .thenTheGameWasNotOverWhenFirstAsked()
+      .thenEveryLaterAskGetsTheSameFinish()
+      .thenTheGameFinishedOnceAs({
         gameId: 'hexa-merge',
         levelId: null,
         reason: 'defeat',
@@ -247,54 +177,39 @@ describe('MergeGamePresenter', () => {
         moveCount: 1,
         durationMs: 3_500,
         seed: 99,
-      },
-    ]);
-    expect(outcome?.kind).toBe('right');
+      });
   });
 
-  it('should_work_with_a_non_hexagonal_coordinate_when_presenting_a_merge_session', () => {
-    // Arrange
-    const geometry = new LineSquareGeometry();
-    const coords = [
-      new SquareCoord(0, 0),
-      new SquareCoord(1, 0),
-      new SquareCoord(2, 0),
-    ];
-    const board = new Board<Tile, SquareCoord>(BoardShape.of(coords), geometry);
-    board.place(new SquareCoord(0, 0), new Tile(2));
-    board.place(new SquareCoord(1, 0), new Tile(2));
-    const engine = GameEngine.start({
-      board,
-      state: {
-        score: 0,
-        moveCount: 0,
-        targetReached: false,
-        source: Snapshot.of(new SeededRandom(7)),
-      },
-      rules: new MergeRules<SquareCoord, Tile>(
-        new MergeScoringPolicy<SquareCoord>(),
-        DEFAULT_MERGE_SPAWN_WEIGHTS,
-        tileTargetSpec(),
-      ),
-      seed: 7,
-      history: new CommandHistory<SlideMove>({
-        allowancePerMove: 1,
-        allowRedo: false,
-      }),
-    });
-    const { finishGame } = createFinishGameStub();
-    const presenter = new MergeGamePresenter(engine, finishGame, {
-      now: () => 0,
-    });
+  it('should_end_as_quit_with_the_score_so_far_when_the_player_quits_from_pause', () => {
+    // Given
+    api.givenTheTiles([-2, 0, 2], [0, 0, 2]);
 
-    // Act
-    const applied = presenter.slide(SQUARE_RIGHT);
+    // When
+    api.whenSlidingEast().whenTimePasses(1_200).whenThePlayerQuitsFromPause();
 
-    // Assert
-    expect(applied).toBe(true);
-    expect(presenter.view.score).toBe(4);
-    expect(
-      presenter.view.board.find((cell) => cell.coord.key() === '2,0')?.value,
-    ).toBe(4);
+    // Then (CU-06 A5)
+    api.thenTheGameFinishedOnceAs({
+      gameId: 'hexa-merge',
+      levelId: null,
+      reason: 'quit',
+      score: 4,
+      moveCount: 1,
+      durationMs: 1_200,
+      seed: 42,
+    });
+  });
+
+  it('should_merge_the_tiles_when_the_board_is_square', () => {
+    // Given
+    api.givenASquareLine();
+
+    // When
+    api.whenSlidingEast();
+
+    // Then: the presenter never assumes hexagons (RNF-14).
+    api
+      .thenTheAnswersWere(true)
+      .thenTheScreenShows({ score: 4 })
+      .thenTheTileAt(2, 0, 4);
   });
 });

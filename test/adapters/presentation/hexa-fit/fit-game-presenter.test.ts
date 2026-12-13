@@ -1,25 +1,24 @@
-import { Either } from '@application/common/either';
-import type { FinishGameOutput } from '@application/use-cases/finish-game';
-import { BoardShape } from '@domain/engine/board/board-shape';
-import { HexCoord } from '@domain/engine/hex/hex-coord';
-import { loadHexPieceCatalog } from '@domain/engine/hex/hex-piece-catalog';
-import { Piece } from '@domain/engine/pieces/piece';
-import { startFitGame } from '@domain/variants/hexa-fit/fit-game';
-
-import { LanguageTexts } from '@adapters/presentation/i18n/text-source';
-import {
-  FitGamePresenter,
-  type FitMoveRejectionReason,
-} from '@adapters/presentation/hexa-fit/fit-game-presenter';
+import type { FitMoveRejectionReason } from '@adapters/presentation/hexa-fit/fit-game-presenter';
 import { ENGLISH } from '@adapters/presentation/i18n/messages-en';
 import { SPANISH } from '@adapters/presentation/i18n/messages-es';
 import {
-  FakeClock,
-  RecordingFinishGame,
-} from '@test/builders/game-session-test-builder';
+  FitPresenterTestAPI,
+  LEVEL_ID,
+} from '@test/builders/game-presenters/fit-presenter-test-api';
 
 describe('FitGamePresenter', () => {
-  it.each([
+  let api: FitPresenterTestAPI;
+
+  beforeEach(() => {
+    api = new FitPresenterTestAPI();
+  });
+
+  it.each<{
+    paused: boolean;
+    reason: FitMoveRejectionReason;
+    en: string;
+    es: string;
+  }>([
     {
       paused: false,
       reason: 'outside-figure',
@@ -35,31 +34,17 @@ describe('FitGamePresenter', () => {
   ])(
     'should_translate_the_rejection_when_the_reason_is_$reason',
     ({ paused, reason, en, es }) => {
-      // Arrange
-      const single = Piece.of(loadHexPieceCatalog().get('p1-01'));
-      const session = startFitGame(BoardShape.of([HexCoord.ORIGIN]), [single]);
-      const texts = new LanguageTexts('en');
-      const presenter = new FitGamePresenter(
-        session,
-        'fit-demo',
-        new RecordingFinishGame(),
-        new FakeClock(),
-        texts,
-      );
-      if (paused) presenter.controls.pause();
+      // Given
+      api.givenTheFigure('one cell', 'single');
+      if (paused) api.givenTheGameIsPaused();
 
-      // Act
-      const rejection = presenter.place(0, new HexCoord(1, 0));
-      const english =
-        rejection === null ? null : presenter.rejectionMessage(rejection);
-      texts.use('es');
-      const spanish =
-        rejection === null ? null : presenter.rejectionMessage(rejection);
+      // When
+      api
+        .whenPlacing(0, 'outside the figure')
+        .whenTheRejectionIsReadInBothLanguages();
 
-      // Assert
-      expect(rejection).toBe(reason);
-      expect(english).toBe(en);
-      expect(spanish).toBe(es);
+      // Then
+      api.thenTheMoveIsRefusedWith(reason).thenItReads(en, es);
     },
   );
 
@@ -110,118 +95,171 @@ describe('FitGamePresenter', () => {
       SPANISH.fit.moveRejected['overlaps-piece'],
     ],
   ])(
-    'should_resolve_english_and_spanish_text_for_every_fit_code_%s',
-    (reason, expectedEn, expectedEs) => {
-      // Arrange
-      const single = Piece.of(loadHexPieceCatalog().get('p1-01'));
-      const session = startFitGame(BoardShape.of([HexCoord.ORIGIN]), [single]);
-      const texts = new LanguageTexts('en');
-      const presenter = new FitGamePresenter(
-        session,
-        'fit-demo',
-        new RecordingFinishGame(),
-        new FakeClock(),
-        texts,
-      );
+    'should_resolve_english_and_spanish_text_when_the_fit_code_is_%s',
+    (reason, english, spanish) => {
+      // When
+      api.whenTheReasonIsTranslated(reason);
 
-      // Act
-      const english = presenter.rejectionMessage(reason);
-      texts.use('es');
-      const spanish = presenter.rejectionMessage(reason);
-
-      // Assert
-      expect(english).toBe(expectedEn);
-      expect(spanish).toBe(expectedEs);
-      expect(spanish).not.toBe(english);
+      // Then
+      api.thenItReads(english, spanish);
     },
   );
 
-  it('should_keep_elapsed_time_when_undoing_and_freeze_it_at_victory', async () => {
-    // Arrange
-    const origin = HexCoord.ORIGIN;
-    const east = new HexCoord(1, 0);
-    const single = Piece.of(loadHexPieceCatalog().get('p1-01'));
-    const session = startFitGame(BoardShape.of([origin, east]), [
-      single,
-      single,
-    ]);
-    let now = 1000;
-    const execute = jest.fn(() =>
-      Promise.resolve(
-        Either.right<FinishGameOutput>({
-          score: 994,
-          reason: 'victory',
-          seed: null,
-          isNewRecord: true,
-          stars: 3,
-          unlockedLevelId: null,
-          saveFailed: false,
-        }),
-      ),
-    );
-    const presenter = new FitGamePresenter(
-      session,
-      'fit-demo',
-      { execute },
-      { now: () => now },
-    );
+  it('should_show_the_placed_piece_and_allow_undo_when_a_piece_is_placed', () => {
+    // When
+    api.whenPlacing(0, 'first cell');
 
-    // Act
-    presenter.place(0, origin);
-    now += 2000;
-    presenter.undo();
-    const durationAfterUndo = presenter.durationMs;
-    const unfinished = presenter.finishIfOver();
-    presenter.redo();
-    now += 1000;
-    presenter.place(1, east);
-    now += 5000;
-    const finish = presenter.finishIfOver();
-    await finish;
+    // Then
+    api
+      .thenTheMoveIsAccepted()
+      .thenTheTrayHolds(1, 2)
+      .thenThePlacedPiecesAre([0, 'first cell'])
+      .thenTheCellShows('first cell', 0)
+      .thenTheCellShows('second cell', undefined)
+      .thenTheScreenShows({ moveCount: 1, canUndo: true, canRedo: false });
+  });
 
-    // Assert
-    expect(durationAfterUndo).toBe(2000);
-    expect(unfinished).toBeNull();
-    expect(presenter.durationMs).toBe(3000);
-    expect(presenter.finishIfOver()).toBe(finish);
-    expect(execute).toHaveBeenCalledTimes(1);
-    expect(execute).toHaveBeenCalledWith({
+  it('should_preview_the_cells_and_whether_they_fit_when_a_piece_is_dragged', () => {
+    // When
+    api.whenDragging(0, 'first cell').whenDragging(0, 'outside the figure');
+
+    // Then: nothing was placed while dragging.
+    api
+      .thenThePreviewsWere(
+        [true, ['first cell']],
+        [false, ['outside the figure']],
+      )
+      .thenTheTrayHolds(0, 1, 2);
+  });
+
+  it('should_move_a_placed_piece_when_it_is_placed_again', () => {
+    // When
+    api.whenPlacing(0, 'first cell').whenPlacing(0, 'second cell');
+
+    // Then
+    api
+      .thenTheMoveIsAccepted()
+      .thenThePlacedPiecesAre([0, 'second cell'])
+      .thenTheTrayHolds(1, 2)
+      .thenTheCellShows('first cell', undefined)
+      .thenTheScreenShows({ moveCount: 2 });
+  });
+
+  it('should_turn_the_piece_in_the_tray_when_it_is_rotated', () => {
+    // Given
+    api.givenTheFigure('the pair footprint and its turn', 'pair');
+
+    // When
+    api.whenRotating(0);
+
+    // Then
+    api.thenTheMoveIsAccepted().thenTheTrayPieceIsTurned(0, 1);
+  });
+
+  it('should_return_the_piece_to_the_tray_when_it_is_removed', () => {
+    // When
+    api.whenPlacing(0, 'first cell').whenRemoving(0);
+
+    // Then
+    api
+      .thenTheMoveIsAccepted()
+      .thenTheTrayHolds(0, 1, 2)
+      .thenThePlacedPiecesAre()
+      .thenTheCellShows('first cell', undefined);
+  });
+
+  it('should_keep_counting_the_time_when_a_move_is_undone', () => {
+    // Given
+    api.givenTheFigure('two cells', 'single', 'single');
+
+    // When
+    api
+      .whenPlacing(0, 'first cell')
+      .whenTimePasses(2_000)
+      .whenUndoing()
+      .whenTheGameIsAskedToFinish()
+      .whenTimePasses(1_000);
+
+    // Then: the piece is back in the tray and the clock never went back.
+    api
+      .thenTheTrayHolds(0, 1)
+      .thenThePlacedPiecesAre()
+      .thenTheElapsedTimeIs(3_000)
+      .thenTheGameWasNotOverWhenFirstAsked()
+      .thenNothingFinished();
+  });
+
+  it('should_play_the_move_again_when_it_is_redone', () => {
+    // When
+    api.whenPlacing(0, 'first cell').whenUndoing().whenRedoing();
+
+    // Then
+    api
+      .thenThePlacedPiecesAre([0, 'first cell'])
+      .thenTheTrayHolds(1, 2)
+      .thenTheScreenShows({ canUndo: true, canRedo: false });
+  });
+
+  it('should_end_as_quit_with_the_level_when_the_player_quits_from_pause', () => {
+    // When
+    api
+      .whenPlacing(0, 'first cell')
+      .whenTimePasses(2_500)
+      .whenThePlayerQuitsFromPause();
+
+    // Then (CU-06 A5: a level not completed is a quit)
+    api.thenTheGameFinishedOnceAs({
       gameId: 'hexa-fit',
-      levelId: 'fit-demo',
-      reason: 'victory',
-      score: 994,
-      moveCount: 2,
-      durationMs: 3000,
-      seed: null,
+      levelId: LEVEL_ID,
+      reason: 'quit',
+      moveCount: 1,
+      durationMs: 2_500,
     });
   });
 
-  it('should_leave_the_paused_time_out_of_the_score_when_a_fit_level_is_paused', async () => {
-    // Arrange
-    const origin = HexCoord.ORIGIN;
-    const single = Piece.of(loadHexPieceCatalog().get('p1-01'));
-    const session = startFitGame(BoardShape.of([origin]), [single]);
-    const clock = new FakeClock();
-    const finishGame = new RecordingFinishGame();
-    const presenter = new FitGamePresenter(
-      session,
-      'fit-demo',
-      finishGame,
-      clock,
-    );
+  it('should_finish_once_with_the_time_frozen_when_the_level_is_won', () => {
+    // Given
+    api.givenTheFigure('two cells', 'single', 'single');
 
-    // Act
-    clock.advance(3_000);
-    presenter.controls.pause();
-    clock.advance(120_000);
-    presenter.controls.resume();
-    clock.advance(2_000);
-    presenter.place(0, origin);
-    await presenter.finishIfOver();
+    // When
+    api
+      .whenPlacing(0, 'first cell')
+      .whenTimePasses(2_000)
+      .whenPlacing(1, 'second cell')
+      .whenTimePasses(5_000)
+      .whenTheGameIsAskedToFinish()
+      .whenTheGameIsAskedToFinish();
 
-    // Assert (RN-07: the clock stops while paused)
-    expect(finishGame.finished).toEqual([
-      expect.objectContaining({ reason: 'victory', durationMs: 5_000 }),
-    ]);
+    // Then
+    api
+      .thenTheElapsedTimeIs(2_000)
+      .thenEveryLaterAskGetsTheSameFinish()
+      .thenTheGameFinishedOnceAs({
+        gameId: 'hexa-fit',
+        levelId: LEVEL_ID,
+        reason: 'victory',
+        score: 996,
+        moveCount: 2,
+        durationMs: 2_000,
+        seed: null,
+      });
+  });
+
+  it('should_leave_the_paused_time_out_of_the_score_when_a_level_is_paused', () => {
+    // Given
+    api.givenTheFigure('one cell', 'single');
+
+    // When
+    api
+      .whenTimePasses(3_000)
+      .whenThePlayerPauses()
+      .whenTimePasses(120_000)
+      .whenThePlayerResumes()
+      .whenTimePasses(2_000)
+      .whenPlacing(0, 'first cell')
+      .whenTheGameIsAskedToFinish();
+
+    // Then (RN-07: the clock stops while paused)
+    api.thenTheGameFinishedOnceAs({ reason: 'victory', durationMs: 5_000 });
   });
 });
