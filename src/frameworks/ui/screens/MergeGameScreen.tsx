@@ -377,11 +377,16 @@ function MergeGameView<TCoord extends ICoord>({
     setMessage((m) => m.merge.undone);
   }, [game, setMessage]);
 
+  // Always enabled (#294, as #293 did for Hexa Sort): turning the handler off
+  // at game over flips it in the middle of the swipe that ends the game, and
+  // on the web gesture-handler can then lose the gesture. Instead, a swipe
+  // after the game ends gives no feedback, and handleSwipe ignores it.
   const pan = usePanGesture({
     runOnJS: true,
-    enabled: !view.isOver,
     minDistance: SWIPE_MIN_DISTANCE,
-    onActivate: () => playPlacementHaptics('grab'),
+    onActivate: () => {
+      if (!game.view.isOver) playPlacementHaptics('grab');
+    },
     onDeactivate: ({ translationX, translationY, canceled }) => {
       if (!canceled) handleSwipe(translationX, translationY);
     },
