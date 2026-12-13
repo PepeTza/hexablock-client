@@ -87,9 +87,12 @@ export class PolygonLayersTestAPI {
 
   whenThePrimitivesAreExpanded(): this {
     const [cell] = this.cells();
-    this.primitiveColors = cell
-      ? expandPolygonPrimitives(cell).map(({ color }) => color)
-      : [];
+    if (cell === undefined) {
+      throw new Error('PolygonLayersTestAPI: call a given first');
+    }
+    this.primitiveColors = expandPolygonPrimitives(cell).map(
+      ({ color }) => color,
+    );
     return this;
   }
 
@@ -139,7 +142,7 @@ export class PolygonLayersTestAPI {
     return this;
   }
 
-  thenThePrimitivesAreHighlightAndFaceOnly(): this {
+  thenThePrimitivesAreHighlightAndFaceWithoutSide(): this {
     expect(this.primitives()).toEqual([
       TILE_SWATCH.highlight,
       TILE_SWATCH.face,
@@ -147,7 +150,7 @@ export class PolygonLayersTestAPI {
     return this;
   }
 
-  thenThePrimitivesAreSideHighlightAndFaceOnly(): this {
+  thenThePrimitivesAreSideHighlightAndFaceWithoutMark(): this {
     expect(this.primitives()).toEqual([
       TILE_SWATCH.side,
       TILE_SWATCH.highlight,

@@ -131,8 +131,19 @@ describe('SkiaPolygonCanvas polygon paths', () => {
     api.thenNothingIsDrawn();
   });
 
-  it.each(TILE_SYMBOLS)(
-    'should_draw_the_embossed_symbol_%s_when_the_polygon_is_big_enough',
+  it('should_draw_a_circle_when_the_symbol_is_a_dot', () => {
+    // Given
+    api.givenAHexagon().givenTheSymbol('dot');
+
+    // When
+    api.whenTheSymbolIsDrawn();
+
+    // Then
+    api.thenTheDotIsACircle();
+  });
+
+  it.each(TILE_SYMBOLS.filter((symbol) => symbol !== 'dot'))(
+    'should_draw_closed_shapes_when_the_symbol_is_%s',
     (symbol) => {
       // Given
       api.givenAHexagon().givenTheSymbol(symbol);
@@ -141,7 +152,7 @@ describe('SkiaPolygonCanvas polygon paths', () => {
       api.whenTheSymbolIsDrawn();
 
       // Then
-      api.thenTheSymbolIsDrawn();
+      api.thenTheSymbolIsClosedShapes();
     },
   );
 
@@ -227,7 +238,7 @@ describe('SkiaPolygonCanvas primitives and layers', () => {
     api.whenThePrimitivesAreExpanded();
 
     // Then
-    api.thenThePrimitivesAreHighlightAndFaceOnly();
+    api.thenThePrimitivesAreHighlightAndFaceWithoutSide();
   });
 
   it('should_skip_the_symbol_when_the_tile_has_a_symbol_but_no_mark_color', () => {
@@ -238,7 +249,7 @@ describe('SkiaPolygonCanvas primitives and layers', () => {
     api.whenThePrimitivesAreExpanded();
 
     // Then
-    api.thenThePrimitivesAreSideHighlightAndFaceOnly();
+    api.thenThePrimitivesAreSideHighlightAndFaceWithoutMark();
   });
 
   it('should_share_one_layer_when_two_cells_have_the_same_color', () => {
@@ -252,7 +263,7 @@ describe('SkiaPolygonCanvas primitives and layers', () => {
     api.thenOneLayerHoldsEveryPolygonOfTheColor();
   });
 
-  it('should_merge_equal_colors_into_one_layer_when_flat_layers_are_built', () => {
+  it('should_merge_equal_colors_into_one_layer_when_the_tile_uses_the_highlight_twice', () => {
     // Given
     api.givenATileWithAMark();
 

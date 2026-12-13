@@ -12,8 +12,11 @@ const PHONE_WIDTH = 390;
  */
 const PORTRAIT_MAP_BUDGET_DP = 640;
 
-/** The levels a variant ships with (Hexa Fit 15, Hexa Sort 10); the worst case here. */
-const BUNDLED_LEVEL_COUNT = 10;
+/**
+ * The 640 dp portrait budget was designed for 10 levels. It is not the
+ * bundled count: Hexa Fit bundles 15, which needs about 940 dp.
+ */
+const LEVELS_THAT_MUST_FIT = 10;
 
 /**
  * Testing API: the zigzag map of level nodes (`buildZigzagLevelMap`), which
@@ -31,8 +34,8 @@ export class LevelMapLayoutTestAPI {
     return this;
   }
 
-  givenTheBundledLevels(): this {
-    this.count = BUNDLED_LEVEL_COUNT;
+  givenTenLevels(): this {
+    this.count = LEVELS_THAT_MUST_FIT;
     return this;
   }
 

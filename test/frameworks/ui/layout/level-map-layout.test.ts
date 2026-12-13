@@ -73,9 +73,9 @@ describe('buildZigzagLevelMap', () => {
     api.thenEachLevelJoinsTheNext();
   });
 
-  it('should_fit_the_portrait_budget_when_the_map_holds_the_bundled_levels', () => {
+  it('should_fit_the_portrait_budget_when_the_map_holds_ten_levels', () => {
     // Given
-    api.givenTheBundledLevels();
+    api.givenTenLevels();
 
     // When
     api.whenTheMapIsLaidOut();

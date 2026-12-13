@@ -135,15 +135,16 @@ export class PolygonPathTestAPI {
     return this;
   }
 
-  /** A dot is a circle; every other symbol is closed shapes. */
-  thenTheSymbolIsDrawn(): this {
+  thenTheDotIsACircle(): this {
+    expect(countOf(this.drawn(), 'addCircle')).toBe(1);
+    return this;
+  }
+
+  /** Every symbol but the dot is made of closed shapes. */
+  thenTheSymbolIsClosedShapes(): this {
     const commands = this.drawn();
-    if (this.symbol === 'dot') {
-      expect(countOf(commands, 'addCircle')).toBe(1);
-    } else {
-      expect(countOf(commands, 'close')).toBeGreaterThan(0);
-      expect(countOf(commands, 'moveTo')).toBe(countOf(commands, 'close'));
-    }
+    expect(countOf(commands, 'close')).toBeGreaterThan(0);
+    expect(countOf(commands, 'moveTo')).toBe(countOf(commands, 'close'));
     return this;
   }
 
