@@ -1,3 +1,4 @@
+import type { AudioEffectCue } from '@application/ports/audio-player';
 import type { AudioSettings } from '@domain/settings/audio-settings';
 import { ExpoAudioPlayer } from '@frameworks/audio/expo-audio-player';
 
@@ -14,8 +15,25 @@ interface SettingsPlan {
   readonly effectsVolume?: number;
 }
 
-/** The handle that failed to be created is the fifth one. */
-const FAILING_HANDLE = 5;
+/** The music is the first player the adapter creates. */
+const MUSIC_PLAYERS = 1;
+
+/** The creation that fails is one of the effects, in the middle of the list. */
+function failingHandle(): number {
+  return MUSIC_PLAYERS + Math.ceil(EFFECT_CUES.length / 2);
+}
+
+function firstCue(): AudioEffectCue {
+  const [cue] = EFFECT_CUES;
+  if (cue === undefined) throw new Error('ExpoAudioPlayerTestAPI: no cues');
+  return cue;
+}
+
+/** What a later settings change records: only what it changes. */
+interface SettingsChange {
+  readonly musicEnabled?: boolean;
+  readonly musicVolume?: number;
+}
 
 /** A percentage becomes the gain of a native player (0 to 1). */
 function gainFor(percent: number): number {
@@ -37,7 +55,7 @@ function settle(): Promise<void> {
  */
 export class ExpoAudioPlayerTestAPI {
   private initial: SettingsPlan = { musicEnabled: true, effectsEnabled: true };
-  private later: SettingsPlan | null = null;
+  private later: SettingsChange | null = null;
   private expectedMusicPercent: number | null = null;
   private expectedEffectsPercent: number | null = null;
   private moduleAvailable = true;
@@ -91,17 +109,17 @@ export class ExpoAudioPlayerTestAPI {
   }
 
   givenTheMusicIsLaterTurnedOff(): this {
-    this.later = { ...this.initial, musicEnabled: false, effectsEnabled: true };
+    this.later = { ...this.later, musicEnabled: false };
     return this;
   }
 
   givenTheMusicIsLaterTurnedOn(): this {
-    this.later = { ...this.initial, musicEnabled: true };
+    this.later = { ...this.later, musicEnabled: true };
     return this;
   }
 
   givenTheMusicVolumeIsLater(percent: number): this {
-    this.later = { ...this.initial, musicVolume: percent };
+    this.later = { ...this.later, musicVolume: percent };
     this.expectedMusicPercent = percent;
     return this;
   }
@@ -144,8 +162,7 @@ export class ExpoAudioPlayerTestAPI {
 
   async whenAnEffectPlays(): Promise<this> {
     const player = await this.start();
-    const [cue] = EFFECT_CUES;
-    if (cue === undefined) throw new Error('ExpoAudioPlayerTestAPI: no cues');
+    const cue = firstCue();
     this.playedByCue = [await this.play(() => player.playEffect(cue))];
     return this;
   }
@@ -163,7 +180,7 @@ export class ExpoAudioPlayerTestAPI {
     const player = this.newPlayer();
     try {
       player.applySettings(this.settingsOf(this.initial));
-      player.playEffect(EFFECT_CUES[0] ?? 'move');
+      player.playEffect(firstCue());
     } catch (error) {
       this.failure = error;
     }
@@ -270,7 +287,7 @@ export class ExpoAudioPlayerTestAPI {
     player.applySettings(this.settingsOf(this.initial));
     await settle();
     if (this.later !== null) {
-      player.applySettings(this.settingsOf(this.later));
+      player.applySettings(this.settingsOf({ ...this.initial, ...this.later }));
       await settle();
     }
     this.ran = true;
@@ -280,7 +297,7 @@ export class ExpoAudioPlayerTestAPI {
   private newPlayer(): ExpoAudioPlayer {
     this.factory = new ScriptedNativeAudioFactory({
       android: this.android,
-      ...(this.creationFails ? { failingHandle: FAILING_HANDLE } : {}),
+      ...(this.creationFails ? { failingHandle: failingHandle() } : {}),
     });
     const create = this.factory.create;
     return new ExpoAudioPlayer(() =>

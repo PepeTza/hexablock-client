@@ -185,6 +185,11 @@ export class ExpoSqliteDatabaseTestAPI {
   thenTheFileWasOpenedAgain(): this {
     this.ensureCreated();
     expect(this.opener.timesOpened()).toBe(2);
+    return this;
+  }
+
+  thenTheFirstOpenFailureReachesTheCaller(): this {
+    this.ensureCreated();
     expect(this.failure).toBe(this.openError);
     return this;
   }

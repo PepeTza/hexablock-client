@@ -86,7 +86,7 @@ describe('ExpoAudioPlayer', () => {
     api.thenTheMusicIsPausedButNotMuted();
   });
 
-  it('should_keep_the_music_gain_when_unmuting_restores_the_previous_gain', async () => {
+  it('should_keep_the_music_gain_when_it_is_unmuted_on_android', async () => {
     // Given
     const api = new ExpoAudioPlayerTestAPI()
       .givenAnAndroidPhone()
@@ -165,6 +165,6 @@ describe('ExpoAudioPlayer', () => {
     await api.whenTheSettingsAreAppliedAndAnEffectPlays();
 
     // Then
-    api.thenItStaysSilent();
+    api.thenItStaysSilent().thenNoPlayerWasCreated();
   });
 });
