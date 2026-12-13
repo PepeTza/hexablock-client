@@ -1,0 +1,294 @@
+# Module 2: Extension Points & 4 Concrete Variants (src/domain/variants)
+# Strictly 1 class or 1 interface per UML box.
+direction: down
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 40
+  }
+}
+
+classes: {
+  mod_domain: {
+    style: {
+      fill: "#FEFCE8"
+      stroke: "#CA8A04"
+      stroke-dash: 5
+      border-radius: 10
+      font-color: "#14243A"
+    }
+  }
+  mod_variant: {
+    style: {
+      fill: "#FFFBEB"
+      stroke: "#D97706"
+      stroke-dash: 3
+      border-radius: 8
+      font-color: "#14243A"
+    }
+  }
+  cls_domain: {
+    shape: class
+  }
+  cls_iface: {
+    shape: class
+  }
+  implements: {
+    style: {
+      stroke: "#243447"
+      stroke-dash: 4
+    }
+    target-arrowhead: {
+      shape: triangle
+      style.filled: false
+    }
+  }
+  extends: {
+    style: {
+      stroke: "#243447"
+    }
+    target-arrowhead: {
+      shape: triangle
+      style.filled: false
+    }
+  }
+  aggregates: {
+    style: {
+      stroke: "#243447"
+    }
+    source-arrowhead: {
+      shape: diamond
+      style.filled: false
+    }
+    target-arrowhead.shape: none
+  }
+  uses: {
+    style: {
+      stroke: "#243447"
+      stroke-dash: 4
+    }
+  }
+}
+
+abstractions: "Extension Points (src/domain/engine + content)" {
+  class: mod_domain
+
+  IGameRules: "«interface»\nIGameRules<TCell, TCoord, TMove, TState, TEvent, TReason>" {
+    class: cls_iface
+    "+play(board, state, move)": MoveOutcome
+  }
+
+  BaseGameRules: "«abstract»\nBaseGameRules<..., TResolution>" {
+    class: cls_domain
+    "-scoring": "IScoringPolicy<TResolution>"
+    "+play(board, state, move)": MoveOutcome
+    "#validate(...)": "TReason | null"
+    "#apply(...)": void
+    "#resolve(...)": TResolution
+    "#evaluateEnd(...)": "GameOutcome | null"
+  }
+
+  SourcedGameRules: "«abstract»\nSourcedGameRules<..., TSource>" {
+    class: cls_domain
+    "#resolveWith(board, state, move, source)": TResolution
+  }
+
+  IScoringPolicy: "«interface»\nIScoringPolicy<TResolution>" {
+    class: cls_iface
+    "+pointsFor(resolution)": number
+  }
+
+  IProgressModel: "«interface»\nIProgressModel" {
+    class: cls_iface
+    "+evaluate(progress, summary)": ProgressUpdate
+  }
+
+  ILevelValidator: "«interface»\nILevelValidator<TSolution>" {
+    class: cls_iface
+    "+validate(spec)": LevelValidation
+  }
+
+  IVariantFactory: "«interface»\nIVariantFactory<TSession, TOptions>" {
+    class: cls_iface
+    "+gameId": GameId
+    "+usesSeed": boolean
+    "+usesLevels": boolean
+    "+createEngine(ctx)": TSession
+    "+createProgressModel()": IProgressModel
+  }
+
+  VariantFactoryRegistry: "VariantFactoryRegistry" {
+    class: cls_domain
+    "-factories": "Map<GameId, IVariantFactory>"
+    "+register(id, factory)": void
+    "+get(id)": IVariantFactory
+  }
+
+  BaseGameRules -> IGameRules {class: implements}
+  SourcedGameRules -> BaseGameRules {class: extends}
+  BaseGameRules <-> IScoringPolicy: "scoring" {class: aggregates}
+  VariantFactoryRegistry <-> IVariantFactory: "by gameId" {class: aggregates}
+  IVariantFactory -> IProgressModel: "creates" {class: uses}
+}
+
+lines: "Hexa Lines (hexa-lines)" {
+  class: mod_variant
+  LinesGameRules: "LinesGameRules<TCoord>" {
+    class: cls_domain
+    "+rules": "lines-rules.json"
+    "+TCell": "LinesCell ('filled')"
+    "+TMove": PlacePieceMove
+    "#validate(board, state, move)": "LinesRejectionReason | null"
+    "#resolveWith(board, state, move, src)": LinesResolution
+  }
+  LinesScoringPolicy: "LinesScoringPolicy" {
+    class: cls_domain
+    "-streakBonus": number
+    "+pointsFor(resolution)": number
+  }
+  LinesVariantFactory: "LinesVariantFactory" {
+    class: cls_domain
+    "+gameId": "'hexa-lines'"
+    "+createEngine(ctx)": LinesSession
+    "+createProgressModel()": LinesProgressModel
+  }
+  LinesProgressModel: "LinesProgressModel" {
+    class: cls_domain
+    "+evaluate(progress, summary)": ProgressUpdate
+  }
+  LinesGameRules -> LinesScoringPolicy: "uses" {class: uses}
+  LinesVariantFactory -> LinesGameRules: "creates" {class: uses}
+  LinesVariantFactory -> LinesProgressModel: "creates" {class: uses}
+}
+
+fit: "Hexa Fit (hexa-fit)" {
+  class: mod_variant
+  FitRules: "FitRules<TCoord>" {
+    class: cls_domain
+    "+TCell": PieceId
+    "+TMove": "FitMove<TCoord>"
+    "+TState": "FitState (IUndoable)"
+    "#validate(board, state, move)": "FitRejectionReason | null"
+    "#apply(board, state, move)": void
+  }
+  FitVariantFactory: "FitVariantFactory" {
+    class: cls_domain
+    "+gameId": "'hexa-fit'"
+    "+usesLevels": true
+    "+createEngine(ctx)": FitSession
+    "+createProgressModel()": FitProgressModel
+  }
+  FitProgressModel: "FitProgressModel" {
+    class: cls_domain
+    "+evaluate(progress, summary)": ProgressUpdate
+  }
+  FitLevelValidator: "FitLevelValidator<TCoord>" {
+    class: cls_domain
+    "+validate(spec)": "FitSpecReading<TCoord>"
+  }
+  FitVariantFactory -> FitRules: "creates" {class: uses}
+  FitVariantFactory -> FitProgressModel: "creates" {class: uses}
+  FitVariantFactory -> FitLevelValidator: "uses" {class: uses}
+}
+
+sort: "Hexa Sort (hexa-sort)" {
+  class: mod_variant
+  SortGameRules: "SortGameRules<TCoord>" {
+    class: cls_domain
+    "+rules": "sort-rules.json"
+    "+TCell": ColorStack
+    "+TMove": PlaceStackMove
+    "#resolveWith(board, state, move, src)": SortResolution
+  }
+  SortScoringPolicy: "SortScoringPolicy" {
+    class: cls_domain
+    "-chipPoints": number
+    "+pointsFor(resolution)": number
+  }
+  SortVariantFactory: "SortVariantFactory" {
+    class: cls_domain
+    "+gameId": "'hexa-sort'"
+    "+createEngine(ctx)": SortSession
+    "+createProgressModel()": SortProgressModel
+  }
+  SortProgressModel: "SortProgressModel" {
+    class: cls_domain
+    "+evaluate(progress, summary)": ProgressUpdate
+  }
+  SortLevelValidator: "SortLevelValidator<TCoord>" {
+    class: cls_domain
+    "+validate(spec)": "SortSpecReading<TCoord>"
+  }
+  ColorStack: "ColorStack" {
+    class: cls_domain
+    "+layers": "StackColor[]"
+    "+capacity": number
+    "+push(color)": void
+    "+pop()": StackColor
+    "+matchesTop(other)": boolean
+  }
+  SortGameRules -> SortScoringPolicy: "uses" {class: uses}
+  SortGameRules -> ColorStack: "TCell" {class: uses}
+  SortVariantFactory -> SortGameRules: "creates" {class: uses}
+  SortVariantFactory -> SortProgressModel: "creates" {class: uses}
+  SortVariantFactory -> SortLevelValidator: "uses" {class: uses}
+}
+
+merge: "Hexa Merge (hexa-merge)" {
+  class: mod_variant
+  MergeRules: "MergeRules<TCoord>" {
+    class: cls_domain
+    "+rules": "merge-rules.json"
+    "+TCell": "Tile (IMergeable)"
+    "+TMove": SlideMove
+    "+TState": "MergeState (IUndoable)"
+    "#resolveWith(board, state, move, src)": MergeResolution
+  }
+  MergeScoringPolicy: "MergeScoringPolicy<TCoord>" {
+    class: cls_domain
+    "+combo": "evaluateMergeCombo()"
+    "+pointsFor(resolution)": number
+  }
+  MergeVariantFactory: "MergeVariantFactory" {
+    class: cls_domain
+    "+gameId": "'hexa-merge'"
+    "+createEngine(ctx)": MergeSession
+    "+createProgressModel()": MergeProgressModel
+  }
+  MergeProgressModel: "MergeProgressModel" {
+    class: cls_domain
+    "+evaluate(progress, summary)": ProgressUpdate
+  }
+  Tile: "Tile" {
+    class: cls_domain
+    "+value": number
+    "+canMergeWith(other)": boolean
+    "+merge(other)": Tile
+  }
+  MergeRules -> MergeScoringPolicy: "uses" {class: uses}
+  MergeRules -> Tile: "TCell" {class: uses}
+  MergeVariantFactory -> MergeRules: "creates" {class: uses}
+  MergeVariantFactory -> MergeProgressModel: "creates" {class: uses}
+}
+
+lines.LinesGameRules -> abstractions.SourcedGameRules {class: extends}
+sort.SortGameRules -> abstractions.SourcedGameRules {class: extends}
+merge.MergeRules -> abstractions.SourcedGameRules {class: extends}
+fit.FitRules -> abstractions.BaseGameRules {class: extends}
+
+lines.LinesScoringPolicy -> abstractions.IScoringPolicy {class: implements}
+sort.SortScoringPolicy -> abstractions.IScoringPolicy {class: implements}
+merge.MergeScoringPolicy -> abstractions.IScoringPolicy {class: implements}
+
+lines.LinesVariantFactory -> abstractions.IVariantFactory {class: implements}
+fit.FitVariantFactory -> abstractions.IVariantFactory {class: implements}
+sort.SortVariantFactory -> abstractions.IVariantFactory {class: implements}
+merge.MergeVariantFactory -> abstractions.IVariantFactory {class: implements}
+
+lines.LinesProgressModel -> abstractions.IProgressModel {class: implements}
+fit.FitProgressModel -> abstractions.IProgressModel {class: implements}
+sort.SortProgressModel -> abstractions.IProgressModel {class: implements}
+merge.MergeProgressModel -> abstractions.IProgressModel {class: implements}
+
+fit.FitLevelValidator -> abstractions.ILevelValidator {class: implements}
+sort.SortLevelValidator -> abstractions.ILevelValidator {class: implements}

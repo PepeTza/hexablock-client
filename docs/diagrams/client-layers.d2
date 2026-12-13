@@ -1,0 +1,142 @@
+# HexaBlock Client — Clean Architecture Layers, Ports & Adapters
+# Strict inward dependency rule (4 -> 3 -> 2 -> 1), enforced by eslint-boundaries.config.js.
+direction: down
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 40
+  }
+}
+
+classes: {
+  frameworks: {
+    style: {
+      fill: "#F0FDF4"
+      stroke: "#4D9B6A"
+      stroke-dash: 5
+      border-radius: 10
+      font-color: "#14243A"
+      font-size: 16
+    }
+  }
+  adapters: {
+    style: {
+      fill: "#EFF6FF"
+      stroke: "#6096D8"
+      stroke-dash: 5
+      border-radius: 10
+      font-color: "#14243A"
+      font-size: 16
+    }
+  }
+  application: {
+    style: {
+      fill: "#F5F3FF"
+      stroke: "#8B5CF6"
+      stroke-dash: 5
+      border-radius: 10
+      font-color: "#14243A"
+      font-size: 16
+    }
+  }
+  domain: {
+    style: {
+      fill: "#FEFCE8"
+      stroke: "#CA8A04"
+      stroke-dash: 5
+      border-radius: 10
+      font-color: "#14243A"
+      font-size: 16
+    }
+  }
+  card: {
+    style: {
+      fill: "#FFFFFF"
+      stroke: "#243447"
+      stroke-width: 2
+      border-radius: 8
+      font-color: "#14243A"
+      font-size: 14
+    }
+  }
+  port_card: {
+    style: {
+      fill: "#F8FAFC"
+      stroke: "#243447"
+      stroke-dash: 4
+      stroke-width: 2
+      border-radius: 8
+      font-color: "#14243A"
+      font-size: 14
+    }
+  }
+  implements: {
+    style: {
+      stroke: "#243447"
+      stroke-dash: 4
+    }
+    target-arrowhead: {
+      shape: triangle
+      style.filled: false
+    }
+  }
+}
+
+l4: "4 · Frameworks & Drivers (src/frameworks + admin/)" {
+  class: frameworks
+  label.near: top-left
+  mobile: "Mobile & Web App (Expo / React Native / Skia)\nScreens · GameScreenRegistry · Composition Root\nExpoSqliteDatabase · ExpoAudioPlayer · ReactNativeAppActivity" {
+    class: card
+  }
+  admin: "Admin Web Panel (admin/ · React + Vite)\nFit & Sort Level Editors · Seed & Board Settings\nOwn HTTP & draft storage adapters (@application, @domain)" {
+    class: card
+  }
+}
+
+l3: "3 · Interface Adapters (src/adapters)" {
+  class: adapters
+  label.near: top-left
+  presentation: "Presentation Adapters\nLines / Fit / Sort / Merge GamePresenters\nAccount / Leaderboard / Settings / MainMenu Presenters\nGameSessionControls · DemoReplay · HexBoardProjection" {
+    class: card
+  }
+  driven: "Persistence, Auth & HTTP Adapters\nSqliteProgressRepository · SqliteSettingsStore\nCombinedLevelRepository · SecureStoreAuthSessionStore\nHttpClient · HttpAuthService · HttpScoreApi" {
+    class: card
+  }
+}
+
+l2: "2 · Application / Use Cases & Ports (src/application)" {
+  class: application
+  label.near: top-left
+  usecases: "31 Use Cases & 8 AOP Decorators\nSync (5): ApplyMove · UndoMove · RedoMove · Pause · Background\nAsync (26): StartGame · FinishGame · RenewSession · Sync · Settings\nAOP: Logging · Exceptions · Auth · Caching · Coalescing · Retry" {
+    class: card
+  }
+  ports: "Input & Output Ports (interfaces)\nCommandService / AsyncCommandService (input)\nIProgressRepository · ILevelRepository · IAuthService\nIAuthSessionStore · IScoreApi · IProgressApi · ISqlDatabase" {
+    class: port_card
+  }
+  usecases -> ports: "depends on"
+}
+
+l1: "1 · Entities / Domain (src/domain — pure TypeScript)" {
+  class: domain
+  label.near: top-left
+  engine: "Generic Game Engine (src/domain/engine)\nGameEngine<TCell, TCoord, TMove, TState, TEvent, TReason>\nBoard & ReadonlyBoard · SessionState · CommandHistory\nIGameRules · BaseGameRules · IScoringPolicy · IVariantFactory" {
+    class: card
+  }
+  variants: "4 Variants & Entities (src/domain/variants)\nHexa Lines (lines-rules.json) · Hexa Fit (levels)\nHexa Sort (sort-rules.json) · Hexa Merge (merge-rules.json)\nPlayerProgress · LevelDefinition · CredentialPolicy" {
+    class: card
+  }
+  variants -> engine: "instantiates generics" {
+    target-arrowhead: {
+      shape: triangle
+      style.filled: false
+    }
+  }
+}
+
+l4.mobile -> l3.presentation: "renders UI"
+l4.mobile -> l3.driven: "wires DI"
+l4.admin -> l2.ports: "@application"
+l4.admin -> l1.variants: "@domain"
+l3.presentation -> l2.ports: "calls CommandService"
+l3.driven -> l2.ports: "implements ports" {class: implements}
+l2.usecases -> l1.engine: "orchestrates"

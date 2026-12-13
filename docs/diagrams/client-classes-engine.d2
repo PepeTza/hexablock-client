@@ -1,0 +1,293 @@
+# Module 1: Generic Engine Core (src/domain/engine)
+# Strictly 1 class or 1 interface per UML box.
+direction: down
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 40
+  }
+}
+
+classes: {
+  mod_domain: {
+    style: {
+      fill: "#FEFCE8"
+      stroke: "#CA8A04"
+      stroke-dash: 5
+      border-radius: 10
+      font-color: "#14243A"
+    }
+  }
+  cls_domain: {
+    shape: class
+  }
+  cls_iface: {
+    shape: class
+  }
+  implements: {
+    style: {
+      stroke: "#243447"
+      stroke-dash: 4
+    }
+    target-arrowhead: {
+      shape: triangle
+      style.filled: false
+    }
+  }
+  extends: {
+    style: {
+      stroke: "#243447"
+    }
+    target-arrowhead: {
+      shape: triangle
+      style.filled: false
+    }
+  }
+  composes: {
+    style: {
+      stroke: "#243447"
+    }
+    source-arrowhead: {
+      shape: diamond
+      style.filled: true
+    }
+    target-arrowhead.shape: none
+  }
+  aggregates: {
+    style: {
+      stroke: "#243447"
+    }
+    source-arrowhead: {
+      shape: diamond
+      style.filled: false
+    }
+    target-arrowhead.shape: none
+  }
+  uses: {
+    style: {
+      stroke: "#243447"
+      stroke-dash: 4
+    }
+  }
+}
+
+engine_mod: "Module 1 · Generic Engine Core (src/domain/engine)" {
+  class: mod_domain
+
+  IGameSession: "«interface»\nIGameSession<TMove, TState, TReason>" {
+    class: cls_iface
+    "+seed": "number | null"
+    "+state": TState
+    "+status": GameStatus
+    "+outcome": "GameOutcome | null"
+    "+applyMove(move)": "MoveResult<TReason>"
+    "+subscribe(listener)": "() => void"
+    "+pause()": void
+    "+resume()": void
+    "+resolutionDone()": void
+  }
+
+  IUndoableSession: "«interface»\nIUndoableSession<TState>" {
+    class: cls_iface
+    "+state": TState
+    "+canUndo": boolean
+    "+canRedo": boolean
+    "+undo()": boolean
+    "+redo()": boolean
+  }
+
+  GameEngine: "GameEngine<TCell, TCoord, TMove, TState, TEvent, TReason>" {
+    class: cls_domain
+    "+seed": "number | null"
+    "-currentBoard": "Board<TCell, TCoord>"
+    "-currentState": TState
+    "-session": "SessionState<TMove, TReason>"
+    "-rules": "IGameRules<...>"
+    "-history": "CommandHistory<TMove>"
+    "+board()": "ReadonlyBoard<TCell, TCoord>"
+    "+applyMove(move)": "MoveResult<TReason>"
+    "+undo()": boolean
+    "+redo()": boolean
+    "+preview(move)": "MoveOutcome<...>"
+    "+pause()": void
+    "+resume()": void
+    "+subscribe(listener)": "() => void"
+  }
+
+  ReadonlyBoard: "«interface»\nReadonlyBoard<TCell, TCoord>" {
+    class: cls_iface
+    "+shape": "BoardShape<TCoord>"
+    "+geometry": "IBoardGeometry<TCoord>"
+    "+contains(coord)": boolean
+    "+cellAt(coord)": "TCell | undefined"
+    "+isEmpty(coord)": boolean
+    "+neighbours(coord)": "TCoord[]"
+    "+lines(axis)": "TCoord[][]"
+    "+clone()": "Board<TCell, TCoord>"
+  }
+
+  Board: "Board<TCell, TCoord>" {
+    class: cls_domain
+    "-cells": "Map<string, TCell>"
+    "+shape": "BoardShape<TCoord>"
+    "+geometry": "IBoardGeometry<TCoord>"
+    "+cellAt(coord)": "TCell | undefined"
+    "+place(coord, cell)": void
+    "+remove(coord)": void
+    "+clone()": "Board<TCell, TCoord>"
+  }
+
+  state_grp: "Session State Machine" {
+    style: {
+      fill: "#FFFBEB"
+      stroke: "#D97706"
+      stroke-dash: 3
+      border-radius: 8
+    }
+
+    SessionState: "«abstract»\nSessionState<TMove, TReason>" {
+      class: cls_domain
+      "+status": GameStatus
+      "+outcome": "GameOutcome | null"
+      "+play(ctx, move)": "MoveResult<TReason>"
+      "+undo(ctx)": boolean
+      "+redo(ctx)": boolean
+      "+pause(ctx)": void
+      "+resume(ctx)": void
+      "+resolutionDone(ctx)": void
+    }
+
+    PlayingState: "PlayingState<TMove, TReason>" {
+      class: cls_domain
+      "+status": "'playing'"
+      "+play(ctx, move)": "MoveResult<TReason>"
+      "+undo(ctx)": boolean
+      "+redo(ctx)": boolean
+      "+pause(ctx)": void
+    }
+
+    ResolvingState: "ResolvingState<TMove, TReason>" {
+      class: cls_domain
+      "+status": "'resolving'"
+      "+resolutionDone(ctx)": void
+      "+pause(ctx)": void
+    }
+
+    PausedState: "PausedState<TMove, TReason>" {
+      class: cls_domain
+      "+status": "'paused'"
+      "+resume(ctx)": void
+    }
+
+    FinishedState: "FinishedState<TMove, TReason>" {
+      class: cls_domain
+      "+status": "'finished'"
+      "+outcome": GameOutcome
+    }
+
+    PlayingState -> SessionState {class: extends}
+    ResolvingState -> SessionState {class: extends}
+    PausedState -> SessionState {class: extends}
+    FinishedState -> SessionState {class: extends}
+  }
+
+  cmd_grp: "Command History" {
+    style: {
+      fill: "#FFFBEB"
+      stroke: "#D97706"
+      stroke-dash: 3
+      border-radius: 8
+    }
+
+    CommandHistory: "CommandHistory<TMove>" {
+      class: cls_domain
+      "+canUndo": boolean
+      "+canRedo": boolean
+      "+record(cmd)": void
+      "+undo()": "ICommand<TMove> | null"
+      "+redo()": "ICommand<TMove> | null"
+      "+grantUndo(extra)": void
+    }
+
+    ICommand: "«interface»\nICommand<TMove>" {
+      class: cls_iface
+      "+move": TMove
+      "+execute()": void
+      "+undo()": void
+    }
+
+    ApplyMoveCommand: "ApplyMoveCommand<TCell, TCoord, TMove, TState>" {
+      class: cls_domain
+      "+move": TMove
+      "-beforeBoard": "Board<TCell, TCoord>"
+      "-afterBoard": "Board<TCell, TCoord>"
+      "+execute()": void
+      "+undo()": void
+    }
+
+    CommandHistory <-> ICommand: "records" {class: composes}
+    ApplyMoveCommand -> ICommand {class: implements}
+  }
+
+  geom_grp: "Geometry, Sources & Clock" {
+    style: {
+      fill: "#FFFBEB"
+      stroke: "#D97706"
+      stroke-dash: 3
+      border-radius: 8
+    }
+
+    PlayClock: "PlayClock" {
+      class: cls_domain
+      "-clock": IClock
+      "-elapsedMs": number
+      "+attach(session)": "() => void"
+      "+elapsed()": number
+    }
+
+    IBoardGeometry: "«interface»\nIBoardGeometry<TCoord>" {
+      class: cls_iface
+      "+axes": "readonly Axis[]"
+      "+directions": "readonly Direction[]"
+      "+neighbours(coord)": "TCoord[]"
+      "+line(coord, axis, inside)": "TCoord[]"
+      "+ring(centre, radius)": "TCoord[]"
+    }
+
+    HexCoord: "«datatype»\nHexCoord" {
+      class: cls_domain
+      "+q": number
+      "+r": number
+      "+key()": string
+      "+equals(other)": boolean
+    }
+
+    IPieceSource: "«interface»\nIPieceSource<TPiece>" {
+      class: cls_iface
+      "+next()": "TPiece | null"
+      "+draw(count)": "TPiece[]"
+      "+clone()": "IPieceSource<TPiece>"
+    }
+
+    SeededRandom: "SeededRandom" {
+      class: cls_domain
+      "+seed": number
+      "+nextInt(min, max)": number
+      "+pick(items)": T
+      "+clone()": IRandomSource
+    }
+
+    IBoardGeometry -> HexCoord: "TCoord" {class: uses}
+    IPieceSource -> SeededRandom: "seed" {class: uses}
+  }
+
+  GameEngine -> IGameSession {class: implements}
+  GameEngine -> IUndoableSession {class: implements}
+  GameEngine <-> Board: "-currentBoard" {class: composes}
+  Board -> ReadonlyBoard {class: implements}
+  GameEngine -> ReadonlyBoard: "exposes" {class: uses}
+  GameEngine <-> state_grp.SessionState: "-session" {class: composes}
+  GameEngine <-> cmd_grp.CommandHistory: "-history" {class: composes}
+  Board <-> geom_grp.IBoardGeometry: "geometry" {class: aggregates}
+  geom_grp.PlayClock -> IGameSession: "observes" {class: uses}
+}
