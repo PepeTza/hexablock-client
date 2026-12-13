@@ -5,10 +5,16 @@ import type { GameId } from '@domain/progress/player-progress';
 
 import type { Either } from '@application/common/either';
 import {
+  type LoadFixedSeedInput,
+  LoadFixedSeedUseCase,
+} from '@application/use-cases/load-fixed-seed';
+import type { AsyncCommandService } from '@application/use-cases/use-case';
+import {
   type StartGameOutput,
   StartGameUseCase,
 } from '@application/use-cases/start-game';
 
+import { ScriptedAsyncCommandService } from '../fakes/scripted-command-service';
 import { InMemoryLevelRepository } from '../fakes/in-memory-level-repository';
 import { InMemoryProgressRepository } from '../fakes/in-memory-progress-repository';
 import { InMemorySeedConfigRepository } from '../fakes/in-memory-seed-config-repository';
@@ -59,6 +65,7 @@ export class StartGameTestAPI {
   private unfinishedLevels: { gameId: GameId; levelId: string }[] = [];
   private fixedSeeds: FixedSeed[] = [];
   private randomSeedConfig = false;
+  private readingTheSeedsFails = false;
   private playedGameId: GameId = '';
   private drawnSeed = DRAWN_SEED;
   private startOptions: StartOptions | undefined;
@@ -98,6 +105,11 @@ export class StartGameTestAPI {
 
   givenTheSeedConfigIsRandom(): this {
     this.randomSeedConfig = true;
+    return this;
+  }
+
+  givenReadingTheSeedConfigFails(): this {
+    this.readingTheSeedsFails = true;
     return this;
   }
 
@@ -207,7 +219,7 @@ export class StartGameTestAPI {
       factory: this.factory,
       levels: this.levels(),
       progress: this.progress(),
-      seedConfigs: this.seedConfigs(gameId),
+      fixedSeed: this.fixedSeed(gameId),
       seedGenerator: { generate: () => this.drawnSeed },
       onListenerError: this.listenerErrorHandler,
     }).execute({ levelId, options: this.startOptions });
@@ -254,6 +266,19 @@ export class StartGameTestAPI {
       configs.set({ mode: 'fixed', value }, gameId, levelId);
     }
     return configs;
+  }
+
+  /** The lookup the use case gets: the real one, or one whose aspect already turned a failure into a `Left`. */
+  private fixedSeed(
+    gameId: GameId,
+  ): AsyncCommandService<LoadFixedSeedInput, number | undefined> {
+    if (this.readingTheSeedsFails) {
+      return new ScriptedAsyncCommandService({
+        kind: 'fails',
+        error: new Error('the database cannot be read'),
+      });
+    }
+    return new LoadFixedSeedUseCase(this.seedConfigs(gameId));
   }
 
   private gamesStarted() {

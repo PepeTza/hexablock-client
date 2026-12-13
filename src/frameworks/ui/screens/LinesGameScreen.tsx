@@ -2,6 +2,7 @@ import { Image as TrayArtwork } from 'expo-image';
 import trayArtwork from '../../../../assets/arcilla/undulating-tray.png';
 import { extentOf, originFor } from '@adapters/presentation/board/board-layout';
 import type { FinishGameOutput } from '@application/use-cases/finish-game';
+import type { Either } from '@application/common/either';
 import { useFocusEffect } from '@react-navigation/native';
 import type {
   BoardPoint,
@@ -268,10 +269,8 @@ const LINES_TRAY = { height: 6, pieceCenterY: 3.05, minWidth: 16.5 } as const;
 
 /** What the composition root gives the Hexa Lines screen (#241). */
 export interface LinesGameScreenWiring<TCoord extends ICoord> {
-  /** Starts a game with the seed, or a random one when there is none. */
-  readonly start: (seed?: number) => LinesGamePresenter<TCoord>;
-  /** The seed the admin fixed (RN-05), read before the game starts. */
-  readonly loadSeed?: () => Promise<number | undefined>;
+  /** Starts a game (CU-01) with the seed the admin fixed or a random one. */
+  readonly start: () => Promise<Either<Error, LinesGamePresenter<TCoord>>>;
   readonly createProjection: BoardProjectionFactory<TCoord>;
 }
 
@@ -282,21 +281,24 @@ export interface LinesGameScreenWiring<TCoord extends ICoord> {
  */
 export function linesGameScreen<TCoord extends ICoord>({
   start,
-  loadSeed,
   createProjection,
 }: LinesGameScreenWiring<TCoord>): GameScreen {
   return function LinesGameScreen({ navigation, route }: GameScreenProps) {
     const insets = useSafeAreaInsets();
     const t = useMessages();
-    const [game, setGame] = useState(() => (loadSeed ? null : start()));
+    const [game, setGame] = useState<LinesGamePresenter<TCoord> | null>(null);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
-      if (!loadSeed) return;
       let active = true;
-      void loadSeed()
-        .catch(() => undefined)
-        .then((seed) => {
-          if (active) setGame(start(seed));
+      void start()
+        .then((started) => {
+          if (!active) return;
+          if (started.isLeft()) setFailed(true);
+          else setGame(started.value);
+        })
+        .catch(() => {
+          if (active) setFailed(true);
         });
       return () => {
         active = false;
@@ -319,7 +321,7 @@ export function linesGameScreen<TCoord extends ICoord>({
                   accessibilityLiveRegion="polite"
                   style={styles.waitingText}
                 >
-                  {t.lines.starting}
+                  {failed ? t.common.unexpected : t.lines.starting}
                 </Text>
               </View>
             </View>

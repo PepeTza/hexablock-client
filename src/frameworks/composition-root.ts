@@ -109,6 +109,7 @@ import type { ILevelValidator } from '@domain/content/level-validator';
 import type { ListenerErrorHandler } from '@domain/engine/events/domain-event';
 import {
   type IGameSession,
+  type IVariantFactory,
   type RegisteredVariantFactory,
   VariantFactoryRegistry,
 } from '@domain/engine/game/variant-factory';
@@ -118,6 +119,13 @@ import type { IAudioPlayer } from '@application/ports/audio-player';
 import { LoadFixedSeedUseCase } from '@application/use-cases/load-fixed-seed';
 import { LoadBoardRadiusUseCase } from '@application/use-cases/load-board-radius';
 import { LoadLevelUseCase } from '@application/use-cases/load-level';
+import {
+  StartGameUseCase,
+  type StartGameInput,
+  type StartGameOutput,
+} from '@application/use-cases/start-game';
+import { ClockSeedGenerator } from '@adapters/seed/clock-seed-generator';
+import { Either } from '@application/common/either';
 import type { IAppActivity } from '@application/ports/app-activity';
 import {
   type IPausableGame,
@@ -134,13 +142,23 @@ import {
 import { isSupportedLanguage } from '@domain/settings/language';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
 import { createLinesGame } from '@domain/variants/hexa-lines/lines-game';
-import { LinesVariantFactory } from '@domain/variants/hexa-lines/lines-variant-factory';
-import { FitVariantFactory } from '@domain/variants/hexa-fit/fit-variant-factory';
+import {
+  LinesVariantFactory,
+  type LinesSession,
+} from '@domain/variants/hexa-lines/lines-variant-factory';
+import {
+  FitVariantFactory,
+  type FitSession,
+} from '@domain/variants/hexa-fit/fit-variant-factory';
 import { createHexFitLevelValidator } from '@domain/variants/hexa-fit/hex-fit-level-validator';
 import { createHexSortGame } from '@domain/variants/hexa-sort/hex-sort-game';
 import { createHexSortLevelValidator } from '@domain/variants/hexa-sort/hex-sort-level-validator';
 import { startMergeGame } from '@domain/variants/hexa-merge/merge-game';
-import { MergeVariantFactory } from '@domain/variants/hexa-merge/merge-variant-factory';
+import {
+  MergeVariantFactory,
+  type MergeSession,
+  type MergeStartOptions,
+} from '@domain/variants/hexa-merge/merge-variant-factory';
 import { GameResultPresenter } from '@adapters/presentation/game-result/game-result-presenter';
 import { MainMenuPresenter } from '@adapters/presentation/main-menu/main-menu-presenter';
 import { MENU_VARIANTS } from '@adapters/presentation/main-menu/menu-variants';
@@ -194,9 +212,10 @@ import type {
 } from '@application/use-cases/use-case';
 
 import { createFitDemo } from './fit-demo';
-import { FIT_FACTORY, FIT_LEVELS } from './fit-levels';
+import { FIT_LEVELS } from './fit-levels';
 import { SORT_DEMO_SPEC } from './sort-demo';
 import { SORT_FACTORY, SORT_LEVELS } from './sort-levels';
+import type { SortSession } from '@domain/variants/hexa-sort/sort-variant-factory';
 import { ExpoAudioPlayer } from './audio/expo-audio-player';
 import { ExpoCryptoIdGenerator } from './ids/expo-crypto-id-generator';
 import { ReactNativeAppActivity } from './lifecycle/react-native-app-activity';
@@ -403,6 +422,14 @@ export interface VariantWiring {
    * `undefined`, the default board, when none is cached or it cannot be read.
    */
   readonly loadBoardRadius: (gameId: GameId) => Promise<number | undefined>;
+  /**
+   * Builds the wrapped CU-01 service of one variant, over the factory the
+   * variant registers: it checks the level and its lock, draws the seed
+   * (RN-05, RN-19, RN-25) and starts the engine, logged as `StartGame`.
+   */
+  readonly startGame: <TSession extends IGameSession, TOptions = undefined>(
+    factory: IVariantFactory<TSession, TOptions>,
+  ) => StartGameService<TSession, TOptions>;
   /** Audio playback adapter for move effects (RF-18). */
   readonly audioPlayer: IAudioPlayer;
   /** Reports listener errors to the app logger so a faulty listener never freezes a game. */
@@ -493,9 +520,8 @@ export function appVariants({
   finishGame,
   commands,
   createBoardProjection,
-  loadFixedSeed,
   loadBoardRadius,
-  loadLevel,
+  startGame,
   audioPlayer,
   onListenerError,
   texts,
@@ -519,9 +545,8 @@ export function appVariants({
           finishGame,
           commands,
           audioPlayer,
-          onListenerError,
+          startGame(linesFactory),
         ),
-        loadSeed: () => loadFixedSeed(linesFactory),
         createProjection: createBoardProjection,
       }),
       demo: () =>
@@ -537,8 +562,7 @@ export function appVariants({
     {
       factory: mergeFactory,
       screen: mergeGameScreen({
-        start: startMergeWith(finishGame, commands, onListenerError),
-        loadSeed: () => loadFixedSeed(mergeFactory),
+        start: startMergeWith(finishGame, commands, startGame(mergeFactory)),
         loadBoardRadius: () => loadBoardRadius(mergeFactory.gameId),
         createProjection: createBoardProjection,
       }),
@@ -561,11 +585,9 @@ export function appVariants({
           finishGame,
           commands,
           audioPlayer,
-          fitFactory,
+          startGame(fitFactory),
           texts,
-          onListenerError,
         ),
-        loadLevel: (levelId) => loadLevel(fitFactory.gameId, levelId),
         createProjection: createBoardProjection,
       }),
       demo: () =>
@@ -587,11 +609,9 @@ export function appVariants({
           finishGame,
           commands,
           audioPlayer,
+          startGame(SORT_FACTORY),
           texts,
-          onListenerError,
         ),
-        loadLevel: (levelId) => loadLevel(SORT_FACTORY.gameId, levelId),
-        loadSeed: (levelId) => loadFixedSeed(SORT_FACTORY, levelId),
         createProjection: createBoardProjection,
       }),
       demo: () =>
@@ -615,116 +635,128 @@ export function appVariants({
  */
 const GAME_CLOCK: IClock = { now: () => performance.now() };
 
+/** The wrapped CU-01 service of one variant: its session and start options keep their types. */
+export type StartGameService<
+  TSession extends IGameSession,
+  TOptions = undefined,
+> = AsyncCommandService<StartGameInput<TOptions>, StartGameOutput<TSession>>;
+
 /**
- * How the app starts a Hexa Lines game: with the seed, or a random one, and
- * its end wired to `finishGame` (CU-01, CU-07).
+ * How the app starts a Hexa Lines game through CU-01: with the seed the
+ * admin fixed or a random one, and its end wired to `finishGame` (CU-07).
  */
 export function startLinesWith(
   finishGame: VariantWiring['finishGame'],
   commands: GameCommandServices,
   audioPlayer: IAudioPlayer,
-  onListenerError?: ListenerErrorHandler,
-): (seed?: number) => LinesGamePresenter<HexCoord> {
+  startGame: StartGameService<LinesSession>,
+): () => Promise<Either<Error, LinesGamePresenter<HexCoord>>> {
   const linesCommands: LinesGameCommands<HexCoord> = {
     apply: commands.applyMove(),
     pause: commands.pauseGame(),
   };
-  return (seed = Date.now() >>> 0) =>
-    new LinesGamePresenter(
-      withMoveAudio(createLinesGame(seed, { onListenerError }), audioPlayer),
-      finishGame,
-      linesCommands,
-      GAME_CLOCK,
+  return async () => {
+    const started = await startGame.execute({});
+    return started.map(
+      ({ engine }) =>
+        new LinesGamePresenter(
+          withMoveAudio(engine, audioPlayer),
+          finishGame,
+          linesCommands,
+          GAME_CLOCK,
+        ),
     );
+  };
 }
 
 /**
- * How the app starts a Hexa Merge game: with the seed, or a random one, and
- * its end wired to `finishGame` (CU-01, CU-07).
+ * How the app starts a Hexa Merge game through CU-01: with the seed the
+ * admin fixed or a random one, on the board radius it is given, and its end
+ * wired to `finishGame` (CU-07).
  */
 export function startMergeWith(
   finishGame: VariantWiring['finishGame'],
   commands: GameCommandServices,
-  onListenerError?: ListenerErrorHandler,
-): (seed?: number, boardRadius?: number) => MergeGamePresenter<HexCoord> {
+  startGame: StartGameService<MergeSession, MergeStartOptions>,
+): (
+  options: MergeStartOptions,
+) => Promise<Either<Error, MergeGamePresenter<HexCoord>>> {
   const mergeCommands: MergeGameCommands = {
     apply: commands.applyMove(),
     pause: commands.pauseGame(),
     undo: commands.undoMove(),
   };
-  return (seed = Date.now() >>> 0, boardRadius) =>
-    new MergeGamePresenter(
-      startMergeGame(seed, { onListenerError, boardRadius }),
-      finishGame,
-      mergeCommands,
-      GAME_CLOCK,
+  return async (options) => {
+    const started = await startGame.execute({ options });
+    return started.map(
+      ({ engine }) =>
+        new MergeGamePresenter(engine, finishGame, mergeCommands, GAME_CLOCK),
     );
+  };
 }
 
 /**
- * How the app starts a Hexa Fit level: the figure and pieces of its spec, with
- * its end wired to `finishGame` (CU-01, CU-07).
+ * How the app starts a Hexa Fit level through CU-01: the level must exist and
+ * be unlocked (RN-19, RN-25), and its end is wired to `finishGame` (CU-07).
  */
 export function startFitWith(
   finishGame: VariantWiring['finishGame'],
   commands: GameCommandServices,
   audioPlayer: IAudioPlayer,
-  factory: FitVariantFactory = FIT_FACTORY,
+  startGame: StartGameService<FitSession>,
   texts?: ITextSource,
-  onListenerError?: ListenerErrorHandler,
-): (level: LevelDefinition) => FitGamePresenter<HexCoord> {
+): (levelId: string) => Promise<Either<Error, FitGamePresenter<HexCoord>>> {
   const fitCommands: FitGameCommands<HexCoord> = {
     apply: commands.applyMove(),
     undo: commands.undoMove(),
     redo: commands.redoMove(),
     pause: commands.pauseGame(),
   };
-  return (level) => {
-    const spec = factory.readLevel(level);
-    return new FitGamePresenter(
-      withMoveAudio(
-        factory.createEngineFor(spec, { onListenerError }),
-        audioPlayer,
-        true,
-      ),
-      level.id,
-      finishGame,
-      fitCommands,
-      GAME_CLOCK,
-      texts,
+  return async (levelId) => {
+    const started = await startGame.execute({ levelId });
+    return started.map(
+      ({ engine }) =>
+        new FitGamePresenter(
+          withMoveAudio(engine, audioPlayer, true),
+          levelId,
+          finishGame,
+          fitCommands,
+          GAME_CLOCK,
+          texts,
+        ),
     );
   };
 }
 
 /**
- * How the app starts a Hexa Sort level: the board and goals of its spec, with
- * the seed the admin fixed for it or a random one, and its end wired to
- * `finishGame` (CU-01, CU-07).
+ * How the app starts a Hexa Sort level through CU-01: the level must exist
+ * and be unlocked (RN-19, RN-25), with the seed the admin fixed for it or a
+ * random one, and its end wired to `finishGame` (CU-07).
  */
 export function startSortWith(
   finishGame: VariantWiring['finishGame'],
   commands: GameCommandServices,
   audioPlayer: IAudioPlayer,
+  startGame: StartGameService<SortSession>,
   texts?: ITextSource,
-  onListenerError?: ListenerErrorHandler,
-): (level: LevelDefinition, seed?: number) => SortGamePresenter<HexCoord> {
+): (levelId: string) => Promise<Either<Error, SortGamePresenter<HexCoord>>> {
   const sortCommands: SortGameCommands<HexCoord> = {
     apply: commands.applyMove(),
     pause: commands.pauseGame(),
   };
-  return (level, seed = Date.now() >>> 0) => {
-    const spec = SORT_FACTORY.readLevel(level);
-    return new SortGamePresenter(
-      withMoveAudio(
-        SORT_FACTORY.createEngineFor(seed, spec, { onListenerError }),
-        audioPlayer,
-      ),
-      level.id,
-      spec.goalTarget,
-      finishGame,
-      sortCommands,
-      GAME_CLOCK,
-      texts,
+  return async (levelId) => {
+    const started = await startGame.execute({ levelId });
+    return started.map(
+      ({ engine, level }) =>
+        new SortGamePresenter(
+          withMoveAudio(engine, audioPlayer),
+          levelId,
+          SORT_FACTORY.readLevel(level).goalTarget,
+          finishGame,
+          sortCommands,
+          GAME_CLOCK,
+          texts,
+        ),
     );
   };
 }
@@ -953,6 +985,7 @@ export function createAppServices(
       output: (level) => ({ found: level !== undefined }),
     },
   );
+  const onListenerError = logListenerError(logger);
   // Each variant registers its factory and its screen together (#241).
   const registrations = (deps.variants ?? appVariants)({
     finishGame,
@@ -960,6 +993,26 @@ export function createAppServices(
     texts,
     createBoardProjection: (origin, size) =>
       new HexBoardProjection(origin, size),
+    startGame: (factory) =>
+      new AsyncLoggingCommandServiceDecorator(
+        'StartGame',
+        new AsyncExceptionHandlingCommandServiceDecorator(
+          new StartGameUseCase({
+            factory,
+            levels,
+            progress,
+            fixedSeed: loadFixedSeed,
+            seedGenerator: new ClockSeedGenerator(clock),
+            onListenerError,
+          }),
+        ),
+        logger,
+        clock,
+        {
+          input: ({ levelId }) => ({ levelId }),
+          output: ({ gameId, levelId, seed }) => ({ gameId, levelId, seed }),
+        },
+      ),
     loadFixedSeed: async (variant, levelId) => {
       const outcome = await loadFixedSeed.execute({ variant, levelId });
       return outcome.fold(
@@ -982,7 +1035,7 @@ export function createAppServices(
       );
     },
     audioPlayer,
-    onListenerError: logListenerError(logger),
+    onListenerError,
   });
   // Each variant brings its own data: bundled levels and level validator.
   const gameScreens = new GameScreenRegistry();

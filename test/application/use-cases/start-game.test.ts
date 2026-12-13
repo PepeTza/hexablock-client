@@ -30,6 +30,17 @@ describe('StartGameUseCase', () => {
       api.thenItStartsWithTheSeed(777);
     });
 
+    it('should_start_with_a_drawn_seed_when_the_seed_config_cannot_be_read', async () => {
+      // Given
+      api.givenReadingTheSeedConfigFails().givenTheGeneratorDrawsTheSeed(555);
+
+      // When
+      await api.whenTheVariantStarts('hexa-lines');
+
+      // Then
+      api.thenItStartsWithTheSeed(555);
+    });
+
     it('should_start_with_a_drawn_seed_when_the_variant_has_no_seed_config', async () => {
       // Given
       api.givenTheGeneratorDrawsTheSeed(888);

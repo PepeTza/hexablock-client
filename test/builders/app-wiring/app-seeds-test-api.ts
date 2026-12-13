@@ -58,7 +58,7 @@ export class AppSeedsTestAPI extends AppTestAPI {
     const level = await wiring.loadLevel(SORT_FACTORY.gameId, first.id);
     this.seed = await wiring.loadFixedSeed(SORT_FACTORY, first.id);
     if (level === undefined) throw new Error('The first level was not found');
-    this.sortGame = this.startSortLevel(level, this.seed);
+    this.sortGame = await this.startSortLevel(level);
     return this;
   }
 

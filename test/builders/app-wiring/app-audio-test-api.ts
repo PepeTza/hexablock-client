@@ -54,7 +54,7 @@ export class AppAudioTestAPI extends AppTestAPI {
   /** A Hexa Lines game is played until no piece fits, and finished. */
   async whenALinesGamePlaysAndFinishes(): Promise<this> {
     await this.wire().services.loadAudioSettings();
-    const game = this.startLinesGame();
+    const game = await this.startLinesGame();
     this.placements = this.playLinesUntilNoPieceFits(game);
     const finishing = game.finishIfOver();
     if (finishing === null) throw new Error('The game is not over');
@@ -69,11 +69,10 @@ export class AppAudioTestAPI extends AppTestAPI {
   }
 
   /** The player turns the first piece of a Hexa Fit level. */
-  whenAFitPieceIsRotated(): this {
-    this.wire();
-    const game = this.startFitLevel(
-      LevelBuilder.fromData(FitLevelMother.aFitLevel()),
-    );
+  async whenAFitPieceIsRotated(): Promise<this> {
+    const level = LevelBuilder.fromData(FitLevelMother.aFitLevel());
+    this.wireWithFitLevels([level]);
+    const game = await this.startFitLevel(level);
     const [piece] = game.view.tray;
     if (piece === undefined) throw new Error('The level has no piece');
     if (game.rotate(piece.id) !== null) {
@@ -83,11 +82,10 @@ export class AppAudioTestAPI extends AppTestAPI {
   }
 
   /** The player places the first piece of a Hexa Fit level where it fits, and moves it elsewhere if asked. */
-  whenAFitPieceIsPlaced(moveItToo = false): this {
-    this.wire();
-    const game = this.startFitLevel(
-      LevelBuilder.fromData(FitLevelMother.aFitLevel()),
-    );
+  async whenAFitPieceIsPlaced(moveItToo = false): Promise<this> {
+    const level = LevelBuilder.fromData(FitLevelMother.aFitLevel());
+    this.wireWithFitLevels([level]);
+    const game = await this.startFitLevel(level);
     const places = game.view.tray.map((piece) => ({
       piece,
       anchors: game.view.board

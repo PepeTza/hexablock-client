@@ -30,47 +30,47 @@ describe('the wired move use cases', () => {
     ['Hexa Sort', 'whenASortMoveIsPlayed', 'hexa-sort'],
   ])(
     'should_log_ApplyMove_with_the_game_when_a_move_is_played_in_%s',
-    (_variant, play, gameId) => {
+    async (_variant, play, gameId) => {
       // Given a new app
       // When
-      api[play]();
+      await api[play]();
 
       // Then
       api.thenTheLogShows('ApplyMove', gameId);
     },
   );
 
-  it('should_log_UndoMove_with_the_game_when_a_merge_move_is_undone', () => {
+  it('should_log_UndoMove_with_the_game_when_a_merge_move_is_undone', async () => {
     // Given a new app
     // When
-    api.whenAMergeMoveIsUndone();
+    await api.whenAMergeMoveIsUndone();
 
     // Then
     api.thenTheLogShows('UndoMove', 'hexa-merge');
   });
 
-  it('should_log_UndoMove_with_the_game_when_a_fit_move_is_undone', () => {
+  it('should_log_UndoMove_with_the_game_when_a_fit_move_is_undone', async () => {
     // Given a new app
     // When
-    api.whenAFitMoveIsUndone();
+    await api.whenAFitMoveIsUndone();
 
     // Then
     api.thenTheLogShows('UndoMove', 'hexa-fit');
   });
 
-  it('should_log_RedoMove_with_the_game_when_a_fit_move_is_redone', () => {
+  it('should_log_RedoMove_with_the_game_when_a_fit_move_is_redone', async () => {
     // Given a new app
     // When
-    api.whenAFitMoveIsRedone();
+    await api.whenAFitMoveIsRedone();
 
     // Then
     api.thenTheLogShows('RedoMove', 'hexa-fit');
   });
 
-  it('should_not_log_UndoMove_when_a_move_is_only_played', () => {
+  it('should_not_log_UndoMove_when_a_move_is_only_played', async () => {
     // Given a new app
     // When
-    api.whenAMergeMoveIsPlayed();
+    await api.whenAMergeMoveIsPlayed();
 
     // Then
     api.thenTheLogHasNothingFor('UndoMove');
@@ -87,11 +87,11 @@ describe('the wired move use cases', () => {
     ['Hexa Sort', 'whenASortGameIsPausedAndResumed', 'hexa-sort'],
   ])(
     'should_log_PauseGame_with_the_game_and_the_action_when_the_pause_menu_pauses_and_resumes_%s',
-    (_variant, act, gameId) => {
+    async (_variant, act, gameId) => {
       // Given a new app
 
       // When
-      api[act]();
+      await api[act]();
 
       // Then
       api.thenTheLogShowsTheActions('PauseGame', gameId, 'pause', 'resume');

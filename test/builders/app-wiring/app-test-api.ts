@@ -2,8 +2,14 @@ import type { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines
 import type { MergeGamePresenter } from '@adapters/presentation/hexa-merge/merge-game-presenter';
 import type { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-presenter';
 import type { SortGamePresenter } from '@adapters/presentation/hexa-sort/sort-game-presenter';
+import { SqliteProgressRepository } from '@adapters/persistence/sqlite-progress-repository';
+import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
+import { emptyProgress, type GameId } from '@domain/progress/player-progress';
 import type { LevelDefinition } from '@domain/content/level-definition';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
+import type { Either } from '@application/common/either';
+import { LinesVariantFactory } from '@domain/variants/hexa-lines/lines-variant-factory';
+import { MergeVariantFactory } from '@domain/variants/hexa-merge/merge-variant-factory';
 import { FitVariantFactory } from '@domain/variants/hexa-fit/fit-variant-factory';
 import {
   type AppServiceDependencies,
@@ -13,6 +19,7 @@ import {
   startSortWith,
 } from '@frameworks/composition-root';
 import { FIT_FACTORY } from '@frameworks/fit-levels';
+import { SORT_FACTORY } from '@frameworks/sort-levels';
 
 import { RecordingAudioPlayer } from '../audio-settings/audio-fakes';
 import { NOW } from '../auth-session/auth-session-mother';
@@ -32,15 +39,6 @@ import { FixedDeviceLanguage } from '../language/language-fakes';
 import { InMemoryLeaderboardServer } from '../leaderboard/in-memory-leaderboard-server';
 import { RecordingDelay } from '../retry/recording-delay';
 import { type WiredApp, WiredAppMother } from './wired-app-mother';
-
-/** The seed of every Hexa Lines game the app tests play. */
-const LINES_SEED = 7;
-
-/** The seed of every Hexa Merge game the app tests play. */
-const MERGE_SEED = 7;
-
-/** The seed of every Hexa Sort level the app tests start. */
-const SORT_SEED = 7;
 
 /** How long, in real time, a test waits for the app before it fails. */
 const MOST_MILLISECONDS_TO_WAIT = 1000;
@@ -129,53 +127,112 @@ export abstract class AppTestAPI {
     return this.wired;
   }
 
-  /** A Hexa Lines game, started as the app starts it. */
-  protected startLinesGame(): LinesGamePresenter<HexCoord> {
+  /** A Hexa Lines game, started as the app starts it, through CU-01. */
+  protected async startLinesGame(): Promise<LinesGamePresenter<HexCoord>> {
     const { wiring } = this.theApp();
-    return startLinesWith(
-      wiring.finishGame,
-      wiring.commands,
-      wiring.audioPlayer,
-      wiring.onListenerError,
-    )(LINES_SEED);
+    return this.presenterOf(
+      await startLinesWith(
+        wiring.finishGame,
+        wiring.commands,
+        wiring.audioPlayer,
+        wiring.startGame(new LinesVariantFactory()),
+      )(),
+    );
   }
 
   /** A Hexa Merge game, started as the app starts it, on `boardRadius` or the default board. */
-  protected startMergeGame(boardRadius?: number): MergeGamePresenter<HexCoord> {
+  protected async startMergeGame(
+    boardRadius?: number,
+  ): Promise<MergeGamePresenter<HexCoord>> {
     const { wiring } = this.theApp();
-    return startMergeWith(
-      wiring.finishGame,
-      wiring.commands,
-      wiring.onListenerError,
-    )(MERGE_SEED, boardRadius);
+    return this.presenterOf(
+      await startMergeWith(
+        wiring.finishGame,
+        wiring.commands,
+        wiring.startGame(new MergeVariantFactory()),
+      )({ boardRadius }),
+    );
   }
 
-  /** A Hexa Sort level, started as the app starts it. */
-  protected startSortLevel(
+  /**
+   * The player already completed every level that comes before `level` in
+   * the app's list, so `level` is unlocked (RN-19, RN-25). Written to the
+   * same database the app runs on.
+   */
+  protected async completeTheLevelsBefore(
+    gameId: GameId,
     level: LevelDefinition,
-    seed: number = SORT_SEED,
-  ): SortGamePresenter<HexCoord> {
+  ): Promise<void> {
+    const { services } = this.theApp();
+    if (services.loadLevels === undefined) {
+      throw new Error('The app has no level list');
+    }
+    const listed = await services.loadLevels.execute({ gameId });
+    const before = listed.fold(
+      (error) => {
+        throw error;
+      },
+      ({ levels }) => levels.filter(({ order }) => order < level.order),
+    );
+    const repository = new SqliteProgressRepository(
+      new SqliteSchema(this.database),
+    );
+    const saved =
+      (await repository.findByGame(gameId)) ?? emptyProgress(gameId);
+    await repository.save({
+      ...saved,
+      levels: {
+        ...saved.levels,
+        ...Object.fromEntries(
+          before.map(({ id }) => [
+            id,
+            { completed: true, bestScore: 1, stars: 1 },
+          ]),
+        ),
+      },
+    });
+  }
+
+  /** What the app does when a Hexa Sort level starts: `Left` when it cannot. */
+  protected tryToStartSortLevel(
+    level: LevelDefinition,
+  ): Promise<Either<Error, SortGamePresenter<HexCoord>>> {
     const { wiring } = this.theApp();
     return startSortWith(
       wiring.finishGame,
       wiring.commands,
       wiring.audioPlayer,
+      wiring.startGame(SORT_FACTORY),
       wiring.texts,
-      wiring.onListenerError,
-    )(level, seed);
+    )(level.id);
   }
 
-  /** A Hexa Fit level, started as the app starts it, on the factory the app registered. */
-  protected startFitLevel(level: LevelDefinition): FitGamePresenter<HexCoord> {
+  /** A Hexa Sort level, started as the app starts it. */
+  protected async startSortLevel(
+    level: LevelDefinition,
+  ): Promise<SortGamePresenter<HexCoord>> {
+    return this.presenterOf(await this.tryToStartSortLevel(level));
+  }
+
+  /** What the app does when a Hexa Fit level starts: `Left` when it cannot. */
+  protected tryToStartFitLevel(
+    level: LevelDefinition,
+  ): Promise<Either<Error, FitGamePresenter<HexCoord>>> {
     const { wiring } = this.theApp();
     return startFitWith(
       wiring.finishGame,
       wiring.commands,
       wiring.audioPlayer,
-      this.theFitFactory(),
+      wiring.startGame(this.theFitFactory()),
       wiring.texts,
-      wiring.onListenerError,
-    )(level);
+    )(level.id);
+  }
+
+  /** A Hexa Fit level, started as the app starts it, on the factory the app registered. */
+  protected async startFitLevel(
+    level: LevelDefinition,
+  ): Promise<FitGamePresenter<HexCoord>> {
+    return this.presenterOf(await this.tryToStartFitLevel(level));
   }
 
   /**
@@ -251,6 +308,13 @@ export abstract class AppTestAPI {
     const ran = this.logger.untilLogged('RefreshContent executed');
     this.theApp().services.onAppOpen();
     await this.orFailAfterAWhile(ran, 'The app never ran RefreshContent');
+  }
+
+  private presenterOf<T>(started: Either<Error, T>): T {
+    if (started.isLeft()) {
+      throw new Error(`The game did not start: ${started.value.message}`);
+    }
+    return started.value;
   }
 
   private theFitFactory(): FitVariantFactory {
