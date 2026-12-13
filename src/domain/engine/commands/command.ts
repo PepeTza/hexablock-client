@@ -61,9 +61,10 @@ export type RestoreSessionState<
 > = (board: Board<TCell, TCoord>, state: TState) => void;
 
 /**
- * Command + Prototype (`Board.clone`): captures a validated move together with
- * isolated clones of the board before and after the move, plus the immutable
- * states (which carry any `Snapshot<TSource>` for RNG or piece sources).
+ * Command: captures a validated move together with the board and state before
+ * and after it. `GameEngine` plays every move on a fresh `Board.clone()` and
+ * exposes `board` as `ReadonlyBoard`, so neither snapshot board is ever
+ * mutated in place and defensive clones are unnecessary (#316).
  */
 export class ApplyMoveCommand<
   TCell extends NonNullable<unknown>,
@@ -82,17 +83,17 @@ export class ApplyMoveCommand<
     after: MoveSnapshot<TCell, TCoord, TState>,
     private readonly restore: RestoreSessionState<TCell, TCoord, TState>,
   ) {
-    this.beforeBoard = before.board.clone();
+    this.beforeBoard = before.board;
     this.beforeState = before.state;
-    this.afterBoard = after.board.clone();
+    this.afterBoard = after.board;
     this.afterState = after.state;
   }
 
   execute(): void {
-    this.restore(this.afterBoard.clone(), this.afterState);
+    this.restore(this.afterBoard, this.afterState);
   }
 
   undo(): void {
-    this.restore(this.beforeBoard.clone(), this.beforeState);
+    this.restore(this.beforeBoard, this.beforeState);
   }
 }

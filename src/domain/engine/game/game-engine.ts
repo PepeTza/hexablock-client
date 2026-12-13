@@ -1,4 +1,4 @@
-import type { Board } from '../board/board';
+import type { Board, ReadonlyBoard } from '../board/board';
 import { ApplyMoveCommand } from '../commands/command';
 import { CommandHistory } from '../commands/command-history';
 import type {
@@ -74,8 +74,8 @@ export interface GameEngineConfig<
  *   a move it tries to play is handled by the new session state (RN-06). A
  *   listener that throws does not stop the others (`onListenerError`).
  *
- * `board` and `state` are for reading: changing them directly would bypass
- * the rules.
+ * `board` is exposed as `ReadonlyBoard` and `state` is immutable: changing
+ * them directly outside the rules does not compile.
  */
 export class GameEngine<
   TCell extends NonNullable<unknown>,
@@ -157,7 +157,7 @@ export class GameEngine<
     return engine;
   }
 
-  get board(): Board<TCell, TCoord> {
+  get board(): ReadonlyBoard<TCell, TCoord> {
     return this.currentBoard;
   }
 

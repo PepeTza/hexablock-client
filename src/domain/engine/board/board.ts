@@ -4,6 +4,26 @@ import type { ICoord } from '../geometry/coord';
 import type { BoardShape } from './board-shape';
 
 /**
+ * Read-only view of a `Board` (ISP): everything needed to inspect cells,
+ * query neighbourhood/lines, or take an independent mutable `clone()`,
+ * without exposing `place` or `remove`.
+ */
+export interface ReadonlyBoard<
+  TCell extends NonNullable<unknown>,
+  TCoord extends ICoord,
+> {
+  readonly shape: BoardShape<TCoord>;
+  readonly geometry: IBoardGeometry<TCoord>;
+  contains(coord: TCoord): boolean;
+  cellAt(coord: TCoord): TCell | undefined;
+  isEmpty(coord: TCoord): boolean;
+  neighbours(coord: TCoord): TCoord[];
+  line(coord: TCoord, axis: Axis): TCoord[];
+  lines(axis: Axis): TCoord[][];
+  clone(): Board<TCell, TCoord>;
+}
+
+/**
  * The generic board of every variant (RF-01, HU07). On hexagons the variants
  * use the `HexBoard<TCell>` alias (`engine/hex/hex-board.ts`):
  * `HexBoard<Color>` in Hexa Lines, `HexBoard<PieceId>` in Hexa Fit,
@@ -20,7 +40,10 @@ import type { BoardShape } from './board-shape';
  * Prototype: `clone()` returns an independent copy, used to simulate a move
  * (CU-03) and to keep the board before a move so it can be undone (CU-05).
  */
-export class Board<TCell extends NonNullable<unknown>, TCoord extends ICoord> {
+export class Board<
+  TCell extends NonNullable<unknown>,
+  TCoord extends ICoord,
+> implements ReadonlyBoard<TCell, TCoord> {
   private readonly cells = new Map<string, TCell>();
 
   constructor(

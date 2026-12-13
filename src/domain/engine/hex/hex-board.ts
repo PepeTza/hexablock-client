@@ -1,4 +1,4 @@
-import type { Board } from '../board/board';
+import type { Board, ReadonlyBoard } from '../board/board';
 import type { HexCoord } from './hex-coord';
 
 /**
@@ -13,3 +13,7 @@ export type HexBoard<TCell extends NonNullable<unknown>> = Board<
   TCell,
   HexCoord
 >;
+
+/** Read-only hexagonal board view exposed outside the rules (ISP). */
+export type ReadonlyHexBoard<TCell extends NonNullable<unknown>> =
+  ReadonlyBoard<TCell, HexCoord>;
