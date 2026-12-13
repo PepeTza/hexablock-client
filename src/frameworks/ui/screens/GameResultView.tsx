@@ -56,7 +56,17 @@ function VictoryStars({
   const reducedMotion = usePrefersReducedMotion();
   const [revealed, setRevealed] = useState(0);
   useEffect(() => {
-    const delays = reducedMotion ? [0] : [500, 800, 1120];
+    if (reducedMotion) {
+      if (earnedStars === 0) return;
+      // Every star shows at once, so one cue plays: the one of the last star
+      // earned, so three stars still sound different from one (#341).
+      const timer = setTimeout(() => {
+        setRevealed(earnedStars);
+        onStarRevealed(earnedStars - 1);
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+    const delays = [500, 800, 1120];
     const timers = delays.slice(0, earnedStars).map((delay, index) =>
       setTimeout(() => {
         setRevealed(index + 1);
