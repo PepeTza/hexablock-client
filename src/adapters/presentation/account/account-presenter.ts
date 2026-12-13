@@ -116,8 +116,9 @@ export class AccountPresenter {
    * screen shows the state it reloads and a message.
    */
   private async runLogout(command: LogoutCommand): Promise<LogoutFeedback> {
-    const messages = this.deps.texts.messages();
     const outcome = await this.deps.logout.execute(command).catch(() => null);
+    // Read after the request: the player may change the language meanwhile.
+    const messages = this.deps.texts.messages();
     if (outcome === null || outcome.isLeft())
       return {
         status: 'failed',
@@ -134,17 +135,22 @@ export class AccountPresenter {
     useCase: AsyncCommandService<Credentials, RegisterResult>,
     form: Credentials,
   ): Promise<AccountFormFeedback> {
-    const unexpected = this.deps.texts.messages().common.unexpected;
     let outcome: Either<Error, RegisterResult>;
     try {
       outcome = await useCase.execute(form);
     } catch {
-      return { done: false, message: unexpected, fieldErrors: {} };
+      return this.unexpected();
     }
     return outcome.fold<AccountFormFeedback>(
-      () => ({ done: false, message: unexpected, fieldErrors: {} }),
+      () => this.unexpected(),
       (result) => this.feedback(result),
     );
+  }
+
+  /** Read when the request ends, in the language chosen at that moment. */
+  private unexpected(): AccountFormFeedback {
+    const message = this.deps.texts.messages().common.unexpected;
+    return { done: false, message, fieldErrors: {} };
   }
 
   private feedback(result: RegisterResult): AccountFormFeedback {
