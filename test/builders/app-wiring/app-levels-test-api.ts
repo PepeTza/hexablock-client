@@ -73,7 +73,7 @@ export class AppLevelsTestAPI extends AppTestAPI {
   private bundledLevelsFail = false;
   private listed:
     { game: LevelGame; levels: readonly LevelSelectionEntry[] } | undefined;
-  private found: readonly (LevelDefinition | undefined)[] | undefined;
+  private found: readonly boolean[] | undefined;
   private sortGame: SortGamePresenter<HexCoord> | undefined;
 
   /** The server published a Hexa Sort level after the bundled ones. */
@@ -155,7 +155,7 @@ export class AppLevelsTestAPI extends AppTestAPI {
 
   /** The screen looks every level the server published up by its id. */
   async whenThePublishedLevelsAreLookedUp(): Promise<this> {
-    this.found = await this.lookUpThePublishedLevels();
+    this.found = await this.startThePublishedLevels();
     return this;
   }
 
@@ -172,8 +172,8 @@ export class AppLevelsTestAPI extends AppTestAPI {
 
   /** What the Sort screen does to start the level the server published. */
   async whenTheDownloadedSortLevelIsStarted(): Promise<this> {
-    const [level] = await this.lookUpThePublishedLevels();
-    if (level === undefined) throw new Error('The level was not found');
+    const [level] = this.definitionsPublished();
+    if (level === undefined) throw new Error('The server published no level');
     await this.completeTheLevelsBefore(SORT_FACTORY.gameId, level);
     this.sortGame = await this.startSortLevel(level);
     return this;
@@ -223,15 +223,13 @@ export class AppLevelsTestAPI extends AppTestAPI {
 
   /** Only the valid level the server published is found; the other is neither stored nor offered. */
   thenOnlyTheValidLevelIsFound(): this {
-    const expected = this.published.map((level, index) =>
-      level.valid ? this.definitionsPublished()[index]?.id : undefined,
-    );
-    expect(this.theFound().map((level) => level?.id)).toEqual(expected);
+    const expected = this.published.map(({ valid }) => valid);
+    expect(this.theFound()).toEqual(expected);
     return this;
   }
 
   thenNoLevelIsFound(): this {
-    expect(this.theFound().every((level) => level === undefined)).toBe(true);
+    expect(this.theFound().every((started) => !started)).toBe(true);
     expect(this.theFound()).not.toHaveLength(0);
     return this;
   }
@@ -281,15 +279,21 @@ export class AppLevelsTestAPI extends AppTestAPI {
     };
   }
 
-  protected async lookUpThePublishedLevels(): Promise<
-    readonly (LevelDefinition | undefined)[]
-  > {
-    const { wiring } = this.theAppIfWired() ?? this.wireTheApp();
-    return Promise.all(
-      this.definitionsPublished().map(({ gameId, id }) =>
-        wiring.loadLevel(gameId, id),
-      ),
-    );
+  /** Whether each level the server published starts, in the order it published them. */
+  protected async startThePublishedLevels(): Promise<readonly boolean[]> {
+    if (this.theAppIfWired() === undefined) this.wireTheApp();
+    const started: boolean[] = [];
+    for (const level of this.definitionsPublished()) {
+      // A locked level refuses to start: the player completed the ones before.
+      await this.completeTheLevelsBefore(level.gameId, level);
+      started.push(await this.starts(level.gameId, level.id));
+    }
+    return started;
+  }
+
+  /** The first level the server published, as the server sent it. */
+  protected publishedLevel(): LevelDefinition | undefined {
+    return this.definitionsPublished()[0];
   }
 
   protected theListed(): {
@@ -310,9 +314,18 @@ export class AppLevelsTestAPI extends AppTestAPI {
   }
 
   private async lookUp(game: LevelGame, levelId: string): Promise<this> {
-    const { wiring } = this.theAppIfWired() ?? this.wireTheApp();
-    this.found = [await wiring.loadLevel(gameIdOf(game), levelId)];
+    if (this.theAppIfWired() === undefined) this.wireTheApp();
+    this.found = [await this.starts(gameIdOf(game), levelId)];
     return this;
+  }
+
+  /** Whether the app starts the level: it exists and is unlocked (CU-01). */
+  private async starts(gameId: string, levelId: string): Promise<boolean> {
+    const started =
+      gameId === SORT_FACTORY.gameId
+        ? await this.tryToStartSortLevel(levelId)
+        : await this.tryToStartFitLevel(levelId);
+    return started.isRight();
   }
 
   /** The levels the server published, as the app reads them. */
@@ -330,7 +343,7 @@ export class AppLevelsTestAPI extends AppTestAPI {
     );
   }
 
-  private theFound(): readonly (LevelDefinition | undefined)[] {
+  private theFound(): readonly boolean[] {
     if (this.found === undefined) {
       throw new Error(`${this.constructor.name}: call a look-up when first`);
     }

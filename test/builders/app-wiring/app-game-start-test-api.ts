@@ -84,7 +84,7 @@ export class AppGameStartTestAPI extends AppTestAPI {
   /** The player picks the second Fit level with the first one not completed. */
   async whenTheSecondFitLevelStartsLocked(): Promise<this> {
     this.wire();
-    const started = await this.tryToStartFitLevel(bundledAt(FIT_LEVELS, 2));
+    const started = await this.tryToStartFitLevel(bundledAt(FIT_LEVELS, 2).id);
     this.refusal = started.fold(
       (error) => error,
       () => undefined,

@@ -195,7 +195,7 @@ export abstract class AppTestAPI {
 
   /** What the app does when a Hexa Sort level starts: `Left` when it cannot. */
   protected tryToStartSortLevel(
-    level: LevelDefinition,
+    levelId: string,
   ): Promise<Either<Error, SortGamePresenter<HexCoord>>> {
     const { wiring } = this.theApp();
     return startSortWith(
@@ -204,19 +204,19 @@ export abstract class AppTestAPI {
       wiring.audioPlayer,
       wiring.startGame(SORT_FACTORY),
       wiring.texts,
-    )(level.id);
+    )(levelId);
   }
 
   /** A Hexa Sort level, started as the app starts it. */
   protected async startSortLevel(
     level: LevelDefinition,
   ): Promise<SortGamePresenter<HexCoord>> {
-    return this.presenterOf(await this.tryToStartSortLevel(level));
+    return this.presenterOf(await this.tryToStartSortLevel(level.id));
   }
 
   /** What the app does when a Hexa Fit level starts: `Left` when it cannot. */
   protected tryToStartFitLevel(
-    level: LevelDefinition,
+    levelId: string,
   ): Promise<Either<Error, FitGamePresenter<HexCoord>>> {
     const { wiring } = this.theApp();
     return startFitWith(
@@ -225,14 +225,14 @@ export abstract class AppTestAPI {
       wiring.audioPlayer,
       wiring.startGame(this.theFitFactory()),
       wiring.texts,
-    )(level.id);
+    )(levelId);
   }
 
   /** A Hexa Fit level, started as the app starts it, on the factory the app registered. */
   protected async startFitLevel(
     level: LevelDefinition,
   ): Promise<FitGamePresenter<HexCoord>> {
-    return this.presenterOf(await this.tryToStartFitLevel(level));
+    return this.presenterOf(await this.tryToStartFitLevel(level.id));
   }
 
   /**

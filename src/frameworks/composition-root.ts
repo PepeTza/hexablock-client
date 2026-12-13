@@ -118,7 +118,6 @@ import { LoadLanguageUseCase } from '@application/use-cases/load-language';
 import type { IAudioPlayer } from '@application/ports/audio-player';
 import { LoadFixedSeedUseCase } from '@application/use-cases/load-fixed-seed';
 import { LoadBoardRadiusUseCase } from '@application/use-cases/load-board-radius';
-import { LoadLevelUseCase } from '@application/use-cases/load-level';
 import {
   StartGameUseCase,
   type StartGameInput,
@@ -132,7 +131,6 @@ import {
   PauseOnBackgroundUseCase,
   type StopWatching,
 } from '@application/use-cases/pause-on-background';
-import type { VariantSeedUsage } from '@domain/content/seed-config';
 import type { LevelDefinition } from '@domain/content/level-definition';
 import type { IDeviceLanguage } from '@application/ports/device-language';
 import {
@@ -401,22 +399,6 @@ export interface VariantWiring {
   /** The game commands (moves CU-02, CU-04, CU-05; pause CU-06), logged, one wrapped service per call. */
   readonly commands: GameCommandServices;
   readonly createBoardProjection: BoardProjectionFactory<HexCoord>;
-  /**
-   * The seed the admin fixed for the variant, or for the level when its
-   * seeds are per level (RN-05, D-15); `undefined` for a random seed.
-   */
-  readonly loadFixedSeed: (
-    variant: VariantSeedUsage,
-    levelId?: string,
-  ) => Promise<number | undefined>;
-  /**
-   * The whole level about to start, spec included, bundled or downloaded
-   * (CU-01, RN-38); `undefined` when the variant has no level with that id.
-   */
-  readonly loadLevel: (
-    gameId: GameId,
-    levelId: string,
-  ) => Promise<LevelDefinition | undefined>;
   /**
    * The board radius the content refresh cached for the game (#348);
    * `undefined`, the default board, when none is cached or it cannot be read.
@@ -972,19 +954,6 @@ export function createAppServices(
       output: (radius) => ({ cached: radius !== undefined }),
     },
   );
-  // A failing level lookup is reported as no level: the screen says so.
-  const loadLevel = new AsyncLoggingCommandServiceDecorator(
-    'LoadLevel',
-    new AsyncExceptionHandlingCommandServiceDecorator(
-      new LoadLevelUseCase(levels),
-    ),
-    logger,
-    clock,
-    {
-      input: ({ gameId, levelId }) => ({ gameId, levelId }),
-      output: (level) => ({ found: level !== undefined }),
-    },
-  );
   const onListenerError = logListenerError(logger);
   // Each variant registers its factory and its screen together (#241).
   const registrations = (deps.variants ?? appVariants)({
@@ -1013,20 +982,6 @@ export function createAppServices(
           output: ({ gameId, levelId, seed }) => ({ gameId, levelId, seed }),
         },
       ),
-    loadFixedSeed: async (variant, levelId) => {
-      const outcome = await loadFixedSeed.execute({ variant, levelId });
-      return outcome.fold(
-        () => undefined,
-        (seed) => seed,
-      );
-    },
-    loadLevel: async (gameId, levelId) => {
-      const outcome = await loadLevel.execute({ gameId, levelId });
-      return outcome.fold(
-        () => undefined,
-        (level) => level,
-      );
-    },
     loadBoardRadius: async (gameId) => {
       const outcome = await loadBoardRadius.execute(gameId);
       return outcome.fold(
