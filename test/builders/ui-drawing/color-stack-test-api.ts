@@ -168,6 +168,7 @@ export class ColorStackTestAPI {
     expect(floatingCells.map(({ color }) => color)).toEqual(
       this.trayChips.map(chipColor),
     );
+    // Pins consistency with chipTowerTopY; the rising order test pins the tower itself.
     const lastChip = floatingCells[floatingCells.length - 1];
     expect(lastChip?.corners).toEqual(
       this.squares.cornersAt(
@@ -188,6 +189,7 @@ export class ColorStackTestAPI {
   /** The count label sits where the top chip is drawn. */
   thenTheTopChipSitsAtTheTopOfTheTower(): this {
     const cells = this.drawn();
+    // Pins consistency between label and chip; the rising order test pins the tower itself.
     const topY = chipTowerTopY(
       STACK_POINT.y,
       this.stackChips.length,
