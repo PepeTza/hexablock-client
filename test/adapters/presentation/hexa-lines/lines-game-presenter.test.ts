@@ -28,18 +28,21 @@ describe.each(['hexagonal', 'two-cell line'] as const)(
       // Then: the placed cell and the cleared line both score (RN-09, RN-11).
       api
         .thenTheAnswersWere(true)
-        .thenTheCountersAre({ lastClear: 1, streak: 1, score: 11 })
+        .thenTheCountersAre({ streak: 1, score: 11 })
+        .thenTheLastPlacementWas({ combo: 1, streak: 1, points: 11 })
         .thenTheCellIsTaken('the gap', false)
         .thenTheSlotOf('the gap', undefined)
         .thenTheSlotOf('the near end', undefined);
     });
 
-    it('should_reset_the_last_clear_when_the_next_placement_clears_nothing', () => {
+    it('should_report_no_combo_and_no_streak_when_the_next_placement_clears_nothing', () => {
       // When: the line was cleared, so the near end is free again.
       api.whenPlacing(0, 'the gap').whenPlacing(1, 'the near end');
 
       // Then
-      api.thenTheAnswersWere(true, true).thenTheCountersAre({ lastClear: 0 });
+      api
+        .thenTheAnswersWere(true, true)
+        .thenTheLastPlacementWas({ combo: 0, streak: 0 });
     });
   },
 );
@@ -62,7 +65,7 @@ describe('LinesGamePresenter', () => {
     api
       .thenTheAnswersWere(false)
       .thenTheCellIsTaken([0, 0], false)
-      .thenTheCountersAre({ score: 0, streak: 0, lastClear: 0 });
+      .thenTheCountersAre({ score: 0, streak: 0 });
   });
 
   it('should_keep_the_slot_of_each_placed_cell_when_no_line_clears', () => {
@@ -77,7 +80,30 @@ describe('LinesGamePresenter', () => {
       .thenTheAnswersWere(true)
       .thenTheSlotOf([0, 0], 1)
       .thenTheSlotOf([1, 0], undefined)
-      .thenTheCountersAre({ score: 1, lastClear: 0 });
+      .thenTheCountersAre({ score: 1 })
+      .thenTheLastPlacementWas({ combo: 0, points: 1 });
+  });
+
+  it('should_announce_the_record_once_when_the_score_beats_the_saved_high_score', () => {
+    // Given: every monomino scores one point.
+    api.givenOnlyMonominoesAreDealt().givenTheSavedHighScoreIs(1);
+
+    // When
+    api.whenPlacing(0, [0, 0]).whenPlacing(1, [1, 0]).whenPlacing(2, [2, 0]);
+
+    // Then: 1 only ties the record; 2 beats it; 3 is not announced again.
+    api.thenTheRecordWasAnnouncedOn(false, true, false);
+  });
+
+  it('should_not_announce_a_record_when_the_high_score_is_unknown', () => {
+    // Given
+    api.givenOnlyMonominoesAreDealt();
+
+    // When
+    api.whenPlacing(0, [0, 0]).whenPlacing(1, [1, 0]);
+
+    // Then
+    api.thenTheRecordWasAnnouncedOn(false, false);
   });
 
   it('should_refuse_the_preview_when_the_piece_leaves_the_board', () => {

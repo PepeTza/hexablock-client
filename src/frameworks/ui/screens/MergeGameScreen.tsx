@@ -227,19 +227,8 @@ function MergeGameView<TCoord extends ICoord>({
 }: MergeGameViewProps<TCoord>) {
   const t = useMessages();
   const isSpanish = useLanguage() === 'es';
-  const { audioPlayer, loadHighScore } = useServices();
+  const { audioPlayer } = useServices();
   const { reward, showReward } = useGameplayReward();
-  const highScore = useRef<number | undefined>(undefined);
-  const recordAnnounced = useRef(false);
-  useEffect(() => {
-    let active = true;
-    void loadHighScore(GAME_ID).then((score) => {
-      if (active) highScore.current = score;
-    });
-    return () => {
-      active = false;
-    };
-  }, [loadHighScore]);
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(GAME_ID);
   const { boardMotionStyle, triggerReject } = useBoardFeedbackMotion();
@@ -299,13 +288,8 @@ function MergeGameView<TCoord extends ICoord>({
       if (game.view.isOver || game.view.isResolving) return;
       const direction = resolveHexSwipeDirection(dx, dy);
       if (direction === null) return;
-      const previousScore = game.view.score;
-      const applied = reducedMotion
-        ? game.slide(direction)
-          ? []
-          : null
-        : game.slideWithMotion(direction);
-      if (applied === null) {
+      const slid = game.slide(direction);
+      if (slid === null) {
         triggerReject();
         setMessage((m) => m.merge.cannotMove);
         return;
@@ -314,13 +298,13 @@ function MergeGameView<TCoord extends ICoord>({
       const nextView = game.view;
       setView(nextView);
       setMessage((m) => m.merge.instructions);
-      const mergedCells = game.lastMergedCells;
-      const { combo, sound } = game.lastMergeFeedback;
-      const record =
-        !recordAnnounced.current &&
-        highScore.current !== undefined &&
-        nextView.score > highScore.current;
-      if (record) recordAnnounced.current = true;
+      const {
+        merged: mergedCells,
+        combo,
+        sound,
+        points,
+        newRecord: record,
+      } = slid;
       function celebrate() {
         playPlacementHaptics(combo >= 2 || record ? 'reward' : 'place');
         if (mergedCells.length > 0) {
@@ -331,7 +315,7 @@ function MergeGameView<TCoord extends ICoord>({
         if (combo >= 2) {
           showReward({
             title: `Combo ×${combo}`,
-            points: nextView.score - previousScore,
+            points,
             accent: ARCILLA_COLORS.reward.mergeComboAccent,
           });
         }
@@ -356,7 +340,7 @@ function MergeGameView<TCoord extends ICoord>({
         celebrate();
         runFinish();
       } else {
-        setTravel(applied);
+        setTravel(slid.travels);
         travelProgress.value = 0;
         travelProgress.value = withTiming(1, {
           duration: 260,

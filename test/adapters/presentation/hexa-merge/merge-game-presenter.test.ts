@@ -49,11 +49,12 @@ describe('MergeGamePresenter', () => {
     api.givenTheTiles([-2, 0, 2], [0, 0, 2]);
 
     // When
-    api.whenSlidingEastWithMotion();
+    api.whenSlidingEast();
 
     // Then: both tiles end on the merge's cell, so the screen animates each.
     api
       .thenTheTilesTravel(['0,0', '2,0', 2], ['-2,0', '2,0', 2])
+      .thenTheLastSlideScored(4)
       .thenTheScreenShows({ score: 4 });
   });
 
@@ -68,6 +69,7 @@ describe('MergeGamePresenter', () => {
     api
       .thenTheAnswersWere(true)
       .thenTheMergedCellsAre(2)
+      .thenTheLastSlideScored(12)
       .thenTheScreenShows({ score: 12 })
       .thenTheFeedbackWas({ combo: 0, sound: 0 });
   });
@@ -213,8 +215,20 @@ describe('MergeGamePresenter', () => {
         { combo: 0, sound: 0 },
         { combo: 2, sound: 0 },
         { combo: 0, sound: 0 },
-        { combo: 0, sound: 0 },
       );
+  });
+
+  it('should_announce_the_record_once_when_the_score_beats_the_saved_high_score', () => {
+    // Given: the slides score 4, then 8, then 16.
+    api
+      .givenTheTiles([-2, 0, 2], [-1, 0, 2], [0, 0, 4], [1, 0, 8])
+      .givenTheSavedHighScoreIs(4);
+
+    // When
+    api.whenSlidingEast(3);
+
+    // Then: 4 only ties the record; 12 beats it; 28 is not announced again.
+    api.thenTheRecordWasAnnouncedOn(false, true, false);
   });
 
   it('should_finish_once_with_defeat_when_the_last_slide_leaves_no_move', async () => {

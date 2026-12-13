@@ -142,7 +142,7 @@ export class MergeRules<
     }
     const preview = board.clone();
     const moved = slideTiles(preview, move.direction);
-    const merges = mergeTiles(preview, move.direction);
+    const { merges } = mergeTiles(preview, move.direction);
     if (!moved && merges.length === 0) {
       return 'no-tiles-moved';
     }
@@ -152,7 +152,7 @@ export class MergeRules<
   protected apply(): void {
     // Nothing to do here: `mergeTiles` slides and merges each line in one
     // pass, and it needs the board as the player left it to report where
-    // every tile starts (`TileMoved`). `validate` still uses `slideTiles`.
+    // every tile starts (`TileMoved`).
   }
 
   protected resolveWith(
@@ -165,9 +165,9 @@ export class MergeRules<
     MergeResolution<TCoord, TCell>,
     MergeEvent<TCoord, TCell, TTarget>
   > {
-    const events: MergeEvent<TCoord, TCell, TTarget>[] = [];
-    const merges = mergeTiles(board, move.direction, (from, to, tile) =>
-      events.push({ type: 'TileMoved', from, to, tile }),
+    const { merges, travels } = mergeTiles(board, move.direction);
+    const events: MergeEvent<TCoord, TCell, TTarget>[] = travels.map(
+      ({ from, to, tile }) => ({ type: 'TileMoved', from, to, tile }),
     );
     const spawned = spawnTile(board, source, this.spawnWeights);
     merges.forEach(({ cell, tile }) =>

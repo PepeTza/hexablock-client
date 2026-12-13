@@ -368,18 +368,7 @@ function LinesGameView<TCoord extends ICoord>({
 }: LinesGameViewProps<TCoord>) {
   const t = useMessages();
   const isSpanish = useLanguage() === 'es';
-  const { audioPlayer, loadHighScore } = useServices();
-  const highScore = useRef<number | undefined>(undefined);
-  const recordAnnounced = useRef(false);
-  useEffect(() => {
-    let active = true;
-    void loadHighScore(GAME_ID).then((score) => {
-      if (active) highScore.current = score;
-    });
-    return () => {
-      active = false;
-    };
-  }, [loadHighScore]);
+  const { audioPlayer } = useServices();
   const { reward, showReward } = useGameplayReward();
   useEffect(() => {
     if (reward?.record) audioPlayer.playEffect('new-record');
@@ -403,7 +392,6 @@ function LinesGameView<TCoord extends ICoord>({
   const clearOpacity = useDerivedValue(
     () => clearTileFrame(clearTime.value, clearDelay).opacity,
   );
-  const clearedInChain = useRef(0);
   const [view, setView] = useState(() => game.view);
   useEffect(() => {
     if (clearing === null) return;
@@ -504,7 +492,8 @@ function LinesGameView<TCoord extends ICoord>({
           coord,
           slot: game.placedSlot(coord) ?? slot,
         }));
-    if (!game.place(slot, anchor)) {
+    const placement = game.place(slot, anchor);
+    if (placement === null) {
       setDragPreview(null);
       if (origin) returnTo(origin, clearDrag);
       else clearDrag();
@@ -514,38 +503,32 @@ function LinesGameView<TCoord extends ICoord>({
     }
     clearDrag();
     const nextView = game.view;
-    const lines = game.lastClear;
-    triggerPlace(lines === 0);
-    if (lines === 0) clearedInChain.current = 0;
-    else {
+    const { combo, points, newRecord } = placement;
+    triggerPlace(combo === 0);
+    if (combo > 0) {
       playPlacementHaptics('reward');
-      const previousCount = clearedInChain.current;
-      clearedInChain.current += lines;
+      // One notice per line of this placement: the combo is the lines one
+      // move clears (RN-09), so it starts again at every placement.
       showReward(
-        ...Array.from({ length: lines }, (_, index) => {
-          const chainStep = previousCount + index + 1;
-          const last = index === lines - 1;
+        ...Array.from({ length: combo }, (_, index) => {
+          const chainStep = index + 1;
+          const last = chainStep === combo;
           let title = isSpanish ? '¡Línea completa!' : 'Line cleared!';
           if (chainStep > 1) title = `Combo ×${chainStep}`;
-          if (last && lines === 2 && chainStep === 2) {
+          if (last && combo === 2) {
             title = isSpanish ? '¡Doble línea! ×2' : 'Double line! ×2';
           }
           return {
             title,
             chainStep,
-            points: last ? nextView.score - view.score : undefined,
+            points: last ? points : undefined,
             accent: ARCILLA_COLORS.reward.linesAccent,
             durationMs: last ? 880 : 510,
           };
         }),
       );
     }
-    if (
-      !recordAnnounced.current &&
-      highScore.current !== undefined &&
-      nextView.score > highScore.current
-    ) {
-      recordAnnounced.current = true;
+    if (newRecord) {
       showReward({
         title: isSpanish ? '¡Nuevo récord!' : 'New record!',
         record: true,

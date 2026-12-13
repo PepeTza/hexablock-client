@@ -1,3 +1,4 @@
+import type { DomainEvent } from '@domain/engine/events/domain-event';
 import type { Either } from '@application/common/either';
 import { UnexpectedError } from '@application/common/unexpected-error';
 import type {
@@ -218,13 +219,14 @@ export abstract class GamePresenterTestAPI<
     TMove,
     TState extends GameState,
     TReason extends string,
+    TEvent extends DomainEvent,
   >(): CommandService<
-    ApplyMoveInput<TMove, TState, TReason>,
-    ApplyMoveOutput<TState, TReason>
+    ApplyMoveInput<TMove, TState, TReason, TEvent>,
+    ApplyMoveOutput<TState, TReason, TEvent>
   > {
     return this.movesFail
       ? new ScriptedCommandService({ kind: 'fails', error: unexpected() })
-      : new ApplyMoveUseCase<TMove, TState, TReason>();
+      : new ApplyMoveUseCase<TMove, TState, TReason, TEvent>();
   }
 
   protected undoMove<TState extends GameState>(): CommandService<

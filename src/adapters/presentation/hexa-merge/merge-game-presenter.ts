@@ -25,6 +25,7 @@ import type { IClock } from '@domain/engine/time/clock';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { Direction } from '@domain/engine/geometry/direction';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
+import { beatsHighScore } from '@domain/progress/high-score-progress';
 import {
   quitReason,
   type FinishedGameSummary,
@@ -40,7 +41,6 @@ import {
   evaluateMergeCombo,
   type MergeComboRules,
 } from '@domain/variants/hexa-merge/merge-rules-config';
-import { mergeTiles } from '@domain/variants/hexa-merge/merge-tiles';
 import type { SlideMove } from '@domain/variants/hexa-merge/slide-tiles';
 import type { Tile } from '@domain/variants/hexa-merge/tile';
 
@@ -65,6 +65,21 @@ export interface MergeTileTravel<TCoord extends ICoord> {
   readonly value: number;
 }
 
+/** What one slide produced, returned to the screen (CU-02). */
+export interface MergeSlide<TCoord extends ICoord> {
+  /** Where every tile went, with its value before merging. */
+  readonly travels: readonly MergeTileTravel<TCoord>[];
+  /** The cells where a merge left a new tile. */
+  readonly merged: readonly TCoord[];
+  /** The combo of this slide and the piano note it plays (RN-29). */
+  readonly combo: number;
+  readonly sound: number;
+  /** Points this slide added to the score. */
+  readonly points: number;
+  /** This slide is the first of the game to beat the saved high score. */
+  readonly newRecord: boolean;
+}
+
 /** Read-only cell snapshot rendered by the Hexa Merge view. */
 export interface MergeBoardCellView<TCoord extends ICoord> {
   readonly coord: TCoord;
@@ -84,11 +99,16 @@ export interface MergeGameViewModel<TCoord extends ICoord> {
 }
 
 /** The commands the Merge presenter drives its game through (CU-02, CU-04). */
-export interface MergeGameCommands {
+export interface MergeGameCommands<TCoord extends ICoord = HexCoord> {
   readonly pause: CommandService<PauseGameInput, PauseGameOutput>;
   readonly apply: CommandService<
-    ApplyMoveInput<SlideMove, MergeState, MergeRejectionReason>,
-    ApplyMoveOutput<MergeState, MergeRejectionReason>
+    ApplyMoveInput<
+      SlideMove,
+      MergeState,
+      MergeRejectionReason,
+      MergeEvent<TCoord, Tile>
+    >,
+    ApplyMoveOutput<MergeState, MergeRejectionReason, MergeEvent<TCoord, Tile>>
   >;
   readonly undo: CommandService<
     UndoMoveInput<MergeState>,
@@ -106,18 +126,14 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
   constructor(
     private readonly game: MergeGameSession<TCoord>,
     finishGame: AsyncCommandService<FinishGameCommand, FinishGameOutput>,
-    private readonly commands: MergeGameCommands,
+    private readonly commands: MergeGameCommands<TCoord>,
     clock: IClock,
+    /** The saved high score when the game started, or `null` if unknown. */
+    private readonly highScore: number | null = null,
     private readonly comboRules: MergeComboRules = DEFAULT_MERGE_RULES.combo,
   ) {
     this.playClock = new PlayClock(game, clock);
     this.finishOnce = new FinishGameOnce(finishGame);
-    game.subscribe((event) => {
-      if (event.type === 'TileMerged') {
-        this.mergedCells.push(event.cell);
-        this.mergedValues.push(event.tile.value);
-      }
-    });
     this.controls = new GameSessionControls(
       game,
       'hexa-merge',
@@ -127,18 +143,7 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
   }
 
   private fusionStreak = 0;
-  private mergedValues: number[] = [];
-  private mergeFeedback = { combo: 0, sound: 0 };
-
-  get lastMergeFeedback(): Readonly<{ combo: number; sound: number }> {
-    return this.mergeFeedback;
-  }
-
-  private mergedCells: TCoord[] = [];
-
-  get lastMergedCells(): readonly TCoord[] {
-    return this.mergedCells;
-  }
+  private recordBeaten = false;
 
   get view(): MergeGameViewModel<TCoord> {
     const { board, state, canUndo, outcome, seed, status } = this.game;
@@ -157,46 +162,68 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
     };
   }
 
-  slide(direction: Direction): boolean {
-    this.mergedCells = [];
-    this.mergedValues = [];
-    const applied = this.commands.apply
+  /** Slides every tile; `null` when nothing could move (CU-02 A1). */
+  slide(direction: Direction): MergeSlide<TCoord> | null {
+    return this.commands.apply
       .execute({
         gameId: 'hexa-merge',
         engine: this.game,
         move: { direction },
       })
       .fold(
-        () => false,
-        ({ result }) => result.kind === 'applied',
+        () => null,
+        ({ result }) =>
+          result.kind === 'applied'
+            ? this.slideOf(result.points, result.events)
+            : null,
       );
-    if (!applied) return false;
+  }
+
+  private slideOf(
+    points: number,
+    events: readonly MergeEvent<TCoord, Tile>[],
+  ): MergeSlide<TCoord> {
+    const travels: MergeTileTravel<TCoord>[] = [];
+    const merged: TCoord[] = [];
+    const mergedValues: number[] = [];
+    for (const event of events) {
+      if (event.type === 'TileMoved') {
+        travels.push({
+          from: event.from,
+          to: event.to,
+          value: event.tile.value,
+        });
+      } else if (event.type === 'TileMerged') {
+        merged.push(event.cell);
+        mergedValues.push(event.tile.value);
+      }
+    }
     const feedback = evaluateMergeCombo(
-      this.mergedValues,
+      mergedValues,
       this.fusionStreak,
       this.comboRules,
     );
     this.fusionStreak = feedback.nextStreak;
-    this.mergeFeedback = { combo: feedback.combo, sound: feedback.sound };
-    return true;
+    return {
+      travels,
+      merged,
+      combo: feedback.combo,
+      sound: feedback.sound,
+      points,
+      newRecord: this.beatsRecordNow(),
+    };
+  }
+
+  /** True only for the first slide whose score beats the high score. */
+  private beatsRecordNow(): boolean {
+    if (this.recordBeaten || this.highScore === null) return false;
+    this.recordBeaten = beatsHighScore(this.game.state.score, this.highScore);
+    return this.recordBeaten;
   }
 
   /** The screen finished showing the resolution (RN-06): input is accepted again. */
   resolutionDone(): void {
     this.game.resolutionDone();
-  }
-
-  /** Uses the same lane compaction as the rules to identify each original tile. */
-  slideWithMotion(
-    direction: Direction,
-  ): readonly MergeTileTravel<TCoord>[] | null {
-    const before = this.game.board.clone();
-    if (!this.slide(direction)) return null;
-    const travel: MergeTileTravel<TCoord>[] = [];
-    mergeTiles(before, direction, (from, to, tile) => {
-      travel.push({ from, to, value: tile.value });
-    });
-    return travel;
   }
 
   undo(): boolean {
@@ -208,7 +235,6 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
       );
     if (!undone) return false;
     this.fusionStreak = 0;
-    this.mergeFeedback = { combo: 0, sound: 0 };
     return true;
   }
 

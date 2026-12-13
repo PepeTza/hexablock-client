@@ -4,7 +4,7 @@ import {
   MergeGamePresenter,
   type MergeGameCommands,
   type MergeGameViewModel,
-  type MergeTileTravel,
+  type MergeSlide,
 } from '@adapters/presentation/hexa-merge/merge-game-presenter';
 import type { Direction } from '@domain/engine/geometry/direction';
 import type { ICoord } from '@domain/engine/geometry/coord';
@@ -32,12 +32,7 @@ type Travel = readonly [string, string, number];
  */
 interface MergeScreen extends FinishingPresenter {
   readonly view: MergeGameViewModel<ICoord>;
-  readonly lastMergedCells: readonly ICoord[];
-  readonly lastMergeFeedback: Feedback;
-  slide(direction: Direction): boolean;
-  slideWithMotion(
-    direction: Direction,
-  ): readonly MergeTileTravel<ICoord>[] | null;
+  slide(direction: Direction): MergeSlide<ICoord> | null;
   undo(): boolean;
 }
 
@@ -49,16 +44,17 @@ const SQUARE_LINE_LENGTH = 3;
  * `given` records the seed, the tiles, the fixed position one move from
  * defeat or the square line; `when` starts the game from `MergeGameMother`
  * (or `MergeLineMother` on the square line) behind its presenter, slides
- * east and undoes, recording each answer and feedback; `then` checks the
- * view, the travel of the tiles, the feedback and the finished game.
+ * east and undoes, recording each answer and what each slide returned;
+ * `then` checks the view, the travel of the tiles, the feedback, the record
+ * and the finished game.
  */
 export class MergePresenterTestAPI extends GamePresenterTestAPI<MergeScreen> {
   private overrides: MergeGameOverrides = {};
   private position: 'any' | 'one move from defeat' | 'square line' = 'any';
   private east: Direction = HexDirection.EAST;
+  private highScore: number | null = null;
   private readonly answers: boolean[] = [];
-  private readonly feedback: Feedback[] = [];
-  private travel: readonly Travel[] | null | undefined;
+  private readonly slides: (MergeSlide<ICoord> | null)[] = [];
 
   // GIVEN
   givenTheSeed(seed: number): this {
@@ -83,12 +79,17 @@ export class MergePresenterTestAPI extends GamePresenterTestAPI<MergeScreen> {
     return this;
   }
 
+  /** The high score saved before this game started. */
+  givenTheSavedHighScoreIs(highScore: number): this {
+    this.highScore = highScore;
+    return this;
+  }
+
   // WHEN
   whenSlidingEast(times = 1): this {
     for (let slide = 0; slide < times; slide++) {
       this.played((presenter) => {
-        this.answers.push(presenter.slide(this.east));
-        this.feedback.push(presenter.lastMergeFeedback);
+        this.recordSlide(presenter.slide(this.east));
         presenter.resolutionDone();
       });
     }
@@ -97,28 +98,15 @@ export class MergePresenterTestAPI extends GamePresenterTestAPI<MergeScreen> {
 
   /** Slides east while the screen is still showing the last move. */
   whenSlidingEastBeforeTheResolutionIsShown(): this {
-    return this.played((presenter) => {
-      this.answers.push(presenter.slide(this.east));
-      this.feedback.push(presenter.lastMergeFeedback);
-    });
-  }
-
-  /** Slides east asking where each tile travels, for the animation. */
-  whenSlidingEastWithMotion(): this {
-    return this.played((presenter) => {
-      this.travel =
-        presenter
-          .slideWithMotion(this.east)
-          ?.map(({ from, to, value }) => [from.key(), to.key(), value]) ?? null;
-      presenter.resolutionDone();
-    });
+    return this.played((presenter) =>
+      this.recordSlide(presenter.slide(this.east)),
+    );
   }
 
   whenUndoing(times = 1): this {
     for (let undo = 0; undo < times; undo++) {
       this.played((presenter) => {
         this.answers.push(presenter.undo());
-        this.feedback.push(presenter.lastMergeFeedback);
       });
     }
     return this;
@@ -152,25 +140,62 @@ export class MergePresenterTestAPI extends GamePresenterTestAPI<MergeScreen> {
     return this;
   }
 
+  /** Where every tile of the last slide went, for the animation. */
   thenTheTilesTravel(...travel: Travel[]): this {
-    this.presenter();
-    expect(this.travel).toEqual(travel);
+    expect(
+      this.lastSlide().travels.map(({ from, to, value }) => [
+        from.key(),
+        to.key(),
+        value,
+      ]),
+    ).toEqual(travel);
     return this;
   }
 
   thenTheMergedCellsAre(count: number): this {
-    expect(this.presenter().lastMergedCells).toHaveLength(count);
+    expect(this.lastSlide().merged).toHaveLength(count);
     return this;
   }
 
-  /** The feedback after each slide or undo, in order. */
+  /** The points the last slide added, as the screen shows them. */
+  thenTheLastSlideScored(points: number): this {
+    expect(this.lastSlide().points).toBe(points);
+    return this;
+  }
+
+  /** The feedback of each applied slide, in order. */
   thenTheFeedbackWas(...feedback: Feedback[]): this {
     this.presenter();
-    expect(this.feedback).toEqual(feedback);
+    expect(
+      this.slides.flatMap((slide) =>
+        slide === null ? [] : [{ combo: slide.combo, sound: slide.sound }],
+      ),
+    ).toEqual(feedback);
     return this;
   }
 
-  private moves(): MergeGameCommands {
+  /** Which slides announced a new record, in order. */
+  thenTheRecordWasAnnouncedOn(...announced: boolean[]): this {
+    this.presenter();
+    expect(this.slides.map((slide) => slide?.newRecord)).toEqual(announced);
+    return this;
+  }
+
+  private recordSlide(slide: MergeSlide<ICoord> | null): void {
+    this.answers.push(slide !== null);
+    this.slides.push(slide);
+  }
+
+  private lastSlide(): MergeSlide<ICoord> {
+    this.presenter();
+    const slide = this.slides.at(-1);
+    if (slide === undefined || slide === null) {
+      throw new Error('The last slide was not applied');
+    }
+    return slide;
+  }
+
+  private moves<TCoord extends ICoord>(): MergeGameCommands<TCoord> {
     return {
       apply: this.applyMove(),
       undo: this.undoMove(),
@@ -197,6 +222,7 @@ export class MergePresenterTestAPI extends GamePresenterTestAPI<MergeScreen> {
         this.finishGame,
         this.moves(),
         this.clock,
+        this.highScore,
       );
     }
     const game =
@@ -208,6 +234,7 @@ export class MergePresenterTestAPI extends GamePresenterTestAPI<MergeScreen> {
       this.finishGame,
       this.moves(),
       this.clock,
+      this.highScore,
     );
   }
 }
