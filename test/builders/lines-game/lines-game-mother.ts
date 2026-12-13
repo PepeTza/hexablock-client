@@ -14,7 +14,6 @@ export interface LinesGameOverrides {
   /** An explicit figure; it wins over `boardRadius`. */
   readonly boardCells?: readonly CellAt[];
   readonly traySize?: number;
-  readonly placedColor?: string;
   readonly shapeWeights?: readonly ShapeWeight[];
 }
 
@@ -56,14 +55,13 @@ export class LinesGameMother {
     if (Object.values(configuration).every((value) => value === undefined)) {
       return createLinesGame(seed);
     }
-    return createLinesGame(seed, undefined, {
+    return createLinesGame(seed, {
       boardShape:
         cells === undefined
           ? undefined
           : BoardShape.of(cells.map(([q, r]) => new HexCoord(q, r))),
       boardRadius: data.boardRadius,
       traySize: data.traySize,
-      placedColor: data.placedColor,
       weights:
         data.shapeWeights === undefined
           ? undefined

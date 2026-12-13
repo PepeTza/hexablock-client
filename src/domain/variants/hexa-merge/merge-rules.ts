@@ -15,6 +15,7 @@ import type {
   WeightedEntry,
 } from '../../engine/random/random-source';
 import type { IScoringPolicy } from '../../engine/scoring/scoring-policy';
+import { DEFAULT_MERGE_RULES } from './merge-rules-config';
 import {
   mergeTiles,
   type MergeResolution,
@@ -28,7 +29,7 @@ import {
 } from './spawn-tile';
 
 /** Default tile value that triggers `TargetReached` in Hexa Merge (RN-30). */
-export const DEFAULT_MERGE_TARGET_TILE = 2048;
+export const DEFAULT_MERGE_TARGET_TILE = DEFAULT_MERGE_RULES.targetTile;
 
 /** Strategy: defines when a cell satisfies the session's target milestone (RN-30). */
 export interface IMergeTargetSpec<TCell, TTarget> {

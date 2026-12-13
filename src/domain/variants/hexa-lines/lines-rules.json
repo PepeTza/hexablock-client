@@ -1,0 +1,7 @@
+{
+  "boardRadius": 4,
+  "traySize": 3,
+  "cellPoints": 1,
+  "linePoints": 10,
+  "streakBonus": 0.5
+}

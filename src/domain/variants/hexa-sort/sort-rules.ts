@@ -1,6 +1,7 @@
+import { DEFAULT_SORT_RULES } from './sort-rules-config';
+
 /**
- * Top-run length that completes a goal (RN-23): the only place that holds
- * the number, so changing it (to 12, for example) is a one-line change.
- * Passed to the cascade as configuration, never written inside it.
+ * Top-run length that completes a goal (RN-23), loaded from `sort-rules.json`
+ * and passed to the cascade as configuration, never written inside it.
  */
-export const DEFAULT_CLEAR_AT = 10;
+export const DEFAULT_CLEAR_AT = DEFAULT_SORT_RULES.clearAt;

@@ -9,6 +9,10 @@ import type {
 } from '../../progress/progress-model';
 import { startMergeGame } from './merge-game';
 import type { MergeRejectionReason, MergeState } from './merge-rules';
+import {
+  loadMergeRuleConfig,
+  type MergeRuleConfig,
+} from './merge-rules-config';
 import type { SlideMove } from './slide-tiles';
 
 /** Strategy: only replace a saved high score when the new score is greater. */
@@ -35,9 +39,21 @@ export class MergeVariantFactory implements IVariantFactory<
   readonly usesSeed = true;
   readonly usesLevels = false;
 
+  constructor(
+    private readonly rules: MergeRuleConfig = loadMergeRuleConfig(),
+  ) {}
+
   createEngine({ seed, listeners, onListenerError }: VariantStartContext) {
     if (seed === null) throw new RangeError('Hexa Merge requires a seed');
-    return startMergeGame(seed, { listeners, onListenerError });
+    return startMergeGame(seed, {
+      boardRadius: this.rules.boardRadius,
+      initialTileCount: this.rules.initialTileCount,
+      spawnWeights: this.rules.spawnWeights,
+      targetTile: this.rules.targetTile,
+      undoAllowance: this.rules.undoAllowance,
+      listeners,
+      onListenerError,
+    });
   }
 
   createProgressModel() {

@@ -1,8 +1,9 @@
 import { HexCoord } from '@domain/engine/hex/hex-coord';
 import type { Piece } from '@domain/engine/pieces/piece';
-import type {
-  LinesGameState,
-  PlacePieceMove,
+import {
+  FILLED_CELL,
+  type LinesGameState,
+  type PlacePieceMove,
 } from '@domain/variants/hexa-lines/lines-game';
 
 import {
@@ -90,11 +91,6 @@ export class LinesGameTestAPI {
 
   givenATrayOf(size: number): this {
     this.data.traySize = size;
-    return this;
-  }
-
-  givenPlacedPiecesAreColoured(color: string): this {
-    this.data.placedColor = color;
     return this;
   }
 
@@ -238,8 +234,8 @@ export class LinesGameTestAPI {
     return this;
   }
 
-  thenTheCellHoldsTheColour(q: number, r: number, color: string): this {
-    expect(this.current().board.cellAt(new HexCoord(q, r))).toBe(color);
+  thenTheCellIsOccupied(q: number, r: number): this {
+    expect(this.current().board.cellAt(new HexCoord(q, r))).toBe(FILLED_CELL);
     return this;
   }
 
