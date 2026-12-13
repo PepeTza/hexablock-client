@@ -1,12 +1,13 @@
 import type { BoardPoint } from '@adapters/presentation/board/board-projection';
 import {
   Canvas,
+  type CanvasProps,
   Group,
   Path,
   Skia,
   type SkPath,
 } from '@shopify/react-native-skia';
-import { useEffect, useMemo, useRef } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { StyleSheet } from 'react-native';
 import {
   Easing,
@@ -67,9 +68,11 @@ export function polygonCentroid(corners: readonly BoardPoint[]): BoardPoint {
 }
 
 /** Average radial distance from centroid to polygon corners. */
-export function polygonRadius(corners: readonly BoardPoint[]): number {
+export function polygonRadius(
+  corners: readonly BoardPoint[],
+  center = polygonCentroid(corners),
+): number {
   if (corners.length === 0) return 0;
-  const center = polygonCentroid(corners);
   let total = 0;
   for (const { x, y } of corners) {
     total += Math.hypot(x - center.x, y - center.y);
@@ -82,10 +85,11 @@ export function scalePolygon(
   corners: readonly BoardPoint[],
   scale: number,
   center: BoardPoint = polygonCentroid(corners),
+  offsetY = 0,
 ): readonly BoardPoint[] {
   return corners.map(({ x, y }) => ({
     x: center.x + (x - center.x) * scale,
-    y: center.y + (y - center.y) * scale,
+    y: center.y + (y - center.y) * scale + offsetY,
   }));
 }
 
@@ -96,10 +100,6 @@ export function offsetPolygon(
   dy: number,
 ): readonly BoardPoint[] {
   return corners.map(({ x, y }) => ({ x: x + dx, y: y + dy }));
-}
-
-function lerpPoint(a: BoardPoint, b: BoardPoint, t: number): BoardPoint {
-  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
 }
 
 /** Appends a closed straight or corner-rounded polygon path for any N-gon. */
@@ -122,16 +122,20 @@ export function appendRoundedPolygon(
     return;
   }
 
-  const start = lerpPoint(corners[count - 1] ?? first, first, 1 - t);
-  builder.moveTo(start.x, start.y);
+  const last = corners[count - 1] ?? first;
+  const remaining = 1 - t;
+  builder.moveTo(
+    last.x + (first.x - last.x) * remaining,
+    last.y + (first.y - last.y) * remaining,
+  );
   for (let i = 0; i < count; i += 1) {
     const curr = corners[i];
     const next = corners[(i + 1) % count];
     if (curr === undefined || next === undefined) continue;
-    const afterCorner = lerpPoint(curr, next, t);
-    const beforeNext = lerpPoint(curr, next, 1 - t);
-    builder.quadTo(curr.x, curr.y, afterCorner.x, afterCorner.y);
-    builder.lineTo(beforeNext.x, beforeNext.y);
+    const dx = next.x - curr.x;
+    const dy = next.y - curr.y;
+    builder.quadTo(curr.x, curr.y, curr.x + dx * t, curr.y + dy * t);
+    builder.lineTo(curr.x + dx * remaining, curr.y + dy * remaining);
   }
   builder.close();
 }
@@ -144,7 +148,7 @@ export function appendSymbolPath(
 ): void {
   if (corners.length < 3) return;
   const c = polygonCentroid(corners);
-  const r = polygonRadius(corners) * 0.4;
+  const r = polygonRadius(corners, c) * 0.4;
   if (r <= 0.5) return;
 
   switch (symbol) {
@@ -255,9 +259,9 @@ export function expandPolygonPrimitives(
     return [{ color: cell.color, corners: cell.corners, cutback }];
   }
 
-  const radius = polygonRadius(cell.corners);
+  const center = polygonCentroid(cell.corners);
+  const radius = polygonRadius(cell.corners, center);
   if (kind === 'recess') {
-    const center = polygonCentroid(cell.corners);
     return [
       {
         color: cell.edgeColor ?? ARCILLA_COLORS.cellEdge,
@@ -271,20 +275,12 @@ export function expandPolygonPrimitives(
       },
       {
         color: cell.insetUpperColor ?? ARCILLA_COLORS.cellInsetUpper,
-        corners: offsetPolygon(
-          scalePolygon(cell.corners, 0.87, center),
-          0,
-          radius * 0.015,
-        ),
+        corners: scalePolygon(cell.corners, 0.87, center, radius * 0.015),
         cutback,
       },
       {
         color: cell.color,
-        corners: offsetPolygon(
-          scalePolygon(cell.corners, 0.825, center),
-          0,
-          radius * 0.045,
-        ),
+        corners: scalePolygon(cell.corners, 0.825, center, radius * 0.045),
         cutback,
       },
     ];
@@ -292,7 +288,6 @@ export function expandPolygonPrimitives(
 
   const sideDepth =
     cell.sideDepth ?? radius * (ARCILLA_GEOMETRY.tileSideDepth + 0.045);
-  const center = polygonCentroid(cell.corners);
   const primitives: PrimitiveShape[] = [];
   if (cell.sideColor !== undefined && sideDepth > 0) {
     primitives.push({
@@ -320,11 +315,7 @@ export function expandPolygonPrimitives(
     });
     primitives.push({
       color: cell.color,
-      corners: offsetPolygon(
-        scalePolygon(topCorners, 0.945, center),
-        0,
-        radius * 0.038,
-      ),
+      corners: scalePolygon(topCorners, 0.945, center, radius * 0.038),
       cutback,
     });
   } else {
@@ -355,20 +346,24 @@ export function buildPolygonLayers(
   cells: readonly SkiaPolygonCell[],
 ): readonly SkiaPolygonLayer[] {
   const byColor = new Map<string, PolygonPathBuilder>();
-  for (const cell of cells) {
-    for (const primitive of expandPolygonPrimitives(cell)) {
-      let builder = byColor.get(primitive.color);
-      if (builder === undefined) {
-        builder = Skia.PathBuilder.Make();
-        byColor.set(primitive.color, builder);
+  try {
+    for (const cell of cells) {
+      for (const primitive of expandPolygonPrimitives(cell)) {
+        let builder = byColor.get(primitive.color);
+        if (builder === undefined) {
+          builder = Skia.PathBuilder.Make();
+          byColor.set(primitive.color, builder);
+        }
+        appendPrimitive(builder, primitive);
       }
-      appendPrimitive(builder, primitive);
     }
+    return Array.from(byColor, ([color, builder]) => ({
+      color,
+      path: builder.detach(),
+    }));
+  } finally {
+    for (const builder of byColor.values()) builder.dispose();
   }
-  return Array.from(byColor.entries(), ([color, builder]) => ({
-    color,
-    path: builder.build(),
-  }));
 }
 
 /**
@@ -377,26 +372,36 @@ export function buildPolygonLayers(
  */
 export function buildOrderedPolygonLayers(
   cells: readonly SkiaPolygonCell[],
+  disjointBaseCount = 0,
 ): readonly SkiaPolygonLayer[] {
+  if (disjointBaseCount > 0) {
+    return [
+      ...buildPolygonLayers(cells.slice(0, disjointBaseCount)),
+      ...buildOrderedPolygonLayers(cells.slice(disjointBaseCount)),
+    ];
+  }
   const layers: SkiaPolygonLayer[] = [];
   let currentColor: string | null = null;
-  let builder: PolygonPathBuilder | null = null;
-  for (const cell of cells) {
-    for (const primitive of expandPolygonPrimitives(cell)) {
-      if (builder === null || primitive.color !== currentColor) {
-        if (builder !== null && currentColor !== null) {
-          layers.push({ color: currentColor, path: builder.build() });
+  if (cells.length === 0) return layers;
+  // detach() leaves the path with Skia and resets the builder for the next run.
+  const builder = Skia.PathBuilder.Make();
+  try {
+    for (const cell of cells) {
+      for (const primitive of expandPolygonPrimitives(cell)) {
+        if (currentColor !== null && primitive.color !== currentColor) {
+          layers.push({ color: currentColor, path: builder.detach() });
         }
         currentColor = primitive.color;
-        builder = Skia.PathBuilder.Make();
+        appendPrimitive(builder, primitive);
       }
-      appendPrimitive(builder, primitive);
     }
+    if (currentColor !== null) {
+      layers.push({ color: currentColor, path: builder.detach() });
+    }
+    return layers;
+  } finally {
+    builder.dispose();
   }
-  if (builder !== null && currentColor !== null) {
-    layers.push({ color: currentColor, path: builder.build() });
-  }
-  return layers;
 }
 
 export interface RotatingTrayPiece {
@@ -442,6 +447,10 @@ function RotatingTrayGroup({
 }
 
 export interface SkiaPolygonCanvasProps {
+  readonly canvasRef?: CanvasProps['ref'];
+  readonly children?: ReactNode;
+  /** Sort hover sits above the stacks but behind the dragged piece. */
+  readonly highlight?: SkiaPolygonCell;
   readonly width: number;
   readonly height: number;
   readonly cells: readonly SkiaPolygonCell[];
@@ -449,8 +458,16 @@ export interface SkiaPolygonCanvasProps {
   readonly floatingCells?: readonly SkiaPolygonCell[];
   readonly dragX?: SharedValue<number>;
   readonly dragY?: SharedValue<number>;
+  readonly dragRotation?: SharedValue<number>;
+  readonly dragLift?: SharedValue<number>;
+  readonly dragProgress?: SharedValue<number>;
+  readonly dragStartScale?: number;
+  readonly dragStartOffset?: BoardPoint;
+  readonly dragPivot?: BoardPoint;
   /** Preserve cell order using run-length batching for overlapping stacks. */
   readonly preserveOrder?: boolean;
+  /** Leading board recesses never overlap and can share paths by color. */
+  readonly disjointBaseCount?: number;
 }
 
 function FloatingPolygonGroup({
@@ -458,33 +475,60 @@ function FloatingPolygonGroup({
   shadows,
   dragX,
   dragY,
+  rotation,
+  lift,
+  pivot,
+  progress,
+  startScale = 1,
+  startOffset,
 }: {
   readonly layers: readonly SkiaPolygonLayer[];
   readonly shadows: readonly SkiaPolygonLayer[];
   readonly dragX: SharedValue<number>;
   readonly dragY: SharedValue<number>;
+  readonly rotation?: SharedValue<number>;
+  readonly lift?: SharedValue<number>;
+  readonly pivot?: BoardPoint;
+  readonly progress?: SharedValue<number>;
+  readonly startScale?: number;
+  readonly startOffset?: BoardPoint;
 }) {
   const transform = useDerivedValue(() => [
-    { translateX: dragX.value },
-    { translateY: dragY.value },
+    {
+      translateX:
+        dragX.value + (startOffset?.x ?? 0) * (1 - (progress?.value ?? 1)),
+    },
+    {
+      translateY:
+        dragY.value + (startOffset?.y ?? 0) * (1 - (progress?.value ?? 1)),
+    },
+  ]);
+  const tilt = useDerivedValue(() => [
+    { rotate: rotation?.value ?? 0 },
+    { scale: startScale + (1 - startScale) * (progress?.value ?? 1) },
+  ]);
+  const liftTransform = useDerivedValue(() => [
+    { translateY: lift?.value ?? -4 },
   ]);
   return (
     <Group transform={transform}>
-      {shadows.map(({ path }, index) => (
-        <Path
-          key={index}
-          path={path}
-          color={ARCILLA_COLORS.floatingCellShadow}
-        />
-      ))}
-      <Group transform={[{ translateY: -4 }]}>
-        {layers.map((layer, index) => (
+      <Group origin={pivot} transform={tilt}>
+        {shadows.map(({ path }, index) => (
           <Path
-            key={`${index}-${layer.color}`}
-            path={layer.path}
-            color={layer.color}
+            key={index}
+            path={path}
+            color={ARCILLA_COLORS.floatingCellShadow}
           />
         ))}
+        <Group transform={liftTransform}>
+          {layers.map((layer, index) => (
+            <Path
+              key={`${index}-${layer.color}`}
+              path={layer.path}
+              color={layer.color}
+            />
+          ))}
+        </Group>
       </Group>
     </Group>
   );
@@ -496,6 +540,9 @@ function FloatingPolygonGroup({
  * optionally draws a floating piece translated on the Reanimated UI thread.
  */
 export function SkiaPolygonCanvas({
+  canvasRef,
+  children,
+  highlight,
   width,
   height,
   cells,
@@ -503,14 +550,25 @@ export function SkiaPolygonCanvas({
   floatingCells = [],
   dragX,
   dragY,
+  dragRotation,
+  dragLift,
+  dragPivot,
+  dragProgress,
+  dragStartScale,
+  dragStartOffset,
   preserveOrder = false,
+  disjointBaseCount = 0,
 }: SkiaPolygonCanvasProps) {
   const layers = useMemo(
     () =>
       preserveOrder
-        ? buildOrderedPolygonLayers(cells)
+        ? buildOrderedPolygonLayers(cells, disjointBaseCount)
         : buildPolygonLayers(cells),
-    [cells, preserveOrder],
+    [cells, preserveOrder, disjointBaseCount],
+  );
+  const highlightLayers = useMemo(
+    () => (highlight ? buildOrderedPolygonLayers([highlight]) : []),
+    [highlight],
   );
   const floatingLayers = useMemo(
     () =>
@@ -536,6 +594,7 @@ export function SkiaPolygonCanvas({
   // `pointerEvents` prop, so it is also set as a style (#230).
   return (
     <Canvas
+      ref={canvasRef}
       pointerEvents="none"
       style={StyleSheet.flatten([styles.canvas, { width, height }])}
     >
@@ -546,17 +605,29 @@ export function SkiaPolygonCanvas({
           color={layer.color}
         />
       ))}
+      {highlightLayers.map(({ path, color }, index) => (
+        <Path key={'highlight-' + index} path={path} color={color} />
+      ))}
       {rotatingTrayPieces.map((piece) => (
         <RotatingTrayGroup key={piece.id} {...piece} />
       ))}
-      {dragX !== undefined && dragY !== undefined ? (
+      {floatingLayers.length > 0 &&
+      dragX !== undefined &&
+      dragY !== undefined ? (
         <FloatingPolygonGroup
           layers={floatingLayers}
           shadows={shadows}
           dragX={dragX}
           dragY={dragY}
+          rotation={dragRotation}
+          lift={dragLift}
+          pivot={dragPivot}
+          progress={dragProgress}
+          startScale={dragStartScale}
+          startOffset={dragStartOffset}
         />
       ) : null}
+      {children}
     </Canvas>
   );
 }

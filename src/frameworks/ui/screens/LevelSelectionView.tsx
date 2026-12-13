@@ -6,6 +6,7 @@ import { MAX_STARS } from '@domain/progress/player-progress';
 import { Canvas, Path, Skia } from '@shopify/react-native-skia';
 import {
   type ComponentRef,
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -31,7 +32,7 @@ import {
   ArcillaWordmark,
 } from '../components/ArcillaChrome';
 import {
-  SkiaPolygonCanvas,
+  buildPolygonLayers,
   type SkiaPolygonCell,
 } from '../components/SkiaPolygonCanvas';
 import { useLanguage, useMessages } from '../i18n/LanguageContext';
@@ -76,7 +77,7 @@ interface LevelSelectionViewProps {
  * zigzag map with completed jade nodes, current golden callout, and locked
  * stone nodes.
  */
-export function LevelSelectionView({
+export const LevelSelectionView = memo(function LevelSelectionView({
   sessionOnly,
   gameId = 'hexa-fit',
   title,
@@ -136,12 +137,16 @@ export function LevelSelectionView({
 
   const connectorPath = useMemo(() => {
     const builder = Skia.PathBuilder.Make();
-    for (const { from, to } of mapLayout.segments) {
-      builder.moveTo(from.x, from.y);
-      const midY = (from.y + to.y) / 2;
-      builder.quadTo(from.x, midY, to.x, to.y);
+    try {
+      for (const { from, to } of mapLayout.segments) {
+        builder.moveTo(from.x, from.y);
+        const midY = (from.y + to.y) / 2;
+        builder.quadTo(from.x, midY, to.x, to.y);
+      }
+      return builder.detach();
+    } finally {
+      builder.dispose();
     }
-    return builder.build();
   }, [mapLayout.segments]);
 
   const nodeCells = useMemo<readonly SkiaPolygonCell[]>(() => {
@@ -193,6 +198,9 @@ export function LevelSelectionView({
     mapLayout.nodes,
     selection.levels,
   ]);
+
+  // Draw the path and tiles on one surface, in that order.
+  const nodeLayers = useMemo(() => buildPolygonLayers(nodeCells), [nodeCells]);
 
   const summary = showStars
     ? t.levels.starsEarned(selection.totalStars)
@@ -317,21 +325,10 @@ export function LevelSelectionView({
                 strokeWidth={8}
                 strokeCap="round"
               />
+              {nodeLayers.map(({ path, color }, index) => (
+                <Path key={index} path={path} color={color} />
+              ))}
             </Canvas>
-
-            <View
-              pointerEvents="none"
-              style={[
-                styles.pathLayer,
-                { width: mapLayout.width, height: mapLayout.height },
-              ]}
-            >
-              <SkiaPolygonCanvas
-                width={mapLayout.width}
-                height={mapLayout.height}
-                cells={nodeCells}
-              />
-            </View>
 
             {selection.levels.map((item, index) => {
               const coord = mapLayout.nodes[index];
@@ -438,7 +435,7 @@ export function LevelSelectionView({
       )}
     </View>
   );
-}
+});
 
 function LegendChip({
   color,

@@ -1,9 +1,58 @@
+import { HexBoardProjection } from '@adapters/presentation/board/hex-board-projection';
+import { HexCoord } from '@domain/engine/hex/hex-coord';
+import {
+  buildOrderedPolygonLayers,
+  offsetPolygon,
+  polygonCentroid,
+  scalePolygon,
+} from '@frameworks/ui/components/SkiaPolygonCanvas';
+import { Skia } from '@shopify/react-native-skia';
+import { SquareCorners } from '@test/builders/ui-drawing/square-corners';
 import { PolygonGeometryTestAPI } from '@test/builders/ui-drawing/polygon-geometry-test-api';
 import { PolygonLayersTestAPI } from '@test/builders/ui-drawing/polygon-layers-test-api';
 import {
   PolygonPathTestAPI,
   TILE_SYMBOLS,
 } from '@test/builders/ui-drawing/polygon-path-test-api';
+
+describe('SkiaPolygonCanvas optimized paths', () => {
+  it('should_preserve_inset_vertices_when_scaling_and_shifting_in_one_pass', () => {
+    const corners = new HexBoardProjection({ x: 13, y: 28 }, 17).cornersOf(
+      HexCoord.ORIGIN,
+    );
+    const center = polygonCentroid(corners);
+    const expected = offsetPolygon(
+      scalePolygon(corners, 0.825, center),
+      0,
+      0.765,
+    );
+
+    expect(scalePolygon(corners, 0.825, center, 0.765)).toEqual(expected);
+  });
+  it('should_keep_separate_paths_when_an_ordered_color_returns', () => {
+    // Arrange
+    const corners = new SquareCorners(16).cornersAt({ x: 20, y: 20 });
+    const colors = ['red', 'red', 'blue', 'red'];
+    const make = jest.spyOn(Skia.PathBuilder, 'Make');
+    try {
+      // Act
+      const layers = buildOrderedPolygonLayers(
+        colors.map((color) => ({ corners, color })),
+      );
+
+      // Assert
+      expect(layers.map((layer) => layer.color)).toEqual([
+        'red',
+        'blue',
+        'red',
+      ]);
+      expect(new Set(layers.map((layer) => layer.path)).size).toBe(3);
+      expect(make).toHaveBeenCalledTimes(1);
+    } finally {
+      make.mockRestore();
+    }
+  });
+});
 
 describe('SkiaPolygonCanvas polygon geometry', () => {
   let api: PolygonGeometryTestAPI;

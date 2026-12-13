@@ -86,6 +86,8 @@ jobs:
           test -f dist/index.html
           test -f dist/canvaskit.wasm
           find dist/assets -name 'wa-sqlite*.wasm' | grep -q .
+      - name: Version CanvasKit and its preload URL
+        run: bash .github/scripts/version-canvaskit.sh
 
   admin:
     runs-on: ubuntu-latest

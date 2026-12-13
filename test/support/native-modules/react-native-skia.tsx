@@ -96,6 +96,14 @@ class RecordingPathBuilder {
     return new RecordedPath([...this.commands]);
   }
 
+  detach(): SkPath {
+    return new RecordedPath(this.commands.splice(0));
+  }
+
+  dispose(): void {
+    this.commands.length = 0;
+  }
+
   private record(op: PathCommand['op'], args: readonly number[]): this {
     this.commands.push({ op, args });
     return this;

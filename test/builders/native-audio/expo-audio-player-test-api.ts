@@ -20,7 +20,7 @@ const MUSIC_PLAYERS = 1;
 
 /** The creation that fails is one of the effects, in the middle of the list. */
 function failingHandle(): number {
-  return MUSIC_PLAYERS + Math.ceil(EFFECT_CUES.length / 2);
+  return MUSIC_PLAYERS + 3;
 }
 
 function firstCue(): AudioEffectCue {
@@ -210,6 +210,27 @@ export class ExpoAudioPlayerTestAPI {
     this.ensureRan();
     expect(this.music().muted).toBe(false);
     expect(this.music().playing).toBe(false);
+    return this;
+  }
+
+  async whenVictoryPlaysTwice(): Promise<void> {
+    const player = await this.start();
+    this.initialCount = this.factory.handles().length;
+    this.playedByCue = [
+      await this.play(() => player.playEffect('victory')),
+      await this.play(() => player.playEffect('victory')),
+    ];
+    player.dispose();
+  }
+
+  private initialCount = 0;
+
+  thenVictoryReusesOneDeferredPlayer(): this {
+    expect(this.initialCount).toBe(MUSIC_PLAYERS + 6);
+    expect(this.factory.handles()).toHaveLength(this.initialCount + 1);
+    const victory = this.factory.handles()[this.initialCount];
+    expect(victory?.volume).toBe(0.25);
+    expect(victory?.playCount).toBe(2);
     return this;
   }
 

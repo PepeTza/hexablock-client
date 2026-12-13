@@ -1,13 +1,11 @@
-import { extentOf, originFor } from '@adapters/presentation/board/board-layout';
+import { originFor } from '@adapters/presentation/board/board-layout';
 import type {
   BoardPoint,
   BoardProjectionFactory,
+  IBoardProjection,
 } from '@adapters/presentation/board/board-projection';
 import type { ICellRenderer } from '@adapters/presentation/board/cell-renderer';
-import {
-  chipTowerHeadroom,
-  chipTowerLayers,
-} from '@adapters/presentation/board/chip-tower';
+import { chipTowerHeadroom } from '@adapters/presentation/board/chip-tower';
 import type {
   SortFrameView,
   SortGamePresenter,
@@ -27,9 +25,22 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import {
+  Platform,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { Canvas, Group, Path, useCanvasRef } from '@shopify/react-native-skia';
 import Reanimated, {
+  Easing,
+  interpolate,
+  Extrapolation,
+  useDerivedValue,
+  withTiming,
+  type SharedValue,
   useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
@@ -44,40 +55,43 @@ import {
 import { playComboSound } from '../components/combo-sound';
 import { ArcillaBackdrop } from '../components/ArcillaBackdrop';
 import {
-  ArcillaHeader,
-  ArcillaIconButton,
   ArcillaProgressBar,
   ArcillaRestartButton,
   ArcillaStatPill,
-  ArcillaGameTitle,
 } from '../components/ArcillaChrome';
 import {
   buildSortPlayAreaPolygons,
-  ChipStack,
+  sortCanvasOffset,
+  chipStackPolygons,
   type StackCornersAt,
   chipColor,
   chipTowerTopY,
   StackCountLabel,
 } from '../components/ColorStackCell';
+import { GameHeader } from '../components/GameHeader';
+import { GamePauseLayer } from '../components/GamePauseLayer';
 import {
-  GameHeaderActions,
-  GamePauseLayer,
-} from '../components/GamePauseLayer';
-import {
+  buildOrderedPolygonLayers,
   SkiaPolygonCanvas,
   type SkiaPolygonCell,
+  type SkiaPolygonCanvasProps,
 } from '../components/SkiaPolygonCanvas';
 import { useDragReturn } from '../components/use-drag-return';
 import { usePrefersReducedMotion } from '../components/ReducedMotionContext';
+import { usePiecePickup } from '../components/use-piece-pickup';
 import { useBoardFeedbackMotion } from '../components/use-board-feedback-motion';
 import {
   useLanguage,
   useLocalizedText,
   useMessages,
 } from '../i18n/LanguageContext';
+import { useBoardGeometry } from '../layout/use-board-geometry';
 import { BoardArea } from '../layout/BoardArea';
 import { PORTRAIT_LAYOUT } from '../layout/portrait-layout';
-import { sortChipFlightWindow } from '../layout/sort-chip-flight';
+import {
+  sortChipFlightWindow,
+  sortFlightLayout,
+} from '../layout/sort-chip-flight';
 import {
   resolveFinishOutcome,
   useGameResultOverlay,
@@ -99,6 +113,7 @@ import { BOARD_COLORS } from '../theme/board-colors';
 const GAME_ID = 'hexa-sort';
 
 /** Cell scale within its slot so beveled rims remain crisp. */
+const SORT_TRAY_SCALE = 0.84;
 const CELL_SCALE = ARCILLA_GEOMETRY.cellScale;
 
 /** How long each cascade step stays on screen: animation timing only. */
@@ -197,8 +212,8 @@ export function sortGameScreen<TCoord extends ICoord>({
   createProjection,
 }: SortGameScreenWiring<TCoord>): GameScreen {
   return function SortGameScreen({ navigation, route }: GameScreenProps) {
+    const insets = useSafeAreaInsets();
     const t = useMessages();
-    const copy = arcillaCopy(useLanguage());
     const levelId = route.params.levelId ?? null;
     const [game, setGame] = useState<SortGamePresenter<TCoord> | null>(null);
     const [waiting, setWaiting] = useState<Waiting>('starting');
@@ -239,33 +254,19 @@ export function sortGameScreen<TCoord extends ICoord>({
             ? t.sort.levelUnavailable
             : t.sort.starting;
       return (
-        <View style={styles.screen}>
+        <View style={styles.frame}>
           <ArcillaBackdrop gameId={GAME_ID} />
-          <ArcillaHeader
-            sideWidth={96}
-            left={
-              navigation.canGoBack() ? (
-                <ArcillaIconButton
-                  icon="‹"
-                  label={copy.back}
-                  onPress={() => navigation.goBack()}
-                />
-              ) : undefined
-            }
-            center={<ArcillaGameTitle gameId={GAME_ID} title="SORT" />}
-            right={
-              <ArcillaIconButton
-                icon="settings"
-                label={t.navigation.settings}
-                onPress={() => navigation.navigate('Settings')}
-              />
-            }
-          />
-          <View style={styles.waitingWrap}>
-            <View style={styles.waitingCard}>
-              <Text accessibilityLiveRegion="polite" style={styles.waitingText}>
-                {waitMessage}
-              </Text>
+          <View style={styles.screen}>
+            <GameHeader navigation={navigation} gameId={GAME_ID} title="SORT" />
+            <View style={styles.waitingWrap}>
+              <View style={styles.waitingCard}>
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={styles.waitingText}
+                >
+                  {waitMessage}
+                </Text>
+              </View>
             </View>
           </View>
         </View>
@@ -274,14 +275,28 @@ export function sortGameScreen<TCoord extends ICoord>({
 
     return (
       <View style={styles.frame}>
-        <SortGameView
-          navigation={navigation}
-          variantName={route.params.name}
-          levelId={levelId}
-          game={game}
-          createProjection={createProjection}
-          onRestart={() => navigation.replace('Variant', route.params)}
-        />
+        <ArcillaBackdrop gameId={GAME_ID} />
+        <View
+          style={[
+            styles.screen,
+            { paddingBottom: Math.max(insets.bottom + 8, 10) },
+          ]}
+        >
+          <GameHeader
+            navigation={navigation}
+            gameId={GAME_ID}
+            title="SORT"
+            controls={game.controls}
+          />
+          <SortGameView
+            navigation={navigation}
+            variantName={route.params.name}
+            levelId={levelId}
+            game={game}
+            createProjection={createProjection}
+            onRestart={() => navigation.replace('Variant', route.params)}
+          />
+        </View>
         <GamePauseLayer
           controls={game.controls}
           navigation={navigation}
@@ -320,7 +335,7 @@ function SortGameView<TCoord extends ICoord>({
   }, [audioPlayer, reward]);
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(GAME_ID);
-  const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
   const reducedMotion = usePrefersReducedMotion();
   const { boardMotionStyle, triggerPlace, triggerReject } =
     useBoardFeedbackMotion();
@@ -331,7 +346,7 @@ function SortGameView<TCoord extends ICoord>({
   } | null>(null);
   const pulseId = useRef(0);
   const [shown, setShown] = useState<ShownStep<TCoord> | null>(null);
-  const flightProgress = useRef(new Animated.Value(0)).current;
+  const flightProgress = useSharedValue(0);
   const [result, setResult] = useState<FinishGameOutput | null>(null);
   const [message, setMessage] = useLocalizedText((m) => m.sort.instructions);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -344,15 +359,42 @@ function SortGameView<TCoord extends ICoord>({
   >(() => null);
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
-  const { cancelReturn, returnTo } = useDragReturn(dragX, dragY, reducedMotion);
+  const {
+    startPickup,
+    finishPickup,
+    visualX,
+    visualY,
+    rotation,
+    lift,
+    pickup,
+  } = usePiecePickup(dragX, dragY, reducedMotion);
+  const { cancelReturn, returnTo } = useDragReturn(
+    dragX,
+    dragY,
+    reducedMotion,
+    pickup,
+  );
   const [draggingTray, setDraggingTray] = useState(false);
   // Whether this drag lifted the stack: false when it began during a
   // cascade or after the game ended, so it moves and drops nothing (#293).
   const lifted = useSharedValue(false);
   const canDragShared = useSharedValue(!view.isResolving && !view.isOver);
   const trayCountStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: dragX.value }, { translateY: dragY.value }],
+    transform: [
+      { translateX: visualX.value },
+      { translateY: visualY.value + lift.value },
+    ],
   }));
+
+  // A newly attached Android texture can miss its first paint during the fade.
+  // Request the same picture once after opening, without rerendering on drag.
+  const boardCanvas = useCanvasRef();
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    return navigation.addListener('transitionEnd', ({ data }) => {
+      if (!data.closing) boardCanvas.current?.redraw();
+    });
+  }, [navigation, boardCanvas]);
 
   const clearTimers = useCallback(() => {
     timers.current.forEach(clearTimeout);
@@ -381,8 +423,8 @@ function SortGameView<TCoord extends ICoord>({
         );
       }
       // Cascade timers keep running on blur: the last one releases the lock
-      // (D-22). They are cleared only when the screen unmounts.
-    }, [finish, levelId, result, showResult, variantName]),
+      // (D-22). An explicit pause releases it immediately.
+    }, [finish, levelId, showResult, result, variantName]),
   );
 
   // Pausing mid-cascade drops the lock (D-22): on resume the board is shown
@@ -391,9 +433,18 @@ function SortGameView<TCoord extends ICoord>({
     () =>
       game.controls.onPauseChange(() => {
         setView(game.view);
+        if (game.controls.isPaused) {
+          if (timers.current.length > 0) {
+            clearTimers();
+            setShown(null);
+            setCleared(null);
+            setMessage((m) => m.sort.instructions);
+          }
+          return;
+        }
         finish();
       }),
-    [game, finish],
+    [game, finish, clearTimers, setMessage],
   );
 
   const place = useCallback(
@@ -486,17 +537,15 @@ function SortGameView<TCoord extends ICoord>({
           previous.find(({ coord }) => coord.key() === transfer.to.key())?.chips
             ?.length ?? 0;
         at(start, () => {
-          flightProgress.setValue(0);
+          flightProgress.value = 0;
           setShown({
             board: boardInFlight(step, previous, transfer.to),
             flight: { ...transfer, sourceCount, targetCount },
           });
-          Animated.timing(flightProgress, {
-            toValue: 1,
+          flightProgress.value = withTiming(1, {
             duration,
-            easing: (progress) => progress,
-            useNativeDriver: true,
-          }).start();
+            easing: Easing.linear,
+          });
         });
         const pitches = [
           'sort-chip-low',
@@ -619,6 +668,9 @@ function SortGameView<TCoord extends ICoord>({
         .onStart(() => {
           lifted.value = canDragShared.value;
           if (!lifted.value) return;
+          dragX.value = 0;
+          dragY.value = 0;
+          startPickup(0, 0);
           sampledX.value = 0;
           sampledY.value = 0;
           scheduleOnRN(notifyStart);
@@ -639,6 +691,7 @@ function SortGameView<TCoord extends ICoord>({
         })
         .onEnd(({ translationX, translationY }, success) => {
           if (!lifted.value) return;
+          finishPickup();
           scheduleOnRN(notifyFinish, translationX, translationY, !success);
         })
         .onFinalize(() => {
@@ -649,6 +702,8 @@ function SortGameView<TCoord extends ICoord>({
       dragX,
       dragY,
       lifted,
+      startPickup,
+      finishPickup,
       notifyFinish,
       notifyPreview,
       notifyStart,
@@ -659,14 +714,22 @@ function SortGameView<TCoord extends ICoord>({
 
   const board = shown?.board ?? view.board;
   const flight = shown?.flight ?? null;
-  const unitProjection = createProjection({ x: 0, y: 0 }, 1);
+  const {
+    project,
+    unit,
+    extent: cells,
+  } = useBoardGeometry(createProjection, board);
+  const orderedBoard = useMemo(
+    () =>
+      [...board].sort(
+        (a, b) => unit.centerOf(a.coord).y - unit.centerOf(b.coord).y,
+      ),
+    [board, unit],
+  );
   // Room above the top row for the tallest tower (#249), in slot units:
   // the drawn cell is CELL_SCALE slots, and the headroom grows with it.
   const headroomSpan = chipTowerHeadroom(CELL_SCALE);
-  const cells = extentOf(
-    board.map(({ coord }) => unitProjection.centerOf(coord)),
-    PORTRAIT_LAYOUT.cellMargin,
-  );
+
   // The headroom goes on top, so the extent's centre moves up by half of it
   // and the cells sit lower in the box.
   const boardExtent = {
@@ -677,29 +740,7 @@ function SortGameView<TCoord extends ICoord>({
   const goalRatio = view.goalTarget > 0 ? view.goals / view.goalTarget : 0;
 
   return (
-    <View
-      style={[
-        styles.screen,
-        { paddingBottom: Math.max(insets.bottom + 8, 10) },
-      ]}
-    >
-      <ArcillaBackdrop gameId={GAME_ID} />
-      <ArcillaHeader
-        sideWidth={96}
-        left={
-          navigation.canGoBack() ? (
-            <ArcillaIconButton
-              icon="‹"
-              label={copy.back}
-              onPress={() => navigation.goBack()}
-            />
-          ) : undefined
-        }
-        center={<ArcillaGameTitle gameId={GAME_ID} title="SORT" />}
-        right={
-          <GameHeaderActions controls={game.controls} navigation={navigation} />
-        }
-      />
+    <>
       <View style={styles.hudContainer}>
         <View style={styles.goalCard}>
           <View style={styles.goalHeader}>
@@ -755,7 +796,7 @@ function SortGameView<TCoord extends ICoord>({
               y: trayBoxTop + size + headroom,
             };
             const origin = originFor(boardExtent, size);
-            const projection = createProjection(
+            const projection = project(
               { ...origin, y: origin.y + Math.round(spareHeight * 0.65) },
               size,
             );
@@ -763,31 +804,21 @@ function SortGameView<TCoord extends ICoord>({
             const cornersAt: StackCornersAt = (center, scale = 1) =>
               projection.cornersAt(center, CELL_SCALE * scale);
             // Top to bottom: a tall tower covers part of the cell above it (#249).
-            const cellsTopToBottom = [...board]
-              .map(({ coord, chips, topRun }) => ({
+            const cellsTopToBottom = orderedBoard.map(
+              ({ coord, chips, topRun }) => ({
                 coord,
                 chips,
                 topRun,
                 center: projection.centerOf(coord),
-              }))
-              .sort((a, b) => a.center.y - b.center.y);
+              }),
+            );
             // Bleed around the play area prevents clipping the dragged tower
             // when crossing the top row or edges of the board.
-            const canvasBleed = cellSize * 2 + headroom;
-            const { cells: canvasCells, floatingCells } =
-              buildSortPlayAreaPolygons({
-                boardCells: cellsTopToBottom.map(({ chips, center }) => ({
-                  point: { x: boardLeft + center.x, y: center.y },
-                  chips,
-                })),
-                trayCenter,
-                trayChips: view.tray,
-                cellSize,
-                draggingTray,
-                cornersAt,
-                offset: { x: canvasBleed, y: canvasBleed },
-              });
-
+            const bleed = sortCanvasOffset(
+              windowWidth,
+              playWidth,
+              cellSize * 2 + headroom,
+            );
             resolveDrop.current = (delta) => {
               const x = trayCenter.x + delta.x - boardLeft;
               const y = trayCenter.y + delta.y - 4;
@@ -799,28 +830,25 @@ function SortGameView<TCoord extends ICoord>({
                 ? null
                 : { coord, open: cell.chips === null };
             };
-            const targetCells: readonly SkiaPolygonCell[] =
+            const highlight: SkiaPolygonCell | undefined =
               hover === null
-                ? canvasCells
-                : [
-                    ...canvasCells,
-                    {
-                      kind: 'tile',
-                      corners: projection
-                        .cornersOf(hover.coord, ARCILLA_GEOMETRY.tileScale)
-                        .map(({ x, y }) => ({
-                          x: x + boardLeft + canvasBleed,
-                          y: y + canvasBleed,
-                        })),
-                      color: hover.open
-                        ? ARCILLA_COLORS.sortHover.openFace
-                        : ARCILLA_COLORS.sortHover.blockedFace,
-                      edgeColor: hover.open
-                        ? ARCILLA_COLORS.goldStar
-                        : ARCILLA_COLORS.sortHover.blockedEdge,
-                      cutback: ARCILLA_GEOMETRY.cornerCutback,
-                    },
-                  ];
+                ? undefined
+                : {
+                    kind: 'tile',
+                    corners: projection
+                      .cornersOf(hover.coord, ARCILLA_GEOMETRY.tileScale)
+                      .map(({ x, y }) => ({
+                        x: x + boardLeft + bleed.x,
+                        y: y + bleed.y,
+                      })),
+                    color: hover.open
+                      ? ARCILLA_COLORS.sortHover.openFace
+                      : ARCILLA_COLORS.sortHover.blockedFace,
+                    edgeColor: hover.open
+                      ? ARCILLA_COLORS.goldStar
+                      : ARCILLA_COLORS.sortHover.blockedEdge,
+                    cutback: ARCILLA_GEOMETRY.cornerCutback,
+                  };
             return (
               <View style={{ width: playWidth, height: playHeight }}>
                 <View
@@ -837,19 +865,33 @@ function SortGameView<TCoord extends ICoord>({
                 />
                 <View
                   pointerEvents="none"
-                  style={[
-                    styles.cell,
-                    { left: -canvasBleed, top: -canvasBleed },
-                  ]}
+                  style={[styles.cell, { left: -bleed.x, top: -bleed.y }]}
                 >
-                  <SkiaPolygonCanvas
-                    width={playWidth + canvasBleed * 2}
-                    height={playHeight + canvasBleed * 2}
-                    cells={targetCells}
-                    floatingCells={floatingCells}
-                    dragX={dragX}
-                    dragY={dragY}
+                  <SortCanvas
+                    canvasRef={boardCanvas}
+                    board={orderedBoard}
+                    projection={projection}
+                    boardLeft={boardLeft}
+                    tray={view.tray}
+                    cellSize={cellSize}
+                    draggingTray={draggingTray}
+                    trayCenter={trayCenter}
+                    bleed={bleed}
+                    width={playWidth + bleed.x * 2}
+                    height={playHeight + bleed.y * 2}
+                    highlight={highlight}
+                    dragX={visualX}
+                    dragY={visualY}
+                    dragRotation={rotation}
+                    dragLift={lift}
+                    dragProgress={pickup}
+                    dragStartScale={SORT_TRAY_SCALE}
+                    dragPivot={{
+                      x: trayCenter.x + bleed.x,
+                      y: trayCenter.y + bleed.y,
+                    }}
                     preserveOrder
+                    disjointBaseCount={cellsTopToBottom.length}
                   />
                 </View>
                 <View
@@ -990,7 +1032,64 @@ function SortGameView<TCoord extends ICoord>({
         </View>
         <ArcillaRestartButton label={t.pause.restart} onPress={onRestart} />
       </View>
-    </View>
+    </>
+  );
+}
+
+// Hover changes only the highlight. Keep the board, floating stack and shadow paths.
+function SortCanvas<T extends ICoord>({
+  board,
+  projection,
+  boardLeft,
+  tray,
+  cellSize,
+  draggingTray,
+  trayCenter,
+  bleed,
+  ...props
+}: Omit<SkiaPolygonCanvasProps, 'cells' | 'floatingCells'> & {
+  board: SortFrameView<T>;
+  projection: IBoardProjection<T>;
+  boardLeft: number;
+  tray: readonly number[];
+  cellSize: number;
+  draggingTray: boolean;
+  trayCenter: BoardPoint;
+  bleed: BoardPoint;
+}) {
+  const { x: trayX, y: trayY } = trayCenter;
+  const { x: dx, y: dy } = bleed;
+  const { cells, floatingCells } = useMemo(
+    () =>
+      buildSortPlayAreaPolygons({
+        boardCells: board.map(({ coord, chips }) => {
+          const center = projection.centerOf(coord);
+          return { point: { x: boardLeft + center.x, y: center.y }, chips };
+        }),
+        trayCenter: { x: trayX, y: trayY },
+        trayChips: tray,
+        cellSize,
+        draggingTray,
+        cornersAt: (center, scale = 1) =>
+          projection.cornersAt(center, CELL_SCALE * scale),
+        offset: { x: dx, y: dy },
+        trayScale: SORT_TRAY_SCALE,
+      }),
+    [
+      board,
+      projection,
+      boardLeft,
+      tray,
+      cellSize,
+      draggingTray,
+      trayX,
+      trayY,
+      dx,
+      dy,
+    ],
+  );
+  return (
+    <SkiaPolygonCanvas {...props} cells={cells} floatingCells={floatingCells} />
   );
 }
 
@@ -1012,71 +1111,116 @@ function FlyingChips({
   to: BoardPoint;
   size: number;
   chips: readonly number[];
-  progress: Animated.Value;
+  progress: SharedValue<number>;
   cornersAt: StackCornersAt;
   sourceCount: number;
   targetCount: number;
 }) {
-  const sourceLayers = chipTowerLayers(sourceCount, size);
-  const targetLayers = chipTowerLayers(targetCount + chips.length, size);
-  const footprint = size * 2;
-  return chips.map((chip, index) => {
-    const fromY = from.y + (sourceLayers[sourceCount - 1 - index] ?? 0);
-    const toY = to.y + (targetLayers[targetCount + index] ?? 0);
-    const { start, end } = sortChipFlightWindow(index, chips.length);
-    const xDistance = to.x - from.x;
-    const yDistance = toY - fromY;
-    const mid = start + (end - start) * 0.5;
-    return (
-      <Animated.View
-        key={index}
-        pointerEvents="none"
-        style={[
-          styles.cell,
-          {
-            left: from.x - size,
-            top: fromY - size,
-            width: footprint,
-            height: footprint,
-            transform: [
-              {
-                translateX: progress.interpolate({
-                  inputRange: [start, mid, end],
-                  outputRange: [0, xDistance * 0.52, xDistance],
-                  extrapolate: 'clamp',
-                }),
-              },
-              {
-                translateY: progress.interpolate({
-                  inputRange: [start, mid, end],
-                  outputRange: [0, yDistance * 0.52 - size * 0.48, yDistance],
-                  extrapolate: 'clamp',
-                }),
-              },
-            ],
-          },
-        ]}
-      >
-        <ChipStack
-          point={{ x: size, y: size }}
-          size={size}
-          chips={[chip]}
-          cornersAt={cornersAt}
-          width={footprint}
-          height={footprint}
-          showCount={false}
-        />
-      </Animated.View>
-    );
+  const { left, top, width, height, arcs } = sortFlightLayout(
+    from,
+    to,
+    size,
+    sourceCount,
+    targetCount,
+    chips.length,
+  );
+  const layers = new Map<
+    number,
+    ReturnType<typeof buildOrderedPolygonLayers>
+  >();
+  if (!chips.length) return null;
+  return (
+    <Canvas
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        pointerEvents: 'none',
+        left,
+        top,
+        width,
+        height,
+      }}
+    >
+      {chips.map((chip, index) => {
+        const arc = arcs[index];
+        if (!arc) return null;
+        let paths = layers.get(chip);
+        if (!paths) {
+          paths = buildOrderedPolygonLayers(
+            chipStackPolygons({ x: 0, y: 0 }, size, [chip], cornersAt),
+          );
+          layers.set(chip, paths);
+        }
+        return (
+          <FlyingTile
+            key={index}
+            arc={arc}
+            x={from.x - left}
+            dx={to.x - from.x}
+            top={top}
+            progress={progress}
+            paths={paths}
+          />
+        );
+      })}
+    </Canvas>
+  );
+}
+
+function FlyingTile({
+  arc,
+  x,
+  dx,
+  top,
+  progress,
+  paths,
+}: {
+  arc: ReturnType<typeof sortFlightLayout>['arcs'][number];
+  x: number;
+  dx: number;
+  top: number;
+  progress: SharedValue<number>;
+  paths: ReturnType<typeof buildOrderedPolygonLayers>;
+}) {
+  const { start, end, fromY, midY, toY } = arc;
+  const transform = useDerivedValue(() => {
+    const range = [start, (start + end) / 2, end];
+    return [
+      {
+        translateX:
+          x +
+          interpolate(
+            progress.value,
+            range,
+            [0, dx * 0.52, dx],
+            Extrapolation.CLAMP,
+          ),
+      },
+      {
+        translateY:
+          interpolate(
+            progress.value,
+            range,
+            [fromY, midY, toY],
+            Extrapolation.CLAMP,
+          ) - top,
+      },
+    ];
   });
+  return (
+    <Group transform={transform}>
+      {paths.map(({ path, color }, i) => (
+        <Path key={i} path={path} color={color} />
+      ))}
+    </Group>
+  );
 }
 
 const styles = StyleSheet.create({
-  frame: { flex: 1 },
+  frame: { flex: 1, backgroundColor: ARCILLA_COLORS.surfaceCream },
   screen: {
     flex: 1,
     alignItems: 'center',
-    backgroundColor: ARCILLA_COLORS.surfaceCream,
     paddingBottom: 10,
   },
   hudContainer: {
