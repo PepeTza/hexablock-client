@@ -216,6 +216,48 @@ describe('GameEngine', () => {
       // Then
       api.thenTheActionFailsWithTheListenerError();
     });
+
+    it('should_deliver_current_action_events_before_nested_action_events_when_a_listener_triggers_another_action', () => {
+      // Given
+      const api = new GameSessionTestAPI()
+        .givenAListenerThatPausesAndRecordsOnMoveApplied()
+        .givenAListenerThatRecordsTheEvents();
+
+      // When
+      api.whenPlacing(0, 0, 4);
+
+      // Then
+      api
+        .thenTheActionListenerReceived([
+          { type: 'MoveApplied', value: 4 },
+          { type: 'NumberPlaced', value: 4 },
+          { type: 'GamePaused', value: null },
+        ])
+        .thenTheListenerReceived([
+          { type: 'MoveApplied', value: 4 },
+          { type: 'NumberPlaced', value: 4 },
+          { type: 'GamePaused', value: null },
+        ]);
+    });
+
+    it('should_keep_delivering_later_events_when_a_nested_action_listener_throws_without_handler', () => {
+      // Given
+      const api = new GameSessionTestAPI()
+        .givenAListenerThatPausesAndRecordsOnMoveApplied()
+        .givenAListenerThatThrowsOn('GamePaused')
+        .givenAListenerThatRecordsTheEvents();
+
+      // When
+      api.whenPlacing(0, 0, 4).whenResuming();
+
+      // Then
+      api.thenTheActionFailsWith('bug on GamePaused').thenTheListenerReceived([
+        { type: 'MoveApplied', value: 4 },
+        { type: 'NumberPlaced', value: 4 },
+        { type: 'GamePaused', value: null },
+        { type: 'GameResumed', value: null },
+      ]);
+    });
   });
 
   describe('move results', () => {

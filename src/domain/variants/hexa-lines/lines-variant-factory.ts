@@ -38,9 +38,9 @@ export class LinesVariantFactory implements IVariantFactory<
   readonly usesSeed = true;
   readonly usesLevels = false;
 
-  createEngine({ seed, listeners }: VariantStartContext) {
+  createEngine({ seed, listeners, onListenerError }: VariantStartContext) {
     if (seed === null) throw new RangeError('Hexa Lines requires a seed');
-    return createLinesGame(seed, undefined, { listeners });
+    return createLinesGame(seed, undefined, { listeners, onListenerError });
   }
 
   createProgressModel() {

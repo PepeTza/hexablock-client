@@ -54,7 +54,11 @@ export function aLinesGameIn(
   app: WiredApp,
   seed: number,
 ): LinesGamePresenter<HexCoord> {
-  return startLinesWith(app.wiring.finishGame, app.wiring.audioPlayer)(seed);
+  return startLinesWith(
+    app.wiring.finishGame,
+    app.wiring.audioPlayer,
+    app.wiring.onListenerError,
+  )(seed);
 }
 
 /** A Hexa Merge game with `seed`, started as the app starts it (`startMergeWith`). */
@@ -62,7 +66,10 @@ export function aMergeGameIn(
   app: WiredApp,
   seed: number,
 ): MergeGamePresenter<HexCoord> {
-  return startMergeWith(app.wiring.finishGame)(seed);
+  return startMergeWith(
+    app.wiring.finishGame,
+    app.wiring.onListenerError,
+  )(seed);
 }
 
 /** Builds `aWiredApp` with custom bundled Hexa Fit levels using an isolated factory. */
@@ -85,6 +92,8 @@ export function aWiredAppWithFitLevels(
                   wiring.finishGame,
                   wiring.audioPlayer,
                   fitFactory,
+                  wiring.texts,
+                  wiring.onListenerError,
                 ),
                 loadLevel: (levelId) =>
                   wiring.loadLevel(fitFactory.gameId, levelId),
@@ -107,6 +116,8 @@ export function aFitGameIn(
     app.wiring.finishGame,
     app.wiring.audioPlayer,
     factory,
+    app.wiring.texts,
+    app.wiring.onListenerError,
   )(level);
 }
 
@@ -116,10 +127,12 @@ export function aSortGameIn(
   level: LevelDefinition,
   seed: number | undefined,
 ): SortGamePresenter<HexCoord> {
-  return startSortWith(app.wiring.finishGame, app.wiring.audioPlayer)(
-    level,
-    seed,
-  );
+  return startSortWith(
+    app.wiring.finishGame,
+    app.wiring.audioPlayer,
+    app.wiring.texts,
+    app.wiring.onListenerError,
+  )(level, seed);
 }
 
 /** What a test variant brings to the app besides its id. */

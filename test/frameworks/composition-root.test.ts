@@ -49,6 +49,7 @@ import {
 } from '@test/builders/content-test-builder';
 import { FakeDeviceLanguage } from '@test/builders/language-test-builder';
 import { FakeAudioPlayer } from '@test/builders/audio-test-builder';
+import { RecordingLogger } from '@test/builders/fakes/recording-logger';
 import {
   aTemporaryDatabaseFile,
   NodeSqliteDatabase,
@@ -1235,4 +1236,74 @@ it('should_load_and_reward_downloaded_fit_level_while_rejecting_invalid_download
     warn.mockRestore();
     info.mockRestore();
   }
+});
+
+it('should_keep_the_game_playable_and_log_the_event_type_when_a_wired_game_listener_throws', () => {
+  // Arrange: a wired app whose audio listener throws on MoveApplied.
+  const logger = new RecordingLogger();
+  const app = aWiredApp({
+    database: new NodeSqliteDatabase(),
+    logger,
+    audioPlayer: new FakeAudioPlayer({ failOnPlayEffect: true }),
+  });
+  const lines = aLinesGameIn(app, 42);
+  const firstMove = lines.view.tray
+    .flatMap((piece, slot) =>
+      piece === null
+        ? []
+        : lines.view.board.map(({ coord }) => ({ coord, slot })),
+    )
+    .find(({ coord, slot }) => lines.preview(slot, coord).valid);
+  if (firstMove === undefined) throw new Error('Expected a valid first move');
+
+  // Act: play a move whose listener throws, then play a second move.
+  const firstApplied = lines.place(firstMove.slot, firstMove.coord);
+  const secondMove = lines.view.tray
+    .flatMap((piece, slot) =>
+      piece === null
+        ? []
+        : lines.view.board.map(({ coord }) => ({ coord, slot })),
+    )
+    .find(({ coord, slot }) => lines.preview(slot, coord).valid);
+  if (secondMove === undefined) {
+    throw new Error('Expected a valid second move');
+  }
+  const secondApplied = lines.place(secondMove.slot, secondMove.coord);
+
+  // Also verify Sort stays playable after resolutionDone when a listener throws.
+  const firstSortLevel = SORT_LEVELS[0];
+  if (firstSortLevel === undefined) {
+    throw new Error('Expected a bundled Sort level');
+  }
+  const sort = aSortGameIn(app, firstSortLevel, 7);
+  const freeCell = sort.view.board.find((cell) => cell.chips === null);
+  if (freeCell === undefined) throw new Error('Expected an empty Sort cell');
+  const sortFirst = sort.place(freeCell.coord);
+  sort.resolutionDone();
+  const nextFreeCell = sort.view.board.find(
+    (cell) => cell.chips === null && !cell.coord.equals(freeCell.coord),
+  );
+  if (nextFreeCell === undefined) {
+    throw new Error('Expected a second empty Sort cell');
+  }
+  const sortSecond = sort.place(nextFreeCell.coord);
+
+  // Assert: moves apply, sessions return to playing, and errors log the event type.
+  expect(firstApplied).toBe(true);
+  expect(secondApplied).toBe(true);
+  expect(lines.view.board.some((cell) => cell.occupied)).toBe(true);
+  expect(sortFirst.kind).toBe('placed');
+  expect(sortSecond.kind).toBe('placed');
+  expect(logger.entries()).toEqual(
+    expect.arrayContaining([
+      {
+        level: 'error',
+        message: 'Game listener failed',
+        context: {
+          type: 'MoveApplied',
+          error: 'Error: audio playback failed',
+        },
+      },
+    ]),
+  );
 });

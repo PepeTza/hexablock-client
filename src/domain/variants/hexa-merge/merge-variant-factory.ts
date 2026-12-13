@@ -35,9 +35,9 @@ export class MergeVariantFactory implements IVariantFactory<
   readonly usesSeed = true;
   readonly usesLevels = false;
 
-  createEngine({ seed, listeners }: VariantStartContext) {
+  createEngine({ seed, listeners, onListenerError }: VariantStartContext) {
     if (seed === null) throw new RangeError('Hexa Merge requires a seed');
-    return startMergeGame(seed, { listeners });
+    return startMergeGame(seed, { listeners, onListenerError });
   }
 
   createProgressModel() {

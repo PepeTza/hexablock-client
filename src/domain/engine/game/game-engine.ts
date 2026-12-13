@@ -43,8 +43,11 @@ export interface GameEngineConfig<
     SessionEvent<TMove, TEvent, TReason>
   >[];
   /**
-   * Where listener errors go (the app wires it to its logger). Without it,
-   * the first listener error is rethrown once every listener got every event.
+   * Where listener errors go (the app wires it to its logger), so a throwing
+   * listener is reported without stopping the others or reaching callers of
+   * `applyMove`, `undo`, `redo`, `pause`, `resume` or `resolutionDone`.
+   * Without it, the first listener error is rethrown once every listener got
+   * every event.
    */
   readonly onListenerError?: ListenerErrorHandler<
     SessionEvent<TMove, TEvent, TReason>
@@ -102,6 +105,7 @@ export class GameEngine<
     ListenerErrorHandler<SessionEvent<TMove, TEvent, TReason>> | undefined;
   /** Events of the current action, delivered when it is complete. */
   private readonly outbox: SessionEvent<TMove, TEvent, TReason>[] = [];
+  private delivering = false;
   private readonly context: SessionContext<TMove, TReason>;
 
   private constructor(
@@ -342,9 +346,11 @@ export class GameEngine<
   /**
    * Delivers the queued events in order (first in, first out), each to every
    * listener. If a listener starts another action, its events join the end
-   * of the same queue. A listener that throws does not stop the others: its
-   * error goes to `onListenerError`, or, without one, the first error is
-   * rethrown after everything was delivered.
+   * of the same queue and the outer loop delivers them after the current
+   * action's events, so every listener sees the same emission order. A
+   * listener that throws does not stop the others: its error goes to
+   * `onListenerError`, or, without one, the first error is rethrown after
+   * everything was delivered.
    *
    * Isolating listeners follows the DOM's `dispatchEvent`, where a listener
    * that throws has its exception reported and the remaining listeners still
@@ -352,24 +358,30 @@ export class GameEngine<
    * https://dom.spec.whatwg.org/#concept-event-listener-inner-invoke).
    */
   private deliver(): void {
+    if (this.delivering) return;
+    this.delivering = true;
     // Kept as thrown (`unknown`): the first one is rethrown unchanged.
     const errors: unknown[] = [];
-    for (
-      let event = this.outbox.shift();
-      event !== undefined;
-      event = this.outbox.shift()
-    ) {
-      for (const listener of [...this.listeners]) {
-        try {
-          listener(event);
-        } catch (error) {
-          if (this.onListenerError !== undefined) {
-            this.onListenerError(error, event);
-          } else {
-            errors.push(error);
+    try {
+      for (
+        let event = this.outbox.shift();
+        event !== undefined;
+        event = this.outbox.shift()
+      ) {
+        for (const listener of [...this.listeners]) {
+          try {
+            listener(event);
+          } catch (error) {
+            if (this.onListenerError !== undefined) {
+              this.onListenerError(error, event);
+            } else {
+              errors.push(error);
+            }
           }
         }
       }
+    } finally {
+      this.delivering = false;
     }
     if (errors.length > 0) {
       throw errors[0];

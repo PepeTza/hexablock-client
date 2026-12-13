@@ -1,7 +1,11 @@
 import { Board } from '../../engine/board/board';
 import type { BoardShape } from '../../engine/board/board-shape';
 import { CommandHistory } from '../../engine/commands/command-history';
-import type { DomainEvent } from '../../engine/events/domain-event';
+import type {
+  DomainEvent,
+  EventListener,
+  ListenerErrorHandler,
+} from '../../engine/events/domain-event';
 import { GameEngine } from '../../engine/game/game-engine';
 import type { HexCoord } from '../../engine/hex/hex-coord';
 import { HexGeometry } from '../../engine/hex/hex-geometry';
@@ -15,10 +19,16 @@ import { completedFitScore, type FitScoreConfig } from './fit-progress-model';
 import { FitRules, type FitMove, type FitRejectionReason } from './fit-rules';
 import type { FitState, PieceId } from './fit-state';
 
+export interface FitGameOptions {
+  readonly listeners?: readonly EventListener[];
+  readonly onListenerError?: ListenerErrorHandler;
+}
+
 /** Starts a Fit session from a typed figure and pieces resolved from the catalog. */
 export function startFitGame(
   figure: BoardShape<HexCoord>,
   pieces: readonly Piece<HexCoord>[],
+  options: FitGameOptions = {},
 ): GameEngine<
   PieceId,
   HexCoord,
@@ -39,6 +49,8 @@ export function startFitGame(
     rules: new FitRules<HexCoord>({ pointsFor: () => 0 }),
     seed: null,
     history: CommandHistory.unlimited<FitMove<HexCoord>>(),
+    listeners: options.listeners,
+    onListenerError: options.onListenerError,
   });
 }
 
