@@ -1,3 +1,5 @@
+import { runInNewContext } from 'node:vm';
+
 /** A class whose instances are objects but not plain records. */
 class Box {
   constructor(readonly content: number) {}
@@ -23,6 +25,13 @@ export const TypeGuardValueMother = {
       { q: 0, r: 1 },
       Object.create(null),
       Object.freeze({ id: 'a' }),
+    ];
+  },
+  /** Plain objects built in another V8 realm, as a Node `Response` is. */
+  plainObjectsFromAnotherRealm(): readonly unknown[] {
+    return [
+      runInNewContext('({ q: 0, r: 1 })'),
+      runInNewContext('JSON.parse("{}")'),
     ];
   },
   fractionsAndNaN(): readonly unknown[] {

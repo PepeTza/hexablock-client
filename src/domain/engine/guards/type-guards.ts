@@ -6,15 +6,19 @@
 
 /**
  * Whether `value` is a plain object: created by a literal, `JSON.parse` or
- * `Object.create(null)`. Rejects `null`, primitives, arrays and class
+ * `Object.create(null)`, in this realm or another. Rejects `null`, primitives, arrays and class
  * instances such as `Date` or `Map`.
  */
 export function isRecord(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
+  // The prototype must be null or a root object (one with no prototype), as
+  // Object.prototype is in every realm. Comparing with this realm's
+  // Object.prototype would reject a body parsed in another realm (a Node
+  // Response under Jest, an iframe).
   const prototype: unknown = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
+  return prototype === null || Object.getPrototypeOf(prototype) === null;
 }
 
 /** Whether `value` is a safe integer within `[min, max]`, both included. */
