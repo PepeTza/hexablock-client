@@ -263,7 +263,7 @@ belong to. Do not squash other people's commits.
   Pact consumer tests are `test/pact/*.pact.ts` in the client, run by
   `npm run test:pact` (not by `npm test`; D-05, decision 13). They use the
   same Testing API: `anApiContract()` in
-  `test/builders/api-contract-test-builder.ts` and `ApiContractMother`. The
+  `test/builders/api-contract/` and `ApiContractMother`. The
   backend verifies the copied contract in `test/pact/*.e2e-spec.ts`, run by
   `npm run test:e2e`.
   Production code under `src/` never imports from `test/` or `@test/*` —

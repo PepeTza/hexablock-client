@@ -25,12 +25,14 @@ Every test is built from three levels, each with one responsibility:
 | Folder | Testing API | Mothers | Used by |
 | --- | --- | --- | --- |
 | [`account/`](./account/) | `LoginTestAPI`, `RegisterUserTestAPI`, `LogoutTestAPI` (fake `RecordingAuthServer`; logout runs the real score submission and progress sync against the server fakes) | `AuthSessionMother` from `auth-session/`, `PendingScoreMother` from `score-submission/`, `PlayerProgressMother` from `player-progress/` | `test/application/use-cases/login.test.ts`, `register-user.test.ts`, `logout.test.ts`, `app-presenters/` (`RecordingAuthServer`) |
+| [`api-contract/`](./api-contract/) | `ApiContractTestAPI` and its factory `anApiContract()` (run the real HTTP adapters against Pact's mock server; one `PactV3` for the whole run, so the five interactions land in one contract file) | `ApiContractMother` (the example values of the contract; the backend's provider states build the data they need, so a change here needs the twin backend PR) | `test/pact/hexablock-api.pact.ts` (not `npm test`: `jest.pact.config.js`, `npm run test:pact`) |
 | [`app-presenters/`](./app-presenters/) | `AccountPresenterTestAPI`, `LeaderboardPresenterTestAPI`, `SettingsPresenterTestAPI`, `MainMenuPresenterTestAPI` (on the real use cases with their fakes; `aFailingUseCase` in `failing-use-case.ts` breaks one by returning an error or throwing, `ChangingLanguageMidRequest` switches the language while a request runs, and `RecordedMenu` keeps the menu entries a `given` records until the `when` builds them) and `MenuCarouselTestAPI` (carousel helpers that only the menu view calls) | `MenuEntryMother`, `AuthSessionMother` from `auth-session/`, `LeaderboardTableMother` from `leaderboard/`, `PendingScoreMother` from `score-submission/`, `PlayerProgressMother` from `player-progress/` | `test/adapters/presentation/{account,leaderboard,settings,main-menu}/*.test.ts` |
 | [`audio-settings/`](./audio-settings/) | `LoadAudioSettingsTestAPI`, `UpdateAudioSettingsTestAPI` (fakes `InMemoryAudioSettingsStore`, `RecordingAudioPlayer` in `audio-fakes.ts`) | — | `test/application/use-cases/load-audio-settings.test.ts`, `update-audio-settings.test.ts`, `app-presenters/` |
 | [`auth-session/`](./auth-session/) | `WebAuthSessionTestAPI` | `AuthSessionMother` | `test/frameworks/web-auth-session-store.test.ts`, `account/`, `leaderboard/`, `score-submission/`, `progress-sync/`, `outbox-queues/`, `http-api/`, `app-presenters/` |
 | [`authorization/`](./authorization/) | `AuthorizationTestAPI` (fake `RecordingCommandService`) | — | `test/application/aspects/authorization-decorator.test.ts` |
 | [`board/`](./board/) | `BoardTestAPI` | `BoardMother` (3D cube geometry in `cube-geometry.ts`; two-cell line geometry shared by Lines and Fit in `two-cell-geometry.ts`; 3 x 3 square grid for Sort and the Merge line in `square-grid-geometry.ts`) | `test/domain/engine/board/board.test.ts` |
 | [`board-drawing/`](./board-drawing/) | `BoardLayoutTestAPI`, `ChipTowerTestAPI`, `HexBoardProjectionTestAPI`, `HexSwipeTestAPI` (board drawing helpers that no presenter calls; see below) | `ScreenMother` | `test/adapters/presentation/board/*.test.ts`, `test/adapters/presentation/hexa-merge/hex-swipe-direction.test.ts` |
+| [`bundled-levels/`](./bundled-levels/) | `BundledLevelsTestAPI` (reads the real `levels/<variant>/*.json` files and checks them with the game's own validator) | `BundledLevelsMother` (the Fit and Sort catalogues and how many levels each must hold) | `test/levels/bundled-levels.test.ts` |
 | [`caching/`](./caching/) | `CachingTestAPI` (fake `SequenceCommandService`) | — | `test/application/aspects/caching-decorator.test.ts` |
 | [`coalescing/`](./coalescing/) | `CoalescingTestAPI` (fake `GatedCommandService`) | — | `test/application/aspects/coalescing-decorator.test.ts` |
 | [`demo-replay/`](./demo-replay/) | `DemoReplayTestAPI` (and `playThrough`, which plays a whole demo) | `GameSessionMother` from `game-session/` | `test/adapters/presentation/demo/demo-replay.test.ts` |
@@ -120,9 +122,13 @@ The SQLite adapter suites check a refusal by the text of its message
 the only thing that tells two refusals apart. Call it before the `then`
 that read what is still stored: those fail on an error no test expected.
 
+`test/architecture/eslint-boundaries.test.ts` is not migrated yet: it keeps
+`new Linter`, `expect` and Arrange / Act / Assert comments, and its own
+helper `lint`. It is an optional follow-up (8f).
+
 ## Not migrated yet (#281)
 
-The flat files in this folder (`*-test-builder.ts`, `api-contract-mother.ts`,
+The flat files in this folder (`*-test-builder.ts`,
 `square-geometry.ts`, …) predate the three-level structure. Each layer's
 migration moves the files it uses into a topic folder or `fakes/`; until
 then, do not add new flat files.
