@@ -2746,6 +2746,15 @@ One entry per significant use. Copy the template.
 - **Team modifications:** at gate 1 the plan was to return the end of the game as the result of `resolutionDone`. While building, Opus found that a game can also end on resuming from a pause in mid-animation, and the shared pause layer resumes, not the screen. PepeTza chose to reach the end by an event (`onFinished`, like the existing `onPauseChange`) instead of returning it from both `resolutionDone` and `resume`.
 - **Lessons / limitations:** mutation check: ignoring `GameOver` in the frame failed 18 presenter and app tests. A new test covers the end reached on resume. No automated test renders the screens, so the result overlay timing (including Sort's hold) is checked by playing the web build.
 
+### 2026-12-13 — Presenters decide the sounds and screens time them, PR C (issue #310)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (`claude-opus-5-5`) planned, wrote the code and reviewed.
+- **Issue / PR:** #310 (PR C of three).
+- **Prompt (paraphrase):** finish issue #310 with PR C: the sounds of a move and of the end of a game come in the presenters' results, the screens only play them at the right moment, and the old audio wiring goes away.
+- **Result:** `game-sounds.ts` with the piano notes of a combo, the record jingle and the end sound (`defeat` only); Lines, Merge and Sort results carry their cues, Sort transfers carry one click per landing chip (at most 8, rising in pitch), Fit actions return `applied` with their sound or `rejected` with the reason; `onFinished` passes the end sound with the first result only; the reward notice plays the cue of each notice it shows; `withMoveAudio`, the `GameFinished` defeat subscription and `combo-sound.ts` removed; D-26 corrected and D-39 written for the whole issue.
+- **Team modifications:** PepeTza approved at gate 1 that sounds travel in the results. Opus moved the composition-root sound tests to presenter tests, since the wiring no longer plays anything; the listener-failure tests, which used the failing audio player as their throwing listener, now wrap the start service to add a listener that throws.
+- **Lessons / limitations:** mutation checks showed the new tests detect regressions: no defeat sound failed 3 tests, playing the end sound on every result failed 1, the wrong Fit placement cue failed 1, no record jingle failed 2, a pop on every slide failed 1 and a flat chip pitch failed 1. Behaviour change: quitting from the pause menu while a defeat is still pending no longer plays `defeat`. No automated test renders the screens, so when each cue plays is checked by playing the web build.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
