@@ -34,12 +34,14 @@ export class FitVariantFactoryTestAPI {
     stars: number;
   } | null = null;
   private withoutPieces = false;
+  private throwingListener = false;
 
   private created: FitVariantFactory | null = null;
   private startedOrder: BundledOrder | null = null;
 
   private started: { level: LevelDefinition; game: FitGame } | null = null;
   private error: unknown = null;
+  private readonly listenerErrors: string[] = [];
   private evaluation: ProgressEvaluation | null = null;
   private unlockedOrders: (number | null)[] = [];
   private demoChecked: { valid: boolean; figureSize: number } | null = null;
@@ -69,6 +71,11 @@ export class FitVariantFactoryTestAPI {
     return this;
   }
 
+  givenAThrowingListenerWithAnErrorHandler(): this {
+    this.throwingListener = true;
+    return this;
+  }
+
   // WHEN
   whenTheFactoryIsCreated(): this {
     this.created = this.factory();
@@ -86,7 +93,22 @@ export class FitVariantFactoryTestAPI {
     try {
       this.started = {
         level,
-        game: this.factory().createEngine({ seed: null, level }),
+        game: this.factory().createEngine({
+          seed: null,
+          level,
+          listeners: this.throwingListener
+            ? [
+                () => {
+                  throw new Error('listener failed');
+                },
+              ]
+            : undefined,
+          onListenerError: this.throwingListener
+            ? (_error, event) => {
+                this.listenerErrors.push(event.type);
+              }
+            : undefined,
+        }),
       };
     } catch (error) {
       this.error = error;
@@ -183,6 +205,12 @@ export class FitVariantFactoryTestAPI {
   thenTheStartIsRefusedWith(errorType: ErrorType): this {
     expect(this.started).toBeNull();
     expect(this.error).toBeInstanceOf(errorType);
+    return this;
+  }
+
+  thenTheListenerErrorIsReportedWithoutThrowing(eventType: string): this {
+    expect(this.error).toBeNull();
+    expect(this.listenerErrors).toContain(eventType);
     return this;
   }
 

@@ -37,10 +37,12 @@ const THE_LEVEL_FREE_CELLS = 18;
 export class SortVariantFactoryTestAPI {
   private bundled: readonly BundledOrder[] = [];
   private withoutGoals = false;
+  private throwingListener = false;
 
   private created: SortVariantFactory | null = null;
   private started: SortGame | null = null;
   private error: unknown = null;
+  private readonly listenerErrors: string[] = [];
   private unlocked: { readonly id: string | null } | null = null;
 
   // GIVEN
@@ -51,6 +53,11 @@ export class SortVariantFactoryTestAPI {
 
   givenALevelWithZeroGoals(): this {
     this.withoutGoals = true;
+    return this;
+  }
+
+  givenAThrowingListenerWithAnErrorHandler(): this {
+    this.throwingListener = true;
     return this;
   }
 
@@ -122,6 +129,12 @@ export class SortVariantFactoryTestAPI {
     return this;
   }
 
+  thenTheListenerErrorIsReportedWithoutThrowing(eventType: string): this {
+    expect(this.error).toBeNull();
+    expect(this.listenerErrors).toContain(eventType);
+    return this;
+  }
+
   /** The whole message: the level's id, then each invalid field and why. */
   thenTheRefusalReads(message: string): this {
     expect(this.error).toEqual(new RangeError(message));
@@ -156,7 +169,22 @@ export class SortVariantFactoryTestAPI {
 
   private start(level: LevelDefinition, seed: number | null): this {
     try {
-      this.started = this.factory().createEngine({ seed, level });
+      this.started = this.factory().createEngine({
+        seed,
+        level,
+        listeners: this.throwingListener
+          ? [
+              () => {
+                throw new Error('listener failed');
+              },
+            ]
+          : undefined,
+        onListenerError: this.throwingListener
+          ? (_error, event) => {
+              this.listenerErrors.push(event.type);
+            }
+          : undefined,
+      });
     } catch (error) {
       this.error = error;
     }

@@ -1288,12 +1288,34 @@ it('should_keep_the_game_playable_and_log_the_event_type_when_a_wired_game_liste
   }
   const sortSecond = sort.place(nextFreeCell.coord);
 
+  // Also verify Fit stays playable after a move whose audio listener throws.
+  const firstFitLevel = FIT_LEVELS[0];
+  if (firstFitLevel === undefined) {
+    throw new Error('Expected a bundled Fit level');
+  }
+  const fit = aFitGameIn(app, firstFitLevel);
+  const firstFitPlacement = fit.view.tray
+    .flatMap((piece) =>
+      fit.view.board.map(({ coord }) => ({ pieceId: piece.id, coord })),
+    )
+    .find(({ pieceId, coord }) => fit.preview(pieceId, coord).valid);
+  if (firstFitPlacement === undefined) {
+    throw new Error('Expected a valid Fit placement');
+  }
+  const fitFirst = fit.place(
+    firstFitPlacement.pieceId,
+    firstFitPlacement.coord,
+  );
+  const fitSecond = fit.remove(firstFitPlacement.pieceId);
+
   // Assert: moves apply, sessions return to playing, and errors log the event type.
   expect(firstApplied).toBe(true);
   expect(secondApplied).toBe(true);
   expect(lines.view.board.some((cell) => cell.occupied)).toBe(true);
   expect(sortFirst.kind).toBe('placed');
   expect(sortSecond.kind).toBe('placed');
+  expect(fitFirst).toBeNull();
+  expect(fitSecond).toBeNull();
   expect(logger.entries()).toEqual(
     expect.arrayContaining([
       {

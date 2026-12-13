@@ -20,8 +20,10 @@ export class MergeVariantFactoryTestAPI {
   private readonly factory = new MergeVariantFactory();
   private seed: number | null = 42;
   private highScore = 0;
+  private throwingListener = false;
 
   private readonly events: DomainEvent[] = [];
+  private readonly listenerErrors: string[] = [];
   private startError: unknown = null;
   private evaluation: ProgressEvaluation | null = null;
 
@@ -33,6 +35,11 @@ export class MergeVariantFactoryTestAPI {
 
   givenAHighScoreOf(score: number): this {
     this.highScore = score;
+    return this;
+  }
+
+  givenAThrowingListenerWithAnErrorHandler(): this {
+    this.throwingListener = true;
     return this;
   }
 
@@ -82,6 +89,12 @@ export class MergeVariantFactoryTestAPI {
     return this;
   }
 
+  thenTheListenerErrorIsReportedWithoutThrowing(eventType: string): this {
+    expect(this.startError).toBeNull();
+    expect(this.listenerErrors).toContain(eventType);
+    return this;
+  }
+
   thenItIsANewRecord(): this {
     expect(this.evaluated().isNewRecord).toBe(true);
     return this;
@@ -105,7 +118,21 @@ export class MergeVariantFactoryTestAPI {
   private startGame() {
     return this.factory.createEngine({
       seed: this.seed,
-      listeners: [(event) => this.events.push(event)],
+      listeners: [
+        (event) => this.events.push(event),
+        ...(this.throwingListener
+          ? [
+              () => {
+                throw new Error('listener failed');
+              },
+            ]
+          : []),
+      ],
+      onListenerError: this.throwingListener
+        ? (_error, event) => {
+            this.listenerErrors.push(event.type);
+          }
+        : undefined,
     });
   }
 
