@@ -37,7 +37,10 @@ import { AccountPresenter } from '@adapters/presentation/account/account-present
 import { LeaderboardPresenter } from '@adapters/presentation/leaderboard/leaderboard-presenter';
 import type { BoardProjectionFactory } from '@adapters/presentation/board/board-projection';
 import { HexBoardProjection } from '@adapters/presentation/board/hex-board-projection';
+import type { IAudioSettingsStore } from '@application/ports/audio-settings-store';
+import type { ILanguageSettingStore } from '@application/ports/language-setting-store';
 import type { ILevelCatalogApi } from '@application/ports/level-catalog-api';
+import type { IPendingProgressSyncStore } from '@application/ports/pending-progress-sync-store';
 import type { ISeedConfigApi } from '@application/ports/seed-config-api';
 import type { ISeedConfigRepository } from '@application/ports/seed-config-repository';
 import { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-presenter';
@@ -158,7 +161,7 @@ import { ExpoAudioPlayer } from './audio/expo-audio-player';
 import { ExpoCryptoIdGenerator } from './ids/expo-crypto-id-generator';
 import { ReactNativeAppActivity } from './lifecycle/react-native-app-activity';
 import { ExpoDeviceLanguage } from './localization/expo-device-language';
-import { createLevelStorage } from './storage/level-storage';
+import { createSessionStorage } from './storage/session-storage';
 import { ExpoSqliteDatabase } from './storage/expo-sqlite-database';
 import { SecureStoreAuthSessionStore } from './storage/secure-store-auth-session-store';
 import { TimeoutDelay } from './timers/timeout-delay';
@@ -564,13 +567,19 @@ export function createAppServices(
   // Bundled levels first, then the ones downloaded by the content refresh.
   // The bundled ones come from the variant registrations, below.
   const bundledLevels = new Map<GameId, readonly LevelDefinition[]>();
-  const levelStore = new SqliteLevelStore(schema);
-  const storage = createLevelStorage(
-    () => schema.open(),
-    new SqliteProgressRepository(schema),
-    levelStore,
-    process.env.EXPO_OS === 'web',
-  );
+  const storage = createSessionStorage({
+    open: () => schema.open(),
+    persisted: {
+      progress: new SqliteProgressRepository(schema),
+      levels: new SqliteLevelStore(schema),
+      seedConfigs: new SqliteSeedConfigStore(schema),
+      pendingScores: new SqlitePendingScoreStore(schema),
+      pendingProgressSyncs: new SqlitePendingProgressSyncStore(schema),
+      languageSettings: new SqliteSettingsStore(schema),
+      audioSettings: new SqliteAudioSettingsStore(schema),
+    },
+    web: process.env.EXPO_OS === 'web',
+  });
   const progress = deps.progress ?? storage.progress;
   const levels = new CombinedLevelRepository<LevelDefinition>(
     deps.levels ?? {
@@ -579,8 +588,7 @@ export function createAppServices(
     storage.levels,
   );
   // Games start from the last downloaded seed configuration (CU-01 step 4).
-  const seedConfigStore = new SqliteSeedConfigStore(schema);
-  const seedConfigs = deps.seedConfigs ?? seedConfigStore;
+  const seedConfigs = deps.seedConfigs ?? storage.seedConfigs;
   const loadSummary = new LoadProgressSummaryUseCase({ progress });
   const loadLevels = new LoadLevelsUseCase({ levels, progress });
   // Every presenter reads its texts from here, in the current language.
@@ -594,12 +602,12 @@ export function createAppServices(
   const authSessions =
     deps.authSessions ?? new SecureStoreAuthSessionStore(clock);
   const events = new InMemoryEventBus(logger);
-  const pendingScores = new SqlitePendingScoreStore(schema);
-  const pendingProgressSyncs = new SqlitePendingProgressSyncStore(schema);
+  const pendingScores = storage.pendingScores;
+  const pendingProgressSyncs = storage.pendingProgressSyncs;
   const audioPlayer = deps.audioPlayer ?? new ExpoAudioPlayer();
   const { settings, loadLanguage, loadAudioSettings } = createSettings({
-    languageStore: new SqliteSettingsStore(schema),
-    audioStore: new SqliteAudioSettingsStore(schema),
+    languageStore: storage.languageSettings,
+    audioStore: storage.audioSettings,
     device: deps.deviceLanguage ?? new ExpoDeviceLanguage(),
     audio: audioPlayer,
     texts,
@@ -757,10 +765,10 @@ export function createAppServices(
   const refreshContent = createContentRefresh({
     variants,
     levelApi: deps.levelApi ?? configuredLevelApi(),
-    levels: levelStore,
+    levels: storage.levels,
     validators: deps.levelValidators ?? levelValidators,
     seedApi: deps.seedConfigApi ?? configuredSeedConfigApi(),
-    seedConfigs: seedConfigStore,
+    seedConfigs: storage.seedConfigs,
     events,
     logger,
     clock,
@@ -916,7 +924,7 @@ function createScoreQueue(
  * minute (CU-11 A3).
  */
 function createProgressSync(
-  pending: SqlitePendingProgressSyncStore,
+  pending: IPendingProgressSyncStore,
   progress: IProgressRepository,
   api: IProgressApi,
   delay: IDelay,
@@ -1076,8 +1084,8 @@ function configuredSeedConfigApi(): ISeedConfigApi {
 }
 
 interface SettingsWiringDeps {
-  readonly languageStore: SqliteSettingsStore;
-  readonly audioStore: SqliteAudioSettingsStore;
+  readonly languageStore: ILanguageSettingStore;
+  readonly audioStore: IAudioSettingsStore;
   readonly device: IDeviceLanguage;
   readonly audio: IAudioPlayer;
   readonly texts: LanguageTexts;
