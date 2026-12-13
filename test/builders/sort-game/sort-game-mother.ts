@@ -97,7 +97,7 @@ const DEFAULT_TRAY: SortTrayConfig = {
   maxColorsPerStack: 2,
 };
 /** Far above any test game, so only the tests about the end reach it. */
-const UNREACHABLE_GOALS = 99;
+export const UNREACHABLE_GOALS = 99;
 const SEEDS_TO_SEARCH = 1000;
 
 const HEX_CELLS: Readonly<Record<SortCell, readonly [number, number]>> = {

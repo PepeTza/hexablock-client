@@ -15,12 +15,13 @@ export class GridCoord implements ICoord {
   }
 }
 
-const EAST = new Direction('EAST');
+/** The way along a row, to the next column. */
+export const SQUARE_EAST = new Direction('EAST');
 const SOUTH = new Direction('SOUTH');
 const WEST = new Direction('WEST');
 const NORTH = new Direction('NORTH');
 const STEP = new Map([
-  [EAST, [1, 0]],
+  [SQUARE_EAST, [1, 0]],
   [SOUTH, [0, 1]],
   [WEST, [-1, 0]],
   [NORTH, [0, -1]],
@@ -33,7 +34,7 @@ const STEP = new Map([
  */
 export class SquareGridGeometry implements IBoardGeometry<GridCoord> {
   readonly origin = new GridCoord(0, 0);
-  readonly directions = [EAST, SOUTH, WEST, NORTH];
+  readonly directions = [SQUARE_EAST, SOUTH, WEST, NORTH];
   readonly axes = [new Axis('ROW')];
 
   /** The 3 x 3 figure: `x` and `y` from 0 to 2, row by row. */
