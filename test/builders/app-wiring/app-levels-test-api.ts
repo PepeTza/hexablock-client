@@ -46,8 +46,12 @@ export type PublishedLevel =
 /** What the fifth variant is registered with. */
 type QuestVariant = 'with-a-validator' | 'without-a-validator';
 
-/** The star thresholds of the Hexa Fit levels the server publishes. */
-const DOWNLOADED_STARS = { twoStars: 300, threeStars: 990 };
+/**
+ * The star thresholds of the Hexa Fit levels the server publishes: a Fit score
+ * lies between 100 and 1000, so these always give two stars, where the
+ * bundled thresholds of the same order give three to a quick player.
+ */
+export const DOWNLOADED_STARS = { twoStars: 1, threeStars: 1001 };
 
 /** Two cells that touch nothing: a figure no piece can cover. */
 const A_DISCONNECTED_FIGURE = [
@@ -135,18 +139,17 @@ export class AppLevelsTestAPI extends AppTestAPI {
     return this;
   }
 
-  /** The app opens: it refreshes its content and waits until that is over. */
-  async whenTheAppOpens(): Promise<this> {
+  /** The app opens and waits until its content refresh stored levels and said so. */
+  async whenTheAppOpensAndStoresLevels(): Promise<this> {
     this.wireTheApp();
-    // A refresh that stores nothing (no validator, or only invalid levels) fires no ContentRefreshed.
-    const stores =
-      this.questVariant !== 'without-a-validator' &&
-      this.published.some(({ valid }) => valid);
-    if (!stores) {
-      await this.openingTheAppWithoutARefreshEvent();
-    } else {
-      await this.openingTheApp();
-    }
+    await this.openingTheApp();
+    return this;
+  }
+
+  /** The app opens and waits until its content refresh ran, which stores nothing and says nothing. */
+  async whenTheAppOpensAndStoresNothing(): Promise<this> {
+    this.wireTheApp();
+    await this.openingTheAppWithoutARefreshEvent();
     return this;
   }
 

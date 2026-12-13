@@ -32,10 +32,10 @@ import { RecordingDelay } from '../retry/recording-delay';
 import { type WiredApp, WiredAppMother } from './wired-app-mother';
 
 /** The seed of every Hexa Lines game the app tests play. */
-export const LINES_SEED = 7;
+const LINES_SEED = 7;
 
 /** The seed of every Hexa Sort level the app tests start. */
-export const SORT_SEED = 7;
+const SORT_SEED = 7;
 
 /** The token of no account: the servers the app talks to never get a guest's. */
 const NO_ACCOUNT_TOKEN = 'no-account';
@@ -75,6 +75,11 @@ export abstract class AppTestAPI {
   protected readonly audioPlayer = new RecordingAudioPlayer();
   protected readonly database = new NodeSqliteDatabase();
   private wired: WiredApp | undefined;
+
+  /** Closes the database the app ran on. */
+  close(): void {
+    this.database.close();
+  }
 
   /** The app wired with `extra` over its offline defaults. */
   protected wire(extra: AppServiceDependencies = {}): WiredApp {

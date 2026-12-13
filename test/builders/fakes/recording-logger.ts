@@ -13,7 +13,6 @@ export class RecordingLogger implements ILogger {
   private readonly recorded: LogEntry[] = [];
   private readonly waiting: {
     readonly message: string;
-    readonly times: number;
     readonly resolve: () => void;
   }[] = [];
 
@@ -30,13 +29,13 @@ export class RecordingLogger implements ILogger {
   }
 
   /**
-   * Resolves once `message` has been logged `times` times, at any level. For
-   * work that runs in the background and fires no event when it ends.
+   * Resolves once `message` has been logged, at any level. For work that
+   * runs in the background and fires no event when it ends.
    */
-  untilLogged(message: string, times = 1): Promise<void> {
-    if (this.countOf(message) >= times) return Promise.resolve();
+  untilLogged(message: string): Promise<void> {
+    if (this.wasLogged(message)) return Promise.resolve();
     return new Promise((resolve) => {
-      this.waiting.push({ message, times, resolve });
+      this.waiting.push({ message, resolve });
     });
   }
 
@@ -53,14 +52,14 @@ export class RecordingLogger implements ILogger {
   private record(entry: LogEntry): void {
     this.recorded.push(entry);
     for (const waiter of [...this.waiting]) {
-      if (this.countOf(waiter.message) >= waiter.times) {
+      if (waiter.message === entry.message) {
         this.waiting.splice(this.waiting.indexOf(waiter), 1);
         waiter.resolve();
       }
     }
   }
 
-  private countOf(message: string): number {
-    return this.recorded.filter((entry) => entry.message === message).length;
+  private wasLogged(message: string): boolean {
+    return this.recorded.some((entry) => entry.message === message);
   }
 }

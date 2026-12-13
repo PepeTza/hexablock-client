@@ -7,6 +7,10 @@ describe('the level progress of the composition root', () => {
     progress = new AppLevelProgressTestAPI();
   });
 
+  afterEach(() => {
+    progress.close();
+  });
+
   it('should_complete_the_level_and_unlock_the_next_one_when_a_fit_level_is_finished', async () => {
     // Given
     progress.givenTheAppBundlesThreeFitLevels();
@@ -58,7 +62,7 @@ describe('the level progress of the composition root', () => {
     progress.givenTheServerPublishesAFitLevel(2);
 
     // When
-    await progress.whenTheAppOpens();
+    await progress.whenTheAppOpensAndStoresLevels();
     await progress.whenTheDownloadedFitLevelIsStarted();
 
     // Then
@@ -70,10 +74,10 @@ describe('the level progress of the composition root', () => {
     progress.givenTheServerPublishesAFitLevel(2);
 
     // When
-    await progress.whenTheAppOpens();
+    await progress.whenTheAppOpensAndStoresLevels();
     await progress.whenTheDownloadedFitLevelIsFinished();
 
     // Then
-    progress.thenTheFinishRewardsAtLeastTwoStars();
+    progress.thenTheFinishRewardsTheStarsOfTheDownloadedThresholds();
   });
 });

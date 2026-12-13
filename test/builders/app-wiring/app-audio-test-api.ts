@@ -1,5 +1,4 @@
 import { LevelBuilder } from '@domain/content/level-builder';
-import { FIT_LEVELS } from '@frameworks/fit-levels';
 import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import {
   type AudioSettings,
@@ -72,9 +71,9 @@ export class AppAudioTestAPI extends AppTestAPI {
   /** The player turns the first piece of a Hexa Fit level. */
   whenAFitPieceIsRotated(): this {
     this.wire();
-    const [level] = FIT_LEVELS;
-    if (level === undefined) throw new Error('No bundled Fit level');
-    const game = this.startFitLevel(level);
+    const game = this.startFitLevel(
+      LevelBuilder.fromData(FitLevelMother.aFitLevel()),
+    );
     const [piece] = game.view.tray;
     if (piece === undefined) throw new Error('The level has no piece');
     if (game.rotate(piece.id) !== null) {

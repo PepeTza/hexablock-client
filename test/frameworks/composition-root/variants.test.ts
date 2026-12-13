@@ -7,7 +7,11 @@ describe('the variants of the composition root', () => {
     variants = new AppVariantsTestAPI();
   });
 
-  it('should_give_every_registered_variant_a_game_screen_and_a_menu_entry', () => {
+  afterEach(() => {
+    variants.close();
+  });
+
+  it('should_give_every_registered_variant_a_game_screen_and_a_menu_entry_when_the_app_is_wired', () => {
     // Given the variants the app registers
 
     // When
@@ -19,7 +23,6 @@ describe('the variants of the composition root', () => {
 
   it('should_replay_the_same_states_on_every_run_when_a_registered_variant_has_a_demo', () => {
     // Given the variants the app registers
-    variants.whenTheAppIsWired();
 
     // When
     variants.whenEachDemoIsPlayedTwice();

@@ -7,6 +7,10 @@ describe('the language of the composition root', () => {
     language = new AppLanguageTestAPI();
   });
 
+  afterEach(() => {
+    language.close();
+  });
+
   it('should_start_in_the_phones_language_when_the_player_never_chose_one', async () => {
     // Given
     language.givenAPhoneInLanguage('es-VE');
@@ -21,7 +25,6 @@ describe('the language of the composition root', () => {
   it('should_switch_the_menu_and_tell_the_screens_when_the_player_picks_another_language', async () => {
     // Given
     language.givenAPhoneInLanguage('es-VE');
-    await language.whenTheAppLoadsTheLanguage();
 
     // When
     await language.whenThePlayerPicks('en');
