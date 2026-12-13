@@ -18,8 +18,10 @@ import {
   type LevelDataOverrides,
 } from '../level-builder/level-data-mother';
 import {
+  InMemoryBoardConfigStore,
   InMemorySeedConfigStore,
   ListValidator,
+  ScriptedBoardConfigApi,
   ScriptedLevelCatalogApi,
   ScriptedSeedConfigApi,
 } from './content-servers';
@@ -59,6 +61,9 @@ export class RefreshContentTestAPI {
   private levelApi: ScriptedLevelCatalogApi | undefined;
   private readonly levels = new InMemoryLevelStore();
   private readonly seedConfigs = new InMemorySeedConfigStore();
+  private boardRadius = 2;
+  private boardApi: ScriptedBoardConfigApi | undefined;
+  private readonly boardConfigs = new InMemoryBoardConfigStore();
   private readonly events = new RecordingEventBus();
   private readonly logger = new RecordingLogger();
   private outcome: Either<Error, RefreshContentReport> | undefined;
@@ -129,6 +134,21 @@ export class RefreshContentTestAPI {
     return this;
   }
 
+  givenAVariantWithABoardConfig(gameId: GameId): this {
+    this.variants.push({ gameId, usesLevels: false, usesSeed: false });
+    return this;
+  }
+
+  givenTheServerSendsTheBoardRadius(radius: number): this {
+    this.boardRadius = radius;
+    return this;
+  }
+
+  givenThePhoneCachedTheBoardRadius(gameId: GameId, radius: number): this {
+    this.boardConfigs.holding(gameId, radius);
+    return this;
+  }
+
   async whenTheContentIsRefreshed(): Promise<this> {
     const variants = this.variants.length > 0 ? this.variants : [SORT];
     this.levels.holding(
@@ -141,6 +161,10 @@ export class RefreshContentTestAPI {
       this.publishedLevels(),
       this.reachable,
     );
+    this.boardApi = new ScriptedBoardConfigApi(
+      this.boardRadius,
+      this.reachable,
+    );
     const validator = new ListValidator(this.refused.map(idOf));
     const refresh = new RefreshContentUseCase({
       variants,
@@ -151,6 +175,8 @@ export class RefreshContentTestAPI {
       ),
       seedApi: new ScriptedSeedConfigApi(this.seedEntries(), this.reachable),
       seedConfigs: this.seedConfigs,
+      boardApi: this.boardApi,
+      boardConfigs: this.boardConfigs,
       events: this.events,
       logger: this.logger,
     });
@@ -187,6 +213,19 @@ export class RefreshContentTestAPI {
 
   thenOnlyTheseVariantsHaveASeedConfig(...gameIds: GameId[]): this {
     expect(this.seedConfigs.gameIds()).toEqual(gameIds);
+    return this;
+  }
+
+  thenItAsksForTheBoardConfigOfOnly(...gameIds: GameId[]): this {
+    expect(this.boardApi?.askedFor).toEqual(gameIds);
+    return this;
+  }
+
+  async thenThePhoneCachesTheBoardRadius(
+    gameId: GameId,
+    radius: number,
+  ): Promise<this> {
+    expect(await this.boardConfigs.read(gameId)).toBe(radius);
     return this;
   }
 
