@@ -10,9 +10,7 @@ import {
   type IAuthSessionStore,
   isSessionExpired,
 } from '@application/ports/auth-session-store';
-import type { IEventBus } from '@application/ports/event-bus';
 import type { ISessionProvider } from '@application/ports/session-provider';
-import type { DomainEvent } from '@domain/engine/events/domain-event';
 
 import { NOW } from './auth-session/auth-session-mother';
 
@@ -78,14 +76,5 @@ export class FakeAuthSessionStore
     return Promise.resolve(
       this.session !== null && !isSessionExpired(this.session, NOW),
     );
-  }
-}
-
-/** Records every published event, so tests can assert what was announced. */
-export class FakeEventBus implements IEventBus {
-  readonly published: DomainEvent[] = [];
-
-  publish(event: DomainEvent): void {
-    this.published.push(event);
   }
 }

@@ -1,358 +1,261 @@
-import { AccountPresenter } from '@adapters/presentation/account/account-presenter';
-import { Either } from '@application/common/either';
-import type {
-  AuthSession,
-  LoginResult,
-  RegisterResult,
-} from '@application/ports/auth-service';
-import { LoginUseCase } from '@application/use-cases/login';
-import {
-  type LogoutCommand,
-  type LogoutResult,
-  LogoutUseCase,
-} from '@application/use-cases/logout';
-import type { AsyncCommandService } from '@application/use-cases/use-case';
-import { RegisterUserUseCase } from '@application/use-cases/register-user';
-import {
-  aSession,
-  FakeAuthService,
-  FakeAuthSessionStore,
-  FakeEventBus,
-  NOW,
-  VALID_CREDENTIALS,
-} from '@test/builders/auth-test-builder';
-import {
-  englishTexts,
-  spanishTexts,
-} from '@test/builders/language-test-builder';
-import { aLogoutScenario } from '@test/builders/logout-test-builder';
+import { AccountPresenterTestAPI } from '@test/builders/app-presenters/account-presenter-test-api';
+import type { UseCaseFailure } from '@test/builders/app-presenters/failing-use-case';
 
-/** A logout with nothing queued and no local data, for the other tests. */
-function plainLogout(sessions: FakeAuthSessionStore) {
-  return new LogoutUseCase({ sessions, sendQueued: [], localData: [] });
-}
-
-/** The presenter around a logout scenario (CU-11, RN-42). */
-async function presenterLoggingOut(
-  scenario: ReturnType<typeof aLogoutScenario>,
-) {
-  const { logout, sessions, scores } = await scenario.build();
-  const failing: AsyncCommandService<
-    { readonly username: string; readonly password: string },
-    RegisterResult
-  > = {
-    execute: () =>
-      Promise.resolve(Either.left<Error, RegisterResult>(new Error('unused'))),
-  };
-  const presenter = new AccountPresenter({
-    login: failing,
-    register: failing,
-    logout,
-    sessions,
-    clock: { now: () => NOW },
-    texts: englishTexts(),
-  });
-  return { presenter, sessions, scores };
-}
-
-function presenterWith(
-  options: {
-    readonly session?: AuthSession | null;
-    readonly loginResult?: LoginResult;
-  } = {},
-) {
-  const sessions = new FakeAuthSessionStore(options.session ?? null);
-  const auth = new FakeAuthService(options.loginResult);
-  const presenter = new AccountPresenter({
-    texts: englishTexts(),
-    login: new LoginUseCase(
-      auth,
-      ['player', 'admin'],
-      sessions,
-      new FakeEventBus(),
-    ),
-    register: new RegisterUserUseCase(auth, sessions, new FakeEventBus()),
-    logout: plainLogout(sessions),
-    sessions,
-    clock: { now: () => NOW },
-  });
-  return { presenter, sessions };
-}
-
-/**
- * A presenter whose use cases switch the language to Spanish while they run,
- * as a player who opens Settings during a slow request (HU06).
- */
-function presenterSwitchingLanguageDuringRequests() {
-  const texts = englishTexts();
-  const sessions = new FakeAuthSessionStore(aSession());
-  const failingLogin: AsyncCommandService<
-    { readonly username: string; readonly password: string },
-    RegisterResult
-  > = {
-    execute: () => {
-      texts.use('es');
-      return Promise.resolve(
-        Either.left<Error, RegisterResult>(new Error('offline')),
-      );
-    },
-  };
-  const logoutNeedingConfirmation: AsyncCommandService<
-    LogoutCommand,
-    LogoutResult
-  > = {
-    execute: () => {
-      texts.use('es');
-      return Promise.resolve(
-        Either.right<LogoutResult, Error>({
-          status: 'confirmation-required',
-          unsent: 1,
-        }),
-      );
-    },
-  };
-  const presenter = new AccountPresenter({
-    texts,
-    login: failingLogin,
-    register: failingLogin,
-    logout: logoutNeedingConfirmation,
-    sessions,
-    clock: { now: () => NOW },
-  });
-  return { presenter, spanish: spanishTexts().messages() };
-}
+const UNEXPECTED = 'Something went wrong. Try again.';
+const FAILURES: UseCaseFailure[] = ['returns-an-error', 'throws'];
 
 describe('AccountPresenter', () => {
+  let account: AccountPresenterTestAPI;
+
+  beforeEach(() => {
+    account = new AccountPresenterTestAPI();
+  });
+
   it('should_show_the_username_when_a_session_exists', async () => {
-    // Arrange
-    const { presenter } = presenterWith({ session: aSession() });
+    // Given: the player's session is stored (the default).
 
-    // Act
-    const viewModel = await presenter.load();
+    // When
+    await account.whenTheScreenLoads();
 
-    // Assert
-    expect(viewModel).toEqual({
-      status: 'logged-in',
-      headline: 'Logged in as test_player',
-    });
+    // Then
+    account.thenTheAccountShows('logged-in', 'Logged in as test_player');
   });
 
   it('should_show_guest_when_no_session_exists', async () => {
-    // Arrange
-    const { presenter } = presenterWith();
+    // Given
+    account.givenTheStoredSessionIs('none');
 
-    // Act
-    const viewModel = await presenter.load();
+    // When
+    await account.whenTheScreenLoads();
 
-    // Assert
-    expect(viewModel.status).toBe('guest');
+    // Then
+    account.thenTheAccountShows('guest', 'Playing as a guest');
+  });
+
+  it('should_show_guest_when_the_stored_session_cannot_be_read', async () => {
+    // Given
+    account.givenTheStoredSessionCannotBeRead();
+
+    // When
+    await account.whenTheScreenLoads();
+
+    // Then
+    account.thenTheAccountShows('guest', 'Playing as a guest');
   });
 
   it('should_show_session_expired_when_the_stored_session_has_expired', async () => {
-    // Arrange
-    const { presenter, sessions } = presenterWith({
-      session: aSession({ expiresAt: NOW - 1 }),
-    });
+    // Given
+    account.givenTheStoredSessionIs('expired');
 
-    // Act
-    const viewModel = await presenter.load();
+    // When
+    await account.whenTheScreenLoads();
 
-    // Assert
-    expect(viewModel.status).toBe('expired');
-    expect(sessions.session).not.toBeNull();
+    // Then
+    account
+      .thenTheAccountShows(
+        'expired',
+        'Your session expired. Log in again to sync your progress.',
+      )
+      .thenTheSessionIsKept();
   });
+
+  it.each(['logs-in', 'registers'] as const)(
+    'should_close_the_form_when_the_server_accepts_it (%s)',
+    async (form) => {
+      // Given: the server accepts the form (the default).
+
+      // When
+      if (form === 'logs-in') await account.whenThePlayerLogsIn();
+      else await account.whenThePlayerRegisters();
+
+      // Then
+      account.thenTheFormCloses();
+    },
+  );
 
   it('should_show_a_fixed_message_when_the_server_rejects_the_login', async () => {
-    // Arrange
-    const { presenter } = presenterWith({
-      loginResult: { status: 'invalid-credentials' },
-    });
+    // Given
+    account.givenTheServerRefusesTheCredentials();
 
-    // Act
-    const feedback = await presenter.login(VALID_CREDENTIALS);
+    // When
+    await account.whenThePlayerLogsIn();
 
-    // Assert
-    expect(feedback).toEqual({
-      done: false,
-      message: 'Invalid username or password.',
-      fieldErrors: {},
-    });
+    // Then
+    account.thenTheFormShows('Invalid username or password.');
   });
 
-  it('should_mark_the_field_when_the_input_is_invalid', async () => {
-    // Arrange
-    const { presenter } = presenterWith();
+  it.each([
+    [
+      'username',
+      'no spaces',
+      'synthetic-password',
+      'Use only letters, digits and _.',
+    ],
+    ['username', 'ab', 'synthetic-password', 'Use 3 to 20 characters.'],
+    ['password', 'test_player', 'short', 'Use 8 to 72 characters.'],
+    [
+      'password',
+      'test_player',
+      '🙂'.repeat(19),
+      'Too long: use fewer special characters or emoji.',
+    ],
+  ] as const)(
+    'should_mark_the_field_with_its_rule_when_the_form_breaks_it (%s %s)',
+    async (field, username, password, message) => {
+      // Given
+      account.givenTheUsername(username).givenThePassword(password);
 
-    // Act
-    const feedback = await presenter.register({
-      ...VALID_CREDENTIALS,
-      username: 'no spaces',
-    });
+      // When
+      await account.whenThePlayerRegisters();
 
-    // Assert
-    expect(feedback.done).toBe(false);
-    expect(feedback.fieldErrors).toEqual({
-      username: 'Use only letters, digits and _.',
-    });
+      // Then
+      account.thenTheFieldShows(field, message);
+    },
+  );
+
+  it('should_show_the_first_broken_rule_when_a_field_breaks_several', async () => {
+    // Given: too short and with a character not allowed.
+    account.givenTheUsername('a!');
+
+    // When
+    await account.whenThePlayerRegisters();
+
+    // Then
+    account.thenTheFieldShows('username', 'Use 3 to 20 characters.');
   });
 
-  it('should_show_a_generic_message_when_the_use_case_returns_left', async () => {
-    // Arrange
-    const sessions = new FakeAuthSessionStore();
-    const failing = {
-      execute: () =>
-        Promise.resolve(Either.left<Error, RegisterResult>(new Error('x'))),
-    };
-    const presenter = new AccountPresenter({
-      texts: englishTexts(),
-      login: failing,
-      register: failing,
-      logout: plainLogout(sessions),
-      sessions,
-      clock: { now: () => NOW },
-    });
+  it.each(FAILURES)(
+    'should_show_a_generic_message_when_the_use_case_fails (%s)',
+    async (failure) => {
+      // Given
+      account.givenTheFormRequestFails(failure);
 
-    // Act
-    const feedback = await presenter.login(VALID_CREDENTIALS);
+      // When
+      await account.whenThePlayerLogsIn();
 
-    // Assert
-    expect(feedback).toEqual({
-      done: false,
-      message: 'Something went wrong. Try again.',
-      fieldErrors: {},
-    });
-  });
+      // Then
+      account.thenTheFormShows(UNEXPECTED);
+    },
+  );
 
   it('should_return_to_guest_when_logging_out', async () => {
-    // Arrange
-    const { presenter } = presenterWith({ session: aSession() });
+    // Given: the player's session is stored (the default).
 
-    // Act
-    const feedback = await presenter.logout();
+    // When
+    await account.whenThePlayerLogsOut();
 
-    // Assert
-    expect(feedback.status === 'done' && feedback.account.status).toBe('guest');
+    // Then
+    account.thenThePlayerIsBackToGuest();
   });
 
   it('should_warn_before_losing_data_when_logging_out_offline_with_queued_data', async () => {
-    // Arrange
-    const { presenter } = await presenterLoggingOut(
-      aLogoutScenario().offline().withQueuedScore(),
+    // Given
+    account.givenTheServerIsOffline().givenAQueuedScore();
+
+    // When
+    await account.whenThePlayerLogsOut();
+
+    // Then
+    account.thenThePlayerIsWarned(
+      'Some of your progress or scores could not be sent. If you log out now, they will be lost.',
     );
-
-    // Act
-    const feedback = await presenter.logout();
-
-    // Assert
-    expect(feedback).toEqual({
-      status: 'confirm',
-      warning:
-        'Some of your progress or scores could not be sent. If you log out now, they will be lost.',
-    });
   });
 
   it('should_keep_the_session_and_queued_data_when_the_first_logout_attempt_is_offline', async () => {
-    // Arrange
-    const { presenter, scores } = await presenterLoggingOut(
-      aLogoutScenario().offline().withQueuedScore(),
-    );
-    await presenter.logout();
+    // Given
+    account.givenTheServerIsOffline().givenAQueuedScore();
 
-    // Act: cancelling only hides the warning, so the screen reloads.
-    const viewModel = await presenter.load();
+    // When: cancelling only hides the warning, so the screen reloads.
+    await account.whenThePlayerLogsOut();
+    await account.whenTheScreenLoads();
 
-    // Assert
-    expect(viewModel.status).toBe('logged-in');
-    expect(await scores.list()).toHaveLength(1);
+    // Then
+    account
+      .thenTheAccountShows('logged-in', 'Logged in as test_player')
+      .thenTheSessionIsKept();
+    await account.thenTheQueuedScoreIsKept();
   });
 
-  it('should_show_a_message_and_stay_logged_in_when_logging_out_fails', async () => {
-    // Arrange
-    const { presenter } = await presenterLoggingOut(
-      aLogoutScenario().withFailingErase(),
-    );
+  it.each(FAILURES)(
+    'should_show_a_message_and_stay_logged_in_when_logging_out_fails (%s)',
+    async (failure) => {
+      // Given
+      account.givenLoggingOutFails(failure);
 
-    // Act
-    const feedback = await presenter.logout();
+      // When
+      await account.whenThePlayerLogsOut();
 
-    // Assert
-    expect(feedback).toEqual({
-      status: 'failed',
-      account: { status: 'logged-in', headline: 'Logged in as test_player' },
-      message: 'Something went wrong. Try again.',
-    });
-  });
+      // Then
+      account
+        .thenTheLogoutFails(
+          { status: 'logged-in', headline: 'Logged in as test_player' },
+          UNEXPECTED,
+        )
+        .thenTheSessionIsKept();
+    },
+  );
 
   it('should_return_to_guest_when_the_player_confirms_the_warning', async () => {
-    // Arrange
-    const { presenter, sessions } = await presenterLoggingOut(
-      aLogoutScenario().offline().withQueuedScore(),
-    );
-    await presenter.logout();
+    // Given
+    account.givenTheServerIsOffline().givenAQueuedScore();
 
-    // Act
-    const feedback = await presenter.confirmLogout();
+    // When
+    await account.whenThePlayerLogsOut();
+    await account.whenThePlayerConfirmsTheLogOut();
 
-    // Assert
-    expect(feedback.status === 'done' && feedback.account.status).toBe('guest');
-    expect(sessions.session).toBeNull();
+    // Then
+    account.thenThePlayerIsBackToGuest().thenNoSessionIsKept();
   });
 });
 
 describe('AccountPresenter in another language', () => {
-  it('should_show_the_headline_in_the_new_language_when_the_language_changes', async () => {
-    // Arrange
-    const texts = englishTexts();
-    const sessions = new FakeAuthSessionStore(aSession());
-    const presenter = new AccountPresenter({
-      texts,
-      login: new LoginUseCase(
-        new FakeAuthService(),
-        ['player'],
-        sessions,
-        new FakeEventBus(),
-      ),
-      register: new RegisterUserUseCase(
-        new FakeAuthService(),
-        sessions,
-        new FakeEventBus(),
-      ),
-      logout: plainLogout(sessions),
-      sessions,
-      clock: { now: () => NOW },
-    });
-    const before = await presenter.load();
+  let account: AccountPresenterTestAPI;
 
-    // Act
-    texts.use('es');
-    const after = await presenter.load();
-
-    // Assert
-    expect(before.headline).toBe('Logged in as test_player');
-    expect(after.headline).toBe('Sesión iniciada como test_player');
+  beforeEach(() => {
+    account = new AccountPresenterTestAPI();
   });
+
+  it('should_show_the_headline_in_the_new_language_when_the_language_changes', async () => {
+    // Given: the player's session is stored (the default).
+
+    // When
+    await account.whenTheScreenLoads();
+    await account.whenTheLanguageChangesTo('es');
+    await account.whenTheScreenLoads();
+
+    // Then
+    account.thenTheHeadlinesAre(
+      'Logged in as test_player',
+      'Sesión iniciada como test_player',
+    );
+  });
+
   it('should_return_the_warning_in_the_new_language_when_the_language_changes_during_logout', async () => {
-    // Arrange
-    const { presenter, spanish } = presenterSwitchingLanguageDuringRequests();
+    // Given
+    account
+      .givenTheServerIsOffline()
+      .givenAQueuedScore()
+      .givenTheLanguageChangesDuringTheRequestTo('es');
 
-    // Act
-    const feedback = await presenter.logout();
+    // When
+    await account.whenThePlayerLogsOut();
 
-    // Assert
-    expect(feedback).toEqual({
-      status: 'confirm',
-      warning: spanish.account.unsentDataWarning,
-    });
+    // Then
+    account.thenThePlayerIsWarned(
+      'Parte de tu progreso o tus puntuaciones no se pudo enviar. Si cierras sesión ahora, se perderá.',
+    );
   });
 
   it('should_return_the_message_in_the_new_language_when_the_language_changes_during_login', async () => {
-    // Arrange
-    const { presenter, spanish } = presenterSwitchingLanguageDuringRequests();
+    // Given
+    account
+      .givenTheFormRequestFails('returns-an-error')
+      .givenTheLanguageChangesDuringTheRequestTo('es');
 
-    // Act
-    const feedback = await presenter.login(VALID_CREDENTIALS);
+    // When
+    await account.whenThePlayerLogsIn();
 
-    // Assert
-    expect(feedback.message).toBe(spanish.common.unexpected);
+    // Then
+    account.thenTheFormShows('Algo salió mal. Inténtalo de nuevo.');
   });
 });

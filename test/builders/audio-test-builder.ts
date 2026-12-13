@@ -2,7 +2,6 @@ import type {
   AudioEffectCue,
   IAudioPlayer,
 } from '@application/ports/audio-player';
-import type { IAudioSettingsStore } from '@application/ports/audio-settings-store';
 import {
   type AudioSettings,
   DEFAULT_AUDIO_SETTINGS,
@@ -17,32 +16,6 @@ export function anAudioSettings(
     ...DEFAULT_AUDIO_SETTINGS,
     ...overrides,
   };
-}
-
-/** Keeps the stored audio settings in memory and can simulate persistence failures. */
-export class FakeAudioSettingsStore implements IAudioSettingsStore {
-  constructor(
-    public stored: AudioSettings | null = null,
-    private readonly options: {
-      readonly failOnLoad?: boolean;
-      readonly failOnSave?: boolean;
-    } = {},
-  ) {}
-
-  load(): Promise<AudioSettings | null> {
-    if (this.options.failOnLoad) {
-      return Promise.reject(new Error('read failed'));
-    }
-    return Promise.resolve(this.stored);
-  }
-
-  save(settings: AudioSettings): Promise<void> {
-    if (this.options.failOnSave) {
-      return Promise.reject(new Error('disk full'));
-    }
-    this.stored = settings;
-    return Promise.resolve();
-  }
 }
 
 /** Records applied settings and played sound-effect cues without native audio. */
