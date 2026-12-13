@@ -1,4 +1,3 @@
-import type { Either } from '@application/common/either';
 import type {
   FinishGameCommand,
   FinishGameOutput,
@@ -26,11 +25,9 @@ import type {
 import type { DomainEvent } from '@domain/engine/events/domain-event';
 import type { MoveRejectionReason } from '@domain/engine/game/session-states';
 import type { GameEngine } from '@domain/engine/game/game-engine';
-import { PlayClock } from '@domain/engine/game/play-clock';
 import type { IClock } from '@domain/engine/time/clock';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
-import type { FinishedGameSummary } from '@domain/progress/progress-model';
 import {
   summarizeFitQuit,
   summarizeFitVictory,
@@ -44,11 +41,11 @@ import type { FitState, PieceId } from '@domain/variants/hexa-fit/fit-state';
 import type { Messages } from '../i18n/messages';
 import { LanguageTexts, type ITextSource } from '../i18n/text-source';
 
+import type { GameSessionControls } from '../game-session/game-session-controls';
 import {
-  FinishGameOnce,
-  unsavedFinishOutput,
-} from '../game-session/finish-game-once';
-import { GameSessionControls } from '../game-session/game-session-controls';
+  GameSessionFrame,
+  type FinishedListener,
+} from '../game-session/game-session-frame';
 
 /**
  * Why a move did not happen: the session's or the rules' reason, or an
@@ -88,9 +85,7 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
   readonly pieceCount: number;
   /** Pause, resume and quit (CU-06). */
   readonly controls: GameSessionControls;
-  /** Stops while paused (RN-07) and once the level is won. */
-  private readonly playClock: PlayClock;
-  private readonly finishOnce: FinishGameOnce;
+  private readonly frame: GameSessionFrame;
 
   constructor(
     private readonly game: FitGameSession<TCoord>,
@@ -101,14 +96,18 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
     private readonly texts: ITextSource = new LanguageTexts(),
   ) {
     this.pieceCount = game.state.pendingPieces.length;
-    this.playClock = new PlayClock(game, clock);
-    this.finishOnce = new FinishGameOnce(finishGame);
-    this.controls = new GameSessionControls(
+    this.frame = new GameSessionFrame(
       game,
       'hexa-fit',
+      finishGame,
       commands.pause,
-      () => this.finish(summarizeFitQuit(game, levelId, this.durationMs)),
+      clock,
+      {
+        ended: (durationMs) => summarizeFitVictory(game, levelId, durationMs),
+        quit: (durationMs) => summarizeFitQuit(game, levelId, durationMs),
+      },
     );
+    this.controls = this.frame.controls;
   }
 
   get view() {
@@ -137,8 +136,9 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
     this.game.resolutionDone();
   }
 
+  /** Stops while paused (RN-07) and once the level is won. */
   get durationMs(): number {
-    return this.playClock.elapsedMs;
+    return this.frame.elapsedMs;
   }
 
   preview(pieceId: PieceId, anchor: TCoord) {
@@ -189,31 +189,14 @@ export class FitGamePresenter<TCoord extends ICoord = HexCoord> {
     this.commands.redo.execute({ gameId: 'hexa-fit', engine: this.game });
   }
 
-  finishIfOver(): Promise<Either<Error, FinishGameOutput>> | null {
-    const summary = summarizeFitVictory(
-      this.game,
-      this.levelId,
-      this.durationMs,
-    );
-    if (summary === null) return null;
-    return this.finish(summary);
+  /** Observer: the result once the level is won (CU-07); see the frame. */
+  onFinished(listener: FinishedListener): () => void {
+    return this.frame.onFinished(listener);
   }
 
-  /** Played result marked unsaved, for when `finishIfOver` returns `Left` or rejects. */
-  unsavedResult(): FinishGameOutput | null {
-    const summary = summarizeFitVictory(
-      this.game,
-      this.levelId,
-      this.durationMs,
-    );
-    return summary === null ? null : unsavedFinishOutput(summary);
-  }
-
-  /** Runs CU-07 once, or retries after a failed save, whether won or quit. */
-  private finish(
-    summary: FinishedGameSummary,
-  ): Promise<Either<Error, FinishGameOutput>> {
-    return this.finishOnce.execute(summary);
+  /** Saves the won level again, after the result screen's retry. */
+  retryFinish(): void {
+    this.frame.retryFinish();
   }
 
   private placement(pieceId: PieceId, anchor: TCoord): FitMove<TCoord> {

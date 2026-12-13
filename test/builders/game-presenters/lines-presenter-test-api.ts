@@ -253,8 +253,8 @@ export class LinesPresenterTestAPI extends GamePresenterTestAPI<LinesScreen> {
     };
     return {
       controls: presenter.controls,
-      finishIfOver: () => presenter.finishIfOver(),
-      unsavedResult: () => presenter.unsavedResult(),
+      onFinished: (listener) => presenter.onFinished(listener),
+      retryFinish: () => presenter.retryFinish(),
       resolutionDone: () => presenter.resolutionDone(),
       get score() {
         return presenter.view.score;

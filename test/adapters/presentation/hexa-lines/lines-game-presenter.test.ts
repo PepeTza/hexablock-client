@@ -178,29 +178,34 @@ describe('LinesGamePresenter', () => {
   // should_not_report_the_end_when_the_last_move_is_still_resolving is not
   // written for Lines: no Mother builds a game one move from defeat.
 
-  it('should_finish_once_with_defeat_when_no_tray_piece_fits', () => {
+  it('should_finish_once_and_tell_the_screen_when_no_tray_piece_fits', async () => {
     // Given
     api.givenOnlyPentominoesAreDealt();
 
     // When
-    api
-      .whenTheGameIsAskedToFinish()
-      .whenTimePasses(6_000)
-      .whenPiecesArePlayedUntilNoneFits()
-      .whenTheGameIsAskedToFinish()
-      .whenTheGameIsAskedToFinish();
+    api.whenTimePasses(6_000).whenPiecesArePlayedUntilNoneFits();
 
     // Then
-    api
-      .thenTheGameWasNotOverWhenFirstAsked()
-      .thenEveryLaterAskGetsTheSameFinish()
+    await api
       .thenTheGameFinishedOnceAs({
         gameId: 'hexa-lines',
         levelId: null,
         reason: 'defeat',
         durationMs: 6_000,
         seed: DEFAULT_SEED,
-      });
+      })
+      .thenTheScreenWasToldTheResultOnce();
+  });
+
+  it('should_not_tell_the_screen_anything_when_the_game_goes_on', async () => {
+    // Given
+    api.givenOnlyMonominoesAreDealt();
+
+    // When
+    api.whenPlacing(0, [0, 0]);
+
+    // Then
+    await api.thenNothingFinished().thenTheScreenWasNotToldTheGameEnded();
   });
 
   it('should_end_as_quit_with_the_score_so_far_when_the_player_quits_from_pause', () => {
@@ -225,23 +230,20 @@ describe('LinesGamePresenter', () => {
     });
   });
 
-  it('should_retry_finish_and_provide_unsaved_result_when_first_finish_returns_left', async () => {
+  it('should_show_the_unsaved_result_and_save_it_on_retry_when_the_first_finish_fails', async () => {
     // Given
     api.givenOnlyPentominoesAreDealt().givenTheFirstFinishFails();
 
     // When
-    api
-      .whenPiecesArePlayedUntilNoneFits()
-      .whenTheGameIsAskedToFinish()
-      .whenAskingForUnsavedResult();
+    api.whenPiecesArePlayedUntilNoneFits();
     await api.whenRetryingFinish();
 
-    // Then
-    api
-      .thenTheUnsavedResultMatchesTheGame({
+    // Then: the screen first shows the played game unsaved, then saved.
+    await api
+      .thenTheRetrySucceededAfterAttempts(2)
+      .thenTheScreenFirstGotTheUnsavedResult({
         reason: 'defeat',
         seed: DEFAULT_SEED,
-      })
-      .thenTheRetrySucceededAfterAttempts(2);
+      });
   });
 });

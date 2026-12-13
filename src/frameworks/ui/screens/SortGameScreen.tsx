@@ -92,10 +92,7 @@ import {
   sortChipFlightWindow,
   sortFlightLayout,
 } from '../layout/sort-chip-flight';
-import {
-  resolveFinishOutcome,
-  useGameResultOverlay,
-} from '../navigation/game-result-overlay-context';
+import { useGameResultOverlay } from '../navigation/game-result-overlay-context';
 import type {
   GameScreen,
   GameScreenProps,
@@ -392,16 +389,16 @@ function SortGameView<TCoord extends ICoord>({
   }, []);
   useEffect(() => clearTimers, [clearTimers]);
 
-  const finish = useCallback(() => {
-    resolveFinishOutcome(game, setResult, () =>
-      setMessage((m) => m.common.resultNotSaved),
-    );
-  }, [game, setMessage]);
+  // The game tells when it ended (after the last cascade or on resume).
+  useEffect(() => game.onFinished(setResult), [game]);
+  const retryFinish = useCallback(() => game.retryFinish(), [game]);
+  // The result waits while the last goal's reward is still shown.
+  const [holdingResult, setHoldingResult] = useState(false);
 
   const showResult = useGameResultOverlay();
   useFocusEffect(
     useCallback(() => {
-      if (result !== null) {
+      if (result !== null && !holdingResult) {
         showResult(
           {
             gameId: GAME_ID,
@@ -409,32 +406,28 @@ function SortGameView<TCoord extends ICoord>({
             levelId,
             result,
           },
-          result.saveFailed ? finish : undefined,
+          result.saveFailed ? retryFinish : undefined,
         );
       }
       // Cascade timers keep running on blur: the last one releases the lock
       // (D-22). An explicit pause releases it immediately.
-    }, [finish, levelId, showResult, result, variantName]),
+    }, [holdingResult, levelId, retryFinish, showResult, result, variantName]),
   );
 
   // Pausing mid-cascade drops the lock (D-22): on resume the board is shown
-  // as it is and, if that cascade ended the game, it finishes.
+  // as it is; if that cascade ended the game, `onFinished` brings the result.
   useEffect(
     () =>
       game.controls.onPauseChange(() => {
         setView(game.view);
-        if (game.controls.isPaused) {
-          if (timers.current.length > 0) {
-            clearTimers();
-            setShown(null);
-            setCleared(null);
-            setMessage((m) => m.sort.instructions);
-          }
-          return;
+        if (game.controls.isPaused && timers.current.length > 0) {
+          clearTimers();
+          setShown(null);
+          setCleared(null);
+          setMessage((m) => m.sort.instructions);
         }
-        finish();
       }),
-    [game, finish, clearTimers, setMessage],
+    [game, clearTimers, setMessage],
   );
 
   const place = useCallback(
@@ -472,10 +465,11 @@ function SortGameView<TCoord extends ICoord>({
           durationMs: last ? 1080 : 480,
         });
       };
-      const finishWithReward = () => {
-        if (goals > 0 && game.view.isOver)
-          timers.current.push(setTimeout(finish, 1080));
-        else finish();
+      const holdResultForTheReward = () => {
+        if (goals > 0 && game.view.isOver) {
+          setHoldingResult(true);
+          timers.current.push(setTimeout(() => setHoldingResult(false), 1080));
+        }
       };
       if (reducedMotion) {
         game.resolutionDone();
@@ -486,7 +480,7 @@ function SortGameView<TCoord extends ICoord>({
           completed = goals - 1;
           celebrateColumn();
         }
-        finishWithReward();
+        holdResultForTheReward();
         return true;
       }
       const flightMs = steps.length > 5 ? 280 : FLY_MS;
@@ -562,14 +556,13 @@ function SortGameView<TCoord extends ICoord>({
         setShown(null);
         setView(game.view);
         setMessage((m) => m.sort.instructions);
-        finishWithReward();
+        holdResultForTheReward();
       });
       return true;
     },
     [
       audioPlayer,
       clearTimers,
-      finish,
       flightProgress,
       game,
       isSpanish,

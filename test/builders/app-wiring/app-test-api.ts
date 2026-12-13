@@ -1,3 +1,4 @@
+import type { FinishGameOutput } from '@application/use-cases/finish-game';
 import type { LinesGamePresenter } from '@adapters/presentation/hexa-lines/lines-game-presenter';
 import type { MergeGamePresenter } from '@adapters/presentation/hexa-merge/merge-game-presenter';
 import type { FitGamePresenter } from '@adapters/presentation/hexa-fit/fit-game-presenter';
@@ -128,6 +129,15 @@ export abstract class AppTestAPI {
   }
 
   /** A Hexa Lines game, started as the app starts it, through CU-01. */
+  /** Waits until the game tells its screen how it ended (CU-07). */
+  protected resultOf(game: {
+    onFinished(listener: (result: FinishGameOutput) => void): () => void;
+  }): Promise<FinishGameOutput> {
+    return new Promise((resolve) => {
+      game.onFinished(resolve);
+    });
+  }
+
   protected async startLinesGame(): Promise<LinesGamePresenter<HexCoord>> {
     const { wiring } = this.theApp();
     return this.presenterOf(

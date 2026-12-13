@@ -1,4 +1,3 @@
-import type { Either } from '@application/common/either';
 import type {
   FinishGameCommand,
   FinishGameOutput,
@@ -16,28 +15,24 @@ import type {
   CommandService,
 } from '@application/use-cases/use-case';
 import type { GameEngine } from '@domain/engine/game/game-engine';
-import { PlayClock } from '@domain/engine/game/play-clock';
 import type { IClock } from '@domain/engine/time/clock';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
 import { beatsHighScore } from '@domain/progress/high-score-progress';
 import {
-  quitReason,
-  type FinishedGameSummary,
-  type FinishReason,
-} from '@domain/progress/progress-model';
-import type {
-  LinesGameState,
-  LinesRejectionReason,
-  PlacePieceMove,
+  summarizeLinesGame,
+  summarizeLinesQuit,
+  type LinesGameState,
+  type LinesRejectionReason,
+  type PlacePieceMove,
 } from '@domain/variants/hexa-lines/lines-game';
 import type { LinesEvent } from '@domain/variants/hexa-lines/resolve-lines';
 
+import type { GameSessionControls } from '../game-session/game-session-controls';
 import {
-  FinishGameOnce,
-  unsavedFinishOutput,
-} from '../game-session/finish-game-once';
-import { GameSessionControls } from '../game-session/game-session-controls';
+  GameSessionFrame,
+  type FinishedListener,
+} from '../game-session/game-session-frame';
 import {
   previewLinesPlacement,
   type LinesPlacementPreview,
@@ -86,8 +81,7 @@ export interface LinesPlacement {
 export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
   /** Pause, resume and quit (CU-06). */
   readonly controls: GameSessionControls;
-  private readonly playClock: PlayClock;
-  private readonly finishOnce: FinishGameOnce;
+  private readonly frame: GameSessionFrame;
 
   constructor(
     private readonly game: LinesGameSession<TCoord>,
@@ -97,14 +91,18 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
     /** The saved high score when the game started, or `null` if unknown. */
     private readonly highScore: number | null = null,
   ) {
-    this.playClock = new PlayClock(game, clock);
-    this.finishOnce = new FinishGameOnce(finishGame);
-    this.controls = new GameSessionControls(
+    this.frame = new GameSessionFrame(
       game,
       'hexa-lines',
+      finishGame,
       commands.pause,
-      () => this.finish(this.summary(quitReason(game))),
+      clock,
+      {
+        ended: (durationMs) => summarizeLinesGame(game, durationMs),
+        quit: (durationMs) => summarizeLinesQuit(game, durationMs),
+      },
     );
+    this.controls = this.frame.controls;
   }
 
   private recordBeaten = false;
@@ -180,35 +178,13 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
     this.game.resolutionDone();
   }
 
-  finishIfOver(): Promise<Either<Error, FinishGameOutput>> | null {
-    const reason = this.game.outcome;
-    if (reason === null) return null;
-    return this.finish(this.summary(reason));
+  /** Observer: the result once the game has ended (CU-07); see the frame. */
+  onFinished(listener: FinishedListener): () => void {
+    return this.frame.onFinished(listener);
   }
 
-  /** Played result marked unsaved, for when `finishIfOver` returns `Left` or rejects. */
-  unsavedResult(): FinishGameOutput | null {
-    const reason = this.game.outcome;
-    if (reason === null) return null;
-    return unsavedFinishOutput(this.summary(reason));
-  }
-
-  /** Runs CU-07 once, or retries after a failed save, whether ended or quit. */
-  private finish(
-    summary: FinishedGameSummary,
-  ): Promise<Either<Error, FinishGameOutput>> {
-    return this.finishOnce.execute(summary);
-  }
-
-  private summary(reason: FinishReason): FinishedGameSummary {
-    return {
-      gameId: 'hexa-lines',
-      levelId: null,
-      reason,
-      score: this.game.state.score,
-      moveCount: this.game.state.moveCount,
-      durationMs: this.playClock.elapsedMs,
-      seed: this.game.seed,
-    };
+  /** Saves the ended game again, after the result screen's retry. */
+  retryFinish(): void {
+    this.frame.retryFinish();
   }
 }

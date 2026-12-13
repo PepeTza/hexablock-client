@@ -1,4 +1,3 @@
-import type { Either } from '@application/common/either';
 import type {
   FinishGameCommand,
   FinishGameOutput,
@@ -20,17 +19,15 @@ import type {
   CommandService,
 } from '@application/use-cases/use-case';
 import type { GameEngine } from '@domain/engine/game/game-engine';
-import { PlayClock } from '@domain/engine/game/play-clock';
 import type { IClock } from '@domain/engine/time/clock';
 import type { ICoord } from '@domain/engine/geometry/coord';
 import type { Direction } from '@domain/engine/geometry/direction';
 import type { HexCoord } from '@domain/engine/hex/hex-coord';
 import { beatsHighScore } from '@domain/progress/high-score-progress';
 import {
-  quitReason,
-  type FinishedGameSummary,
-  type FinishReason,
-} from '@domain/progress/progress-model';
+  summarizeMergeGame,
+  summarizeMergeQuit,
+} from '@domain/variants/hexa-merge/merge-game';
 import type {
   MergeEvent,
   MergeRejectionReason,
@@ -44,11 +41,11 @@ import {
 import type { SlideMove } from '@domain/variants/hexa-merge/slide-tiles';
 import type { Tile } from '@domain/variants/hexa-merge/tile';
 
+import type { GameSessionControls } from '../game-session/game-session-controls';
 import {
-  FinishGameOnce,
-  unsavedFinishOutput,
-} from '../game-session/finish-game-once';
-import { GameSessionControls } from '../game-session/game-session-controls';
+  GameSessionFrame,
+  type FinishedListener,
+} from '../game-session/game-session-frame';
 
 export type MergeGameSession<TCoord extends ICoord> = GameEngine<
   Tile,
@@ -120,8 +117,7 @@ export interface MergeGameCommands<TCoord extends ICoord = HexCoord> {
 export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
   /** Pause, resume and quit (CU-06). */
   readonly controls: GameSessionControls;
-  private readonly playClock: PlayClock;
-  private readonly finishOnce: FinishGameOnce;
+  private readonly frame: GameSessionFrame;
 
   constructor(
     private readonly game: MergeGameSession<TCoord>,
@@ -132,14 +128,18 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
     private readonly highScore: number | null = null,
     private readonly comboRules: MergeComboRules = DEFAULT_MERGE_RULES.combo,
   ) {
-    this.playClock = new PlayClock(game, clock);
-    this.finishOnce = new FinishGameOnce(finishGame);
-    this.controls = new GameSessionControls(
+    this.frame = new GameSessionFrame(
       game,
       'hexa-merge',
+      finishGame,
       commands.pause,
-      () => this.finish(this.summary(quitReason(game))),
+      clock,
+      {
+        ended: (durationMs) => summarizeMergeGame(game, durationMs),
+        quit: (durationMs) => summarizeMergeQuit(game, durationMs),
+      },
     );
+    this.controls = this.frame.controls;
   }
 
   private fusionStreak = 0;
@@ -238,35 +238,13 @@ export class MergeGamePresenter<TCoord extends ICoord = HexCoord> {
     return true;
   }
 
-  finishIfOver(): Promise<Either<Error, FinishGameOutput>> | null {
-    const reason = this.game.outcome;
-    if (reason === null) return null;
-    return this.finish(this.summary(reason));
+  /** Observer: the result once the game has ended (CU-07); see the frame. */
+  onFinished(listener: FinishedListener): () => void {
+    return this.frame.onFinished(listener);
   }
 
-  /** Played result marked unsaved, for when `finishIfOver` returns `Left` or rejects. */
-  unsavedResult(): FinishGameOutput | null {
-    const reason = this.game.outcome;
-    if (reason === null) return null;
-    return unsavedFinishOutput(this.summary(reason));
-  }
-
-  /** Runs CU-07 once, or retries after a failed save, whether ended or quit. */
-  private finish(
-    summary: FinishedGameSummary,
-  ): Promise<Either<Error, FinishGameOutput>> {
-    return this.finishOnce.execute(summary);
-  }
-
-  private summary(reason: FinishReason): FinishedGameSummary {
-    return {
-      gameId: 'hexa-merge',
-      levelId: null,
-      reason,
-      score: this.game.state.score,
-      moveCount: this.game.state.moveCount,
-      durationMs: this.playClock.elapsedMs,
-      seed: this.game.seed,
-    };
+  /** Saves the ended game again, after the result screen's retry. */
+  retryFinish(): void {
+    this.frame.retryFinish();
   }
 }

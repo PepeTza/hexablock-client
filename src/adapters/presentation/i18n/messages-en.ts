@@ -19,7 +19,6 @@ export const ENGLISH: Messages = {
     cell: (key) => `Cell ${key}`,
     piece: (number) => `Piece ${number}`,
     chooseCell: 'Choose a cell on the board.',
-    resultNotSaved: 'Game over. The result could not be saved.',
     comingSoon: (variantName) => `${variantName} is coming soon.`,
   },
   pause: {
@@ -136,7 +135,6 @@ export const ENGLISH: Messages = {
     levelUnavailable: 'This level is not available. Choose another one.',
     title: 'Fit demo',
     instructions: 'Drag a piece or tap it, then choose a cell.',
-    resultNotLoaded: 'Figure complete. The result could not be loaded.',
     moveRejected: {
       'piece-not-pending': 'Choose a piece from the tray.',
       'piece-unavailable': 'That piece is unavailable for this move.',

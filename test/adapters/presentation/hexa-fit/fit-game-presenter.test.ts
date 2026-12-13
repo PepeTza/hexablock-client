@@ -219,7 +219,7 @@ describe('FitGamePresenter', () => {
       .thenTheCellShows('first cell', undefined);
   });
 
-  it('should_keep_counting_the_time_when_a_move_is_undone', () => {
+  it('should_keep_counting_the_time_when_a_move_is_undone', async () => {
     // Given
     api.givenTheFigure('two cells', 'single', 'single');
 
@@ -228,16 +228,15 @@ describe('FitGamePresenter', () => {
       .whenPlacing(0, 'first cell')
       .whenTimePasses(2_000)
       .whenUndoing()
-      .whenTheGameIsAskedToFinish()
       .whenTimePasses(1_000);
 
     // Then: the piece is back in the tray and the clock never went back.
-    api
+    await api
       .thenTheTrayHolds(0, 1)
       .thenThePlacedPiecesAre()
       .thenTheElapsedTimeIs(3_000)
-      .thenTheGameWasNotOverWhenFirstAsked()
-      .thenNothingFinished();
+      .thenNothingFinished()
+      .thenTheScreenWasNotToldTheGameEnded();
   });
 
   it('should_play_the_move_again_when_it_is_redone', () => {
@@ -268,7 +267,7 @@ describe('FitGamePresenter', () => {
     });
   });
 
-  it('should_finish_once_with_the_time_frozen_when_the_level_is_won', async () => {
+  it('should_finish_once_with_the_time_frozen_and_tell_the_screen_when_the_level_is_won', async () => {
     // Given
     api.givenTheFigure('two cells', 'single', 'single');
 
@@ -277,15 +276,12 @@ describe('FitGamePresenter', () => {
       .whenPlacing(0, 'first cell')
       .whenTimePasses(2_000)
       .whenPlacing(1, 'second cell')
-      .whenTimePasses(5_000)
-      .whenTheGameIsAskedToFinish()
-      .whenTheGameIsAskedToFinish();
+      .whenTimePasses(5_000);
 
     // Then: the score is 1000 minus 2 a second played (RN-18), with no
     // extra moves.
     await api
       .thenTheElapsedTimeIs(2_000)
-      .thenEveryLaterAskGetsTheSameFinish()
       .thenTheGameFinishedOnceAs({
         gameId: 'hexa-fit',
         levelId: LEVEL_ID,
@@ -295,7 +291,7 @@ describe('FitGamePresenter', () => {
         durationMs: 2_000,
         seed: null,
       })
-      .thenTheFinishSucceeded();
+      .thenTheScreenWasToldTheResultOnce();
   });
 
   it('should_leave_the_paused_time_out_of_the_score_when_a_level_is_paused', () => {
@@ -309,27 +305,23 @@ describe('FitGamePresenter', () => {
       .whenTimePasses(120_000)
       .whenThePlayerResumes()
       .whenTimePasses(2_000)
-      .whenPlacing(0, 'first cell')
-      .whenTheGameIsAskedToFinish();
+      .whenPlacing(0, 'first cell');
 
     // Then (RN-07: the clock stops while paused)
     api.thenTheGameFinishedOnceAs({ reason: 'victory', durationMs: 5_000 });
   });
 
-  it('should_retry_finish_and_provide_unsaved_result_when_first_finish_returns_left', async () => {
+  it('should_show_the_unsaved_result_and_save_it_on_retry_when_the_first_finish_fails', async () => {
     // Given
     api.givenTheFigure('one cell', 'single').givenTheFirstFinishFails();
 
     // When
-    api
-      .whenPlacing(0, 'first cell')
-      .whenTheGameIsAskedToFinish()
-      .whenAskingForUnsavedResult();
+    api.whenPlacing(0, 'first cell');
     await api.whenRetryingFinish();
 
-    // Then
-    api
-      .thenTheUnsavedResultMatchesTheGame({ reason: 'victory', seed: null })
-      .thenTheRetrySucceededAfterAttempts(2);
+    // Then: the screen first shows the played game unsaved, then saved.
+    await api
+      .thenTheRetrySucceededAfterAttempts(2)
+      .thenTheScreenFirstGotTheUnsavedResult({ reason: 'victory', seed: null });
   });
 });

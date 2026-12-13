@@ -143,14 +143,7 @@ export class AppLevelProgressTestAPI extends AppLevelsTestAPI {
       }
       game.resolutionDone();
     }
-    const finishing = game.finishIfOver();
-    if (finishing === null) throw new Error('The level is not over');
-    this.lastFinish = (await finishing).fold(
-      (error) => {
-        throw error;
-      },
-      (output) => output,
-    );
+    this.lastFinish = await this.resultOf(game);
     await this.whenTheLevelsAreLoaded('fit');
   }
 
