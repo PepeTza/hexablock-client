@@ -19,8 +19,8 @@ interface EarlierQuery {
 /**
  * Testing API: the caching aspect. `given` records an earlier query, how the
  * first run ends, whether the policy caches every answer and whether the
- * cache was cleared since; `when` replays that
- * history on a fake clock and runs the query; `then` checks how many times the
+ * cache was cleared since or during the run; `when` replays that history on
+ * a fake clock and runs the query; `then` checks how many times the
  * use case ran and which run the caller's answer came from.
  */
 export class CachingTestAPI {
@@ -28,9 +28,11 @@ export class CachingTestAPI {
   private firstAnswerRejected = false;
   private firstRunFails = false;
   private clearedSince = false;
+  private clearedDuringTheRun = false;
   private cachesEveryAnswer = false;
   private useCase = new SequenceCommandService([]);
   private outcome: Either<Error, CachedAnswer> | undefined;
+  private earlierOutcome: Either<Error, CachedAnswer> | undefined;
 
   givenTheQueryAlreadyRan(query: string, msAgo = 0): this {
     this.earlier = { query, msAgo };
@@ -57,6 +59,13 @@ export class CachingTestAPI {
     return this;
   }
 
+  /** The cache is cleared while the earlier query is still running (#330). */
+  givenTheCacheIsClearedWhileTheQueryRuns(query: string): this {
+    this.earlier = { query, msAgo: 0 };
+    this.clearedDuringTheRun = true;
+    return this;
+  }
+
   async whenTheQueryRuns(query: string): Promise<this> {
     const clock = new FakeClock();
     this.useCase = new SequenceCommandService([this.firstRunEnd()]);
@@ -70,7 +79,9 @@ export class CachingTestAPI {
       },
     );
     if (this.earlier !== null) {
-      await cache.execute(this.earlier.query);
+      const running = cache.execute(this.earlier.query);
+      if (this.clearedDuringTheRun) cache.clear();
+      this.earlierOutcome = await running;
       clock.advance(this.earlier.msAgo);
     }
     if (this.clearedSince) cache.clear();
@@ -87,6 +98,17 @@ export class CachingTestAPI {
     expect(this.outcome?.isRight()).toBe(true);
     expect(
       this.outcome?.fold(
+        () => null,
+        (answer) => answer.run,
+      ),
+    ).toBe(run);
+    return this;
+  }
+
+  /** The earlier caller still got its own answer, even if it was not kept. */
+  thenTheEarlierCallerGotTheAnswerOfRun(run: number): this {
+    expect(
+      this.earlierOutcome?.fold(
         () => null,
         (answer) => answer.run,
       ),

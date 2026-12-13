@@ -25,12 +25,18 @@ interface CacheEntry<TResult> {
  * the request. Failures (`Left`) and results the policy rejects (for example
  * "offline") are never kept. `clear()` drops everything, for when the result
  * depends on who is logged in.
+ *
+ * A run that overlaps a `clear()` (it started before, answers after) still
+ * answers its caller, but its result is not kept: it may belong to the
+ * account that was logged in before (#330). Each `clear()` starts a new
+ * generation, and a run keeps its result only in the generation it started.
  */
 export class AsyncCachingCommandServiceDecorator<
   TCommand,
   TResult,
 > implements AsyncCommandService<TCommand, TResult> {
   private readonly entries = new Map<string, CacheEntry<TResult>>();
+  private generation = 0;
 
   constructor(
     private readonly decorate: AsyncCommandService<TCommand, TResult>,
@@ -48,13 +54,19 @@ export class AsyncCachingCommandServiceDecorator<
       return cached.result;
 
     this.entries.delete(key);
+    const startedIn = this.generation;
     const result = await this.decorate.execute(command);
-    if (result.isRight() && this.policy.shouldCache(result.value))
+    if (
+      startedIn === this.generation &&
+      result.isRight() &&
+      this.policy.shouldCache(result.value)
+    )
       this.entries.set(key, { result, storedAt: this.clock.now() });
     return result;
   }
 
   clear(): void {
+    this.generation += 1;
     this.entries.clear();
   }
 }

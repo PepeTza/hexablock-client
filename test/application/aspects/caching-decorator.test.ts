@@ -70,6 +70,20 @@ describe('AsyncCachingCommandServiceDecorator', () => {
     api.thenTheUseCaseRanTimes(2).thenTheAnswerComesFromRun(2);
   });
 
+  it('should_return_the_answer_but_not_keep_it_when_the_cache_is_cleared_during_the_run', async () => {
+    // Given (#330): another account logs in while the table loads.
+    api.givenTheCacheIsClearedWhileTheQueryRuns('the global table');
+
+    // When
+    await api.whenTheQueryRuns('the global table');
+
+    // Then
+    api
+      .thenTheEarlierCallerGotTheAnswerOfRun(1)
+      .thenTheUseCaseRanTimes(2)
+      .thenTheAnswerComesFromRun(2);
+  });
+
   it('should_run_the_use_case_again_when_the_cache_was_cleared', async () => {
     // Given
     api
