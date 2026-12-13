@@ -783,7 +783,8 @@ and seed configuration are public (guests receive them too).
 - **A3. The seed configuration or the board radius changes during a game:**
   it applies from the next game.
 
-**Result:** the device has the latest levels and seed configuration.
+**Result:** the device has the latest levels, seed configuration and board
+radius.
 
 **Design notes (#91)**
 
@@ -814,8 +815,8 @@ and seed configuration are public (guests receive them too).
   to its seed; with nothing cached, or a cache that cannot be read, it
   starts on the default board (`DEFAULT_MERGE_BOARD_RADIUS`).
 - `ContentRefreshed` is published when something changed (new levels, or a
-  seed configuration or board radius that differs from the stored one); level selection
-  subscribes through `AppServices.onContentRefreshed` (Observer).
+  seed configuration or board radius that differs from the stored one);
+  level selection subscribes through `AppServices.onContentRefreshed` (Observer).
 
 ---
 

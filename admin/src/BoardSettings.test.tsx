@@ -21,6 +21,7 @@ function renderBoardSettings(request: typeof fetch) {
   const repository = new HttpBoardConfigRepository(apiBaseUrl, token, request);
   render(
     <BoardSettings
+      game={{ gameId: 'hexa-merge', name: 'Hexa Merge' }}
       load={new LoadBoardConfigUseCase(repository)}
       save={new SaveBoardConfigUseCase(repository)}
     />,
