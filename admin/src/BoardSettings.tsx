@@ -4,29 +4,34 @@ import type {
   SaveBoardConfigInput,
 } from '@application/use-cases/board-settings';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
-import { MERGE_BOARD_RADIUS_RANGE } from '@domain/content/board-config';
+import {
+  isBoardRadius,
+  MERGE_BOARD_RADIUS_RANGE,
+} from '@domain/content/board-config';
+import { BoardShape } from '@domain/engine/board/board-shape';
+import { HexGeometry } from '@domain/engine/hex/hex-geometry';
 import type { GameId } from '@domain/progress/player-progress';
 import { useEffect, useState, type FormEvent } from 'react';
 
-/** The only game whose board size is server config today (#348). */
-const GAME_ID: GameId = 'hexa-merge';
-
 export interface BoardSettingsServices {
+  /** A game whose board size is server config (`BOARD_CONFIG_GAMES`). */
+  readonly game: { readonly gameId: GameId; readonly name: string };
   readonly load: AsyncCommandService<LoadBoardConfigInput, BoardConfig>;
   readonly save: AsyncCommandService<SaveBoardConfigInput, BoardConfig>;
 }
 
-/** A hexagon of radius `r` has `3·r·(r + 1) + 1` cells. */
+/** The cells of a board of `radius`, counted by the engine's own shape. */
 function cellsOf(radius: number): number {
-  return 3 * radius * (radius + 1) + 1;
+  return BoardShape.ofRadius(new HexGeometry(), radius).size;
 }
 
 /**
- * The Hexa Merge board size (#348, api-contracts §8): shows the server's
+ * A game's board size (#348, api-contracts §8): shows the server's
  * radius and saves a new one. Shrinking the board warns that scores of games
  * already in progress, played on the larger board, can be rejected (RN-43).
  */
-export function BoardSettings({ load, save }: BoardSettingsServices) {
+export function BoardSettings({ game, load, save }: BoardSettingsServices) {
+  const { gameId } = game;
   const [settings, setSettings] = useState<BoardConfig | null>(null);
   const [radius, setRadius] = useState('');
   const [loading, setLoading] = useState(true);
@@ -37,7 +42,7 @@ export function BoardSettings({ load, save }: BoardSettingsServices) {
   useEffect(() => {
     let active = true;
     void load
-      .execute({ gameId: GAME_ID })
+      .execute({ gameId })
       .then((result) => {
         if (!active) return;
         if (result.isLeft()) setError(result.value.message);
@@ -55,7 +60,7 @@ export function BoardSettings({ load, save }: BoardSettingsServices) {
     return () => {
       active = false;
     };
-  }, [load]);
+  }, [gameId, load]);
 
   const chosen = radius === '' ? NaN : Number(radius);
   const shrinks = settings !== null && chosen < settings.radius;
@@ -67,7 +72,7 @@ export function BoardSettings({ load, save }: BoardSettingsServices) {
     setStatus('');
     setSaving(true);
     const result = await save
-      .execute({ gameId: GAME_ID, radius: chosen })
+      .execute({ gameId, radius: chosen })
       .catch(() => null);
     setSaving(false);
     if (result === null) setError('Board settings are unavailable.');
@@ -82,7 +87,7 @@ export function BoardSettings({ load, save }: BoardSettingsServices) {
   return (
     <section className="seed-card" aria-labelledby="board-settings-heading">
       <div className="seed-header">
-        <h2 id="board-settings-heading">Hexa Merge board</h2>
+        <h2 id="board-settings-heading">{game.name} board</h2>
         {settings && (
           <span className="seed-badge">Radius {settings.radius}</span>
         )}
@@ -126,10 +131,7 @@ export function BoardSettings({ load, save }: BoardSettingsServices) {
             <p className="seed-hint">
               Integer from {MERGE_BOARD_RADIUS_RANGE.min} to{' '}
               {MERGE_BOARD_RADIUS_RANGE.max}
-              {Number.isInteger(chosen) && chosen > 0
-                ? ` · ${cellsOf(chosen)} cells`
-                : ''}
-              .
+              {isBoardRadius(chosen) ? ` · ${cellsOf(chosen)} cells` : ''}.
             </p>
             {shrinks && (
               <p className="alert-banner">

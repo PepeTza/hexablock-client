@@ -14,6 +14,7 @@ import {
   SaveBoardConfigUseCase,
 } from '@application/use-cases/board-settings';
 import { CreateLevelUseCase } from '@application/use-cases/create-level';
+import { BOARD_CONFIG_GAMES } from '@domain/content/board-config';
 import { LoginUseCase } from '@application/use-cases/login';
 import type { AsyncCommandService } from '@application/use-cases/use-case';
 import type { LevelDefinition } from '@domain/content/level-definition';
@@ -83,6 +84,11 @@ const levelLog: CommandLogDescription<LevelDraft, LevelDefinition> = {
 
 const fitValidator = createHexFitLevelValidator();
 const sortValidator = createHexSortLevelValidator();
+// The panel edits the board of the first game whose board size is server
+// config; today only Hexa Merge (#348).
+const boardGame = PANEL_VARIANTS.find((variant) =>
+  BOARD_CONFIG_GAMES.includes(variant.gameId),
+);
 
 createRoot(root).render(
   <StrictMode>
@@ -104,19 +110,23 @@ createRoot(root).render(
           ),
         };
       }}
-      boardSettingsFor={({ accessToken }) => {
-        const repository = new HttpBoardConfigRepository(apiUrl, accessToken);
-        return {
-          load: withAspects(
-            'LoadBoardConfig',
-            new LoadBoardConfigUseCase(repository),
-          ),
-          save: withAspects(
-            'SaveBoardConfig',
-            new SaveBoardConfigUseCase(repository),
-          ),
-        };
-      }}
+      boardSettingsFor={
+        boardGame &&
+        (({ accessToken }) => {
+          const repository = new HttpBoardConfigRepository(apiUrl, accessToken);
+          return {
+            game: boardGame,
+            load: withAspects(
+              'LoadBoardConfig',
+              new LoadBoardConfigUseCase(repository),
+            ),
+            save: withAspects(
+              'SaveBoardConfig',
+              new SaveBoardConfigUseCase(repository),
+            ),
+          };
+        })
+      }
       fitLevelEditorFor={({ accessToken }) => ({
         validator: fitValidator,
         createLevel: withAspects(
