@@ -15,6 +15,7 @@ import {
   ArcillaIconButton,
   ArcillaWordmark,
 } from '../components/ArcillaChrome';
+import { usePrefersReducedMotion } from '../components/ReducedMotionContext';
 import { useLanguage, useMessages } from '../i18n/LanguageContext';
 import { GameResultOverlayContext } from '../navigation/game-result-overlay-context';
 import type { GameScreenProps } from '../navigation/game-screen-registry';
@@ -22,7 +23,6 @@ import { useServices } from '../services/ServicesContext';
 import { arcillaCopy } from '../theme/arcilla-copy';
 import { ARCILLA_COLORS } from '../theme/arcilla-theme';
 import { GameResultContent } from './GameResultScreen';
-import { usePrefersReducedMotion } from '../components/ReducedMotionContext';
 
 /**
  * Destination of the `Variant` route: renders the game screen registered for

@@ -7,6 +7,7 @@ import {
   type NativeStackScreenProps,
 } from '@react-navigation/native-stack';
 
+import { usePrefersReducedMotion } from '../components/ReducedMotionContext';
 import { AccountScreen } from '../screens/AccountScreen';
 import { GameResultScreen } from '../screens/GameResultScreen';
 import { HomeScreen } from '../screens/HomeScreen';
@@ -16,7 +17,6 @@ import { SettingsScreen } from '../screens/SettingsScreen';
 import { VariantScreen } from '../screens/VariantScreen';
 import { ARCILLA_COLORS } from '../theme/arcilla-theme';
 import type { RootStackParamList } from './routes';
-import { usePrefersReducedMotion } from '../components/ReducedMotionContext';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
