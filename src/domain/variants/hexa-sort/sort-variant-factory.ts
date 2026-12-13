@@ -6,12 +6,7 @@ import type {
 import type { HexCoord } from '../../engine/hex/hex-coord';
 import { createHexSortGame } from './hex-sort-game';
 import { createHexSortLevelValidator } from './hex-sort-level-validator';
-import type {
-  PlaceStackMove,
-  SortGameOptions,
-  SortRejectionReason,
-  SortGameState,
-} from './sort-game';
+import type { SortGameOptions } from './sort-game';
 import type { SortLevelSpec } from './sort-level-validator';
 import { SortProgressModel } from './sort-progress-model';
 import { loadSortRuleConfig, type SortRuleConfig } from './sort-rules-config';
@@ -36,17 +31,16 @@ function idOf(level: unknown): string {
     : 'without an id';
 }
 
+/** The session `SortVariantFactory` creates. */
+export type SortSession = ReturnType<typeof createHexSortGame>;
+
 /**
  * Abstract Factory: creates a Hexa Sort session from the chosen level's spec
  * (level spec v1, api-contracts §6) and the progress model that unlocks the
  * next level in the order (RN-25). Bundled and downloaded levels start the
  * same way: the level arrives in `VariantStartContext.level`.
  */
-export class SortVariantFactory implements IVariantFactory<
-  PlaceStackMove<HexCoord>,
-  SortGameState,
-  SortRejectionReason
-> {
+export class SortVariantFactory implements IVariantFactory<SortSession> {
   readonly gameId = 'hexa-sort';
   readonly usesSeed = true;
   readonly usesLevels = true;

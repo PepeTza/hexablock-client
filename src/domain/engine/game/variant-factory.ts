@@ -44,10 +44,15 @@ export interface IGameSession<
   resolutionDone(): void;
 }
 
-/** Context handed by `StartGameUseCase` to a variant factory (CU-01). */
-export interface VariantStartContext {
+/**
+ * Context handed by `StartGameUseCase` to a variant factory (CU-01).
+ * `TOptions` is the start options a variant accepts (for example Hexa Merge's
+ * board radius); a variant without options leaves it `undefined`.
+ */
+export interface VariantStartContext<TOptions = undefined> {
   readonly seed: number | null;
   readonly level?: unknown;
+  readonly options?: TOptions;
   readonly listeners?: readonly EventListener[];
   readonly onListenerError?: ListenerErrorHandler;
 }
@@ -56,22 +61,31 @@ export interface VariantStartContext {
  * Abstract Factory: creates the compatible family of domain objects for one
  * variant — its configured `GameEngine` (board shape, rules, piece source,
  * scoring policy) and its `IProgressModel` (CU-01, docs/architecture.md §4).
+ *
+ * `TSession` is the concrete session the variant creates, so a caller that
+ * holds the concrete factory gets the typed session without a cast;
+ * `TOptions` is what the variant accepts at start.
  */
 export interface IVariantFactory<
-  TMove = never,
-  TState extends GameState = GameState,
-  TReason extends string = string,
+  TSession extends IGameSession = IGameSession,
+  TOptions = undefined,
 > {
   readonly gameId: GameId;
   /** Whether games of this variant use a seed (false for Hexa Fit). */
   readonly usesSeed: boolean;
   /** Whether games of this variant load a level definition (Fit, Sort). */
   readonly usesLevels: boolean;
-  createEngine(
-    context: VariantStartContext,
-  ): IGameSession<TMove, TState, TReason>;
+  createEngine(context: VariantStartContext<TOptions>): TSession;
   createProgressModel(): IProgressModel;
 }
+
+/**
+ * A variant factory with its session and options types erased, as the
+ * registry keeps it. With `never` options, a factory that accepts options
+ * (Hexa Merge) and one that accepts none are both assignable, and a caller
+ * of the erased factory cannot pass options the variant might not know.
+ */
+export type RegisteredVariantFactory = IVariantFactory<IGameSession, never>;
 
 /**
  * Registry of variant factories keyed by `GameId` (CU-01, OCP, RNF-01).
@@ -79,9 +93,9 @@ export interface IVariantFactory<
  * without touching `StartGameUseCase`, `FinishGameUseCase` or `GameEngine`.
  */
 export class VariantFactoryRegistry {
-  private readonly factories = new Map<GameId, IVariantFactory>();
+  private readonly factories = new Map<GameId, RegisteredVariantFactory>();
 
-  register(factory: IVariantFactory): void {
+  register(factory: RegisteredVariantFactory): void {
     const { gameId } = factory;
     if (this.factories.has(gameId)) {
       throw new RangeError(`Variant factory already registered for ${gameId}`);
@@ -93,7 +107,7 @@ export class VariantFactoryRegistry {
     return this.factories.has(gameId);
   }
 
-  get(gameId: GameId): IVariantFactory {
+  get(gameId: GameId): RegisteredVariantFactory {
     const factory = this.factories.get(gameId);
     if (factory === undefined) {
       throw new RangeError(`No variant factory registered for ${gameId}`);

@@ -7,12 +7,7 @@ import type {
   FinishedGameSummary,
   IProgressModel,
 } from '../../progress/progress-model';
-import {
-  createLinesGame,
-  type LinesGameState,
-  type LinesRejectionReason,
-  type PlacePieceMove,
-} from './lines-game';
+import { createLinesGame } from './lines-game';
 import {
   loadLinesRuleConfig,
   type LinesRuleConfig,
@@ -32,12 +27,11 @@ class LinesProgressModel implements IProgressModel {
   }
 }
 
+/** The session `LinesVariantFactory` creates. */
+export type LinesSession = ReturnType<typeof createLinesGame>;
+
 /** Abstract Factory: creates the Lines session and its high-score model. */
-export class LinesVariantFactory implements IVariantFactory<
-  PlacePieceMove,
-  LinesGameState,
-  LinesRejectionReason
-> {
+export class LinesVariantFactory implements IVariantFactory<LinesSession> {
   readonly gameId = 'hexa-lines';
   readonly usesSeed = true;
   readonly usesLevels = false;
