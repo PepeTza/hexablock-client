@@ -2674,6 +2674,15 @@ One entry per significant use. Copy the template.
   original source is not known yet; it is tracked in #326 so it can be
   cited.
 
+### 2026-12-12 — Listener error logging and nested event order (issue #315)
+
+- **Tool / model:** Antigravity (`Gemini 4 Neon`), with a separate read-only `review` subagent at gate 4.
+- **Issue / PR:** #315.
+- **Prompt (paraphrase):** inspect remaining open issues and prioritize by impact before the defence; then plan and implement #315 in an isolated worktree following the harness gates.
+- **Result:** non-reentrant FIFO delivery guard in `GameEngine.deliver()`, `onListenerError` threaded through `VariantStartContext` and all four variants, wired to `ILogger` in `composition-root.ts` and `fit-demo.ts`, plus three-level engine, wiring, and variant-factory tests.
+- **Team modifications:** the owner approved prioritizing high-priority bugs before low-priority refactors and approved adding the two gate 4 review test gaps (Fit wiring and variant factory `onListenerError` forwarding) as a separate commit.
+- **Lessons / limitations:** the gate 4 `review` subagent caught that `startFitWith` and the four `IVariantFactory.createEngine` forwards were not yet exercised by tests, and running the new Fit wiring test caught that bundled level 1's first piece requires rotation while the single-cell piece fits directly.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
