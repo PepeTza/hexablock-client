@@ -2719,6 +2719,15 @@ One entry per significant use. Copy the template.
 - **Team modifications:** PepeTza made the design checks and decisions at gate 1: he approved the plan with the recommended options for RN-06, StartGame and splitting the work into PR A and PR B, and decided that `resolutionDone()` stays outside CU-02, that CU-03 has no use-case class, and that the menu demo is not logged.
 - **Lessons / limitations:** mutation checks showed the new tests detect regressions: removing the `ApplyMove` logging failed 4 HU11 tests, making pause call the engine failed 2 `PauseGame` tests, and a presenter calling `applyMove` produced a lint error. A stale "CU-03" label for ApplyMove in `apply-move-test-api.ts` was corrected to CU-02.
 
+### 2026-12-13 — Games start through StartGame and RN-06 in the four variants, PR B (issue #309)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (`claude-opus-5-5`) planned and reviewed; Claude Sonnet subagents read the code and wrote the changes.
+- **Issue / PR:** #309 (PR B of two).
+- **Prompt (paraphrase):** continue issue #309 with PR B: make every screen start its game through a per-variant `StartGameUseCase`, and apply RN-06 the same way in Lines, Merge, Fit and Sort.
+- **Result:** variant factories typed by session and options (`IVariantFactory<TSession, TOptions>`); one `StartGameUseCase` per variant with seed (fixed via `LoadFixedSeed`, else `ClockSeedGenerator`) and unlock check; screens start through it and show the unavailable card on refusal; `LoadLevelUseCase` removed; presenters leave the session `resolving` and the screens call `resolutionDone` at the end of their animation, ignore input and undo meanwhile, and Merge's buffered swipe was dropped; tests and documentation (D-37, `use-cases.md`, `implementation-plan.md`).
+- **Team modifications:** PepeTza made the design checks and decisions at gate 1: he approved the options for StartGame and RN-06 and the split into two PRs. Opus corrected the generated code in review: a silent `.catch` on the seed lookup was replaced by the injected wrapped `LoadFixedSeed` service so the failure is logged; `LoadLevelUseCase` was removed instead of left without callers; the screens re-run the finish check after a pause, like Sort.
+- **Lessons / limitations:** mutation checks showed the new tests detect regressions: changing the `StartGame` log name and disabling the lock check failed 3 new tests, and putting `resolutionDone` back in the Lines `place()` failed the resolving test. No automated test renders the screens, so the timer, pause and unmount paths are not covered.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.

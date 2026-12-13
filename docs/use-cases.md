@@ -53,12 +53,15 @@ its definition is available on the device (RN-38).
 **Main flow**
 
 1. The UI passes the variant (`gameId`) and, if applicable, the level
-   (`levelId`).
+   (`levelId`) to that variant's `StartGameUseCase`.
 2. The use case asks the factory registry for that variant's factory, with no
    conditional per variant.
-3. In Fit and Sort, it loads the level definition from the local repository.
-4. It gets the seed from the last downloaded configuration (RN-05): if fixed,
-   it uses that value; if random, it generates a new one. Fit uses no seed.
+3. In Fit and Sort, it checks the level is unlocked (RN-19, RN-25) and loads
+   its definition from the local repository.
+4. It gets the seed (RN-05): the fixed seed of the last downloaded
+   configuration, read through the `LoadFixedSeed` service, or, if there is
+   none or the lookup fails (the failure is logged), a new one from
+   `ClockSeedGenerator`. Fit uses no seed.
 5. The factory creates the variant's family of objects: rules, piece source
    (with the seed), scoring policy, progress model and board shape.
 6. The board is created: empty hexagon in Lines and Merge, the level's figure
@@ -74,7 +77,7 @@ its definition is available on the device (RN-38).
 **Alternative flows**
 
 - **A1. Level locked:** rejected. The UI should not allow it, but the use case
-  checks anyway.
+  checks anyway; a refused start shows the unavailable card.
 - **A2. Level missing or with an invalid definition:** the error is reported,
   the player goes back to level selection and the failure is logged.
 - **A3. No seed configuration downloaded** (first launch without network): the
