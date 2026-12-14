@@ -273,6 +273,12 @@ export class SortGameTestAPI {
     return this;
   }
 
+  /** No cell of the board is left empty after the move. */
+  thenTheBoardIsFull(): this {
+    expect(this.table().board()).not.toContain(undefined);
+    return this;
+  }
+
   thenTheCellHoldsTheTray(cell: SortCell): this {
     expect(this.table().stackOn(cell)).toEqual(this.deal().first.chips);
     return this;

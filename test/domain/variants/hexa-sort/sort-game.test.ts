@@ -252,6 +252,25 @@ describe('Hexa Sort session', () => {
       api.thenTheMoveEndsTheGameIn('defeat').thenTheGameEndsIn('defeat');
     });
 
+    it('should_win_when_the_goal_leaves_the_board_full', () => {
+      // Given
+      api
+        .givenATwoColourTray()
+        .givenTheGoalTarget(1)
+        .givenTheStack('east', 'tower for the tray on a lone colour')
+        .givenEveryCellFilledBut('centre', 'east');
+
+      // When
+      api.whenPlacing('centre');
+
+      // Then
+      api
+        .thenTheGoalsAre(1)
+        .thenTheBoardIsFull()
+        .thenTheMoveEndsTheGameIn('victory')
+        .thenTheGameEndsIn('victory');
+    });
+
     it('should_reject_moves_when_the_game_is_lost', () => {
       // Given
       api.givenEveryCellFilledBut('centre').givenPlaced('centre');
