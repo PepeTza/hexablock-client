@@ -258,9 +258,32 @@ the landscape and level markers reappear. The layout was checked at 390,
 480, 481, 1280 and 1440 px in Chromium and Playwright WebKit.
 
 For deployment and cross-origin isolation headers, see the
-[web hosting guide](./docs/web-hosting.md). Verification on an iPhone
-running Safari, persistence across reloads, sign-in and score submission
-are tracked in [#230](https://github.com/PepeTza/hexablock-client/issues/230).
+[web hosting guide](./docs/web-hosting.md).
+
+To check [#230](https://github.com/PepeTza/hexablock-client/issues/230),
+verify the published headers (`Cross-Origin-Opener-Policy: same-origin`,
+`Cross-Origin-Embedder-Policy: require-corp` and `crossOriginIsolated === true`),
+play a game and change settings, reload the page (and reopen the browser) to
+confirm progress persists in OPFS SQLite, finish a game offline while signed in
+and reload online so the queued score is submitted automatically on startup,
+and test sign-in and score submission from the published origin on real Safari
+on an iPhone.
+
+Verification results for [#230](https://github.com/PepeTza/hexablock-client/issues/230):
+
+- **Verified:** CI web export (`index.html`, `favicon.ico`, `canvaskit.wasm`
+  and `wa-sqlite*.wasm`), CloudFront `COOP`/`COEP` headers and `480px`/`390px`
+  Arcilla layout, Render API `CORS_ORIGINS` (`OPTIONS` and live `POST /auth/login`
+  from `https://d213qkfo8sbtyk.cloudfront.net` without CORS errors), and local
+  exported build persistence across reloads and restarts in Chromium (OPFS
+  SQLite progress, settings, whole-millisecond `durationMs` and automatic
+  submission of offline-queued scores on reload) plus integer `durationMs`
+  payloads in Playwright WebKit.
+- **Pending physical / account check:** real Safari on a physical iPhone (no
+  iOS device was connected; Playwright WebKit on Windows is not iOS Safari and
+  falls back to session-only memory because its OPFS backend rejects
+  `createSyncAccessHandle`) and an authenticated sign-in plus live
+  `POST /scores` round-trip with a real player account after deploy.
 
 ### Admin panel
 

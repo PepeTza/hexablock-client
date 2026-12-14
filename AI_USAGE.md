@@ -2764,6 +2764,15 @@ One entry per significant use. Copy the template.
 - **Team modifications:** PepeTza chose to do only the three sections that most change how a reader understands the app and to leave the other gaps for later issues. At gate 1 he approved two writing rules: no counts that change with every PR (such as the number of tests) and every RN or D cited by ID.
 - **Lessons / limitations:** the issue listed "notifications" as a feature, but #310 was an internal refactor of how events reach the screen, so it was left out of the table. A link and name check caught a Mother method that does not exist (`aFreshPlayer` instead of `aPlayerProgress`), and every figure (levels, defaults, undo policy per game) was checked against the rules files and the code. The check also found three older links in "Generic Engine" and "SOLID" that point to tests moved to `test/` by #281; they were reported in #314 instead of fixed here.
 
+### 2026-12-13 — Web score persistence across reloads and #230 verification (issue #230)
+
+- **Tool / model:** Antigravity (Gemini).
+- **Issue / PR:** #230 (branch `feat/230-web-ios-verification`).
+- **Prompt (paraphrase):** check the remaining acceptance criteria of #230 against the published web build at `https://d213qkfo8sbtyk.cloudfront.net`, reproduce and fix proven issues without changing the API contract, schema, Arcilla visuals or animations, and document verification steps and honest results in `README.md`.
+- **Result:** reproduced two score-persistence bugs on the live CloudFront build (`PlayClock.elapsedMs` returning fractional `performance.now()` values rejected by `SqlitePendingScoreStore`'s integer check, and `onAppOpen` only calling `syncProgress` without `submitPendingScores`), plus a 403 on `/favicon.ico` missing from `deploy-web.yml`. Rounded `PlayClock.elapsedMs` to whole milliseconds, wired `submitPendingScores` into `onAppOpen`, added `favicon.ico` check and upload to `ci.yml`/`deploy-web.yml`/`docs/web-hosting.md`, added two red-to-green tests (`play-clock.test.ts` and `scores-and-sync.test.ts`), verified a local web export in Chromium and Playwright WebKit and live CloudFront-to-Render CORS, and documented the steps and pending physical iPhone Safari / authenticated live checks in `README.md`.
+- **Team modifications:** the owner confirmed no physical iPhone was available and asked to finish all fixes and documentation on the branch without claiming Safari-on-iPhone verification.
+- **Lessons / limitations:** unit tests had not caught the `performance.now()` fractional bug because `FakeClock` and Jest fake timers advance in whole milliseconds; testing the live browser export with OPFS SQLite active exposed the silent `Failed to queue score submission` warning immediately. Playwright WebKit on Windows is WinCairo (lacks OPFS `createSyncAccessHandle`) and cannot substitute for physical iOS Safari.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.

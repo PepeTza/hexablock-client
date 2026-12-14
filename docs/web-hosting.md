@@ -142,13 +142,14 @@ one waits.
 1. `npm ci` (its `postinstall` copies `canvaskit.wasm` to `public/`) and
    `npx expo export --platform web --output-dir dist`, with
    `EXPO_PUBLIC_API_URL` inlined into the bundle.
-2. Stops if `index.html`, `canvaskit.wasm` or the `wa-sqlite` wasm is
-   missing. Moves CanvasKit to `assets/canvaskit.<hash>.wasm` and updates
-   its preload URL in `index.html`. CI runs both steps on every pull request.
+2. Stops if `index.html`, `favicon.ico`, `canvaskit.wasm` or the `wa-sqlite`
+   wasm is missing. Moves CanvasKit to `assets/canvaskit.<hash>.wasm` and
+   updates its preload URL in `index.html`. CI runs both steps on every pull
+   request.
 3. Uploads `_expo/` and `assets/`, whose names carry a content hash, with
    `Cache-Control: public, max-age=31536000, immutable`, and deletes the old
    ones.
-4. Uploads `index.html` and `metadata.json`, whose names
+4. Uploads `index.html`, `metadata.json` and `favicon.ico`, whose names
    never change, **after** the hashed files and with `no-cache`, so a new
    `index.html` never points to a missing file and browsers always check for
    a new version.
