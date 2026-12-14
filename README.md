@@ -8,6 +8,20 @@
 > diagrams are implemented and covered by tests. See
 > [`docs/implementation-plan.md`](./docs/implementation-plan.md).
 
+## Contents
+
+- [Description](#description) · [Demo](#demo--screenshots) ·
+  [Features](#features) · [How to Play](#how-to-play)
+- [Architecture](#architecture) · [Project Structure](#project-structure) ·
+  [Generic Engine](#generic-engine) · [Design Patterns](#design-patterns) ·
+  [SOLID Principles](#solid-principles) · [AOP](#aop) ·
+  [Communication with the Backend](#communication-with-the-backend)
+- [Getting Started](#getting-started) · [Testing](#testing) ·
+  [Continuous Integration](#continuous-integration) ·
+  [Documentation](#documentation)
+- [AI Usage](#ai-usage-documentation) · [References](#references) ·
+  [Team](#team) · [Contributing](#contributing) · [License](#license)
+
 ## Description
 
 HexaBlock Suite is a mobile app (React Native + TypeScript) with four casual
@@ -132,6 +146,27 @@ The classes of each part, in UML notation:
 
 ![Classes of the adapters](./docs/diagrams/client-classes-adapters.svg)
 
+## Project Structure
+
+```text
+src/
+  domain/          Layer 1: entities and rules, no framework imports
+    engine/        the generic engine: board, geometry, game, commands, scoring
+    variants/      Hexa Lines, Hexa Fit, Hexa Sort and Hexa Merge
+    content/       levels and LevelBuilder.fromData
+    progress/      progress models (high score, Fit stars, Sort unlocks)
+    account/ settings/
+  application/     Layer 2: use cases, ports (interfaces) and AOP aspects
+  adapters/        Layer 3: HTTP, SQLite, queues, presenters, seeds, events
+  frameworks/      Layer 4: React Native UI, audio, storage, composition root
+test/              tests by layer, plus builders/ (Object Mothers, Testing APIs)
+levels/            the bundled Fit and Sort levels as JSON
+admin/             the admin web panel (Vite + React), reusing domain and
+                   application
+docs/              requirements, rules, use cases, architecture and diagrams
+harness/           the AI workflow gates and the phase log
+```
+
 ## Generic Engine
 
 [`Board<TCell, TCoord>`](./src/domain/engine/board/board.ts) stores occupied
@@ -216,6 +251,41 @@ aspects each use case gets. Six aspects exist:
 Each aspect has its own tests under
 [`test/application/aspects/`](./test/application/aspects/). The
 [architecture notes](./docs/architecture.md) explain the design.
+
+## Communication with the Backend
+
+The game works offline first: the network is best-effort and never blocks
+or breaks a game. The API contract is
+[`api-contracts.md`](https://github.com/PepeTza/hexablock-backend/blob/main/docs/api-contracts.md)
+in the backend repository; the client adapts to it and never changes it.
+
+- **Ports and adapters.** Use cases depend on ports in
+  [`src/application/ports/`](./src/application/ports/); the HTTP adapters in
+  [`src/adapters/http/`](./src/adapters/http/) implement them. All of them
+  share the [`HttpClient`](./src/adapters/http/http-client.ts) Facade, which
+  adds the JSON and Bearer headers, applies a 10-second deadline and turns a
+  network failure or timeout into `unreachable`.
+- **Endpoints used:** `/auth` (register, login, refresh), `/levels`,
+  `/seed-config`, `/board-config`, `/scores`, `/progress` and
+  `/leaderboard`, under `EXPO_PUBLIC_API_URL`. Without that variable the app
+  runs offline only.
+- **Errors.** Each adapter maps the documented status codes to a fixed
+  result (for scores: accepted, unauthorized, implausible, invalid or retry
+  later) and never shows the server's message (decision 22).
+- **Offline.** A finished game's score and progress are stored in SQLite
+  first and sent later by
+  [`ScoreSubmissionQueue`](./src/adapters/queue/score-submission-queue.ts)
+  and [`ProgressSyncQueue`](./src/adapters/queue/progress-sync-queue.ts), so
+  finishing a game never waits on the network. Progress sync retries with
+  the Retry and Coalescing aspects (see [AOP](#aop)).
+- **Levels.**
+  [`CombinedLevelRepository`](./src/adapters/persistence/combined-level-repository.ts)
+  shows the bundled levels and the downloaded ones as a single list.
+- **Contract tests.** The consumer tests in [`test/pact/`](./test/pact/)
+  write [`pacts/`](./pacts/), which the backend verifies (decision 13).
+
+The admin panel uses the same API for publishing levels and the seed and
+board settings, through its own adapters in [`admin/src/`](./admin/src/).
 
 ## Getting Started
 
@@ -384,6 +454,39 @@ npm run lint           # ESLint, including the import boundary
 npm run typecheck      # TypeScript strict mode
 ```
 
+## Continuous Integration
+
+GitHub Actions in [`.github/workflows/`](./.github/workflows/):
+
+| Workflow | When | What it does |
+|---|---|---|
+| [`ci.yml`](./.github/workflows/ci.yml) | Every pull request and push to `main` | `app`: lint, type-check and tests with coverage; `web`: exports the web build; `admin`: lint, type-check, tests and build of the panel |
+| [`release-apk.yml`](./.github/workflows/release-apk.yml) | `vX.Y.Z` tags, and pull requests that change the app's build files or assets | Builds the Android APK; a tag also publishes it on the Releases page |
+| [`deploy-web.yml`](./.github/workflows/deploy-web.yml) | Push to `main` that changes the game (not docs or the panel) | Exports the web game and uploads it to S3 behind CloudFront |
+| [`deploy-panel.yml`](./.github/workflows/deploy-panel.yml) | Push to `main` that changes `admin/`, the domain or the application | Builds the admin panel and publishes it on GitHub Pages |
+
+`main` is protected: every change arrives through a pull request, and CI
+must pass before it merges ([`CONTRIBUTING.md`](./CONTRIBUTING.md)).
+
+## Documentation
+
+| Document | What it holds |
+|---|---|
+| [`requirements.md`](./docs/requirements.md) | Functional (RF-xx) and non-functional (RNF-xx) requirements |
+| [`business-rules.md`](./docs/business-rules.md) | Game and business rules (RN-xx) |
+| [`rules/`](./docs/rules/) | The rules of each variant in detail |
+| [`use-cases.md`](./docs/use-cases.md) · [`user-stories.md`](./docs/user-stories.md) | Use cases (CU-xx) and user stories |
+| [`domain-model.md`](./docs/domain-model.md) · [`glossary.md`](./docs/glossary.md) | Domain model and the shared vocabulary |
+| [`architecture.md`](./docs/architecture.md) · [`EXTENSIBILITY.md`](./docs/EXTENSIBILITY.md) | Layers, patterns and how to add a variant |
+| [`implementation-plan.md`](./docs/implementation-plan.md) | The plan and its decisions (D-xx) |
+| [`diagrams/`](./docs/diagrams/README.md) | Architecture and class diagrams (D2 sources and SVGs) |
+
+**Reading the IDs:** `RF-` is a functional requirement, `RNF-` a
+non-functional one, `RN-` a business rule, `CU-` a use case, `D-` a design
+decision of the implementation plan and `ADR-` an architecture decision
+record. Code comments and tests cite them, so each rule can be traced from
+the document to the code that applies it.
+
 ## AI Usage Documentation
 
 See [`AI_USAGE.md`](./AI_USAGE.md). AI agents follow [`AGENTS.md`](./AGENTS.md)
@@ -424,6 +527,14 @@ Credits and licences for third-party assets (RNF-12).
 - The six `assets/sounds/combo-piano-*.wav` effects were created by Jesus Obando with assistance from ChatGPT.
 
 See the [Arcilla visual update and performance notes](./docs/arcilla-performance.md) for implementation references and Android measurements.
+
+## Team
+
+| Name | GitHub |
+|---|---|
+| Kenneth Fung | [@KeneFu](https://github.com/KeneFu) |
+| Ronald Gómez | [@PepeTza](https://github.com/PepeTza) |
+| Jesus Obando | [@jesusobando32](https://github.com/jesusobando32) |
 
 ## Contributing
 
