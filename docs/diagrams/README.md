@@ -1,25 +1,29 @@
 # Diagrams
 
-## T19 client diagrams (v1)
+## Client diagrams
 
-| Diagram | Owner | Editable Mermaid | SVG |
-|---|---|---|---|
-| Clean Architecture layers | Jesus | [Source](./client-layers.mmd) | [Export](./client-layers.svg) |
-| Engine extensibility | Jesus | [Source](./client-extensibility.mmd) | [Export](./client-extensibility.svg) |
+| Diagram | Editable source | SVG |
+|---|---|---|
+| Clean Architecture layers | [`client-layers.d2`](./client-layers.d2) | [`client-layers.svg`](./client-layers.svg) |
+| Engine extensibility | [`client-extensibility.d2`](./client-extensibility.d2) | [`client-extensibility.svg`](./client-extensibility.svg) |
+| Generic engine classes | [`client-classes-engine.d2`](./client-classes-engine.d2) | [`client-classes-engine.svg`](./client-classes-engine.svg) |
+| Variant classes | [`client-classes-variants.d2`](./client-classes-variants.d2) | [`client-classes-variants.svg`](./client-classes-variants.svg) |
+| Application classes | [`client-classes-application.d2`](./client-classes-application.d2) | [`client-classes-application.svg`](./client-classes-application.svg) |
+| Adapter classes | [`client-classes-adapters.d2`](./client-classes-adapters.d2) | [`client-classes-adapters.svg`](./client-classes-adapters.svg) |
 
-The diagrams show the documented design for v1 and are embedded in the
-[client README](../../README.md). Regenerate the vector exports with Mermaid
-CLI 11.12.0 from this directory:
+The diagrams are written in [D2](https://d2lang.com) with UML notation and
+embedded in the [client README](../../README.md). Regenerate an SVG from this
+directory after changing its source:
 
 ```sh
-mmdc -i client-layers.mmd -o client-layers.svg -b white
-mmdc -i client-extensibility.mmd -o client-extensibility.svg -b white
+d2 --layout=elk --pad=40 <file>.d2 <file>.svg
 ```
 
-The written [RNF-12](../requirements.md) mentions editable sources. Jesus
-reported the instructor's clarification that the delivered diagrams can be
-images without an editable file. Use the SVG exports in the README. The
-Mermaid sources above are kept for maintenance and regeneration.
+The diagrams are drawn by hand, so update them in the same pull request as
+the classes they show. The earlier Mermaid sources (`client-layers.mmd`,
+`client-extensibility.mmd`) are kept for reference only; the SVGs come from
+the D2 sources.
 
-Ronald owns the client class diagram. Kenneth owns the backend diagrams in
-the backend repository. T39 covers the final set of five diagrams.
+The written [RNF-12](../requirements.md) asks for editable sources: the
+`.d2` files are those sources. The backend diagrams live in the backend
+repository.

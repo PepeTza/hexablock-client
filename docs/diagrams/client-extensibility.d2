@@ -1,0 +1,135 @@
+# HexaBlock Client — Engine Extensibility & Adding a 5th Variant (Hexa Quest)
+# Adding Hexa Quest requires zero edits to the engine or existing variants.
+direction: down
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 40
+  }
+}
+
+classes: {
+  mod_core: {
+    style: {
+      fill: "#FEFCE8"
+      stroke: "#CA8A04"
+      stroke-dash: 5
+      border-radius: 10
+      font-color: "#14243A"
+      font-size: 16
+    }
+  }
+  mod_existing: {
+    style: {
+      fill: "#EFF6FF"
+      stroke: "#6096D8"
+      stroke-dash: 5
+      border-radius: 10
+      font-color: "#14243A"
+      font-size: 16
+    }
+  }
+  mod_quest: {
+    style: {
+      fill: "#FFFBEB"
+      stroke: "#D97706"
+      stroke-dash: 4
+      border-radius: 10
+      font-color: "#14243A"
+      font-size: 16
+    }
+  }
+  mod_wire: {
+    style: {
+      fill: "#F0FDF4"
+      stroke: "#4D9B6A"
+      stroke-dash: 5
+      border-radius: 10
+      font-color: "#14243A"
+      font-size: 16
+    }
+  }
+  card: {
+    style: {
+      fill: "#FFFFFF"
+      stroke: "#243447"
+      stroke-width: 2
+      border-radius: 8
+      font-color: "#14243A"
+      font-size: 14
+    }
+  }
+  iface_card: {
+    style: {
+      fill: "#F8FAFC"
+      stroke: "#243447"
+      stroke-dash: 4
+      stroke-width: 2
+      border-radius: 8
+      font-color: "#14243A"
+      font-size: 14
+    }
+  }
+  implements: {
+    style: {
+      stroke: "#243447"
+      stroke-dash: 4
+    }
+    target-arrowhead: {
+      shape: triangle
+      style.filled: false
+    }
+  }
+}
+
+existing: "Existing 4 Variants (plug in with zero engine edits)" {
+  class: mod_existing
+  label.near: top-left
+  lines: "Hexa Lines\nTCell: LinesCell\nlines-rules.json" {class: card}
+  fit: "Hexa Fit\nTCell: PieceId\nLevels · IUndoableSession" {class: card}
+  sort: "Hexa Sort\nTCell: ColorStack\nsort-rules.json · Levels" {class: card}
+  merge: "Hexa Merge\nTCell: Tile\nmerge-rules.json · Undo" {class: card}
+}
+
+core: "Closed for Modification — Generic Engine & Use Cases" {
+  class: mod_core
+  label.near: top-left
+  ext_points: "Domain Extension Points («interface» / «abstract»)\nIGameRules · BaseGameRules · SourcedGameRules\nIScoringPolicy · IPieceSource · IProgressModel\nIVariantFactory · ILevelValidator · IUndoableSession" {
+    class: iface_card
+  }
+  engine: "Generic Engine Core (src/domain/engine)\nGameEngine<TCell, TCoord, TMove, TState, TEvent, TReason>\nBoard & ReadonlyBoard · CommandHistory · SessionState" {
+    class: card
+  }
+  app_core: "Generic Application Use Cases & Registries\nStartGameUseCase · ApplyMoveUseCase\nUndoMoveUseCase · RedoMoveUseCase\nFinishGameUseCase · VariantFactoryRegistry · GameScreenRegistry" {
+    class: card
+  }
+  engine -> ext_points: "delegates rules"
+  app_core -> engine: "drives session"
+}
+
+quest: "Open for Extension — Proposed 5th Variant: Hexa Quest (New Files Only)" {
+  class: mod_quest
+  label.near: top-left
+  q_domain: "1 · Domain Variant (src/domain/variants/hexa-quest/)\nQuestCell, QuestMove, QuestState + quest-rules.json\nQuestRules extends BaseGameRules or SourcedGameRules\nQuestScoringPolicy (IScoringPolicy) + QuestVariantFactory" {
+    class: card
+  }
+  q_ui: "2 · Presentation & Screen (Layers 3 & 4)\nQuestGamePresenter -> GameSessionControls -> Use Cases\nQuestGameScreen factory returns GameScreen\nQuestDemoScript + QuestCellRenderer (optional demo)" {
+    class: card
+  }
+}
+
+wiring: "3 · Composition Root (composition-root.ts · appVariants)" {
+  class: mod_wire
+  domainReg: "VariantFactoryRegistry.register('hexa-quest', QuestVariantFactory)" {class: card}
+  screenReg: "GameScreenRegistry.register('hexa-quest', QuestGameScreen)" {class: card}
+}
+
+existing.lines -> core.ext_points {class: implements}
+existing.fit -> core.ext_points {class: implements}
+existing.sort -> core.ext_points {class: implements}
+existing.merge -> core.ext_points {class: implements}
+
+quest.q_domain -> core.ext_points: "implements" {class: implements}
+quest.q_ui -> core.app_core: "calls use cases"
+quest.q_domain -> wiring.domainReg: "registers factory"
+quest.q_ui -> wiring.screenReg: "registers screen"
