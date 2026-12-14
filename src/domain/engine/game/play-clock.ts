@@ -49,11 +49,11 @@ export class PlayClock {
     session.subscribe((event) => this.follow(event));
   }
 
-  /** Milliseconds played so far: frozen while paused and once the game ended. */
+  /** Whole milliseconds played so far: frozen while paused and once the game ended. */
   get elapsedMs(): number {
     const running =
       this.runningSince === null ? 0 : this.clock.now() - this.runningSince;
-    return Math.max(0, this.counted + running);
+    return Math.round(Math.max(0, this.counted + running));
   }
 
   private follow(event: DomainEvent): void {

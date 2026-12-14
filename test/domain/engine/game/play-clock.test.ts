@@ -51,4 +51,15 @@ describe('PlayClock', () => {
     // Then: D-22, resume goes straight to the end.
     api.thenTheStatusIs('finished').thenThePlayedTimeIs(2_000);
   });
+
+  it('should_report_whole_milliseconds_when_the_clock_ticks_in_fractions', () => {
+    // Given
+    const api = new PlayClockTestAPI().givenTheyPlayedFor(1_250.4);
+
+    // When
+    api.whenTimePasses(2_643.655);
+
+    // Then: high-resolution clocks like performance.now() still yield whole ms.
+    api.thenThePlayedTimeIs(3_894);
+  });
 });
