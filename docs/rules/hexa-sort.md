@@ -206,3 +206,34 @@ The backend's score plausibility check (`plausibility-limits.ts`) assumes
 RN-40's 1 point per chip. `SortScoringPolicy` takes the chip value as
 configuration, so raising it means raising that limit too, or honest scores
 are rejected.
+
+## Initial stability (client #325, level spec section 6)
+
+`SortLevelValidator` (`sort-level-validator.ts`) checks that every
+`initialStacks` board is already settled before play begins, using the
+geometry's `neighbours()` without assuming hexagonal coordinates:
+
+1. **Top run below clearing threshold:** for every initial stack,
+   `stack.topRun() < clearAt` (defaulting to `DEFAULT_SORT_RULES.clearAt`,
+   which is `10` in `sort-rules.json`). A violation rejects
+   `spec.initialStacks[i]`.
+2. **No matching adjacent top colours:** no two neighbouring occupied cells
+   in `initialStacks` may share the same top colour (`stack.top()`). Blocked
+   and empty cells carry no stack, so they are excluded and never trigger a
+   neighbour match. A violation rejects `spec.initialStacks[i]` for the
+   conflicting stack.
+
+### Backend verification status (`PepeTza/hexablock-backend`)
+
+Read-only verification against `PepeTza/hexablock-backend` confirms:
+
+- **Matching neighbouring top colours:** already enforced on the backend by
+  `checkStable` in `SortSpecV1Validator` and documented in
+  `docs/api-contracts.md` §6 (merged via backend PR #137 on
+  `2026-12-13T21:27:35Z`).
+- **Top run clearing threshold:** intentionally omitted in backend schema v1
+  because v1 caps initial stack height at `9` (`MAX_HEIGHT = 9`), whereas the
+  client's default `DEFAULT_CLEAR_AT` is `10` (`topRun` on a v1 stack can
+  reach at most `9`). If the client's `clearAt` is ever lowered to `<= 9` or
+  parameterized per level in a future schema version, coordinated backend
+  validation must be added alongside the contract change.
