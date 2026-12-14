@@ -119,8 +119,9 @@ the mode is fixed, it has a value. Where a variant's configuration lives is its
 **Value objects:** `Figure`, `StarThresholds`, the parameters of a Sort level,
 `SeedMode`, `SeedScope`.
 
-**Validators & builder:** level validators behind `ILevelValidator` (Fit
-searches for a solution), the candidate generator (D-09), and the level
-`LevelBuilder`.
+**Validators & level factory:** level validators behind `ILevelValidator`
+(Fit searches for a solution), the candidate generator (D-09), and
+`LevelBuilder.fromData`, a static factory method that builds an immutable
+level from its JSON.
 
 **Repository ports (Layer 2):** `ILevelRepository`, `ISeedConfigRepository`.
