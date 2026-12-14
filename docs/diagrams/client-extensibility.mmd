@@ -32,7 +32,7 @@ flowchart TB
     Domain -->|"domain factory registration"| Wiring
     Presentation -->|"game screen registration"| Wiring
     Wiring["Composition root · layer 4 · appVariants<br/>VariantFactoryRegistry + GameScreenRegistry<br/>Both registered under the same gameId"]
-    Domain --- Options["Additional domain extension points<br/>IScoringPolicy · IPieceSource · IProgressModel<br/>LevelSpec and ILevelValidator for level-based variants<br/>IUndoable for variants with undo"]
+    Domain --- Options["Additional domain extension points<br/>IScoringPolicy · IPieceSource · IProgressModel<br/>LevelSpec and ILevelValidator for level-based variants<br/>IUndoableSession for variants with undo"]
 
     classDef engine fill:#e5f3ed,stroke:#46846e,stroke-width:2px,color:#14243a
     classDef variant fill:#eff6ff,stroke:#7da4d4,color:#14243a

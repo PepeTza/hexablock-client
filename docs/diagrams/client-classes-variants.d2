@@ -167,7 +167,7 @@ fit: "Hexa Fit (hexa-fit)" {
     class: cls_domain
     "+TCell": PieceId
     "+TMove": "FitMove<TCoord>"
-    "+TState": "FitState (IUndoable)"
+    "+TState": "FitState"
     "#validate(board, state, move)": "FitRejectionReason | null"
     "#apply(board, state, move)": void
   }
@@ -241,7 +241,7 @@ merge: "Hexa Merge (hexa-merge)" {
     "+rules": "merge-rules.json"
     "+TCell": "Tile (IMergeable)"
     "+TMove": SlideMove
-    "+TState": "MergeState (IUndoable)"
+    "+TState": "MergeState"
     "#resolveWith(board, state, move, src)": MergeResolution
   }
   MergeScoringPolicy: "MergeScoringPolicy<TCoord>" {
