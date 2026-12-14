@@ -79,11 +79,12 @@ jobs:
         run: npm ci
       - name: Export the web build
         run: npx expo export --platform web --output-dir dist
-      # Without either file the page loads but never starts: Skia needs
-      # canvaskit.wasm at the site root, expo-sqlite needs wa-sqlite's wasm.
+      # Without these files the page fails to start or misses its favicon:
+      # Skia needs canvaskit.wasm, expo-sqlite needs wa-sqlite's wasm.
       - name: Check the site has its WebAssembly files
         run: |
           test -f dist/index.html
+          test -f dist/favicon.ico
           test -f dist/canvaskit.wasm
           find dist/assets -name 'wa-sqlite*.wasm' | grep -q .
       - name: Version CanvasKit and its preload URL

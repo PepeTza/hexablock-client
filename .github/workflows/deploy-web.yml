@@ -52,10 +52,12 @@ jobs:
         run: npm ci
       - name: Export the web build
         run: npx expo export --platform web --output-dir dist
-      # Same check as the CI web job: never publish a site that cannot start.
+      # Without these files the page fails to start or misses its favicon:
+      # Skia needs canvaskit.wasm, expo-sqlite needs wa-sqlite's wasm.
       - name: Check the site has its WebAssembly files
         run: |
           test -f dist/index.html
+          test -f dist/favicon.ico
           test -f dist/canvaskit.wasm
           find dist/assets -name 'wa-sqlite*.wasm' | grep -q .
       - name: Version CanvasKit and its preload URL
@@ -81,6 +83,8 @@ jobs:
           aws s3 cp dist/index.html "s3://$WEB_BUCKET/index.html" \
             --cache-control no-cache
           aws s3 cp dist/metadata.json "s3://$WEB_BUCKET/metadata.json" \
+            --cache-control no-cache
+          aws s3 cp dist/favicon.ico "s3://$WEB_BUCKET/favicon.ico" \
             --cache-control no-cache
       # CloudFront keeps its own copies; drop them so players get this build.
       - name: Clear the CloudFront cache
