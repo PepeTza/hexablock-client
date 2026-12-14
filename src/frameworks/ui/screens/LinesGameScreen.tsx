@@ -373,7 +373,7 @@ function LinesGameView<TCoord extends ICoord>({
   const reducedMotion = usePrefersReducedMotion();
   const [clearing, setClearing] = useState<{
     serial: number;
-    cells: readonly { coord: TCoord; slot: number }[];
+    cells: readonly { coord: TCoord; colorIndex: number }[];
   } | null>(null);
   const clearTime = useSharedValue(0);
   const clearDelay = clearGroupDelay(clearing?.cells.length ?? 0);
@@ -482,7 +482,7 @@ function LinesGameView<TCoord extends ICoord>({
       ? []
       : game.preview(slot, anchor).clearing.map((coord) => ({
           coord,
-          slot: game.placedSlot(coord) ?? slot,
+          colorIndex: game.placedColorIndex(coord) ?? game.trayColorIndex(slot),
         }));
     const placement = game.place(slot, anchor);
     if (placement === null) {
@@ -586,7 +586,7 @@ function LinesGameView<TCoord extends ICoord>({
           cutback: ARCILLA_GEOMETRY.cornerCutback,
         });
       } else if (occupied) {
-        const swatch = arcillaTileAt(game.placedSlot(coord) ?? 3);
+        const swatch = arcillaTileAt(game.placedColorIndex(coord) ?? 3);
         canvasCells.push({
           corners: projection.cornersOf(coord, ARCILLA_GEOMETRY.tileScale),
           color: swatch.face,
@@ -609,6 +609,10 @@ function LinesGameView<TCoord extends ICoord>({
       }
     }
 
+    // Batch the board as before, but paint the tray in order. A gold
+    // selection border can otherwise cover a face and mark already
+    // batched with board tiles of the same color.
+    const boardCellCount = canvasCells.length;
     let trayDragScale = 1;
     let trayDragOffset = ORIGIN;
     view.tray.forEach((cells, slot) => {
@@ -630,7 +634,7 @@ function LinesGameView<TCoord extends ICoord>({
         },
         pieceSize,
       );
-      const swatch = arcillaTileAt(slot);
+      const swatch = arcillaTileAt(game.trayColorIndex(slot));
       const scale = ARCILLA_GEOMETRY.tileScale;
       if (dragSlot === slot) {
         trayDragScale = pieceSize / size;
@@ -667,7 +671,7 @@ function LinesGameView<TCoord extends ICoord>({
     const activeGhostCells =
       dragSlot === null ? null : (view.tray[dragSlot] ?? null);
     const valid = dragPreview?.preview.valid ?? false;
-    const liftSwatch = arcillaTileAt(dragSlot ?? 0);
+    const liftSwatch = arcillaTileAt(game.trayColorIndex(dragSlot ?? 0));
     const floatingCells: SkiaPolygonCell[] = activeGhostCells
       ? activeGhostCells.map((coord) => ({
           corners: ghostProjection.cornersOf(coord, ARCILLA_GEOMETRY.tileScale),
@@ -688,6 +692,7 @@ function LinesGameView<TCoord extends ICoord>({
       slotWidth,
       trayCenter,
       canvasCells,
+      boardCellCount,
       floatingCells,
       trayDragScale,
       trayDragOffset,
@@ -731,6 +736,7 @@ function LinesGameView<TCoord extends ICoord>({
               slotWidth,
               trayCenter,
               canvasCells,
+              boardCellCount,
               floatingCells,
               trayDragScale,
               trayDragOffset,
@@ -755,6 +761,8 @@ function LinesGameView<TCoord extends ICoord>({
                   width={edge}
                   height={playHeight}
                   cells={canvasCells}
+                  preserveOrder
+                  disjointBaseCount={boardCellCount}
                   floatingCells={floatingCells}
                   dragX={visualX}
                   dragY={visualY}
@@ -764,7 +772,7 @@ function LinesGameView<TCoord extends ICoord>({
                   dragStartScale={trayDragScale}
                   dragStartOffset={trayDragOffset}
                 >
-                  {clearing?.cells.map(({ coord, slot }) => (
+                  {clearing?.cells.map(({ coord, colorIndex }) => (
                     <ClearingTile
                       key={clearing.serial + ':' + coord.key()}
                       center={projection.centerOf(coord)}
@@ -773,7 +781,7 @@ function LinesGameView<TCoord extends ICoord>({
                         ARCILLA_GEOMETRY.tileScale,
                       )}
                       size={size}
-                      slot={slot}
+                      colorIndex={colorIndex}
                       transform={clearTransform}
                       opacity={clearOpacity}
                     />
@@ -873,18 +881,18 @@ function ClearingTile({
   center,
   corners,
   size,
-  slot,
+  colorIndex,
   transform,
   opacity,
 }: {
   center: BoardPoint;
   corners: readonly BoardPoint[];
   size: number;
-  slot: number;
+  colorIndex: number;
   transform: SharedValue<{ scale: number }[]>;
   opacity: SharedValue<number>;
 }) {
-  const swatch = arcillaTileAt(slot);
+  const swatch = arcillaTileAt(colorIndex);
   const layers = useMemo(
     () =>
       buildPolygonLayers([

@@ -11,6 +11,17 @@ describe('the leaderboard of the composition root', () => {
     leaderboard.close();
   });
 
+  it('should_fetch_a_fresh_table_when_a_score_was_accepted', async () => {
+    // Given
+    leaderboard.givenThePlayerHasAPosition();
+
+    // When
+    await leaderboard.whenAnAcceptedScoreIsFollowedByReopeningTheTable();
+
+    // Then
+    leaderboard.thenTheTableWasFetchedAgain();
+  });
+
   it('should_fetch_again_when_another_account_logs_in_within_the_cache_interval', async () => {
     // Given
     leaderboard.givenEachAccountHasItsOwnPosition();

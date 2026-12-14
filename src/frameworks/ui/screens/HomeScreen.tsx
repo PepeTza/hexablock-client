@@ -62,7 +62,9 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
       }}
       onOpenSettings={() => navigation.navigate('Settings')}
       onOpenAccount={() => navigation.navigate('Account')}
-      onOpenLeaderboard={() => navigation.navigate('Leaderboard')}
+      onOpenLeaderboard={(gameId) =>
+        navigation.navigate('Leaderboard', { gameId, levelId: null })
+      }
       demoFor={(gameId) => menuDemos.demoFor(gameId)}
     />
   );

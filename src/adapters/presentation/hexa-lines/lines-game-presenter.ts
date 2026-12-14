@@ -121,10 +121,17 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
 
   private recordBeaten = false;
 
-  private readonly placedSlots = new Map<string, number>();
+  private readonly placedColors = new Map<string, number>();
 
-  placedSlot(coord: TCoord): number | undefined {
-    return this.placedSlots.get(coord.key());
+  placedColorIndex(coord: TCoord): number | undefined {
+    return this.placedColors.get(coord.key());
+  }
+
+  /** Rotate the same colors once per deal, independently of game randomness. */
+  trayColorIndex(slot: number): number {
+    const { moveCount, tray } = this.game.state;
+    const deal = Math.floor(moveCount / tray.length);
+    return (slot + deal) % tray.length;
   }
 
   get view() {
@@ -147,6 +154,7 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
   /** Places a tray piece; `null` when the move was rejected (CU-02 A1). */
   place(slot: number, anchor: TCoord): LinesPlacement | null {
     const cells = this.game.state.tray[slot]?.cellsAt(anchor) ?? [];
+    const colorIndex = this.trayColorIndex(slot);
     const placement = this.commands.apply
       .execute({
         gameId: 'hexa-lines',
@@ -161,9 +169,9 @@ export class LinesGamePresenter<TCoord extends ICoord = HexCoord> {
             : null,
       );
     if (placement === null) return null;
-    for (const cell of cells) this.placedSlots.set(cell.key(), slot);
+    for (const cell of cells) this.placedColors.set(cell.key(), colorIndex);
     for (const cell of this.game.board.shape.coords) {
-      if (this.game.board.isEmpty(cell)) this.placedSlots.delete(cell.key());
+      if (this.game.board.isEmpty(cell)) this.placedColors.delete(cell.key());
     }
     return placement;
   }

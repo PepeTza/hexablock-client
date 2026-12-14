@@ -3,6 +3,7 @@ import type { AuthSession } from '@application/ports/auth-service';
 
 import { RecordingAuthServer } from '../account/recording-auth-server';
 import { AuthSessionMother } from '../auth-session/auth-session-mother';
+import { InMemoryScoreServer } from '../fakes/in-memory-score-server';
 import { InMemoryLeaderboardServer } from '../leaderboard/in-memory-leaderboard-server';
 import {
   LeaderboardTableMother,
@@ -10,6 +11,7 @@ import {
   PLAYER_RANK_OUTSIDE_THE_TOP,
 } from '../leaderboard/leaderboard-table-mother';
 import { AppAccountTestAPI, CREDENTIALS } from './app-account-test-api';
+import { PendingScoreMother } from '../score-submission/pending-score-mother';
 
 /**
  * Testing API: the leaderboard the app shows and caches (CU-14). `given`
@@ -31,6 +33,30 @@ export class AppLeaderboardTestAPI extends AppAccountTestAPI {
 
   givenThePlayerHasAPosition(): this {
     this.playerHasAPosition = true;
+    return this;
+  }
+
+  async whenAnAcceptedScoreIsFollowedByReopeningTheTable(): Promise<this> {
+    const scoreServer = new InMemoryScoreServer(this.player.accessToken);
+    this.wire({
+      leaderboardApi: this.aServer(),
+      authSessions: this.sessionsOf(this.player),
+      scoreApi: scoreServer,
+    });
+    await this.loadTheTable();
+    await this.queueScoreOnThePhone(PendingScoreMother.aScoreOfThePlayer());
+    this.theApp().services.onAppOpen();
+    await this.orFailAfterAWhile(
+      scoreServer.untilAnswered(1),
+      'The score server never answered',
+    );
+    this.views.push(await this.loadTheTable());
+    return this;
+  }
+
+  thenTheTableWasFetchedAgain(): this {
+    expect(this.theServer().requestsReceived()).toBe(2);
+    expect(this.views.at(-1)?.kind).toBe('table');
     return this;
   }
 

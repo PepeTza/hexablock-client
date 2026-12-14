@@ -21,7 +21,7 @@ describe.each(['hexagonal', 'two-cell line'] as const)(
         .thenTheCellIsTaken('the gap', false);
     });
 
-    it('should_clear_the_line_and_forget_its_slots_when_the_gap_is_filled', () => {
+    it('should_clear_the_line_and_forget_its_colors_when_the_gap_is_filled', () => {
       // When
       api.whenPlacing(0, 'the gap');
 
@@ -31,8 +31,8 @@ describe.each(['hexagonal', 'two-cell line'] as const)(
         .thenTheCountersAre({ streak: 1, score: 11 })
         .thenTheLastPlacementWas({ combo: 1, streak: 1, points: 11 })
         .thenTheCellIsTaken('the gap', false)
-        .thenTheSlotOf('the gap', undefined)
-        .thenTheSlotOf('the near end', undefined);
+        .thenThePlacedColorOf('the gap', undefined)
+        .thenThePlacedColorOf('the near end', undefined);
     });
 
     it('should_play_the_landing_and_one_note_per_cleared_line_when_the_gap_is_filled', () => {
@@ -78,7 +78,7 @@ describe('LinesGamePresenter', () => {
       .thenTheCountersAre({ score: 0, streak: 0 });
   });
 
-  it('should_keep_the_slot_of_each_placed_cell_when_no_line_clears', () => {
+  it('should_keep_the_color_of_each_placed_cell_when_no_line_clears', () => {
     // Given
     api.givenOnlyMonominoesAreDealt();
 
@@ -88,10 +88,31 @@ describe('LinesGamePresenter', () => {
     // Then
     api
       .thenTheAnswersWere(true)
-      .thenTheSlotOf([0, 0], 1)
-      .thenTheSlotOf([1, 0], undefined)
+      .thenThePlacedColorOf([0, 0], 1)
+      .thenThePlacedColorOf([1, 0], undefined)
+      .thenTheTrayColorsAre(0, 1, 2)
       .thenTheCountersAre({ score: 1 })
       .thenTheLastPlacementWas({ combo: 0, points: 1 });
+  });
+
+  it('should_rotate_tray_colors_and_keep_placed_colors_when_the_tray_refills', () => {
+    // Given
+    api.givenOnlyMonominoesAreDealt();
+
+    // When
+    api
+      .whenPlacing(0, [0, 0])
+      .whenPlacing(1, [1, 0])
+      .whenPlacing(2, [2, 0])
+      .whenPlacing(0, [0, 1]);
+
+    // Then
+    api
+      .thenTheAnswersWere(true, true, true, true)
+      .thenTheTrayColorsAre(1, 2, 0)
+      .thenThePlacedColorOf([0, 0], 0)
+      .thenThePlacedColorOf([2, 0], 2)
+      .thenThePlacedColorOf([0, 1], 1);
   });
 
   it('should_announce_the_record_once_when_the_score_beats_the_saved_high_score', () => {
@@ -161,7 +182,7 @@ describe('LinesGamePresenter', () => {
     // Then: the first piece keeps the cell.
     api
       .thenTheAnswersWere(true, false)
-      .thenTheSlotOf([0, 0], 0)
+      .thenThePlacedColorOf([0, 0], 0)
       .thenTheCountersAre({ score: 1 });
   });
 
