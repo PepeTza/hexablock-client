@@ -2773,14 +2773,6 @@ One entry per significant use. Copy the template.
 - **Team modifications:** the owner confirmed no physical iPhone was available and asked to finish all fixes and documentation on the branch without claiming Safari-on-iPhone verification.
 - **Lessons / limitations:** unit tests had not caught the `performance.now()` fractional bug because `FakeClock` and Jest fake timers advance in whole milliseconds; testing the live browser export with OPFS SQLite active exposed the silent `Failed to queue score submission` warning immediately. Playwright WebKit on Windows is WinCairo (lacks OPFS `createSyncAccessHandle`) and cannot substitute for physical iOS Safari.
 
-## 3. Critical evaluation
-
-To be completed at the end of the project.
-
-- **Approximate percentage of AI-assisted code:**
-- **Cases where the AI was wrong or suboptimal, and how they were detected:**
-- **Impact on productivity and quality:**
-
 ### 2026-12-12 — Web gameplay compatibility (Codex)
 Assisted with Merge labels, map lifecycle and fallback for unavailable browser storage. Verified with Jest, TypeScript, ESLint and local Playwright Chromium/WebKit runs. Safari on device remains pending.
 
@@ -2826,3 +2818,11 @@ Codex reconciled 4c701b9 with a984371, retaining current motion controls, result
 
 ### 2026-12-13 — Client D2 diagrams (Gemini)
 Gemini wrote the six D2 diagrams in `docs/diagrams/` (layers, engine extensibility and the classes of the engine, variants, application and adapters) in UML notation and rendered them to SVG with the ELK layout; each SVG was checked visually. Claude Code embedded them in the README, updated the diagrams index and finished the README for the delivery (CI badge, status, screenshots of the four variants). The diagrams are drawn by hand, so they must change in the same pull request as the classes they show.
+
+## 3. Critical evaluation
+
+To be completed at the end of the project.
+
+- **Approximate percentage of AI-assisted code:**
+- **Cases where the AI was wrong or suboptimal, and how they were detected:**
+- **Impact on productivity and quality:**
