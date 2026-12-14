@@ -155,9 +155,11 @@ data such as the coordinates of a cleared line.
 
 Factories wire these rules to a hex geometry. The rules can still use other
 coordinate types when they only need keys and board operations. The
-[Lines resolver test](./src/domain/variants/hexa-lines/resolve-lines.test.ts)
-and [Fit rules test](./src/domain/variants/hexa-fit/fit-rules.test.ts) exercise
-that reuse without a hex coordinate.
+[Fit game tests](./test/domain/variants/hexa-fit/fit-game.test.ts) run the
+same rules on a hexagonal board and on a two-cell line, and the
+[Sort](./test/adapters/presentation/hexa-sort/sort-game-presenter.test.ts) and
+[Merge](./test/adapters/presentation/hexa-merge/merge-game-presenter.test.ts)
+presenter tests play on a square board, without a hex coordinate.
 
 To add a variant, supply its move and state, rules, and factory. Then wire
 the variant into the app and give it its presentation. The
@@ -171,7 +173,7 @@ as a design example.
 | Category | Pattern | Implementation and purpose |
 |---|---|---|
 | Creational | Abstract Factory | [`IVariantFactory`](./src/domain/engine/game/variant-factory.ts) supplies `createEngine(context)` and `createProgressModel()`. The registry can start a variant and later select its progress policy through the same factory. |
-| Creational | Builder | [`LevelBuilder.fromData(data)`](./src/domain/content/level-builder.ts) validates shared level metadata and creates an immutable snapshot. |
+| Creational | Static factory method | [`LevelBuilder.fromData(data)`](./src/domain/content/level-builder.ts) validates shared level metadata and returns an immutable snapshot in one call. Despite its name it is not a step-by-step Builder. |
 | Creational | Prototype | [`Board.clone()`](./src/domain/engine/board/board.ts) gives a preview a separate board while retaining its shape and geometry. |
 | Structural | Decorator | [`LoggingCommandServiceDecorator.execute(command)`](./src/application/aspects/logging-use-case-decorator.ts) surrounds a use case with logging and preserves its command interface. |
 | Behavioural | Strategy | [`IScoringPolicy.pointsFor(resolution)`](./src/domain/engine/scoring/scoring-policy.ts) lets each variant score its own resolution while sharing the turn sequence. |
@@ -187,26 +189,33 @@ as a design example.
 |---|---|
 | Single Responsibility | [`HexBoardProjection`](./src/adapters/presentation/board/hex-board-projection.ts) converts between touch positions and board coordinates. Drawing and placement rules live in their own modules. |
 | Open/Closed | [`GameEngine`](./src/domain/engine/game/game-engine.ts) accepts variant rules through `IGameRules`. Fit provides its own placement and victory checks without an engine branch for Fit. |
-| Liskov Substitution | [`FitRules`](./src/domain/variants/hexa-fit/fit-rules.ts) plugs into the shared rules contract. Rejected placements leave the session unchanged, as the [Fit game tests](./src/domain/variants/hexa-fit/fit-game.test.ts) verify. |
+| Liskov Substitution | [`FitRules`](./src/domain/variants/hexa-fit/fit-rules.ts) plugs into the shared rules contract. Rejected placements leave the session unchanged, as the [Fit game tests](./test/domain/variants/hexa-fit/fit-game.test.ts) verify. |
 | Interface Segregation | [`LoadLevelsUseCase`](./src/application/use-cases/load-levels.ts) takes only `findByGame` from each repository port. It has no write operation in its dependency interface. |
 | Dependency Inversion | [`FinishGameUseCase`](./src/application/use-cases/finish-game.ts) uses [`IProgressRepository`](./src/application/ports/progress-repository.ts). The composition root supplies the concrete store. |
 
 ## AOP
 
-The application layer defines sync and async command contracts that wrappers
-can implement. The composition root can apply these wrappers without
-changing the use case:
+AOP is implemented without an AOP library, with the SOLID strategy of the
+course: every use case implements `CommandService<TCommand, TResult>` (or
+`AsyncCommandService`), and each aspect is a **Decorator** that implements
+the same interface and wraps another one (Mark Seemann, *Dependency Injection
+Principles, Practices, and Patterns*, Ch. 10). The use case never knows it is
+wrapped, and the composition root
+([`composition-root.ts`](./src/frameworks/composition-root.ts)) decides which
+aspects each use case gets. Six aspects exist:
 
-- [Logging](./src/application/aspects/logging-use-case-decorator.ts) records
-  elapsed time and outcome. An explicit allowlist controls which input and
-  output fields enter the log.
-- [Exception handling](./src/application/aspects/exception-handling-decorator.ts)
-  converts unexpected exceptions into `Either.left(Error)`, so callers can
-  handle them through the same result contract.
+| Aspect | Decorator | What it does | Where it is used |
+|---|---|---|---|
+| Logging | [`logging-use-case-decorator.ts`](./src/application/aspects/logging-use-case-decorator.ts) | Records the use case, elapsed time and outcome; an explicit allowlist controls which input and output fields enter the log | Apply, undo, redo and pause moves, and the async use cases of the composition root (progress, levels, sync, leaderboard…) |
+| Exception handling | [`exception-handling-decorator.ts`](./src/application/aspects/exception-handling-decorator.ts) | Turns an unexpected exception into `Either.left(Error)`, so callers handle it through the same result contract | Every use case with logging (inside it), plus one wrapped only by this aspect |
+| Authorization | [`authorization-decorator.ts`](./src/application/aspects/authorization-decorator.ts) | Runs the use case only with an active session; otherwise returns an injected `denied` result (RN-35, CU-14 A1) | `GetLeaderboard` (a guest is invited to register) |
+| Caching | [`caching-decorator.ts`](./src/application/aspects/caching-decorator.ts) | Keeps a successful result for a short time set by a `CachePolicy`, so repeating the same query does not call the server again | `GetLeaderboard` |
+| Retry | [`retry-decorator.ts`](./src/application/aspects/retry-decorator.ts) | Runs the use case again while its result asks for it, waiting the times listed in a `RetryPolicy` (CU-12 A1) | `SyncProgress` while the server is unreachable |
+| Coalescing | [`coalescing-decorator.ts`](./src/application/aspects/coalescing-decorator.ts) | Lets only one run happen at a time: a call that arrives meanwhile shares the running result and one more pass runs at the end (CU-12 A1) | `SyncProgress`, so games finished offline share one retry cycle |
 
-The logging and exception-handling tests cover successful results, controlled
-failures and exceptions. See the [architecture notes](./docs/architecture.md)
-for the design and planned aspects.
+Each aspect has its own tests under
+[`test/application/aspects/`](./test/application/aspects/). The
+[architecture notes](./docs/architecture.md) explain the design.
 
 ## Getting Started
 
