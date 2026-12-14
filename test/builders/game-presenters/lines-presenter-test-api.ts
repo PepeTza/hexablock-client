@@ -42,7 +42,8 @@ interface LinesScreen extends FinishingPresenter {
   readonly cleared: readonly string[];
   keyOf(target: LinesTarget): string;
   occupied(target: LinesTarget): boolean;
-  placedSlot(target: LinesTarget): number | undefined;
+  placedColorIndex(target: LinesTarget): number | undefined;
+  trayColorIndex(slot: number): number;
   preview(slot: number, target: LinesTarget): Preview;
   place(slot: number, target: LinesTarget): LinesPlacement | null;
   /** Places the first piece that fits anywhere; `false` when none does. */
@@ -191,9 +192,18 @@ export class LinesPresenterTestAPI extends GamePresenterTestAPI<LinesScreen> {
     return this;
   }
 
-  /** The tray slot whose piece covers `target`, for the screen's colours. */
-  thenTheSlotOf(target: LinesTarget, slot: number | undefined): this {
-    expect(this.presenter().placedSlot(target)).toBe(slot);
+  thenThePlacedColorOf(
+    target: LinesTarget,
+    colorIndex: number | undefined,
+  ): this {
+    expect(this.presenter().placedColorIndex(target)).toBe(colorIndex);
+    return this;
+  }
+
+  thenTheTrayColorsAre(...colors: number[]): this {
+    expect(
+      colors.map((_, slot) => this.presenter().trayColorIndex(slot)),
+    ).toEqual(colors);
     return this;
   }
 
@@ -271,7 +281,8 @@ export class LinesPresenterTestAPI extends GamePresenterTestAPI<LinesScreen> {
       cleared: position.cleared.map((cell) => cell.key()),
       keyOf: (target) => coordOf(target).key(),
       occupied: (target) => !game.board.isEmpty(coordOf(target)),
-      placedSlot: (target) => presenter.placedSlot(coordOf(target)),
+      placedColorIndex: (target) => presenter.placedColorIndex(coordOf(target)),
+      trayColorIndex: (slot) => presenter.trayColorIndex(slot),
       preview: (slot, target) => {
         const { valid, cells, clearing } = presenter.preview(
           slot,

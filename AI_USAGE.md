@@ -2819,6 +2819,15 @@ Codex reconciled 4c701b9 with a984371, retaining current motion controls, result
 ### 2026-12-13 — Client D2 diagrams (Gemini)
 Gemini wrote the six D2 diagrams in `docs/diagrams/` (layers, engine extensibility and the classes of the engine, variants, application and adapters) in UML notation and rendered them to SVG with the ELK layout; each SVG was checked visually. Claude Code embedded them in the README, updated the diagrams index and finished the README for the delivery (CI badge, status, screenshots of the four variants). The diagrams are drawn by hand, so they must change in the same pull request as the classes they show.
 
+### 2026-12-14 — Lines tray and leaderboard hotfixes (Codex)
+
+- **Tool / model:** Codex (GPT-6.2 Sol).
+- **Issue / PR:** #392.
+- **Prompt:** Fix the yellow, unmarked Lines tray pieces, vary the color order after each refill, open the active game's leaderboard and refresh it after an accepted score. Verify the changes on the web.
+- **Result:** Preserved tray paint order, rotated the palette per deal, saved each placed piece's color, passed the game to the leaderboard route and invalidated cached tables after score acceptance.
+- **Team modifications:** The reporter narrowed the rendering bug to the idle Lines tray and requested color rotation as a follow-up.
+- **Lessons / limitations:** Shared paint paths can change the order of a selection border and a tile face. Verified the tray and navigation in local Chromium and score cache invalidation with a simulated server.
+
 ## 3. Critical evaluation
 
 Final evaluation of the client (app and admin panel), written for issue #68

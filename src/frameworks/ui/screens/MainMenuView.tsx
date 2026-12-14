@@ -90,7 +90,7 @@ export interface MainMenuViewProps {
   readonly onSelectVariant: (gameId: GameId, name: string) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenAccount: () => void;
-  readonly onOpenLeaderboard: () => void;
+  readonly onOpenLeaderboard: (gameId: GameId) => void;
   /** The demo of a variant's card (#118); fallback for variants without PNG/WebP art. */
   readonly demoFor: (gameId: GameId) => DemoFactory | undefined;
 }
@@ -522,7 +522,7 @@ export function MainMenuView({
             <ArcillaPressable
               accessibilityRole="button"
               accessibilityLabel={`${t.mainMenu.leaderboard}, ${copy.viewPodium}`}
-              onPress={onOpenLeaderboard}
+              onPress={() => onOpenLeaderboard(activeVariant.gameId)}
               elevated
               containerStyle={styles.rankingContainer}
               style={styles.rankingStrip}

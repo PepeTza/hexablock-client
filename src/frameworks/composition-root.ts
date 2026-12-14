@@ -898,12 +898,30 @@ export function createAppServices(
       clock,
     });
   const httpClient = configuredHttpClient();
+  const { leaderboard, clearLeaderboardCache } = createLeaderboardPresenter(
+    deps.leaderboardApi ??
+      (httpClient === undefined
+        ? OFFLINE_LEADERBOARD
+        : new HttpLeaderboardApi(httpClient)),
+    authSessions,
+    loadLevels,
+    logger,
+    clock,
+    texts,
+  );
+  const scoreApi =
+    deps.scoreApi ??
+    (httpClient === undefined ? OFFLINE_SCORES : new HttpScoreApi(httpClient));
   const { scoreQueue, submitPendingScores } = createScoreQueue(
     pendingScores,
-    deps.scoreApi ??
-      (httpClient === undefined
-        ? OFFLINE_SCORES
-        : new HttpScoreApi(httpClient)),
+    {
+      async submit(score, token) {
+        const result = await scoreApi.submit(score, token);
+        // Acceptance may affect both the per-level and global rankings.
+        if (result === 'accepted') clearLeaderboardCache();
+        return result;
+      },
+    },
     deps.ids ?? new ExpoCryptoIdGenerator(),
     authSessions,
     logger,
@@ -958,17 +976,6 @@ export function createAppServices(
     authSessions,
     logout,
     events,
-    logger,
-    clock,
-    texts,
-  );
-  const { leaderboard, clearLeaderboardCache } = createLeaderboardPresenter(
-    deps.leaderboardApi ??
-      (httpClient === undefined
-        ? OFFLINE_LEADERBOARD
-        : new HttpLeaderboardApi(httpClient)),
-    authSessions,
-    loadLevels,
     logger,
     clock,
     texts,

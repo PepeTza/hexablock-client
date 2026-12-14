@@ -27,6 +27,16 @@ export function LeaderboardScreen({
   navigation,
   route,
 }: LeaderboardScreenProps) {
+  return (
+    <LeaderboardContent
+      key={JSON.stringify([route.params?.gameId, route.params?.levelId])}
+      navigation={navigation}
+      route={route}
+    />
+  );
+}
+
+function LeaderboardContent({ navigation, route }: LeaderboardScreenProps) {
   const language = useLanguage();
   const { leaderboard } = useServices();
   const variants = leaderboard.variants();
@@ -81,10 +91,19 @@ export function LeaderboardScreen({
       loading={loading}
       viewModel={viewModel}
       onSelectVariant={(gameId) => {
+        if (gameId === selectedGameId && selectedLevelId === null) return;
+        if (gameId !== selectedGameId) setTableOptions([]);
+        setViewModel(null);
+        setLoading(true);
         setSelectedGameId(gameId);
         setSelectedLevelId(null);
       }}
-      onSelectTable={setSelectedLevelId}
+      onSelectTable={(levelId) => {
+        if (levelId === selectedLevelId) return;
+        setViewModel(null);
+        setLoading(true);
+        setSelectedLevelId(levelId);
+      }}
       onOpenAccount={() => navigation.navigate('Account')}
       onRetry={() => setReloadTick((count) => count + 1)}
       onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
