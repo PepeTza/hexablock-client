@@ -1,7 +1,9 @@
 import { SqlitePendingProgressSyncStore } from '@adapters/persistence/sqlite-pending-progress-sync-store';
+import { SqlitePendingScoreStore } from '@adapters/persistence/sqlite-pending-score-store';
 import { SqliteProgressRepository } from '@adapters/persistence/sqlite-progress-repository';
 import { SqliteSchema } from '@adapters/persistence/sqlite-schema';
 import type { AuthSession, Credentials } from '@application/ports/auth-service';
+import type { PendingScore } from '@application/ports/pending-score-store';
 import type { GameId, PlayerProgress } from '@domain/progress/player-progress';
 
 import { AuthSessionMother, NOW } from '../auth-session/auth-session-mother';
@@ -38,6 +40,13 @@ export abstract class AppAccountTestAPI extends AppTestAPI {
       userId: this.player.userId,
       gameId: progress.gameId,
     });
+  }
+
+  /** A finished game's score left in the local outbox from an earlier launch. */
+  protected async queueScoreOnThePhone(score: PendingScore): Promise<void> {
+    await new SqlitePendingScoreStore(new SqliteSchema(this.database)).add(
+      score,
+    );
   }
 
   /** The progress of `gameId` the phone has saved, or `null`. */

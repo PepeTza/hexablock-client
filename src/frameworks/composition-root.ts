@@ -292,8 +292,9 @@ export interface AppServices {
    */
   readonly watchBackground: (game: IPausableGame) => StopWatching;
   /**
-   * Called once when the app opens: sends what an earlier launch left queued
-   * (CU-12) and refreshes levels and seed configuration (CU-15).
+   * Called once when the app opens: renews the active session (CU-11), sends
+   * progress and scores an earlier launch left queued (CU-12, CU-13) and
+   * refreshes levels and seed configuration (CU-15).
    */
   readonly onAppOpen: () => void;
   /** Observer: `listener` runs after new content is stored (CU-15 step 6); returns how to stop. */
@@ -1137,6 +1138,7 @@ export function createAppServices(
     onAppOpen: () => {
       void renewSession.execute(undefined).finally(() => {
         void syncProgress.execute(undefined);
+        void submitPendingScores.execute(undefined);
       });
       void refreshContent.execute(undefined);
     },

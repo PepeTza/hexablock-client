@@ -43,6 +43,17 @@ describe('what the composition root sends for the account', () => {
     account.thenTheServerHoldsTheQueuedProgress();
   });
 
+  it('should_submit_scores_queued_in_an_earlier_launch_when_the_app_opens', async () => {
+    // Given
+    account.givenALinesScoreQueuedInAnEarlierLaunch();
+
+    // When
+    await account.whenTheAppOpens();
+
+    // Then
+    account.thenTheQueuedScoreWasSubmitted();
+  });
+
   it('should_renew_the_active_session_when_the_app_opens', async () => {
     // Given an active session stored on the phone
 
