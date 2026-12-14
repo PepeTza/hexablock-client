@@ -461,9 +461,9 @@ GitHub Actions in [`.github/workflows/`](./.github/workflows/):
 | Workflow | When | What it does |
 |---|---|---|
 | [`ci.yml`](./.github/workflows/ci.yml) | Every pull request and push to `main` | `app`: lint, type-check and tests with coverage; `web`: exports the web build; `admin`: lint, type-check, tests and build of the panel |
-| [`release-apk.yml`](./.github/workflows/release-apk.yml) | `vX.Y.Z` tags, and pull requests that change the app's build files or assets | Builds the Android APK; a tag also publishes it on the Releases page |
-| [`deploy-web.yml`](./.github/workflows/deploy-web.yml) | Push to `main` that changes the game (not docs or the panel) | Exports the web game and uploads it to S3 behind CloudFront |
-| [`deploy-panel.yml`](./.github/workflows/deploy-panel.yml) | Push to `main` that changes `admin/`, the domain or the application | Builds the admin panel and publishes it on GitHub Pages |
+| [`release-apk.yml`](./.github/workflows/release-apk.yml) | `vX.Y.Z` tags, pull requests that change the app's build files or assets, and by hand | Builds the Android APK; a tag also publishes it on the Releases page |
+| [`deploy-web.yml`](./.github/workflows/deploy-web.yml) | Push to `main` that changes the game (not docs, Markdown, `harness/` or the panel); also by hand | Exports the web game and uploads it to S3 behind CloudFront |
+| [`deploy-panel.yml`](./.github/workflows/deploy-panel.yml) | Push to `main` that changes `admin/`, the domain or the application; also by hand | Builds the admin panel and publishes it on GitHub Pages |
 
 `main` is protected: every change arrives through a pull request, and CI
 must pass before it merges ([`CONTRIBUTING.md`](./CONTRIBUTING.md)).
@@ -477,15 +477,15 @@ must pass before it merges ([`CONTRIBUTING.md`](./CONTRIBUTING.md)).
 | [`rules/`](./docs/rules/) | The rules of each variant in detail |
 | [`use-cases.md`](./docs/use-cases.md) · [`user-stories.md`](./docs/user-stories.md) | Use cases (CU-xx) and user stories |
 | [`domain-model.md`](./docs/domain-model.md) · [`glossary.md`](./docs/glossary.md) | Domain model and the shared vocabulary |
-| [`architecture.md`](./docs/architecture.md) · [`EXTENSIBILITY.md`](./docs/EXTENSIBILITY.md) | Layers, patterns and how to add a variant |
-| [`implementation-plan.md`](./docs/implementation-plan.md) | The plan and its decisions (D-xx) |
+| [`architecture.md`](./docs/architecture.md) · [`EXTENSIBILITY.md`](./docs/EXTENSIBILITY.md) | Layers, patterns, design decisions (D-xx) and how to add a variant |
+| [`implementation-plan.md`](./docs/implementation-plan.md) | The plan, its tasks and its numbered decisions ("decision NN") |
 | [`diagrams/`](./docs/diagrams/README.md) | Architecture and class diagrams (D2 sources and SVGs) |
 
 **Reading the IDs:** `RF-` is a functional requirement, `RNF-` a
 non-functional one, `RN-` a business rule, `CU-` a use case, `D-` a design
-decision of the implementation plan and `ADR-` an architecture decision
-record. Code comments and tests cite them, so each rule can be traced from
-the document to the code that applies it.
+decision of [`architecture.md` §10](./docs/architecture.md) and `ADR-` an
+architecture decision record. Code comments and tests cite them, so each
+rule can be traced from the document to the code that applies it.
 
 ## AI Usage Documentation
 
