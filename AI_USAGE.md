@@ -2755,6 +2755,15 @@ One entry per significant use. Copy the template.
 - **Team modifications:** PepeTza approved at gate 1 that sounds travel in the results. Opus moved the composition-root sound tests to presenter tests, since the wiring no longer plays anything; the listener-failure tests, which used the failing audio player as their throwing listener, now wrap the start service to add a listener that throws.
 - **Lessons / limitations:** mutation checks showed the new tests detect regressions: no defeat sound failed 3 tests, playing the end sound on every result failed 1, the wrong Fit placement cue failed 1, no record jingle failed 2, a pop on every slide failed 1 and a flat chip pitch failed 1. Behaviour change: quitting from the pause menu while a defeat is still pending no longer plays `defeat`. No automated test renders the screens, so when each cue plays is checked by playing the web build.
 
+### 2026-12-13 — README features, game rules and testing sections (issue #384)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (`claude-opus-5-5`) compared the READMEs, planned and wrote the text.
+- **Issue / PR:** #384.
+- **Prompt (paraphrase):** compare our two READMEs with the reference project the professor shared (`ACifuentesH/ucab-arrowmaze-mobile` and `LevinJimenez/ucab-arrowmaze-api`) and say how close we are; then add the three most important missing sections.
+- **Result:** a list of gaps ranked by weight; in the client README, a "Features" table with a link to the main file of each feature, a "How to Play" section with the goal, move, end and score of each game citing its RN and the D-08 formulas, and a "Testing" section with the three test levels, the team rules and a real test copied from `undo-move.test.ts`.
+- **Team modifications:** PepeTza chose to do only the three sections that most change how a reader understands the app and to leave the other gaps for later issues. At gate 1 he approved two writing rules: no counts that change with every PR (such as the number of tests) and every RN or D cited by ID.
+- **Lessons / limitations:** the issue listed "notifications" as a feature, but #310 was an internal refactor of how events reach the screen, so it was left out of the table. A link and name check caught a Mother method that does not exist (`aFreshPlayer` instead of `aPlayerProgress`), and every figure (levels, defaults, undo policy per game) was checked against the rules files and the code. The check also found three older links in "Generic Engine" and "SOLID" that point to tests moved to `test/` by #281; they were reported in #314 instead of fixed here.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
