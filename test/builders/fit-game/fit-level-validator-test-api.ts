@@ -16,6 +16,8 @@ import { type FitLevelOverrides, FitLevelMother } from './fit-level-mother';
 /** Catalog ids of the hexagonal pieces the scenarios use. */
 const SINGLE = 'p1-01';
 const BENT_TRIPLE = 'p3-01';
+const STRAIGHT_TRIPLE = 'p3-02';
+const CACHE_CAPACITY = 128;
 
 type Validation =
   | {
@@ -41,11 +43,34 @@ export class FitLevelValidatorTestAPI {
   private overrides: FitLevelOverrides = {};
   private onTheTwoCellLine = false;
   private rawSpec: { readonly value: unknown } | null = null;
+  private distinctSpecCount = 0;
+  private touchOldestBeforeOverflow = false;
+  private updatedThresholds: {
+    readonly twoStars: number;
+    readonly threeStars: number;
+  } | null = null;
 
   private result: Validation | null = null;
   private reading: FitSpecReading<HexCoord> | null = null;
   private expectedCells: readonly string[] = [];
   private pieceCount = 0;
+  private elapsedMs = 0;
+
+  private firstValidationSolution:
+    readonly FitSolutionPlacement<ICoord>[] | null = null;
+  private secondValidationSolution:
+    readonly FitSolutionPlacement<ICoord>[] | null = null;
+  private firstReadingSolution: readonly FitSolutionPlacement<ICoord>[] | null =
+    null;
+  private secondReadingSolution:
+    readonly FitSolutionPlacement<ICoord>[] | null = null;
+  private expectedReversedKeys: readonly string[] = [];
+  private trackedValidations: readonly (
+    readonly FitSolutionPlacement<ICoord>[] | null
+  )[] = [];
+  private oldestReread: FitSpecReading<HexCoord> | null = null;
+  private secondOldestReread: FitSpecReading<HexCoord> | null = null;
+  private newestReread: FitSpecReading<HexCoord> | null = null;
 
   // GIVEN
   givenAnUnknownSpecField(): this {
@@ -156,6 +181,44 @@ export class FitLevelValidatorTestAPI {
     return this;
   }
 
+  /** Twelve identical straight triples covering a connected 36-cell row. */
+  givenTwelveIdenticalStraightTriplesOnARow(): this {
+    const figure = Array.from({ length: 36 }, (_, q) => ({ q, r: 0 }));
+    const pieces = Array.from({ length: 12 }, () => STRAIGHT_TRIPLE);
+    return this.with({ figure, pieces });
+  }
+
+  /**
+   * Twelve identical straight triples on a connected 36-cell figure where
+   * forced side branches isolate a single cell at one end.
+   */
+  givenTwelveIdenticalStraightTriplesOnAnUnsolvableFigure(): this {
+    const row = Array.from({ length: 32 }, (_, q) => ({ q, r: 0 }));
+    const branches = [
+      { q: 1, r: 1 },
+      { q: 1, r: 2 },
+      { q: 5, r: 1 },
+      { q: 5, r: 2 },
+    ];
+    const pieces = Array.from({ length: 12 }, () => STRAIGHT_TRIPLE);
+    return this.with({ figure: [...row, ...branches], pieces });
+  }
+
+  givenUpdatedStarThresholds(twoStars: number, threeStars: number): this {
+    this.updatedThresholds = { twoStars, threeStars };
+    return this;
+  }
+
+  givenDistinctValidSpecs(count: number): this {
+    this.distinctSpecCount = count;
+    return this;
+  }
+
+  givenTheOldestCachedSpecIsReadBeforeOverflow(): this {
+    this.touchOldestBeforeOverflow = true;
+    return this;
+  }
+
   // WHEN
   whenTheLevelIsValidated(): this {
     const level = LevelBuilder.fromData(
@@ -163,6 +226,7 @@ export class FitLevelValidatorTestAPI {
     );
     const spec = level.spec;
     this.pieceCount = Array.isArray(spec.pieces) ? spec.pieces.length : 0;
+    const start = performance.now();
     if (this.onTheTwoCellLine) {
       const geometry = new TwoCellLineGeometry();
       const validator = new FitLevelValidator(
@@ -180,6 +244,7 @@ export class FitLevelValidatorTestAPI {
       this.expectedCells = hexKeys(spec.figure);
       this.result = createHexFitLevelValidator().validate(level);
     }
+    this.elapsedMs = performance.now() - start;
     return this;
   }
 
@@ -195,6 +260,105 @@ export class FitLevelValidatorTestAPI {
       FitLevelMother.aFitLevel(this.overrides),
     );
     this.reading = createHexFitLevelValidator().readSpec(level.spec);
+    return this;
+  }
+
+  whenTheSpecIsValidatedAndReadWithReversedFigureAndUpdatedThresholds(): this {
+    const validator = createHexFitLevelValidator();
+    const baseSpec = FitLevelMother.aFitLevel(this.overrides).spec;
+    const validation = validator.validateSpec(baseSpec);
+    if (!validation.valid) {
+      throw new Error(`Refused: ${JSON.stringify(validation.errors)}`);
+    }
+    this.firstValidationSolution = validation.solution;
+
+    const raw = isRecord(baseSpec) ? baseSpec : {};
+    const reversedFigure = Array.isArray(raw.figure)
+      ? raw.figure.map((cell: unknown) => cell).reverse()
+      : [];
+    this.expectedReversedKeys = hexKeys(reversedFigure);
+    const thresholds = this.updatedThresholds ?? {
+      twoStars: 900,
+      threeStars: 1200,
+    };
+    this.updatedThresholds = thresholds;
+    const reorderedSpec = {
+      ...raw,
+      figure: reversedFigure,
+      starThresholds: thresholds,
+    };
+    this.reading = validator.readSpec(reorderedSpec);
+    if (this.reading.valid) {
+      this.firstReadingSolution = this.reading.solution;
+    }
+    return this;
+  }
+
+  whenTheSpecIsValidatedReadAndRevalidated(): this {
+    const validator = createHexFitLevelValidator();
+    const spec = FitLevelMother.aFitLevel(this.overrides).spec;
+    const firstValidation = validator.validateSpec(spec);
+    const firstReading = validator.readSpec(spec);
+    const secondValidation = validator.validateSpec(spec);
+    const secondReading = validator.readSpec(spec);
+
+    if (
+      !firstValidation.valid ||
+      !firstReading.valid ||
+      !secondValidation.valid ||
+      !secondReading.valid
+    ) {
+      throw new Error('FitLevelValidatorTestAPI: expected valid spec');
+    }
+    this.firstValidationSolution = firstValidation.solution;
+    this.firstReadingSolution = firstReading.solution;
+    this.secondValidationSolution = secondValidation.solution;
+    this.secondReadingSolution = secondReading.solution;
+    return this;
+  }
+
+  whenTheCachedFigureIsReadWithInvalidThresholds(): this {
+    const validator = createHexFitLevelValidator();
+    const baseSpec = FitLevelMother.aFitLevel(this.overrides).spec;
+    const validation = validator.validateSpec(baseSpec);
+    if (!validation.valid) {
+      throw new Error(`Refused: ${JSON.stringify(validation.errors)}`);
+    }
+    const raw = isRecord(baseSpec) ? baseSpec : {};
+    const invalidThresholdsSpec = {
+      ...raw,
+      starThresholds: this.updatedThresholds ?? {
+        twoStars: 800,
+        threeStars: 800,
+      },
+    };
+    this.reading = validator.readSpec(invalidThresholdsSpec);
+    return this;
+  }
+
+  whenAllDistinctSpecsAreValidatedAndBoundariesAreReread(): this {
+    const validator = createHexFitLevelValidator();
+    const specs = Array.from({ length: this.distinctSpecCount }, (_, index) =>
+      distinctValidHexSpec(index),
+    );
+    const solutions: (readonly FitSolutionPlacement<ICoord>[] | null)[] = [];
+
+    for (let index = 0; index < specs.length; index++) {
+      if (this.touchOldestBeforeOverflow && index === CACHE_CAPACITY) {
+        validator.readSpec(specs[0]);
+      }
+      const validation = validator.validateSpec(specs[index]);
+      solutions.push(validation.valid ? validation.solution : null);
+    }
+
+    this.trackedValidations = solutions;
+    this.oldestReread =
+      specs[0] === undefined ? null : validator.readSpec(specs[0]);
+    this.secondOldestReread =
+      specs[1] === undefined ? null : validator.readSpec(specs[1]);
+    const lastSpec = specs[specs.length - 1];
+    this.newestReread =
+      lastSpec === undefined ? null : validator.readSpec(lastSpec);
     return this;
   }
 
@@ -221,13 +385,91 @@ export class FitLevelValidatorTestAPI {
     const covered = result.solution.flatMap(({ cells }) =>
       cells.map((cell) => cell.key()),
     );
-    expect([...indexes].sort()).toEqual([...Array(this.pieceCount).keys()]);
+    expect([...indexes].sort((a, b) => a - b)).toEqual([
+      ...Array(this.pieceCount).keys(),
+    ]);
     expect([...covered].sort()).toEqual([...this.expectedCells].sort());
     expect(
       result.solution.every(({ anchor, cells }) =>
         cells.some((cell) => cell.key() === anchor.key()),
       ),
     ).toBe(true);
+    return this;
+  }
+
+  thenItFinishedWithinMs(limitMs: number): this {
+    expect(this.elapsedMs).toBeLessThan(limitMs);
+    return this;
+  }
+
+  thenTheReadingReusedTheCachedSolutionWithUpdatedThresholdsAndCellOrder(): this {
+    if (this.reading === null || !this.reading.valid) {
+      throw new Error('FitLevelValidatorTestAPI: the spec was not read');
+    }
+    expect(this.firstReadingSolution).toBe(this.firstValidationSolution);
+    expect(this.reading.spec.figure.coords.map((cell) => cell.key())).toEqual(
+      this.expectedReversedKeys,
+    );
+    expect(this.reading.spec.starThresholds).toEqual(this.updatedThresholds);
+    return this;
+  }
+
+  thenRevalidationSolvedFreshAndUpdatedTheCachedSolution(): this {
+    expect(this.firstReadingSolution).toBe(this.firstValidationSolution);
+    expect(this.secondValidationSolution).not.toBe(
+      this.firstValidationSolution,
+    );
+    expect(this.secondReadingSolution).toBe(this.secondValidationSolution);
+    return this;
+  }
+
+  thenTheReadingIsRefusedNaming(fieldPath: string): this {
+    if (this.reading === null) {
+      throw new Error('FitLevelValidatorTestAPI: the spec was not read');
+    }
+    expect(this.reading.valid).toBe(false);
+    if (this.reading.valid) return this;
+    expect(this.reading.errors.map(({ field }) => field)).toEqual([fieldPath]);
+    return this;
+  }
+
+  thenTheOldestSpecWasEvictedWhileTheNewestRemainedCached(): this {
+    if (
+      this.oldestReread === null ||
+      !this.oldestReread.valid ||
+      this.newestReread === null ||
+      !this.newestReread.valid
+    ) {
+      throw new Error('FitLevelValidatorTestAPI: expected valid rereads');
+    }
+    const oldestInitial = this.trackedValidations[0];
+    const newestInitial =
+      this.trackedValidations[this.trackedValidations.length - 1];
+    expect(oldestInitial).not.toBeNull();
+    expect(newestInitial).not.toBeNull();
+    expect(this.oldestReread.solution).not.toBe(oldestInitial);
+    expect(this.newestReread.solution).toBe(newestInitial);
+    return this;
+  }
+
+  thenTheTouchedOldestSpecRemainedCachedWhileTheNextOldestWasEvicted(): this {
+    if (
+      this.oldestReread === null ||
+      !this.oldestReread.valid ||
+      this.secondOldestReread === null ||
+      !this.secondOldestReread.valid ||
+      this.newestReread === null ||
+      !this.newestReread.valid
+    ) {
+      throw new Error('FitLevelValidatorTestAPI: expected valid rereads');
+    }
+    expect(this.oldestReread.solution).toBe(this.trackedValidations[0]);
+    expect(this.secondOldestReread.solution).not.toBe(
+      this.trackedValidations[1],
+    );
+    expect(this.newestReread.solution).toBe(
+      this.trackedValidations[this.trackedValidations.length - 1],
+    );
     return this;
   }
 
@@ -276,4 +518,23 @@ function hexKeys(figure: unknown): string[] {
       );
     return new HexCoord(cell.q, cell.r).key();
   });
+}
+
+function distinctValidHexSpec(
+  index: number,
+): Readonly<Record<string, unknown>> {
+  const figure: { readonly q: number; readonly r: number }[] = Array.from(
+    { length: 8 },
+    (_, q) => ({ q, r: 0 }),
+  );
+  for (let bit = 0; bit < 8; bit++) {
+    if ((index & (1 << bit)) !== 0) {
+      figure.push({ q: bit, r: 1 });
+    }
+  }
+  return {
+    figure,
+    pieces: Array.from({ length: figure.length }, () => SINGLE),
+    starThresholds: { twoStars: 500, threeStars: 800 },
+  };
 }

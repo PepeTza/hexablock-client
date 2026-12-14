@@ -42,14 +42,31 @@ type Result<TCoord extends ICoord> =
     }
   | Invalid;
 
+const MAX_CACHED_COVERS = 128;
+
 function invalid(field: string, message: string) {
   return { valid: false as const, errors: [{ field, message }] };
+}
+
+function coverCacheKey<TCoord extends ICoord>(
+  cells: readonly TCoord[],
+  pieces: readonly Piece<TCoord>[],
+): string {
+  return JSON.stringify([
+    cells.map((cell) => cell.key()).sort(),
+    pieces.map((piece) => piece.shape.id),
+  ]);
 }
 
 /** Validates the proposed Fit v1 payload and searches for a cover (RN-13). */
 export class FitLevelValidator<
   TCoord extends ICoord,
 > implements ILevelValidator<readonly FitSolutionPlacement<TCoord>[]> {
+  private readonly covers = new Map<
+    string,
+    readonly FitSolutionPlacement<TCoord>[]
+  >();
+
   constructor(
     private readonly geometry: IBoardGeometry<TCoord>,
     private readonly catalog: PieceCatalog<TCoord>,
@@ -68,7 +85,7 @@ export class FitLevelValidator<
 
   /** Validate a Fit v1 spec payload before or after publication (RN-13). */
   validateSpec(spec: unknown): Result<TCoord> {
-    const reading = this.readSpec(spec);
+    const reading = this.readAndSolve(spec, false);
     return reading.valid
       ? { valid: true, solution: reading.solution }
       : reading;
@@ -76,6 +93,13 @@ export class FitLevelValidator<
 
   /** Reads a Fit v1 spec into its typed figure, pieces and star thresholds. */
   readSpec(spec: unknown): FitSpecReading<TCoord> {
+    return this.readAndSolve(spec, true);
+  }
+
+  private readAndSolve(
+    spec: unknown,
+    useCachedCover: boolean,
+  ): FitSpecReading<TCoord> {
     if (!isRecord(spec)) {
       return invalid('spec', 'Expected a JSON object');
     }
@@ -146,7 +170,13 @@ export class FitLevelValidator<
       );
     }
 
-    const solution = solveFitFigure(cells, resolved);
+    const cacheKey = coverCacheKey(cells, resolved);
+    const solution = this.resolveSolution(
+      cells,
+      resolved,
+      cacheKey,
+      useCachedCover,
+    );
     return solution === null
       ? invalid('spec.figure', 'No exact cover exists for the supplied pieces')
       : {
@@ -158,6 +188,36 @@ export class FitLevelValidator<
           },
           solution,
         };
+  }
+
+  private resolveSolution(
+    cells: readonly TCoord[],
+    pieces: readonly Piece<TCoord>[],
+    cacheKey: string,
+    useCachedCover: boolean,
+  ): readonly FitSolutionPlacement<TCoord>[] | null {
+    if (useCachedCover) {
+      const cached = this.covers.get(cacheKey);
+      if (cached !== undefined) {
+        this.covers.delete(cacheKey);
+        this.covers.set(cacheKey, cached);
+        return cached;
+      }
+    }
+
+    const solved = solveFitFigure(cells, pieces);
+    if (solved === null) return null;
+
+    if (this.covers.has(cacheKey)) {
+      this.covers.delete(cacheKey);
+    } else if (this.covers.size >= MAX_CACHED_COVERS) {
+      const oldest = this.covers.keys().next();
+      if (!oldest.done) {
+        this.covers.delete(oldest.value);
+      }
+    }
+    this.covers.set(cacheKey, solved);
+    return solved;
   }
 
   private isConnected(cells: readonly TCoord[]): boolean {
