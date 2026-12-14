@@ -29,6 +29,8 @@ export const ENGLISH: Messages = {
     settings: 'Settings',
     quit: 'Quit to menu',
     quitAnyway: 'Leave anyway',
+    leavePrompt: 'End this game?',
+    confirmLeave: 'End game',
   },
   navigation: {
     settings: 'Settings',

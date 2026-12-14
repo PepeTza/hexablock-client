@@ -34,6 +34,8 @@ export interface Messages {
     readonly settings: string;
     readonly quit: string;
     readonly quitAnyway: string;
+    readonly leavePrompt: string;
+    readonly confirmLeave: string;
   };
   readonly navigation: {
     readonly settings: string;

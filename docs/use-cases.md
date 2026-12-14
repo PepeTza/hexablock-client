@@ -327,7 +327,15 @@ game id and the action); the lifecycle path goes through
   game to be in progress.
 - **A3. The app returns from the background:** the game stays paused and the
   pause menu is shown; it never resumes on its own.
-- **A4. Restart from pause:** CU-01 is launched as "retry".
+- **A4. Leaving or restarting an active or paused game (#343):** any back or
+  restart navigation while the game is not finished asks for confirmation
+  ("End this game?"). Cancelling before saving fails returns to the game or
+  pause menu without modifying the session; confirming pauses if needed, runs
+  CU-07 as `quit` (A5), and completes the navigation once saved. If local
+  saving fails, the prompt offers "Retry saving" and "Leave anyway" without
+  "Cancel", so the player cannot resume after CU-07 has already started its
+  single finish attempt. Once the game is finished (result screen), back,
+  retry, next level, and main menu exit immediately without confirmation.
 - **A5. Quit from pause:** back to the menu. In Lines and Merge, quitting ends
   the game and goes through CU-07: if the score beats the high score, it is
   saved and sent to the leaderboard. In Fit and Sort, quitting without
