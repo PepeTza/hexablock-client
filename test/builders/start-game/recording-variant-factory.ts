@@ -16,7 +16,7 @@ const UNCHANGED_PROGRESS: IProgressModel = {
     progress: null,
     isNewRecord: false,
     stars: null,
-    unlockedLevelId: null,
+    firstCompletion: false,
     shouldSubmitScore: false,
   }),
 };

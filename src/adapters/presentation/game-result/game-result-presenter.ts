@@ -33,9 +33,7 @@ export class GameResultPresenter {
         result.stars !== null ? text.stars(result.stars, MAX_STARS) : null,
       seedLabel: result.seed !== null ? text.seed(result.seed) : null,
       warningLabel: result.saveFailed ? text.saveFailed : null,
-      nextLevelId: isVictory
-        ? (result.nextLevelId ?? result.unlockedLevelId)
-        : null,
+      nextLevelId: isVictory ? result.nextLevelId : null,
     };
   }
 }

@@ -501,8 +501,7 @@ describe('Hexa Fit scoring', () => {
       .thenTheProgressIsUnchanged()
       .thenItIsNotANewRecord()
       .thenTheStarsAre(2)
-      .thenNoLevelIsUnlocked()
-      .thenTheNextLevelIsOffered();
+      .thenNoLevelIsUnlocked();
   });
 
   it('should_keep_the_best_score_when_a_repeat_earns_more_stars_than_the_record', () => {
@@ -814,7 +813,7 @@ describe('FitVariantFactory', () => {
     api.whenTheDownloadedLevelIsWonWithAScoreOf(750);
 
     // Then
-    api.thenTheStarsAre(3).thenNoLevelIsUnlocked();
+    api.thenTheStarsAre(3).thenItIsTheFirstCompletion();
   });
 
   it('should_refuse_to_evaluate_when_the_level_was_never_read', () => {

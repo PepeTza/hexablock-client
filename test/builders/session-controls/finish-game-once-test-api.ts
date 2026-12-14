@@ -39,6 +39,7 @@ class ScriptedFinishService implements AsyncCommandService<
         reason: command.reason,
         isNewRecord: next === 'saved',
         stars: null,
+        nextLevelId: null,
         unlockedLevelId: null,
         saveFailed: next === 'save-failed',
       }),
@@ -122,6 +123,7 @@ export class FinishGameOnceTestAPI {
       reason: 'defeat',
       isNewRecord: false,
       stars: null,
+      nextLevelId: null,
       unlockedLevelId: null,
       saveFailed: true,
     });

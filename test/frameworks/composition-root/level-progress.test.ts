@@ -59,7 +59,9 @@ describe('the level progress of the composition root', () => {
 
   it('should_start_a_downloaded_fit_level_when_its_spec_is_valid', async () => {
     // Given
-    progress.givenTheServerPublishesAFitLevel(2);
+    progress
+      .givenOnlyTheFirstFitLevelIsBundled()
+      .givenTheServerPublishesAFitLevel(2);
 
     // When
     await progress.whenTheAppOpensAndStoresLevels();
@@ -71,7 +73,9 @@ describe('the level progress of the composition root', () => {
 
   it('should_reward_the_stars_of_the_downloaded_thresholds_when_a_downloaded_fit_level_is_finished', async () => {
     // Given
-    progress.givenTheServerPublishesAFitLevel(2);
+    progress
+      .givenOnlyTheFirstFitLevelIsBundled()
+      .givenTheServerPublishesAFitLevel(2);
 
     // When
     await progress.whenTheAppOpensAndStoresLevels();

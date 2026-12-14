@@ -129,6 +129,91 @@ describe('FinishGameUseCase', () => {
     });
   });
 
+  describe('next level from the catalog', () => {
+    it.each([
+      ['lower', 900, 500],
+      ['higher', 100, 500],
+    ])(
+      'should_offer_the_next_sort_level_without_unlocking_on_replay_with_%s_score',
+      async (_label, best, score) => {
+        // Given
+        const api = new FinishGameTestAPI()
+          .givenASortLevelWasWon()
+          .givenAReplayWithBestScore(best, score);
+
+        // When
+        await api.whenTheGameFinishes();
+
+        // Then
+        api.thenTheNextLevelIsOffered().thenNoLevelIsUnlocked();
+      },
+    );
+
+    it('should_offer_the_unstarted_fit_level_after_winning_a_fit_level', async () => {
+      // Given
+      const api = new FinishGameTestAPI().givenAFitLevelWasWonWithAScoreOf(500);
+
+      // When
+      await api.whenTheGameFinishes();
+
+      // Then
+      api.thenTheNextLevelIsOffered().thenTheNextLevelIsUnlocked();
+    });
+
+    it('should_offer_the_next_level_when_replaying_a_completed_fit_level', async () => {
+      // Given
+      const api = new FinishGameTestAPI()
+        .givenAFitLevelWasWonWithAScoreOf(500)
+        .givenAReplayWithBestScore(900, 500);
+
+      // When
+      await api.whenTheGameFinishes();
+
+      // Then
+      api.thenTheNextLevelIsOffered().thenNoLevelIsUnlocked();
+    });
+
+    it('should_offer_no_next_level_at_the_end_of_the_catalog', async () => {
+      // Given
+      const api = new FinishGameTestAPI()
+        .givenASortLevelWasWon()
+        .givenTheLastLevel();
+
+      // When
+      await api.whenTheGameFinishes();
+
+      // Then
+      api.thenNoNextLevelIsOffered().thenNoLevelIsUnlocked();
+    });
+
+    it('should_offer_no_next_level_when_the_player_quits_a_level', async () => {
+      // Given
+      const api = new FinishGameTestAPI().givenALevelWasQuit();
+
+      // When
+      await api.whenTheGameFinishes();
+
+      // Then
+      api.thenNoNextLevelIsOffered().thenNoLevelIsUnlocked();
+    });
+
+    it('should_fall_back_to_no_next_level_and_warn_when_loading_levels_fails', async () => {
+      // Given
+      const api = new FinishGameTestAPI()
+        .givenASortLevelWasWon()
+        .givenLoadingLevelsFails();
+
+      // When
+      await api.whenTheGameFinishes();
+
+      // Then
+      api
+        .thenNoNextLevelIsOffered()
+        .thenNoLevelIsUnlocked()
+        .thenItWarnsThatLoadingNextLevelFailed();
+    });
+  });
+
   describe('a Hexa Sort level ends', () => {
     it('should_unlock_the_next_level_without_stars_when_a_sort_level_is_won', async () => {
       // Given
@@ -182,6 +267,7 @@ describe('FinishGameUseCase', () => {
       // Then
       api
         .thenTheResultShowsTheFinishedGame()
+        .thenNoNextLevelIsOffered()
         .thenNoLevelIsUnlocked()
         .thenNothingIsSaved()
         .thenNothingIsQueued();

@@ -1,4 +1,3 @@
-import type { LevelDefinition } from '../../content/level-definition';
 import type {
   IVariantFactory,
   VariantStartContext,
@@ -7,12 +6,9 @@ import type { HexCoord } from '../../engine/hex/hex-coord';
 import { createHexSortGame } from './hex-sort-game';
 import { createHexSortLevelValidator } from './hex-sort-level-validator';
 import type { SortGameOptions } from './sort-game';
-import type { SortLevelSpec } from './sort-level-validator';
+import type { SortLevelSpec, SortLevelValidator } from './sort-level-validator';
 import { SortProgressModel } from './sort-progress-model';
 import { loadSortRuleConfig, type SortRuleConfig } from './sort-rules-config';
-
-/** Where a level sits in the order: all the factory needs to find the next. */
-type LevelPlace = Pick<LevelDefinition, 'id' | 'order'>;
 
 /** The `spec` of the level handed to `createEngine`, if it has one. */
 function specOf(level: unknown): unknown {
@@ -36,24 +32,19 @@ export type SortSession = ReturnType<typeof createHexSortGame>;
 
 /**
  * Abstract Factory: creates a Hexa Sort session from the chosen level's spec
- * (level spec v1, api-contracts §6) and the progress model that unlocks the
- * next level in the order (RN-25). Bundled and downloaded levels start the
+ * (level spec v1, api-contracts §6) and the progress model that records
+ * completion (RN-25). Bundled and downloaded levels start the
  * same way: the level arrives in `VariantStartContext.level`.
  */
 export class SortVariantFactory implements IVariantFactory<SortSession> {
   readonly gameId = 'hexa-sort';
   readonly usesSeed = true;
   readonly usesLevels = true;
-  private readonly validator = createHexSortLevelValidator();
+  readonly validator: SortLevelValidator<HexCoord>;
 
-  /**
-   * @param levels the levels bundled with the app; the next level after a
-   * win is the one with the following `order` among them.
-   */
-  constructor(
-    private readonly levels: readonly LevelPlace[],
-    private readonly rules: SortRuleConfig = loadSortRuleConfig(),
-  ) {}
+  constructor(private readonly rules: SortRuleConfig = loadSortRuleConfig()) {
+    this.validator = createHexSortLevelValidator(rules.clearAt);
+  }
 
   /**
    * The setup of a level, read with the game's validator. Levels are checked
@@ -99,13 +90,6 @@ export class SortVariantFactory implements IVariantFactory<SortSession> {
   }
 
   createProgressModel() {
-    return new SortProgressModel((levelId) => this.nextLevelAfter(levelId));
-  }
-
-  private nextLevelAfter(levelId: string): string | null {
-    const current = this.levels.find((level) => level.id === levelId);
-    if (current === undefined) return null;
-    const next = this.levels.find((level) => level.order === current.order + 1);
-    return next?.id ?? null;
+    return new SortProgressModel();
   }
 }

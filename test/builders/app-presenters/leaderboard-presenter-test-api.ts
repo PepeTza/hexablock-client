@@ -89,6 +89,15 @@ export class LeaderboardPresenterTestAPI {
     return this;
   }
 
+  /** The levels `gameId` lists, with explicit catalog orders. */
+  givenTheLevelsWithOrders(
+    gameId: GameId,
+    ...levels: readonly { readonly id: string; readonly order: number }[]
+  ): this {
+    levels.forEach(({ id, order }) => this.levels.push({ id, gameId, order }));
+    return this;
+  }
+
   givenTheLevelsCannotBeLoaded(failure: UseCaseFailure): this {
     this.levelsFailure = failure;
     return this;

@@ -139,7 +139,24 @@ describe('GameResultPresenter', () => {
 
     it('should_offer_no_next_level_when_the_game_is_lost_even_if_one_was_unlocked', () => {
       // Given
-      api.givenTheGameWasLost().givenTheUnlockedLevel('fit-02');
+      api
+        .givenTheGameWasLost()
+        .givenTheUnlockedLevel('fit-02')
+        .givenTheNextLevel('fit-02');
+
+      // When
+      api.whenTheResultIsPresented();
+
+      // Then
+      api.thenNoNextLevelIsOffered();
+    });
+
+    it('should_not_fall_back_to_unlocked_level_when_next_level_is_null', () => {
+      // Given
+      api
+        .givenTheGameWasWon()
+        .givenTheUnlockedLevel('fit-02')
+        .givenTheNextLevel(null);
 
       // When
       api.whenTheResultIsPresented();

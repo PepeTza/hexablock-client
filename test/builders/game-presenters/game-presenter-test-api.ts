@@ -208,6 +208,7 @@ export abstract class GamePresenterTestAPI<
         ...expected,
         isNewRecord: false,
         stars: null,
+        nextLevelId: null,
         unlockedLevelId: null,
         saveFailed: true,
       }),

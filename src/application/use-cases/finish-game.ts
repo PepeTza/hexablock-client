@@ -12,8 +12,10 @@ import type {
 } from '@domain/progress/progress-model';
 
 import { Either } from '../common/either';
+import { nextLevelAfter } from '../common/level-sequence';
 import { ProgressUpdateQueue } from '../common/progress-update-queue';
 import type { IEventBus } from '../ports/event-bus';
+import type { ILevelRepository } from '../ports/level-repository';
 import type { ILogger } from '../ports/logger';
 import type { IProgressRepository } from '../ports/progress-repository';
 import type { IAuthSessionStore } from '../ports/auth-session-store';
@@ -33,7 +35,7 @@ export interface FinishGameOutput {
   readonly reason: FinishReason;
   readonly isNewRecord: boolean;
   readonly stars: number | null;
-  readonly nextLevelId?: string | null;
+  readonly nextLevelId: string | null;
   readonly unlockedLevelId: string | null;
   /** `true` when local saving failed; the result screen is still shown (CU-07 A3). */
   readonly saveFailed: boolean;
@@ -41,6 +43,7 @@ export interface FinishGameOutput {
 
 /** Ports and registry injected into `FinishGameUseCase` (DIP). */
 export interface FinishGameDeps {
+  readonly levels: Pick<ILevelRepository, 'findByGame'>;
   readonly factories: VariantFactoryRegistry;
   readonly progress: IProgressRepository;
   readonly sessions: Pick<IAuthSessionStore, 'loadActive'>;
@@ -155,16 +158,29 @@ export class FinishGameUseCase implements AsyncCommandService<
       this.deps.eventBus.publish(this.endEvent(summary, evaluation));
     }
 
+    const { levelId } = summary;
+    const nextLevelId =
+      summary.reason === 'victory' && levelId !== null
+        ? await this.attempt(
+            'Failed to load the next level',
+            gameId,
+            async () =>
+              nextLevelAfter(
+                await this.deps.levels.findByGame(gameId),
+                levelId,
+              ),
+            null,
+          )
+        : null;
+
     return Either.right({
       score: summary.score,
       seed: summary.seed,
       reason: summary.reason,
       isNewRecord: evaluation.isNewRecord,
       stars: evaluation.stars,
-      unlockedLevelId: evaluation.unlockedLevelId,
-      ...(evaluation.nextLevelId === undefined
-        ? {}
-        : { nextLevelId: evaluation.nextLevelId }),
+      nextLevelId,
+      unlockedLevelId: evaluation.firstCompletion ? nextLevelId : null,
       saveFailed: !read.ok || (evaluation.progress !== null && !saved),
     });
   }
@@ -190,7 +206,7 @@ export class FinishGameUseCase implements AsyncCommandService<
       progress: null,
       isNewRecord: false,
       stars: intrinsic.stars,
-      unlockedLevelId: null,
+      firstCompletion: false,
       shouldSubmitScore: intrinsic.shouldSubmitScore,
     };
   }

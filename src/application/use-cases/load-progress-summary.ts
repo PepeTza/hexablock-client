@@ -1,6 +1,8 @@
 import type { GameId } from '@domain/progress/player-progress';
 
 import { Either } from '../common/either';
+import { completedCount } from '../common/level-sequence';
+import type { ILevelRepository } from '../ports/level-repository';
 import type { IProgressRepository } from '../ports/progress-repository';
 import type { AsyncCommandService } from './use-case';
 
@@ -19,6 +21,7 @@ export interface ProgressSummary {
 /** Ports injected into `LoadProgressSummaryUseCase` (DIP). */
 export interface LoadProgressSummaryDeps {
   readonly progress: IProgressRepository;
+  readonly levels: Pick<ILevelRepository, 'findByGame'>;
 }
 
 /**
@@ -47,9 +50,13 @@ export class LoadProgressSummaryUseCase implements AsyncCommandService<
     if (progress === null) {
       return { gameId, highScore: 0, completedLevels: 0 };
     }
-    const completedLevels = Object.values(progress.levels).filter(
-      (level) => level.completed,
-    ).length;
+    const completedLevels =
+      Object.keys(progress.levels).length === 0
+        ? 0
+        : completedCount(
+            await this.deps.levels.findByGame(gameId),
+            progress.levels,
+          );
     return {
       gameId,
       highScore: progress.highScore,

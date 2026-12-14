@@ -78,6 +78,19 @@ describe('StartGameUseCase', () => {
       // Then
       api.thenItStartsTheLevel('sort-02').thenItStartsWithTheSeed(55);
     });
+
+    it('should_start_the_next_level_across_an_order_gap_when_the_previous_was_completed', async () => {
+      // Given
+      api
+        .givenTheLevelsAtOrders('hexa-fit', 10, 1, 5)
+        .givenTheLevelWasCompleted('hexa-fit', 'fit-01');
+
+      // When
+      await api.whenTheLevelStarts('hexa-fit', 'fit-05');
+
+      // Then
+      api.thenItStartsTheLevel('fit-05');
+    });
   });
 
   describe('what the factory gets', () => {
@@ -122,6 +135,19 @@ describe('StartGameUseCase', () => {
 
       // When
       await api.whenTheVariantStarts('hexa-fit');
+
+      // Then
+      api.thenItIsRefused().thenNoGameIsStarted();
+    });
+
+    it('should_refuse_and_start_nothing_when_skipping_ahead_across_an_order_gap', async () => {
+      // Given
+      api
+        .givenTheLevelsAtOrders('hexa-fit', 1, 5, 10)
+        .givenTheLevelWasCompleted('hexa-fit', 'fit-01');
+
+      // When
+      await api.whenTheLevelStarts('hexa-fit', 'fit-10');
 
       // Then
       api.thenItIsRefused().thenNoGameIsStarted();

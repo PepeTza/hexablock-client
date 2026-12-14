@@ -8,9 +8,8 @@ import { SortProgressModel } from '@domain/variants/hexa-sort/sort-progress-mode
 import { FinishedGameMother } from '../finish-game/finished-game-mother';
 import { PlayerProgressMother } from '../player-progress/player-progress-mother';
 
-/** The level every scenario plays, and the one the model unlocks after it. */
+/** The level every scenario plays. */
 const LEVEL = 'sort-01';
-const NEXT_LEVEL = 'sort-02';
 /** The score of a win when the test does not say otherwise. */
 const A_WINNING_SCORE = 120;
 
@@ -72,12 +71,12 @@ export class SortProgressTestAPI {
   }
 
   thenTheNextLevelIsUnlocked(): this {
-    expect(this.evaluated().unlockedLevelId).toBe(NEXT_LEVEL);
+    expect(this.evaluated().firstCompletion).toBe(true);
     return this;
   }
 
   thenNoLevelIsUnlocked(): this {
-    expect(this.evaluated().unlockedLevelId).toBeNull();
+    expect(this.evaluated().firstCompletion).toBe(false);
     return this;
   }
 
@@ -101,7 +100,7 @@ export class SortProgressTestAPI {
       progress: null,
       isNewRecord: false,
       stars: null,
-      unlockedLevelId: null,
+      firstCompletion: false,
       shouldSubmitScore: false,
     });
     return this;
@@ -115,9 +114,7 @@ export class SortProgressTestAPI {
 
   private evaluate(summary: FinishedGameSummary): this {
     this.before = this.progress();
-    this.evaluation = new SortProgressModel((levelId) =>
-      levelId === LEVEL ? NEXT_LEVEL : null,
-    ).evaluate(this.before, summary);
+    this.evaluation = new SortProgressModel().evaluate(this.before, summary);
     return this;
   }
 

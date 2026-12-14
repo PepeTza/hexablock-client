@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import landscape from '../../../../assets/arcilla/level-map-landscape.webp';
 import type { BoardPoint } from '@adapters/presentation/board/board-projection';
+import { currentLevel as selectCurrentLevel } from '@application/common/level-sequence';
 import type { LevelSelection } from '@application/use-cases/load-levels';
 import { MAX_STARS } from '@domain/progress/player-progress';
 import { Canvas, Path, Skia } from '@shopify/react-native-skia';
@@ -101,17 +102,10 @@ export const LevelSelectionView = memo(function LevelSelectionView({
     [mapWidth, selection.levels.length],
   );
 
-  const currentLevel = useMemo(() => {
-    const firstOpen = selection.levels.find(
-      (item) => !item.locked && !item.completed,
-    );
-    if (firstOpen !== undefined) return firstOpen;
-    for (let i = selection.levels.length - 1; i >= 0; i -= 1) {
-      const candidate = selection.levels[i];
-      if (candidate !== undefined && !candidate.locked) return candidate;
-    }
-    return null;
-  }, [selection.levels]);
+  const currentLevel = useMemo(
+    () => selectCurrentLevel(selection.levels),
+    [selection.levels],
+  );
 
   const mapScroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [mapViewportHeight, setMapViewportHeight] = useState(0);

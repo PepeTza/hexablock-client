@@ -38,7 +38,6 @@ export function completedFitScore(
 export interface FitLevelRewards {
   readonly twoStars: number;
   readonly threeStars: number;
-  readonly nextLevelId: string | null;
 }
 
 /** Strategy: award Fit stars and keep the best result per completed level (RN-18). */
@@ -57,7 +56,7 @@ export class FitProgressModel implements IProgressModel {
         progress: null,
         isNewRecord: false,
         stars: null,
-        unlockedLevelId: null,
+        firstCompletion: false,
         shouldSubmitScore: false,
       };
     }
@@ -94,8 +93,7 @@ export class FitProgressModel implements IProgressModel {
         : null,
       isNewRecord,
       stars,
-      nextLevelId: rewards.nextLevelId,
-      unlockedLevelId: firstCompletion ? rewards.nextLevelId : null,
+      firstCompletion,
       shouldSubmitScore: isNewRecord,
     };
   }

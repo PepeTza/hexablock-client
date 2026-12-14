@@ -32,6 +32,19 @@ describe('LoadLevelsUseCase', () => {
     api.thenOnlyTheseLevelsAreUnlocked('fit-1', 'fit-2');
   });
 
+  it('should_unlock_the_next_published_level_across_order_gaps', async () => {
+    // Given
+    api.givenTheLevels(10, 1, 5).givenTheLevelWasCompleted(1);
+
+    // When
+    await api.whenTheLevelSelectionIsLoaded();
+
+    // Then
+    api
+      .thenTheLevelsAreListedAs('fit-1', 'fit-5', 'fit-10')
+      .thenOnlyTheseLevelsAreUnlocked('fit-1', 'fit-5');
+  });
+
   it('should_keep_the_next_level_locked_when_the_previous_one_was_left_unfinished', async () => {
     // Given
     api.givenTheLevels(1, 2).givenTheLevelWasLeftUnfinished(1, 150);

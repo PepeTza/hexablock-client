@@ -34,7 +34,7 @@ export class VariantFactoryMother {
         progress: null,
         isNewRecord: false,
         stars: null,
-        unlockedLevelId: null,
+        firstCompletion: false,
         shouldSubmitScore: false,
       }),
     };

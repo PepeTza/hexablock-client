@@ -11,6 +11,7 @@ import type {
 import type { GameId } from '@domain/progress/player-progress';
 
 import { Either } from '../common/either';
+import { orderedLevels, unlockedAt } from '../common/level-sequence';
 import type { ILevelRepository } from '../ports/level-repository';
 import type { IProgressRepository } from '../ports/progress-repository';
 import type { ISeedGenerator } from '../ports/seed-config-repository';
@@ -126,9 +127,7 @@ export class StartGameUseCase<
         new RangeError(`Level ${levelId} was not found for ${gameId}`),
       );
     }
-    const ordered = [...(await this.deps.levels.findByGame(gameId))].sort(
-      (a, b) => a.order - b.order,
-    );
+    const ordered = orderedLevels(await this.deps.levels.findByGame(gameId));
     const position = ordered.findIndex((item) => item.id === level.id);
     if (position === -1) {
       // Without its place in the list the unlock check cannot run, so the
@@ -137,15 +136,10 @@ export class StartGameUseCase<
         new RangeError(`Level ${levelId} was not found for ${gameId}`),
       );
     }
-    if (position > 0) {
-      const previous = ordered[position - 1];
-      if (previous !== undefined) {
-        const progress = await this.deps.progress.findByGame(gameId);
-        const isUnlocked = progress?.levels[previous.id]?.completed === true;
-        if (!isUnlocked) {
-          return Either.left(new RangeError(`Level ${level.id} is locked`));
-        }
-      }
+    const progress =
+      position > 0 ? await this.deps.progress.findByGame(gameId) : null;
+    if (!unlockedAt(ordered, position, progress?.levels ?? {})) {
+      return Either.left(new RangeError(`Level ${level.id} is locked`));
     }
     return Either.right(level);
   }

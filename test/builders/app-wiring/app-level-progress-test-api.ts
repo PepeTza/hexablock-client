@@ -31,10 +31,17 @@ const BUNDLED_ORDERS: readonly BundledOrder[] = [1, 2, 3];
  * selection.
  */
 export class AppLevelProgressTestAPI extends AppLevelsTestAPI {
+  private onlyFirst = false;
   private threeLevelsBundled = false;
   private fitGame: FitGamePresenter<HexCoord> | undefined;
   private lastFinish: FinishGameOutput | undefined;
   private lastFinishedOrder: number | undefined;
+
+  /** The app bundles only the first Hexa Fit level. */
+  givenOnlyTheFirstFitLevelIsBundled(): this {
+    this.onlyFirst = true;
+    return this;
+  }
 
   /** The app bundles only the first three Hexa Fit levels. */
   givenTheAppBundlesThreeFitLevels(): this {
@@ -115,6 +122,12 @@ export class AppLevelProgressTestAPI extends AppLevelsTestAPI {
   }
 
   protected override wireTheApp(): WiredApp {
+    if (this.onlyFirst) {
+      return this.wireWithFitLevels(
+        [theBundledFitLevel(1)],
+        this.levelDependencies(),
+      );
+    }
     if (!this.threeLevelsBundled) return super.wireTheApp();
     return this.wireWithFitLevels(
       BUNDLED_ORDERS.map(theBundledFitLevel),

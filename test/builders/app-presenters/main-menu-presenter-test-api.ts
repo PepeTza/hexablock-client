@@ -123,7 +123,18 @@ export class MainMenuPresenterTestAPI {
     if (this.failure !== null) return aFailingUseCase(this.failure);
     const progress = new InMemoryProgressRepository();
     this.theSavedProgress().forEach((each) => progress.holding(each));
-    return new LoadProgressSummaryUseCase({ progress });
+    return new LoadProgressSummaryUseCase({
+      progress,
+      levels: {
+        findByGame: (gameId) =>
+          Promise.resolve(
+            Array.from(
+              { length: this.completedLevels.get(gameId) ?? 0 },
+              (_, i) => ({ gameId, id: `${gameId}-${i + 1}`, order: i + 1 }),
+            ),
+          ),
+      },
+    });
   }
 
   private theSavedProgress(): PlayerProgress[] {

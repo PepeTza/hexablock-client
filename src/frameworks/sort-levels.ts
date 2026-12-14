@@ -31,5 +31,5 @@ export const SORT_LEVELS: readonly LevelDefinition[] = [
   level10,
 ].map((data) => LevelBuilder.fromData(data));
 
-/** Starts any Sort level from its spec; the next level follows the bundled order. */
-export const SORT_FACTORY = new SortVariantFactory(SORT_LEVELS);
+/** Starts any Sort level from its spec. */
+export const SORT_FACTORY = new SortVariantFactory();

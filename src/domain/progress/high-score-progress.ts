@@ -31,7 +31,7 @@ export class HighScoreProgress implements IProgressModel {
       progress: isNewRecord ? { ...current, highScore: summary.score } : null,
       isNewRecord,
       stars: null,
-      unlockedLevelId: null,
+      firstCompletion: false,
       shouldSubmitScore: summary.score > 0,
     };
   }

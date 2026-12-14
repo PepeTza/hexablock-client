@@ -9,7 +9,7 @@ const NO_CHANGE: ProgressEvaluation = {
   progress: null,
   isNewRecord: false,
   stars: null,
-  unlockedLevelId: null,
+  firstCompletion: false,
   shouldSubmitScore: false,
 };
 
@@ -22,11 +22,6 @@ const NO_CHANGE: ProgressEvaluation = {
  * contract, `PUT /progress`), so the progress sync must send `null`.
  */
 export class SortProgressModel implements IProgressModel {
-  constructor(
-    /** The level after `levelId`, or `null` after the last one. */
-    private readonly nextLevelFor: (levelId: string) => string | null,
-  ) {}
-
   evaluate(
     current: PlayerProgress,
     summary: FinishedGameSummary,
@@ -57,7 +52,7 @@ export class SortProgressModel implements IProgressModel {
       },
       isNewRecord,
       stars: null,
-      unlockedLevelId: firstCompletion ? this.nextLevelFor(levelId) : null,
+      firstCompletion,
       shouldSubmitScore: isNewRecord,
     };
   }

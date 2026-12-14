@@ -62,9 +62,9 @@ export class LeaderboardPresenter {
     const levels = loaded?.isRight() === true ? loaded.value.levels : [];
     return [
       global,
-      ...levels.map((level, index) => ({
+      ...levels.map((level) => ({
         levelId: level.id,
-        label: text.level(index + 1),
+        label: text.level(level.order),
       })),
     ];
   }
