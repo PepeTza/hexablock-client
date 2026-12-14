@@ -29,6 +29,9 @@ export type SortCell =
  * - `matching`: one chip of the tray's top colour on another colour;
  * - `two of another colour`: two chips the tray never joins;
  * - `tower for the tray`: one chip short of a goal in the tray's top colour;
+ * - `tower for the tray on a lone colour`: the same, on a base that matches
+ *   neither the filler stacks nor what the tray keeps, so the cell stays
+ *   filled once the goal is removed;
  * - `tower for the next tray`: the same, for the stack dealt after it;
  * - `tower for the rest of the tray`: completes a goal with what the tray
  *   keeps once its top run moved away (needs a two-colour tray).
@@ -37,6 +40,7 @@ export type SortStackKind =
   | 'matching'
   | 'two of another colour'
   | 'tower for the tray'
+  | 'tower for the tray on a lone colour'
   | 'tower for the next tray'
   | 'tower for the rest of the tray'
   | readonly number[];
@@ -233,6 +237,16 @@ function chipsOf(stack: SortStackKind, deal: TrayDeal): readonly number[] {
       return ColorStackMother.twoOtherThan(first.top(), tray.colors);
     case 'tower for the tray':
       return ColorStackMother.towerOf(first.top(), tray.colors);
+    case 'tower for the tray on a lone colour': {
+      const filler = ColorStackMother.otherThan(first.top(), tray.colors);
+      const kept = first.withoutTopRun()?.top();
+      const taken = kept === undefined ? filler : [...filler, kept];
+      return ColorStackMother.towerOnALoneColour(
+        first.top(),
+        taken,
+        tray.colors,
+      );
+    }
     case 'tower for the next tray':
       return ColorStackMother.towerOf(second.top(), tray.colors);
     case 'tower for the rest of the tray': {
