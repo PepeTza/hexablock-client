@@ -2755,6 +2755,15 @@ One entry per significant use. Copy the template.
 - **Team modifications:** PepeTza approved at gate 1 that sounds travel in the results. Opus moved the composition-root sound tests to presenter tests, since the wiring no longer plays anything; the listener-failure tests, which used the failing audio player as their throwing listener, now wrap the start service to add a listener that throws.
 - **Lessons / limitations:** mutation checks showed the new tests detect regressions: no defeat sound failed 3 tests, playing the end sound on every result failed 1, the wrong Fit placement cue failed 1, no record jingle failed 2, a pop on every slide failed 1 and a flat chip pitch failed 1. Behaviour change: quitting from the pause menu while a defeat is still pending no longer plays `defeat`. No automated test renders the screens, so when each cue plays is checked by playing the web build.
 
+### 2026-12-13 — README features, game rules and testing sections (issue #384)
+
+- **Tool / model:** Claude Code, Claude Opus 5.5 (`claude-opus-5-5`) compared the READMEs, planned and wrote the text.
+- **Issue / PR:** #384.
+- **Prompt (paraphrase):** compare our two READMEs with the reference project the professor shared (`ACifuentesH/ucab-arrowmaze-mobile` and `LevinJimenez/ucab-arrowmaze-api`) and say how close we are; then add the three most important missing sections.
+- **Result:** a list of gaps ranked by weight; in the client README, a "Features" table with a link to the main file of each feature, a "How to Play" section with the goal, move, end and score of each game citing its RN and the D-08 formulas, and a "Testing" section with the three test levels, the team rules and a real test copied from `undo-move.test.ts`.
+- **Team modifications:** PepeTza chose to do only the three sections that most change how a reader understands the app and to leave the other gaps for later issues. At gate 1 he approved two writing rules: no counts that change with every PR (such as the number of tests) and every RN or D cited by ID.
+- **Lessons / limitations:** the issue listed "notifications" as a feature, but #310 was an internal refactor of how events reach the screen, so it was left out of the table. A link and name check caught a Mother method that does not exist (`aFreshPlayer` instead of `aPlayerProgress`), and every figure (levels, defaults, undo policy per game) was checked against the rules files and the code. The check also found three older links in "Generic Engine" and "SOLID" that point to tests moved to `test/` by #281; they were reported in #314 instead of fixed here.
+
 ## 3. Critical evaluation
 
 To be completed at the end of the project.
@@ -2799,10 +2808,12 @@ Codex stabilized navigation callbacks and memoized the level map while keeping p
 ### 2026-12-13 — Level entry and temporary path builders (Codex)
 Codex separated static backdrop rendering from animated color calculations, reused a builder across consecutive color runs and disposed temporary builders after detaching paths. Added a regression case for ordered layers. All 1,085 app tests passed. Android performance measurements require a release build.
 
+### 2026-12-13 — Android launch icon and web column (Codex)
+Codex configured the approved SDK 58 splash plugin with the existing transparent Arcilla artwork and removed the unused template. The web boot screen retains its status and retry controls. Web layout uses a centered 480 px root and the measured safe area frame for the menu and full-screen drawings. Native layout still uses window dimensions. Checked the Expo public config and generated Android resources in an isolated Windows prebuild with normalized glob paths. Device launch remains unverified.
+
+
 ### 2026-12-13 — Arcilla integration (Codex)
 Codex reconciled 4c701b9 with a984371, retaining current motion controls, result handling, board radius settings and test builders. Updated audio startup cleanup for deferred effects. The integrated web build passed four game interactions in Chromium and WebKit. WebKit logged context losses. Real Safari remains unverified.
 
 ### 2026-12-13 — Client D2 diagrams (Gemini)
 Gemini wrote the six D2 diagrams in `docs/diagrams/` (layers, engine extensibility and the classes of the engine, variants, application and adapters) in UML notation and rendered them to SVG with the ELK layout; each SVG was checked visually. Claude Code embedded them in the README, updated the diagrams index and finished the README for the delivery (CI badge, status, screenshots of the four variants). The diagrams are drawn by hand, so they must change in the same pull request as the classes they show.
-### 2026-12-13 — Android launch icon and web column (Codex)
-Codex configured the approved SDK 58 splash plugin with the existing transparent Arcilla artwork and removed the unused template. The web boot screen retains its status and retry controls. Web layout uses a centered 480 px root and the measured safe area frame for the menu and full-screen drawings. Native layout still uses window dimensions. Checked the Expo public config and generated Android resources in an isolated Windows prebuild with normalized glob paths. Device launch remains unverified.

@@ -28,6 +28,83 @@ Accounts, progress sync, leaderboards and level content are served by the
 |---|---|---|---|
 | <img src="./docs/screenshots/hexa-lines.png" alt="Hexa Lines: pieces placed on the board to clear lines" width="200"> | <img src="./docs/screenshots/hexa-fit.png" alt="Hexa Fit: pieces to fill the figure" width="200"> | <img src="./docs/screenshots/hexa-sort.png" alt="Hexa Sort: stacks of tiles and the next stack" width="200"> | <img src="./docs/screenshots/hexa-merge.png" alt="Hexa Merge: numbered tiles that merge when slid" width="200"> |
 
+## Features
+
+| Feature | What it does | Where it lives |
+|---|---|---|
+| Four games, one engine | Hexa Lines, Hexa Fit, Hexa Sort and Hexa Merge plug their own rules into the same generic engine (see [How to Play](#how-to-play)). | [`src/domain/variants/`](./src/domain/variants), [`src/domain/engine/`](./src/domain/engine) |
+| Levels | 15 Hexa Fit and 10 Hexa Sort levels ship with the app. New levels published from the admin panel are downloaded when there is a network, without an account (RN-38). | [`levels/`](./levels), [`refresh-content.ts`](./src/application/use-cases/refresh-content.ts) |
+| Play as a guest | Every game works without an account and without a network (RN-32). | [`start-game.ts`](./src/application/use-cases/start-game.ts) |
+| Accounts | Register with a username and a password, log in, and renew the session. Logging out sends anything pending, then deletes the account's progress from the phone (RN-42). | [`register-user.ts`](./src/application/use-cases/register-user.ts), [`login.ts`](./src/application/use-cases/login.ts), [`logout.ts`](./src/application/use-cases/logout.ts), [`renew-session.ts`](./src/application/use-cases/renew-session.ts) |
+| Offline progress | High scores, completed levels and stars are kept in SQLite on the phone. | [`sqlite-progress-repository.ts`](./src/adapters/persistence/sqlite-progress-repository.ts) |
+| Progress sync | With a session, progress is pushed to the server and pulled on login; the server keeps the best of both (RN-36). Pushes that fail wait in a queue and are retried. | [`sync-progress.ts`](./src/application/use-cases/sync-progress.ts), [`pull-progress.ts`](./src/application/use-cases/pull-progress.ts), [`progress-sync-queue.ts`](./src/adapters/queue/progress-sync-queue.ts) |
+| Score outbox | Each finished game's score is saved on the phone first and sent to the leaderboard when the network and a session are available, so no score is lost offline. | [`submit-pending-scores.ts`](./src/application/use-cases/submit-pending-scores.ts), [`sqlite-pending-score-store.ts`](./src/adapters/persistence/sqlite-pending-score-store.ts), [`score-submission-queue.ts`](./src/adapters/queue/score-submission-queue.ts) |
+| Leaderboards | One table per game and, in Hexa Fit and Hexa Sort, per level, with each player's best score (RN-34, RN-43). | [`get-leaderboard.ts`](./src/application/use-cases/get-leaderboard.ts), [`LeaderboardScreen.tsx`](./src/frameworks/ui/screens/LeaderboardScreen.tsx) |
+| Undo and redo | Unlimited undo and redo in Hexa Fit, one undo per move in Hexa Merge, none in Hexa Lines and Hexa Sort. Each game sets its own policy. | [`command-history.ts`](./src/domain/engine/commands/command-history.ts), [`undo-move.ts`](./src/application/use-cases/undo-move.ts), [`redo-move.ts`](./src/application/use-cases/redo-move.ts) |
+| Pause | Sending the app to the background pauses the game, and its clock, until the player resumes it (RN-07). | [`pause-on-background.ts`](./src/application/use-cases/pause-on-background.ts) |
+| Reproducible games | Every random game uses a seed, fixed or random as the administrator configures it; the same seed and moves give the same game (RN-05). | [`seeded-random.ts`](./src/domain/engine/random/seeded-random.ts), [`load-fixed-seed.ts`](./src/application/use-cases/load-fixed-seed.ts) |
+| Sound and vibration | Music and effects that can be turned on or off, and a vibration when a piece is placed. | [`update-audio-settings.ts`](./src/application/use-cases/update-audio-settings.ts), [`placement-haptics.ts`](./src/application/use-cases/placement-haptics.ts) |
+| Spanish and English | The app starts in the phone's language when it is Spanish or English, and the player can switch it in the settings (RN-41). | [`change-language.ts`](./src/application/use-cases/change-language.ts), [`src/adapters/presentation/i18n/`](./src/adapters/presentation/i18n) |
+| Admin panel | A web app to build, validate and publish levels and configure seeds, on the same domain code as the game. | [`admin/`](./admin) |
+| Android and web | An installable APK for every release, and a web build of the game. | [`release-apk.yml`](./.github/workflows/release-apk.yml), [`deploy-web.yml`](./.github/workflows/deploy-web.yml) |
+
+## How to Play
+
+All four games are played on a hexagonal board, where each cell has six
+neighbours (RN-01). The rules, with their IDs, are in
+[`docs/business-rules.md`](./docs/business-rules.md). The values below are
+the defaults; each game reads them from its rules file, so they can change
+without touching the code.
+
+### Hexa Lines
+
+- **Goal:** score as many points as possible.
+- **Move:** drag one of the 3 pieces of the tray onto free cells. Pieces do
+  not rotate. A new tray comes when all 3 are used (RN-08, RN-11).
+- **Lines:** a row that is full along any of the 3 axes is cleared. Several
+  lines in one move are a combo (RN-09).
+- **Score:** `cells × 1 + 10 × lines² × (1 + 0.5 × (streak − 1))`, where the
+  streak counts consecutive moves that clear lines (RN-10, D-08 in
+  [`architecture.md`](./docs/architecture.md)).
+- **End:** when no piece left in the tray fits on the board (RN-12).
+
+### Hexa Fit
+
+- **Goal:** cover a figure exactly with a given set of pieces. There are 15
+  levels; completing one unlocks the next (RN-13, RN-19).
+- **Move:** place a piece, rotate it in 60° steps, move it or take it back to
+  the tray. Only placing counts as a move (RN-14, RN-17).
+- **End:** the figure is fully covered, with no gaps or overlaps. There is no
+  defeat (RN-15).
+- **Score:** `max(100, 1000 − 20 × extra moves − 2 × seconds)`. One star for
+  completing the level, two and three for reaching its two score thresholds
+  (RN-18, D-08).
+
+### Hexa Sort
+
+- **Goal:** complete the level's number of goals. There are 10 levels;
+  completing one unlocks the next (RN-24, RN-25).
+- **Move:** place a stack of coloured chips from the tray on an empty cell.
+  Neighbouring stacks with the same top colour gather their top chips on one
+  stack, in a cascade (RN-20, RN-21).
+- **Goal completed:** when 10 or more chips of one colour sit on top of a
+  stack, they leave the board (RN-23).
+- **Score:** 1 point per cleared chip, multiplied by the number of goals the
+  same cascade completes (RN-40).
+- **End:** victory when the goals are reached; defeat when the board is full
+  (RN-24).
+
+### Hexa Merge
+
+- **Goal:** reach the 2048 tile, then keep playing for a higher score
+  (RN-30).
+- **Move:** slide in one of the 6 directions; every tile moves until the edge
+  or another tile. Two equal tiles that collide merge into one of double
+  value. After each move a new 2 (90 %) or 4 (10 %) appears (RN-26 to RN-28).
+- **Score:** the sum of the values produced by each merge (RN-29).
+- **End:** when no direction changes the board (RN-30). The last move can be
+  undone once (RN-31).
+
 ## Architecture
 
 The client follows Clean Architecture with four layers. Arrows show code
@@ -208,11 +285,60 @@ serving the panel and API from different origins. The backend must allow the
 panel origin. Sign in with an administrator account. The panel keeps the
 session in memory and signs out when the page is reloaded.
 
-## Running Tests
+## Testing
+
+Tests live outside `src/`, under [`test/`](./test), mirroring the layer they
+test. They check what a game session, a use case, an aspect or a presenter
+does, not how it does it, so a refactor does not break them. The full rules
+are in [`CONTRIBUTING.md` §5](./CONTRIBUTING.md#5-tests), and
+[`test/builders/README.md`](./test/builders/README.md) lists every Testing
+API.
+
+Every test is built from three levels, each with one job:
+
+| Level | Answers | Example |
+|---|---|---|
+| Object Mother | _Who_ or _what_ do we play with? A ready-made, valid object (a game, a level, a session). | `PlayerProgressMother.aPlayerProgress()` |
+| Testing API | _How_ is the scenario set up and checked? It owns the fakes and builds the system under test. | `MoveHistoryTestAPI` |
+| Clean `it` | _Which_ behaviour is protected? Only domain words, in Given / When / Then. | the test below |
+
+```ts
+it('should_take_back_the_last_move_and_allow_undo_and_redo_when_more_moves_remain', () => {
+  // Given
+  api.givenTheUndoPolicy('unlimited').givenTheNumbersPlayed(5, 3);
+
+  // When
+  api.whenTheLastMoveIsUndone();
+
+  // Then
+  api
+    .thenTheMoveIsTakenBack()
+    .thenTheScoreIs(5)
+    .thenTheMoveCountIs(1)
+    .thenTheGameIsPlaying()
+    .thenUndoIsAvailable()
+    .thenRedoIsAvailable();
+});
+```
+
+From [`undo-move.test.ts`](./test/application/use-cases/undo-move.test.ts).
+
+Team rules:
+
+- Names follow `should_<result>_when_<condition>`, so a failing test reads
+  as the broken behaviour.
+- Ports are replaced by hand-written fakes that really work in memory (a
+  repository, a server, a clock). Tests check their final state, not which
+  calls they received, and never use generated mocks.
+- Anything random uses a fixed seed, so every run is the same.
+- Domain and use-case tests run without UI, network or database.
+- Coverage must stay at 80 % or more in the domain and application layers;
+  CI fails below that.
 
 ```bash
-npm test               # unit and UI tests
+npm test               # all tests
 npm run test:coverage  # same, with the 80 % coverage threshold
+npm run test:pact      # Pact contract tests against the API (rewrites pacts/)
 npm run lint           # ESLint
 npm run format:check   # Prettier
 npm run typecheck      # TypeScript strict mode
