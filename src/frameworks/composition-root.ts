@@ -156,9 +156,7 @@ import {
   FitVariantFactory,
   type FitSession,
 } from '@domain/variants/hexa-fit/fit-variant-factory';
-import { createHexFitLevelValidator } from '@domain/variants/hexa-fit/hex-fit-level-validator';
 import { createHexSortGame } from '@domain/variants/hexa-sort/hex-sort-game';
-import { createHexSortLevelValidator } from '@domain/variants/hexa-sort/hex-sort-level-validator';
 import { startMergeGame } from '@domain/variants/hexa-merge/merge-game';
 import {
   MergeVariantFactory,
@@ -597,7 +595,7 @@ export function appVariants({
     {
       factory: fitFactory,
       bundledLevels: FIT_LEVELS,
-      levelValidator: createHexFitLevelValidator(),
+      levelValidator: fitFactory.validator,
       screen: fitGameScreen({
         start: startFitWith(finishGame, commands, startGame(fitFactory), texts),
         createProjection: createBoardProjection,
@@ -615,7 +613,7 @@ export function appVariants({
     {
       factory: SORT_FACTORY,
       bundledLevels: SORT_LEVELS,
-      levelValidator: createHexSortLevelValidator(),
+      levelValidator: SORT_FACTORY.validator,
       screen: sortGameScreen({
         start: startSortWith(
           finishGame,
@@ -838,7 +836,9 @@ export function createAppServices(
     web: process.env.EXPO_OS === 'web',
   });
   const progress = deps.progress ?? storage.progress;
-  const levels = new CombinedLevelRepository<LevelDefinition>(
+  const logger = deps.logger ?? console;
+  const levels = CombinedLevelRepository.withConflictLogger<LevelDefinition>(
+    logger,
     deps.levels ?? {
       findByGame: (gameId) => Promise.resolve(bundledLevels.get(gameId) ?? []),
     },
@@ -846,13 +846,12 @@ export function createAppServices(
   );
   // Games start from the last downloaded seed configuration (CU-01 step 4).
   const seedConfigs = deps.seedConfigs ?? storage.seedConfigs;
-  const logger = deps.logger ?? console;
   const clock = { now: Date.now };
   // A failing repository is reported as a Left, so the screens show the error.
   const loadSummary = new AsyncLoggingCommandServiceDecorator(
     'LoadProgressSummary',
     new AsyncExceptionHandlingCommandServiceDecorator(
-      new LoadProgressSummaryUseCase({ progress }),
+      new LoadProgressSummaryUseCase({ progress, levels }),
     ),
     logger,
     clock,
@@ -983,6 +982,7 @@ export function createAppServices(
   });
   const commands = createGameCommandServices(logger, clock);
   const finishGame = createFinishGame({
+    levels,
     factories,
     progress,
     sessions: authSessions,
