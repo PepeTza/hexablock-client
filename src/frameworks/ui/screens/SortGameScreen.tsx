@@ -25,13 +25,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  Platform,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
+import { useGameFrame } from '../layout/use-game-frame';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Canvas, Group, Path, useCanvasRef } from '@shopify/react-native-skia';
 import Reanimated, {
@@ -317,7 +312,7 @@ function SortGameView<TCoord extends ICoord>({
   const { reward, showReward } = useGameplayReward(audioPlayer);
   const copy = arcillaCopy(useLanguage());
   const theme = arcillaVariantTheme(GAME_ID);
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth } = useGameFrame();
   const reducedMotion = usePrefersReducedMotion();
   const { boardMotionStyle, triggerPlace, triggerReject } =
     useBoardFeedbackMotion();

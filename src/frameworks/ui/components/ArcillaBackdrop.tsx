@@ -8,7 +8,8 @@ import {
   interpolateColors,
 } from '@shopify/react-native-skia';
 import { type ComponentProps, memo } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { useGameFrame } from '../layout/use-game-frame';
 
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
 
@@ -123,7 +124,7 @@ function BackdropCanvas({
   readonly gradient: ComponentProps<typeof LinearGradient>['colors'];
   readonly glow: ComponentProps<typeof RadialGradient>['colors'];
 }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useGameFrame();
   const safeWidth = Math.max(1, width);
   const safeHeight = Math.max(1, height);
   const centerX = safeWidth / 2;

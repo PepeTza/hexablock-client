@@ -10,13 +10,8 @@ import {
 } from '@shopify/react-native-skia';
 import { useEffect, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useGameFrame } from '../layout/use-game-frame';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -212,7 +207,7 @@ export function GameResultView({
   const isVictory = viewModel.outcome === 'victory';
   const hasStars = stars !== null && stars !== undefined;
   const earnedStars = hasStars ? Math.max(0, Math.min(3, stars)) : 0;
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useGameFrame();
   const insets = useSafeAreaInsets();
   const burstX = width / 2;
   const burstY = height * 0.43;
