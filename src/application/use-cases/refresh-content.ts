@@ -143,13 +143,19 @@ export class RefreshContentUseCase implements AsyncCommandService<
       (last, level) => Math.max(last, level.order),
       0,
     );
+    const knownIds = new Map<string, number>(
+      stored.map((level) => [level.id, level.order]),
+    );
+    const knownOrders = new Map<number, string>(
+      stored.map((level) => [level.order, level.id]),
+    );
     const download = await this.deps.levelApi.fetchAfter(gameId, after);
     if (download.status === 'unavailable') return 'unreachable';
 
     const accepted: LevelDefinition[] = [];
     let last = after;
     for (const data of download.levels) {
-      const checked = this.check(data, gameId, last);
+      const checked = this.check(data, gameId, last, knownIds, knownOrders);
       if (checked.isLeft()) {
         this.deps.logger.warn('Level refresh stopped at an invalid level', {
           gameId,
@@ -161,6 +167,8 @@ export class RefreshContentUseCase implements AsyncCommandService<
       }
       accepted.push(checked.value);
       last = checked.value.order;
+      knownIds.set(checked.value.id, checked.value.order);
+      knownOrders.set(checked.value.order, checked.value.id);
     }
     await this.store(accepted);
     return { stored: accepted.length, stopped: false };
@@ -175,6 +183,8 @@ export class RefreshContentUseCase implements AsyncCommandService<
     data: unknown,
     gameId: GameId,
     last: number,
+    knownIds: ReadonlyMap<string, number>,
+    knownOrders: ReadonlyMap<number, string>,
   ): Either<string, LevelDefinition> {
     let level: LevelDefinition;
     try {
@@ -184,8 +194,19 @@ export class RefreshContentUseCase implements AsyncCommandService<
     }
     if (level.gameId !== gameId)
       return Either.left(`level ${level.id} belongs to ${level.gameId}`);
-    if (level.order <= last)
+    const existingOrder = knownIds.get(level.id);
+    if (existingOrder !== undefined)
+      return Either.left(
+        `level ${level.id} conflicts with stored id at order ${existingOrder}`,
+      );
+    if (level.order <= last) {
+      const existingId = knownOrders.get(level.order);
+      if (existingId !== undefined)
+        return Either.left(
+          `level ${level.id} conflicts with stored level ${existingId} at order ${level.order}`,
+        );
       return Either.left(`level ${level.id} is out of order (${level.order})`);
+    }
     const validator = this.deps.validators.get(gameId);
     if (validator === undefined)
       return Either.left(`no validator for ${gameId}`);

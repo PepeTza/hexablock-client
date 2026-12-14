@@ -18,7 +18,9 @@ describe('the levels of the composition root', () => {
     await levels.whenTheLevelsAreLoaded('sort');
 
     // Then
-    levels.thenEachOrderListsItsLatestLevel().thenOnlyTheFirstLevelIsUnlocked();
+    levels
+      .thenEachOrderKeepsItsOriginalLevel()
+      .thenOnlyTheFirstLevelIsUnlocked();
   });
 
   it('should_list_every_bundled_fit_level_when_fit_levels_are_loaded', async () => {
@@ -28,7 +30,9 @@ describe('the levels of the composition root', () => {
     await levels.whenTheLevelsAreLoaded('fit');
 
     // Then
-    levels.thenEachOrderListsItsLatestLevel().thenOnlyTheFirstLevelIsUnlocked();
+    levels
+      .thenEachOrderKeepsItsOriginalLevel()
+      .thenOnlyTheFirstLevelIsUnlocked();
   });
 
   it('should_start_a_downloaded_sort_level_when_it_is_not_bundled', async () => {
@@ -68,7 +72,7 @@ describe('the levels of the composition root', () => {
     levels.thenNoLevelIsFound();
   });
 
-  it('should_list_a_downloaded_sort_level_in_place_of_the_bundled_one_of_its_order_when_the_app_opens', async () => {
+  it('should_keep_the_bundled_sort_level_when_a_downloaded_one_conflicts_with_its_order', async () => {
     // Given
     levels.givenTheServerPublishesASortLevelForTheSecondOrder();
 
@@ -77,10 +81,10 @@ describe('the levels of the composition root', () => {
     await levels.whenTheLevelsAreLoaded('sort');
 
     // Then
-    levels.thenEachOrderListsItsLatestLevel();
+    levels.thenEachOrderKeepsItsOriginalLevel();
   });
 
-  it('should_store_a_valid_fit_level_and_replace_its_order_when_the_app_opens', async () => {
+  it('should_keep_the_bundled_fit_level_when_a_downloaded_one_conflicts_with_its_order', async () => {
     // Given
     levels.givenTheServerPublishesAFitLevel(1);
 
@@ -89,7 +93,7 @@ describe('the levels of the composition root', () => {
     await levels.whenTheLevelsAreLoaded('fit');
 
     // Then
-    levels.thenEachOrderListsItsLatestLevel();
+    levels.thenEachOrderKeepsItsOriginalLevel();
   });
 
   it('should_keep_the_bundled_level_when_a_downloaded_fit_level_is_invalid', async () => {
@@ -101,7 +105,7 @@ describe('the levels of the composition root', () => {
     await levels.whenTheLevelsAreLoaded('fit');
 
     // Then
-    levels.thenEachOrderListsItsLatestLevel();
+    levels.thenEachOrderKeepsItsOriginalLevel();
   });
 
   it('should_find_no_level_when_the_level_id_is_unknown', async () => {
@@ -125,7 +129,7 @@ describe('the levels of the composition root', () => {
     await levels.whenTheLevelsAreLoaded('quest');
 
     // Then
-    levels.thenEachOrderListsItsLatestLevel();
+    levels.thenEachOrderKeepsItsOriginalLevel();
   });
 
   it('should_reject_the_downloaded_levels_when_the_variant_is_registered_without_a_validator', async () => {
