@@ -7,6 +7,7 @@ import type { InMemoryAuthSessionStore } from '../fakes/in-memory-auth-session-s
 import { InMemoryProgressServer } from '../fakes/in-memory-progress-server';
 import { InMemoryScoreServer } from '../fakes/in-memory-score-server';
 import { PlayerProgressMother } from '../player-progress/player-progress-mother';
+import { PendingScoreMother } from '../score-submission/pending-score-mother';
 import { AppAccountTestAPI, CREDENTIALS } from './app-account-test-api';
 
 /**
@@ -22,6 +23,7 @@ export class AppScoresAndSyncTestAPI extends AppAccountTestAPI {
   ];
   private gameQueuedBefore: GameId | undefined;
   private queuedBefore: PlayerProgress | undefined;
+  private scoreQueuedBefore = false;
   private scoreServer: InMemoryScoreServer | undefined;
   private progressServer: InMemoryProgressServer | undefined;
   private renewalStore: InMemoryAuthSessionStore | undefined;
@@ -36,6 +38,12 @@ export class AppScoresAndSyncTestAPI extends AppAccountTestAPI {
   /** The phone saved Hexa Lines progress in an earlier launch and could not send it. */
   givenLinesProgressQueuedInAnEarlierLaunch(): this {
     this.gameQueuedBefore = 'hexa-lines';
+    return this;
+  }
+
+  /** The phone kept a Hexa Lines score in the outbox from an earlier launch. */
+  givenALinesScoreQueuedInAnEarlierLaunch(): this {
+    this.scoreQueuedBefore = true;
     return this;
   }
 
@@ -86,9 +94,15 @@ export class AppScoresAndSyncTestAPI extends AppAccountTestAPI {
   /** The app opens and sends what the phone had queued. */
   async whenTheAppOpens(): Promise<this> {
     const progressServer = this.aProgressServer();
+    const scoreServer = new InMemoryScoreServer(
+      this.player.accessToken,
+      this.scoreAnswers,
+    );
+    this.scoreServer = scoreServer;
     this.wire({
       authSessions: this.sessionsOf(this.player),
       progressApi: progressServer,
+      scoreApi: scoreServer,
     });
     if (this.gameQueuedBefore !== undefined) {
       this.queuedBefore = PlayerProgressMother.aPlayerProgress({
@@ -96,11 +110,22 @@ export class AppScoresAndSyncTestAPI extends AppAccountTestAPI {
       });
       await this.saveAndQueueOnThePhone(this.queuedBefore);
     }
+    if (this.scoreQueuedBefore) {
+      await this.queueScoreOnThePhone(PendingScoreMother.aScoreOfThePlayer());
+    }
     this.theApp().services.onAppOpen();
-    await this.orFailAfterAWhile(
-      progressServer.untilPushesAnswered(1),
-      'The progress server never answered the push',
-    );
+    if (this.gameQueuedBefore !== undefined) {
+      await this.orFailAfterAWhile(
+        progressServer.untilPushesAnswered(1),
+        'The progress server never answered the push',
+      );
+    }
+    if (this.scoreQueuedBefore) {
+      await this.orFailAfterAWhile(
+        scoreServer.untilAnswered(1),
+        'The score server never answered',
+      );
+    }
     return this;
   }
 
@@ -135,6 +160,13 @@ export class AppScoresAndSyncTestAPI extends AppAccountTestAPI {
   /** The score went to the server twice with the same session id, and the second time it was taken. */
   thenTheQueuedScoreWasTakenOnTheSecondTry(): this {
     expect(this.theScoreServer().acceptedSessionIds()).toEqual(['score-1']);
+    return this;
+  }
+
+  thenTheQueuedScoreWasSubmitted(): this {
+    expect(this.theScoreServer().acceptedSessionIds()).toEqual([
+      PendingScoreMother.aScoreOfThePlayer().sessionId,
+    ]);
     return this;
   }
 
