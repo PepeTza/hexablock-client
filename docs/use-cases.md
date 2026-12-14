@@ -101,7 +101,7 @@ recorded to show at the end (RF-16) and to send with the score (RN-39).
 - The factory registry is filled at app start-up. Adding a fifth variant means
   writing its classes and registering its factory with one line of
   configuration, without touching this use case or the engine (OCP).
-- The level arrives already built by the **Builder** (when its JSON was loaded
+- The level arrives already built by `LevelBuilder.fromData` (when its JSON was loaded
   in CU-15 or created in CU-17); the factory uses it to create the machinery
   that plays it.
 - No network needed: everything comes from the device (RNF-06).
@@ -277,8 +277,10 @@ move, consistently.
   is also a command, so it can be undone too.
 - The move (`TMove`) is only the data of what the player wants to do; the
   command is the object that executes and reverts it.
-- `IUndoable` marks states whose baseline rules include undo (Hexa Fit and
-  Hexa Merge).
+- Whether a variant can undo depends on the `CommandHistory` it is built
+  with: `disabled()` by default, `unlimited()` in Hexa Fit and an undo
+  allowance in Hexa Merge. The undo and redo use cases
+  depend only on `IUndoableSession`.
 - `CommandHistory` separates stack memory (`maxDepth`) from the per-move undo
   allowance (`allowancePerMove`, plus extra undos via `grantUndo`), so an
   in-game booster Decorator can unlock undo in any variant (0 → 1 or 1 → 2)
@@ -421,7 +423,7 @@ applicable, and the UI has what it needs for the victory or defeat screen.
   queues and notifies). Saving is a repository method
   (`IProgressRepository.save`), not a separate use case.
 - **Strategy:** each variant brings its progress model (`HighScoreProgress`,
-  `LevelStarsProgress`, `LevelProgress`); the use case only calls `evaluate`
+  `FitProgressModel`, `SortProgressModel`); the use case only calls `evaluate`
   and `merge`, with no conditionals per variant.
 - It only depends on ports (`IProgressRepository`,
   `IScoreSubmissionQueue`, `IProgressSyncQueue`, `ISessionProvider`,
@@ -778,7 +780,7 @@ and seed configuration are public (guests receive them too).
    never change and are appended at the end, the others need not be
    downloaded.
 2. *Server:* returns the new definitions.
-3. *Client:* builds each level with the **Builder** and validates it.
+3. *Client:* builds each level with `LevelBuilder.fromData` and validates it.
 4. *Client:* stores the valid levels on the device.
 5. *Client:* downloads the seed configuration (`GET /seed-config/{gameId}`)
    and replaces the previous one, and the board radius of each game whose
@@ -853,7 +855,7 @@ abandon the current game.
    colours, the tray stack parameters and the goals.
 3. Optionally, the generator proposes a candidate as a starting point, which
    the administrator reviews and adjusts (D-09).
-4. Taps "validate": the Builder assembles the level and validates it. In Fit,
+4. Taps "validate": `LevelBuilder.fromData` builds the level and it is validated. In Fit,
    that the area matches and it has a solution (RN-13), and the panel draws
    the solution found over the figure. In Sort, that it has free cells, 2 to 8
    colours and at least one goal.

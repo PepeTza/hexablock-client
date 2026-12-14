@@ -54,10 +54,10 @@ resolved, the rules check the end in this order:
    cells are not part of the board's figure, so they never count as empty.
 3. Otherwise the game goes on.
 
-Victory is checked first, so the move that meets the goals always wins. In
-practice both cannot happen at once: a goal removes a stack and frees its
-cell. When the game ends, the engine moves to its finished state and rejects
-every later move. `summarizeSortGame` hands the result (outcome, score,
+Victory is checked first, so the move that meets the goals always wins,
+even when it also leaves the board full: a goal removes only the top run,
+and the chips under it stay on their cell (RN-23). When the game ends, the
+engine moves to its finished state and rejects every later move. `summarizeSortGame` hands the result (outcome, score,
 moves and seed) to the finish use case, and `SortProgressModel` completes
 the level and unlocks the next one on the first victory (RN-25), with no
 stars; a defeat changes nothing (CU-07 A1).
@@ -192,8 +192,8 @@ D-31).
   for it, so every level uses `DEFAULT_CLEAR_AT`. Adding one changes the
   contract.
 
-The goal decisions of #73 (top run only, every chip of the stack scores,
-checked after each step) are in RN-23 and RN-40.
+The goal decisions of #73 (top run only, only the chips of the removed run
+score, checked after each step) are in RN-23 and RN-40.
 
 ## 7. Known duplication
 

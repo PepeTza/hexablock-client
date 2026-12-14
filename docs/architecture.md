@@ -190,7 +190,7 @@ or in the domain model is listed here; a new port is added here first.
   `IPrototype<T>` names the `clone()` contract that `IPieceSource` and
   `IRandomSource` follow. Hexa Fit draws nothing during a move and extends
   `BaseGameRules` directly.
-- **`CommandHistory`, `ApplyMoveCommand`, `ICommand` and `IUndoable`**
+- **`CommandHistory`, `ApplyMoveCommand`, `ICommand` and `IUndoableSession`**
   (`engine/commands/`, #58): Command pattern for generic undo and redo across
   any variant (RF-07). `ApplyMoveCommand` keeps isolated clones of the board
   before and after the move together with the immutable `TState` (and any
@@ -212,11 +212,14 @@ or in the domain model is listed here; a new port is added here first.
 - **`IProgressModel` and `PlayerProgress`** (`domain/progress/`): Strategy
   evaluating finished games (high score, level stars, unlocks) plus
   `mergeProgress` keeping the best of each (RN-36).
-- **Type constraints** (to be justified in the README): e.g.
-  `TCell extends IMergeable<TCell>` for Merge; `TState extends IUndoable` for
-  variants with baseline undo (RF-07).
-- **ISP:** `IUndoable`, `ITimed`, `IRandomSeeded` as separate interfaces;
-  Hexa Lines does not implement `IUndoable`.
+- **Type constraints** (justified in the README): e.g.
+  `TCell extends IMergeable<TCell>` for Merge and `TState extends GameState`
+  for every variant. Undo needs no type constraint: it depends on the
+  `CommandHistory` a variant is built with (`disabled()` by default,
+  `unlimited()` in Fit, an undo allowance in Merge; RF-07).
+- **ISP:** the undo and redo use cases depend only on `IUndoableSession`,
+  not on the whole engine; sources expose only `clone()` through
+  `IPrototype<T>`.
 - **Common state:** every variant state extends `GameState` (score and move
   count), an immutable plain object, and the engine requires it with the
   constraint `TState extends GameState`. The status is the engine's session
@@ -232,8 +235,8 @@ or in the domain model is listed here; a new port is added here first.
 | Pattern | Where it applies |
 |---|---|
 | Strategy (required) | Interchangeable resolution rules, scoring, piece source, progress model and level validator; board geometry |
-| Abstract Factory (required) | `HexaLinesFactory`, `HexaFitFactory`, `HexaSortFactory`, `HexaMergeFactory` create rules, source, scoring and board shape |
-| Builder | Building Fit and Sort levels from JSON (ADR-07) |
+| Abstract Factory (required) | `LinesVariantFactory`, `FitVariantFactory`, `SortVariantFactory`, `MergeVariantFactory` (behind `IVariantFactory`) create rules, source, scoring and board shape |
+| Static factory method | `LevelBuilder.fromData` validates a Fit or Sort level's JSON and returns an immutable level in one call (ADR-07); despite its name it is not a step-by-step Builder |
 | Prototype | Cloning pieces, boards and states for rotation, preview and undo; forking piece and random sources (`IPrototype<T>`) |
 | Memento | `Snapshot<T>`: a frozen point of a piece or random source kept in the game state, which can only fork copies (#111) |
 | Singleton / single-scope DI | One `IAudioPlayer` (`ExpoAudioPlayer`) and one account session, built once in the composition root |
@@ -255,7 +258,7 @@ implementation is removed from this table in the same PR.
   change.
 - **LSP:** `HexaSortRules` and `HexaMergeRules` are interchangeable wherever
   `IGameRules` is expected.
-- **ISP:** small interfaces (`IUndoable`, `ITimed`, `IRandomSeeded`).
+- **ISP:** small interfaces (`IUndoableSession`, `IPrototype<T>`, `IMergeable<T>`).
 - **DIP:** use cases depend on `IProgressRepository` and `IPieceSource`.
 
 ## 6. AOP without libraries
