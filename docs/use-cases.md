@@ -705,8 +705,9 @@ records on registering).
   account. A `400` is dropped and logged, because retrying cannot fix it;
   `401`, `429`, `5xx` and no network keep the score queued.
 - Logging in or registering publishes `SessionStarted` (Observer); the
-  composition root subscribes the submission to it, so what an account left
-  queued is sent when it logs in again.
+  composition root subscribes the submission to it, and also runs it in
+  `onAppOpen` after `RenewSession`, so what an account left queued is sent when
+  it logs in again or reopens / reloads the app.
 - The queue lives in the local SQLite database (D-06, #40), so a score not
   sent yet survives closing the app. Automatic retries with backoff come with
   #74.
