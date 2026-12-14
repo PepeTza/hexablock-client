@@ -29,6 +29,8 @@ export const SPANISH: Messages = {
     settings: 'Ajustes',
     quit: 'Salir al menú',
     quitAnyway: 'Salir de todos modos',
+    leavePrompt: '¿Terminar esta partida?',
+    confirmLeave: 'Terminar partida',
   },
   navigation: {
     settings: 'Ajustes',

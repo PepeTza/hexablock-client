@@ -1,3 +1,4 @@
+import { nextLevelAfter } from '@application/common/level-sequence';
 import { LevelBuilder } from '@domain/content/level-builder';
 import type { LevelDefinition } from '@domain/content/level-definition';
 import { HexCoord } from '@domain/engine/hex/hex-coord';
@@ -127,11 +128,13 @@ export class FitVariantFactoryTestAPI {
     this.unlockedOrders = [...this.bundled]
       .sort((a, b) => a - b)
       .map((order) => {
-        const unlocked = this.evaluate(
-          factory,
-          idOf(order),
-          score,
-        ).unlockedLevelId;
+        const unlocked = this.evaluate(factory, idOf(order), score)
+          .firstCompletion
+          ? nextLevelAfter(
+              this.bundled.map((n) => ({ id: idOf(n), order: n })),
+              idOf(order),
+            )
+          : null;
         return this.bundled.find((next) => idOf(next) === unlocked) ?? null;
       });
     return this;
@@ -241,8 +244,13 @@ export class FitVariantFactoryTestAPI {
     return this;
   }
 
+  thenItIsTheFirstCompletion(): this {
+    expect(this.evaluated().firstCompletion).toBe(true);
+    return this;
+  }
+
   thenNoLevelIsUnlocked(): this {
-    expect(this.evaluated().unlockedLevelId).toBeNull();
+    expect(this.evaluated().firstCompletion).toBe(false);
     return this;
   }
 

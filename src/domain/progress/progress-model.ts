@@ -35,9 +35,8 @@ export interface ProgressEvaluation {
   readonly isNewRecord: boolean;
   /** Stars awarded on level completion (Hexa Fit, RN-18), or `null`. */
   readonly stars: number | null;
-  /** Next level unlocked by this victory (RN-19, RN-25), or `null`. */
-  readonly nextLevelId?: string | null;
-  readonly unlockedLevelId: string | null;
+  /** The current victory completed this level for the first time. */
+  readonly firstCompletion: boolean;
   /** Whether the finished score should be queued for the leaderboard. */
   readonly shouldSubmitScore: boolean;
 }

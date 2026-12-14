@@ -1,5 +1,9 @@
 import type { Either } from '@application/common/either';
 import type { SeedSettingsEntry } from '@application/ports/admin-seed-config-repository';
+import type {
+  ILevelCatalogApi,
+  LevelDownload,
+} from '@application/ports/level-catalog-api';
 import {
   RefreshContentUseCase,
   type RefreshableVariant,
@@ -20,6 +24,7 @@ import {
 import {
   InMemoryBoardConfigStore,
   InMemorySeedConfigStore,
+  type LevelRequest,
   ListValidator,
   ScriptedBoardConfigApi,
   ScriptedLevelCatalogApi,
@@ -50,6 +55,11 @@ export class RefreshContentTestAPI {
   private readonly variants: RefreshableVariant[] = [];
   private readonly storedOrders: number[] = [];
   private readonly publishedOrders: number[] = [];
+  private readonly reusedIds: {
+    readonly storedOrder: number;
+    readonly publishedOrder: number;
+  }[] = [];
+  private readonly conflictingOrders: number[] = [];
   private readonly malformed = new Set<number>();
   private readonly repeated = new Set<number>();
   private readonly foreign = new Map<number, GameId>();
@@ -58,7 +68,7 @@ export class RefreshContentTestAPI {
   private reachable = true;
   private seed: SeedConfig | null = null;
   private seedAlreadyStored = false;
-  private levelApi: ScriptedLevelCatalogApi | undefined;
+  private levelApi: RequestTrackingCatalogApi | undefined;
   private readonly levels = new InMemoryLevelStore();
   private readonly seedConfigs = new InMemorySeedConfigStore();
   private boardRadius = 2;
@@ -86,6 +96,21 @@ export class RefreshContentTestAPI {
   /** The server sends a second copy of the level right after it. */
   givenTheServerRepeatsTheLevel(order: number): this {
     this.repeated.add(order);
+    return this;
+  }
+
+  /** The server publishes a level reusing a stored level's id at `publishedOrder`. */
+  givenTheServerPublishesALevelReusingStoredId(
+    storedOrder: number,
+    publishedOrder: number,
+  ): this {
+    this.reusedIds.push({ storedOrder, publishedOrder });
+    return this;
+  }
+
+  /** The server sends a level with a new id at an already-stored order, ignoring `after`. */
+  givenTheServerSendsAConflictingLevelAtStoredOrder(order: number): this {
+    this.conflictingOrders.push(order);
     return this;
   }
 
@@ -157,10 +182,19 @@ export class RefreshContentTestAPI {
     if (this.seedAlreadyStored) {
       this.seedConfigs.holding(SORT.gameId, this.seedEntries());
     }
-    this.levelApi = new ScriptedLevelCatalogApi(
+    const scripted = new ScriptedLevelCatalogApi(
       this.publishedLevels(),
       this.reachable,
     );
+    this.levelApi =
+      this.conflictingOrders.length > 0
+        ? new ConflictingOrderCatalogApi(
+            scripted,
+            this.conflictingOrders.map((order) =>
+              levelData(order, { id: conflictIdOf(order) }),
+            ),
+          )
+        : scripted;
     this.boardApi = new ScriptedBoardConfigApi(
       this.boardRadius,
       this.reachable,
@@ -234,6 +268,35 @@ export class RefreshContentTestAPI {
     return this;
   }
 
+  async thenTheStoredLevelKeepsOrder(
+    storedOrder: number,
+    expectedOrder: number,
+  ): Promise<this> {
+    const stored = await this.levels.findByGame(SORT.gameId);
+    const match = stored.find((level) => level.id === idOf(storedOrder));
+    expect(match?.order).toBe(expectedOrder);
+    return this;
+  }
+
+  thenTheStopReasonMentionsDuplicateIdAt(
+    storedOrder: number,
+    incomingOrder: number,
+  ): this {
+    const reason = this.firstWarningReason();
+    expect(reason).toContain(idOf(storedOrder));
+    expect(reason).toContain(`order ${storedOrder}`);
+    expect(incomingOrder).toBeGreaterThan(storedOrder);
+    return this;
+  }
+
+  thenTheStopReasonMentionsConflictingOrder(order: number): this {
+    const reason = this.firstWarningReason();
+    expect(reason).toContain(conflictIdOf(order));
+    expect(reason).toContain(idOf(order));
+    expect(reason).toContain(`order ${order}`);
+    return this;
+  }
+
   thenTheRefreshIsAnnouncedFor(...gameIds: GameId[]): this {
     expect(this.events.events()).toEqual([
       { type: 'ContentRefreshed', gameIds },
@@ -258,7 +321,7 @@ export class RefreshContentTestAPI {
   }
 
   private publishedLevels(): LevelData[] {
-    return this.publishedOrders.flatMap((order) => {
+    const published = this.publishedOrders.flatMap((order) => {
       const overrides: LevelDataOverrides = {};
       if (this.malformed.has(order)) overrides.publishedAt = 'yesterday';
       const gameId = this.foreign.get(order);
@@ -268,6 +331,23 @@ export class RefreshContentTestAPI {
         ? [level, levelData(order, { ...overrides, id: 'copy' })]
         : [level];
     });
+    const reused = this.reusedIds.map(({ storedOrder, publishedOrder }) =>
+      levelData(publishedOrder, { id: idOf(storedOrder) }),
+    );
+    return [...reused, ...published].sort((a, b) =>
+      typeof a.order === 'number' && typeof b.order === 'number'
+        ? a.order - b.order
+        : 0,
+    );
+  }
+
+  private firstWarningReason(): string {
+    const [warning] = this.logger.warnings();
+    const reason = warning?.context?.reason;
+    if (typeof reason !== 'string') {
+      throw new Error('Expected a warning with a string reason');
+    }
+    return reason;
   }
 
   private seedEntries(): readonly SeedSettingsEntry[] {
@@ -276,7 +356,7 @@ export class RefreshContentTestAPI {
       : [{ levelId: SEEDED_LEVEL, config: this.seed }];
   }
 
-  private theLevelApi(): ScriptedLevelCatalogApi {
+  private theLevelApi(): RequestTrackingCatalogApi {
     if (this.levelApi === undefined) {
       throw new Error(
         'RefreshContentTestAPI: call whenTheContentIsRefreshed()',
@@ -297,6 +377,34 @@ export class RefreshContentTestAPI {
 
 function idOf(order: number): string {
   return `sort-${order}`;
+}
+
+function conflictIdOf(order: number): string {
+  return `sort-conflict-${order}`;
+}
+
+interface RequestTrackingCatalogApi extends ILevelCatalogApi {
+  requests(): readonly LevelRequest[];
+}
+
+class ConflictingOrderCatalogApi implements RequestTrackingCatalogApi {
+  constructor(
+    private readonly inner: ScriptedLevelCatalogApi,
+    private readonly conflicts: readonly LevelData[],
+  ) {}
+
+  async fetchAfter(gameId: GameId, after: number): Promise<LevelDownload> {
+    const response = await this.inner.fetchAfter(gameId, after);
+    if (response.status === 'unavailable') return response;
+    return {
+      status: 'ok',
+      levels: [...this.conflicts, ...response.levels],
+    };
+  }
+
+  requests(): readonly LevelRequest[] {
+    return this.inner.requests();
+  }
 }
 
 /** A published Hexa Sort level as the server sends it (`api-contracts.md` §6). */

@@ -141,7 +141,7 @@ export class LinesVariantFactoryTestAPI {
 
   thenItEarnsNoStarsAndUnlocksNoLevel(): this {
     expect(this.evaluated().stars).toBeNull();
-    expect(this.evaluated().unlockedLevelId).toBeNull();
+    expect(this.evaluated().firstCompletion).toBe(false);
     return this;
   }
 

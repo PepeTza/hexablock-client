@@ -30,6 +30,7 @@ interface SavedVariant {
 export class LoadProgressSummaryTestAPI {
   private readonly saved = new Map<GameId, SavedVariant>();
   private progressFails = false;
+  private localLimit = Infinity;
   private outcome: Either<Error, readonly ProgressSummary[]> | undefined;
   private failure: unknown;
 
@@ -57,6 +58,11 @@ export class LoadProgressSummaryTestAPI {
     return this;
   }
 
+  givenOnlyThisManyLocalLevels(limit: number): this {
+    this.localLimit = limit;
+    return this;
+  }
+
   async whenTheSummaryIsLoadedFor(...gameIds: GameId[]): Promise<this> {
     const progress = new InMemoryProgressRepository();
     this.saved.forEach((variant, gameId) =>
@@ -66,6 +72,14 @@ export class LoadProgressSummaryTestAPI {
     try {
       this.outcome = await new LoadProgressSummaryUseCase({
         progress,
+        levels: {
+          findByGame: (gameId) =>
+            Promise.resolve(
+              Object.keys(progressOf(gameId, this.variant(gameId)).levels)
+                .slice(0, this.localLimit)
+                .map((id, index) => ({ id, gameId, order: index + 1 })),
+            ),
+        },
       }).execute({ gameIds });
     } catch (error) {
       this.failure = error;

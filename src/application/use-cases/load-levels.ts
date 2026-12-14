@@ -1,6 +1,11 @@
 import type { GameId } from '@domain/progress/player-progress';
 
 import { Either } from '../common/either';
+import {
+  completedCount,
+  orderedLevels,
+  unlockedAt,
+} from '../common/level-sequence';
 import type { ILevelRepository } from '../ports/level-repository';
 import type { IProgressRepository } from '../ports/progress-repository';
 import type { AsyncCommandService } from './use-case';
@@ -43,28 +48,25 @@ export class LoadLevelsUseCase implements AsyncCommandService<
       this.deps.levels.findByGame(gameId),
       this.deps.progress.findByGame(gameId),
     ]);
-    const ordered = [...storedLevels].sort((a, b) => a.order - b.order);
+    const ordered = orderedLevels(storedLevels);
     const saved = progress?.levels ?? {};
     const levels: LevelSelectionEntry[] = [];
-    let unlocked = true;
-    let completedLevels = 0;
+    const completedLevels = completedCount(ordered, saved);
     let totalStars = 0;
 
-    for (const { id, order } of ordered) {
+    for (const [index, { id, order }] of ordered.entries()) {
       const record = Object.hasOwn(saved, id) ? saved[id] : undefined;
       const completed = record?.completed === true;
       const stars = record?.stars ?? 0;
       levels.push({
         id,
         order,
-        locked: !unlocked,
+        locked: !unlockedAt(ordered, index, saved),
         completed,
         stars,
         bestScore: record?.bestScore ?? 0,
       });
 
-      unlocked = completed;
-      completedLevels += Number(completed);
       totalStars += stars;
     }
 

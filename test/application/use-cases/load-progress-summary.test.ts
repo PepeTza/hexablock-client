@@ -23,6 +23,21 @@ describe('LoadProgressSummaryUseCase', () => {
     );
   });
 
+  it('should_exclude_synced_completions_for_levels_missing_on_this_phone', async () => {
+    // Given
+    api.givenTheLevelsPlayedIn('hexa-fit', 3).givenOnlyThisManyLocalLevels(2);
+
+    // When
+    await api.whenTheSummaryIsLoadedFor('hexa-fit');
+
+    // Then
+    api.thenTheSummariesAre({
+      gameId: 'hexa-fit',
+      highScore: 0,
+      completedLevels: 2,
+    });
+  });
+
   it('should_return_a_zero_summary_when_no_progress_is_saved', async () => {
     // Given
     api.givenNoProgressIsSaved();

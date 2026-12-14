@@ -194,19 +194,24 @@ export class AppLevelsTestAPI extends AppTestAPI {
   }
 
   /**
-   * Each order lists its latest level: the bundled one, or the valid one the
-   * server published for that order instead.
+   * Each order keeps its original level: the bundled one stays when a
+   * downloaded level conflicts with its order or id; valid new orders are
+   * added in ascending order (RN-37).
    */
-  thenEachOrderListsItsLatestLevel(): this {
+  thenEachOrderKeepsItsOriginalLevel(): this {
     const { game, levels } = this.theListed();
-    const latest = new Map<number, string>(
+    const byOrder = new Map<number, string>(
       bundledLevelsOf(game).map(({ order, id }) => [order, id]),
     );
+    const seenIds = new Set<string>(byOrder.values());
     for (const { order, id } of this.publishedDefinitions(game)) {
-      latest.set(order, id);
+      if (!byOrder.has(order) && !seenIds.has(id)) {
+        byOrder.set(order, id);
+        seenIds.add(id);
+      }
     }
     expect(levels.map(({ order, id }) => [order, id])).toEqual(
-      [...latest.entries()].sort(([a], [b]) => a - b),
+      [...byOrder.entries()].sort(([a], [b]) => a - b),
     );
     return this;
   }

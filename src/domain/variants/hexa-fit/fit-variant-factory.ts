@@ -55,7 +55,7 @@ export class FitVariantFactory implements IVariantFactory<FitSession> {
   readonly gameId = 'hexa-fit';
   readonly usesSeed = false;
   readonly usesLevels = true;
-  private readonly validator = createHexFitLevelValidator();
+  readonly validator = createHexFitLevelValidator();
   private readonly knownLevels = new Map<string, FitLevelEntry>();
 
   /**
@@ -120,17 +120,9 @@ export class FitVariantFactory implements IVariantFactory<FitSession> {
   private rewardsFor(levelId: string): FitLevelRewards | undefined {
     const current = this.knownLevels.get(levelId);
     if (current === undefined) return undefined;
-    const nextOrder = current.order + 1;
-    let nextLevelId: string | null = null;
-    for (const [id, entry] of this.knownLevels) {
-      if (entry.order === nextOrder) {
-        nextLevelId = id;
-      }
-    }
     return {
       twoStars: current.twoStars,
       threeStars: current.threeStars,
-      nextLevelId,
     };
   }
 }

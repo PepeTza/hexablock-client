@@ -9,9 +9,8 @@ import {
 import { FinishedGameMother } from '../finish-game/finished-game-mother';
 import { PlayerProgressMother } from '../player-progress/player-progress-mother';
 
-/** The level played and the one after it, with its star thresholds. */
+/** The level played, with its star thresholds. */
 const LEVEL = 'fit-01';
-const NEXT_LEVEL = 'fit-02';
 const TWO_STARS = 600;
 const THREE_STARS = 800;
 
@@ -84,18 +83,12 @@ export class FitScoringTestAPI {
   }
 
   thenTheNextLevelIsUnlocked(): this {
-    expect(this.evaluated().unlockedLevelId).toBe(NEXT_LEVEL);
+    expect(this.evaluated().firstCompletion).toBe(true);
     return this;
   }
 
   thenNoLevelIsUnlocked(): this {
-    expect(this.evaluated().unlockedLevelId).toBeNull();
-    return this;
-  }
-
-  /** The next level is offered to play, whether or not it was locked. */
-  thenTheNextLevelIsOffered(): this {
-    expect(this.evaluated().nextLevelId).toBe(NEXT_LEVEL);
+    expect(this.evaluated().firstCompletion).toBe(false);
     return this;
   }
 
@@ -145,7 +138,6 @@ export class FitScoringTestAPI {
         ? {
             twoStars: TWO_STARS,
             threeStars: THREE_STARS,
-            nextLevelId: NEXT_LEVEL,
           }
         : undefined,
     );

@@ -67,6 +67,43 @@ describe('RefreshContentUseCase', () => {
     api.thenThePhoneHasTheLevels('sort-3');
   });
 
+  it('should_stop_the_series_and_log_a_conflict_when_a_downloaded_level_reuses_a_stored_id_at_a_higher_order', async () => {
+    // Given (RN-37): level 1 is already stored; the server publishes level 1's id at order 2.
+    api
+      .givenTheStoredLevels(1)
+      .givenTheServerPublishesALevelReusingStoredId(1, 2)
+      .givenThePublishedLevels(3);
+
+    // When
+    await api.whenTheContentIsRefreshed();
+
+    // Then
+    api
+      .thenThePhoneHasTheLevels('sort-1')
+      .thenTheReportSays({ levelsStored: 0, seriesStopped: 1 })
+      .thenOneWarningIsLogged()
+      .thenTheStopReasonMentionsDuplicateIdAt(1, 2);
+    await api.thenTheStoredLevelKeepsOrder(1, 1);
+  });
+
+  it('should_stop_the_series_and_log_a_conflict_when_a_downloaded_level_conflicts_with_a_stored_order', async () => {
+    // Given (RN-37): levels 1 and 2 are stored; the server sends a different id at order 2.
+    api
+      .givenTheStoredLevels(1, 2)
+      .givenTheServerSendsAConflictingLevelAtStoredOrder(2)
+      .givenThePublishedLevels(3);
+
+    // When
+    await api.whenTheContentIsRefreshed();
+
+    // Then
+    api
+      .thenThePhoneHasTheLevels('sort-1', 'sort-2')
+      .thenTheReportSays({ levelsStored: 0, seriesStopped: 1 })
+      .thenOneWarningIsLogged()
+      .thenTheStopReasonMentionsConflictingOrder(2);
+  });
+
   it('should_stop_the_series_when_a_downloaded_level_belongs_to_another_variant', async () => {
     // Given
     api

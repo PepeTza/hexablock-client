@@ -1,11 +1,18 @@
 import { LevelBuilder } from '@domain/content/level-builder';
-import type { LevelValidationResult } from '@domain/content/level-validator';
+import type {
+  ILevelValidator,
+  LevelValidationResult,
+} from '@domain/content/level-validator';
 import { BoardShape } from '@domain/engine/board/board-shape';
 import { HexCoord } from '@domain/engine/hex/hex-coord';
 import { HexGeometry } from '@domain/engine/hex/hex-geometry';
 import { createHexSortLevelValidator } from '@domain/variants/hexa-sort/hex-sort-level-validator';
-import type { SortSpecReading } from '@domain/variants/hexa-sort/sort-level-validator';
+import {
+  SortLevelValidator,
+  type SortSpecReading,
+} from '@domain/variants/hexa-sort/sort-level-validator';
 
+import { TwoCellLineGeometry } from '../board/two-cell-geometry';
 import {
   LEVEL_RADIUS,
   type SortLevelOverrides,
@@ -16,6 +23,42 @@ import {
 /** The free cell of the contract example that holds its stack. */
 const STACK_CELL = { q: 1, r: -1 };
 
+export type SortValidatorCell =
+  | 'centre'
+  | 'east'
+  | 'far east'
+  | 'west'
+  | 'south-east'
+  | 'first line cell'
+  | 'second line cell';
+
+type HexCellName = Exclude<
+  SortValidatorCell,
+  'first line cell' | 'second line cell'
+>;
+
+const HEX_CELLS: Readonly<
+  Record<HexCellName, { readonly q: number; readonly r: number }>
+> = {
+  centre: { q: 0, r: 0 },
+  east: { q: 1, r: 0 },
+  'far east': { q: 2, r: 0 },
+  west: { q: -1, r: 0 },
+  'south-east': { q: 0, r: 1 },
+};
+
+const LINE_CELLS: Readonly<
+  Record<'first line cell' | 'second line cell', number>
+> = {
+  'first line cell': 0,
+  'second line cell': 1,
+};
+
+interface InitialStackInput {
+  readonly cell: SortValidatorCell;
+  readonly chips: readonly unknown[];
+}
+
 /**
  * Testing API: validating a proposed Hexa Sort level (RN-25, CU-17,
  * `api-contracts.md` §6). `given` records what is wrong with the level;
@@ -25,6 +68,10 @@ const STACK_CELL = { q: 1, r: -1 };
  */
 export class SortLevelValidatorTestAPI {
   private overrides: SortLevelOverrides = {};
+  private clearAt: number | undefined = undefined;
+  private onTheTwoCellLine = false;
+  private stackEntries: readonly InitialStackInput[] | null = null;
+  private blockedCleared = false;
 
   private result: LevelValidationResult | null = null;
   private reading: SortSpecReading<HexCoord> | null = null;
@@ -111,19 +158,46 @@ export class SortLevelValidatorTestAPI {
     });
   }
 
+  givenTheClearingThreshold(clearAt: number): this {
+    this.clearAt = clearAt;
+    return this;
+  }
+
+  givenNoBlockedCells(): this {
+    this.blockedCleared = true;
+    return this.withSpec({ blocked: [] });
+  }
+
+  givenTheBlockedCell(cell: HexCellName): this {
+    return this.withSpec({ blocked: [HEX_CELLS[cell]] });
+  }
+
+  givenTheInitialStacks(...stacks: readonly InitialStackInput[]): this {
+    this.stackEntries = stacks;
+    return this;
+  }
+
+  /** Uses a non-hexagonal two-cell line geometry instead of hexagons. */
+  givenTheTwoCellLineGeometry(): this {
+    this.onTheTwoCellLine = true;
+    return this;
+  }
+
   // WHEN
   whenTheLevelIsValidated(): this {
-    this.result = createHexSortLevelValidator().validate(
-      LevelBuilder.fromData(SortLevelMother.aSortLevel(this.overrides)),
+    this.result = this.buildValidator().validate(
+      LevelBuilder.fromData(SortLevelMother.aSortLevel(this.buildOverrides())),
     );
     return this;
   }
 
   whenTheSpecIsRead(): this {
     const level = LevelBuilder.fromData(
-      SortLevelMother.aSortLevel(this.overrides),
+      SortLevelMother.aSortLevel(this.buildOverrides()),
     );
-    this.reading = createHexSortLevelValidator().readSpec(level.spec);
+    this.reading = createHexSortLevelValidator(this.clearAt).readSpec(
+      level.spec,
+    );
     return this;
   }
 
@@ -162,6 +236,56 @@ export class SortLevelValidatorTestAPI {
       },
     });
     return this;
+  }
+
+  private buildValidator(): ILevelValidator {
+    if (!this.onTheTwoCellLine) {
+      return createHexSortLevelValidator(this.clearAt);
+    }
+    const geometry = new TwoCellLineGeometry();
+    return new SortLevelValidator(
+      (raw) => geometry.cells.find((cell) => cell.column === raw) ?? null,
+      () => BoardShape.of(geometry.cells),
+      (cell) => geometry.neighbours(cell),
+      this.clearAt,
+    );
+  }
+
+  private buildOverrides(): SortLevelOverrides {
+    const spec: Record<string, unknown> = { ...this.overrides.spec };
+    if (
+      this.onTheTwoCellLine &&
+      !this.blockedCleared &&
+      spec.blocked === undefined
+    ) {
+      spec.blocked = [];
+    }
+    if (this.stackEntries !== null) {
+      spec.initialStacks = this.stackEntries.map(({ cell, chips }) => ({
+        cell: this.resolveCell(cell),
+        chips,
+      }));
+    } else if (this.onTheTwoCellLine && spec.initialStacks === undefined) {
+      spec.initialStacks = [{ cell: 0, chips: [0, 1] }];
+    }
+    return { ...this.overrides, spec };
+  }
+
+  private resolveCell(cell: SortValidatorCell): unknown {
+    if (this.onTheTwoCellLine) {
+      if (cell !== 'first line cell' && cell !== 'second line cell') {
+        throw new Error(
+          `SortLevelValidatorTestAPI: ${cell} is not on the two-cell line`,
+        );
+      }
+      return LINE_CELLS[cell];
+    }
+    if (cell === 'first line cell' || cell === 'second line cell') {
+      throw new Error(
+        `SortLevelValidatorTestAPI: ${cell} is not a hexagonal cell`,
+      );
+    }
+    return HEX_CELLS[cell];
   }
 
   private withSpec(spec: SortLevelOverrides['spec']): this {

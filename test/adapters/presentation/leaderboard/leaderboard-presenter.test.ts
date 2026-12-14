@@ -178,6 +178,27 @@ describe('LeaderboardPresenter', () => {
     );
   });
 
+  it('should_display_each_levels_catalog_order_when_orders_have_gaps', async () => {
+    // Given
+    leaderboard
+      .givenALevelBasedVariant('hexa-fit', 'Hexa Fit')
+      .givenTheLevelsWithOrders(
+        'hexa-fit',
+        { id: 'fit-1', order: 1 },
+        { id: 'fit-5', order: 5 },
+      );
+
+    // When
+    await leaderboard.whenThePlayerChoosesTheVariant('hexa-fit');
+
+    // Then
+    leaderboard.thenTheTablesOfferedAre(
+      { levelId: null, label: 'Global' },
+      { levelId: 'fit-1', label: 'Level 1' },
+      { levelId: 'fit-5', label: 'Level 5' },
+    );
+  });
+
   it('should_list_only_global_when_the_variant_is_endless', async () => {
     // Given
     leaderboard

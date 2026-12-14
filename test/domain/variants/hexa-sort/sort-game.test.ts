@@ -1141,6 +1141,123 @@ describe('SortLevelValidator', () => {
     // Then
     api.thenTheRefusalNames('spec');
   });
+
+  describe('initial stability (#325)', () => {
+    it('should_accept_the_level_when_adjacent_stacks_have_different_top_colours_below_clear_at', () => {
+      // Given
+      api.givenTheInitialStacks(
+        { cell: 'east', chips: [0, 1] },
+        { cell: 'far east', chips: [1, 0] },
+        { cell: 'south-east', chips: [0, 2] },
+      );
+
+      // When
+      api.whenTheLevelIsValidated();
+
+      // Then
+      api.thenTheLevelIsValid();
+    });
+
+    it('should_report_the_stack_when_its_top_run_reaches_the_clearing_threshold', () => {
+      // Given
+      api.givenTheClearingThreshold(2).givenAStackOf([0, 1, 1]);
+
+      // When
+      api.whenTheLevelIsValidated();
+
+      // Then
+      api.thenTheRefusalNames('spec.initialStacks[0]');
+    });
+
+    it('should_report_the_stack_when_a_neighbour_shares_its_top_colour', () => {
+      // Given
+      api.givenTheInitialStacks(
+        { cell: 'east', chips: [0, 1] },
+        { cell: 'far east', chips: [2, 1] },
+      );
+
+      // When
+      api.whenTheLevelIsValidated();
+
+      // Then
+      api.thenTheRefusalNames('spec.initialStacks[1]');
+    });
+
+    it('should_accept_matching_top_colours_when_separated_by_an_empty_cell', () => {
+      // Given
+      api
+        .givenNoBlockedCells()
+        .givenTheInitialStacks(
+          { cell: 'west', chips: [0, 1] },
+          { cell: 'east', chips: [2, 1] },
+        );
+
+      // When
+      api.whenTheLevelIsValidated();
+
+      // Then
+      api.thenTheLevelIsValid();
+    });
+
+    it('should_accept_matching_top_colours_when_separated_by_a_blocked_cell', () => {
+      // Given
+      api
+        .givenTheBlockedCell('centre')
+        .givenTheInitialStacks(
+          { cell: 'west', chips: [0, 1] },
+          { cell: 'east', chips: [2, 1] },
+        );
+
+      // When
+      api.whenTheLevelIsValidated();
+
+      // Then
+      api.thenTheLevelIsValid();
+    });
+
+    it('should_accept_a_stable_board_when_using_a_non_hexagonal_geometry', () => {
+      // Given
+      api
+        .givenTheTwoCellLineGeometry()
+        .givenTheInitialStacks({ cell: 'first line cell', chips: [0, 1] });
+
+      // When
+      api.whenTheLevelIsValidated();
+
+      // Then
+      api.thenTheLevelIsValid();
+    });
+
+    it('should_report_the_stack_when_a_non_hexagonal_stack_reaches_the_clearing_threshold', () => {
+      // Given
+      api
+        .givenTheTwoCellLineGeometry()
+        .givenTheClearingThreshold(2)
+        .givenTheInitialStacks({ cell: 'first line cell', chips: [0, 1, 1] });
+
+      // When
+      api.whenTheLevelIsValidated();
+
+      // Then
+      api.thenTheRefusalNames('spec.initialStacks[0]');
+    });
+
+    it('should_report_the_stack_when_a_non_hexagonal_neighbour_shares_its_top_colour', () => {
+      // Given
+      api
+        .givenTheTwoCellLineGeometry()
+        .givenTheInitialStacks(
+          { cell: 'first line cell', chips: [0, 1] },
+          { cell: 'second line cell', chips: [2, 1] },
+        );
+
+      // When
+      api.whenTheLevelIsValidated();
+
+      // Then
+      api.thenTheRefusalNames('spec.initialStacks[1]');
+    });
+  });
 });
 
 describe('Hexa Sort progress (RN-25, CU-07)', () => {

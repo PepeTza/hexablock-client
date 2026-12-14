@@ -7,6 +7,8 @@ import type {
 import type { BoardShape } from '../../engine/board/board-shape';
 import type { ICoord } from '../../engine/geometry/coord';
 import { isIntIn, isRecord } from '../../engine/guards/type-guards';
+import { ColorStack } from './color-stack';
+import { DEFAULT_SORT_RULES } from './sort-rules-config';
 import {
   MAX_COLORS,
   MAX_HEIGHT,
@@ -112,8 +114,9 @@ function readTray(value: unknown, colors: number): Read<SortTrayConfig> {
  * Validates a Hexa Sort level of spec v1 (api-contracts §6, RN-25, D-16) and
  * reads it into the setup the game starts from. It checks what the server
  * checks, so a level that passes here is accepted when it is published.
- * Generic over the cell, like the Fit validator: the coordinate reader and
- * the board come from outside, so another cell shape reuses it (OCP).
+ * Generic over the cell, like the Fit validator: the coordinate reader, the
+ * board and its neighbours come from outside, so another cell shape reuses
+ * it (OCP).
  */
 export class SortLevelValidator<
   TCoord extends ICoord,
@@ -121,6 +124,8 @@ export class SortLevelValidator<
   constructor(
     private readonly readCell: (value: unknown) => TCoord | null,
     private readonly boardOf: (radius: number) => BoardShape<TCoord>,
+    private readonly neighbours: (cell: TCoord) => readonly TCoord[],
+    private readonly clearAt = DEFAULT_SORT_RULES.clearAt,
   ) {}
 
   validate(level: LevelDefinition): LevelValidationResult {
@@ -175,6 +180,9 @@ export class SortLevelValidator<
     );
     if (!initialStacks.ok) return initialStacks;
 
+    const stable = this.checkInitialStability(initialStacks.value);
+    if (!stable.ok) return stable;
+
     const tray = readTray(spec.tray, colors);
     if (!tray.ok) return tray;
     if (!isIntIn(goals, 1, MAX_GOALS)) {
@@ -190,6 +198,36 @@ export class SortLevelValidator<
       tray: tray.value,
       goalTarget: goals,
     });
+  }
+
+  /**
+   * An initial board must already be settled: no stack starts with a top run
+   * at or above the clearing threshold, and no two neighbouring occupied cells
+   * share the same top colour (blocked and empty cells hold no stack).
+   */
+  private checkInitialStability(
+    stacks: ReadonlyArray<{
+      readonly cell: TCoord;
+      readonly chips: readonly number[];
+    }>,
+  ): Read<void> {
+    const tops = new Map<string, number>();
+    for (const [index, entry] of stacks.entries()) {
+      const stack = ColorStack.of(entry.chips);
+      const field = `spec.initialStacks[${index}]`;
+      if (stack.topRun() >= this.clearAt) {
+        return fail(field, 'Top run already reaches the clearing threshold');
+      }
+      if (
+        this.neighbours(entry.cell).some(
+          (cell) => tops.get(cell.key()) === stack.top(),
+        )
+      ) {
+        return fail(field, 'Neighbour has the same top colour');
+      }
+      tops.set(entry.cell.key(), stack.top());
+    }
+    return ok(undefined);
   }
 
   /** Reads a cell that must be on the board and not used yet. */

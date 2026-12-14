@@ -59,7 +59,7 @@ interface FixedSeed {
  * its factory received, or that it refused.
  */
 export class StartGameTestAPI {
-  private levelCounts = new Map<GameId, number>();
+  private levelOrders = new Map<GameId, readonly number[]>();
   private outsideTheList: { gameId: GameId; order: number } | null = null;
   private completedLevels: { gameId: GameId; levelId: string }[] = [];
   private unfinishedLevels: { gameId: GameId; levelId: string }[] = [];
@@ -74,7 +74,15 @@ export class StartGameTestAPI {
   private outcome: Either<Error, StartGameOutput> | undefined;
 
   givenTheLevelsOf(gameId: GameId, count: number): this {
-    this.levelCounts.set(gameId, count);
+    this.levelOrders.set(
+      gameId,
+      Array.from({ length: count }, (_, index) => count - index),
+    );
+    return this;
+  }
+
+  givenTheLevelsAtOrders(gameId: GameId, ...orders: number[]): this {
+    this.levelOrders.set(gameId, orders);
     return this;
   }
 
@@ -229,8 +237,8 @@ export class StartGameTestAPI {
   /** Levels are stored from the last to the first, so the order must be sorted. */
   private levels(): InMemoryLevelRepository<LevelDefinition> {
     const levels = new InMemoryLevelRepository<LevelDefinition>();
-    for (const [gameId, count] of this.levelCounts) {
-      for (let order = count; order >= 1; order--) {
+    for (const [gameId, orders] of this.levelOrders) {
+      for (const order of orders) {
         levels.add(StartGameTestAPI.levelOf(gameId, order));
       }
     }

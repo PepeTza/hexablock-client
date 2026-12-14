@@ -19,6 +19,7 @@ export function unsavedFinishOutput(
     reason: summary.reason,
     isNewRecord: false,
     stars: null,
+    nextLevelId: null,
     unlockedLevelId: null,
     saveFailed: true,
   };

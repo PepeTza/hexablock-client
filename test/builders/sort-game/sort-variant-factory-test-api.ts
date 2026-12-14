@@ -1,3 +1,4 @@
+import { nextLevelAfter } from '@application/common/level-sequence';
 import { LevelBuilder } from '@domain/content/level-builder';
 import type { LevelDefinition } from '@domain/content/level-definition';
 import { HexCoord } from '@domain/engine/hex/hex-coord';
@@ -198,16 +199,19 @@ export class SortVariantFactoryTestAPI {
         emptyProgress('hexa-sort'),
         FinishedGameMother.aSortVictory({ levelId }),
       );
-    this.unlocked = { id: evaluation.unlockedLevelId };
+    this.unlocked = {
+      id: evaluation.firstCompletion
+        ? nextLevelAfter(
+            this.bundled.map((n) => ({ id: idOf(n), order: n })),
+            levelId,
+          )
+        : null,
+    };
     return this;
   }
 
   private factory(): SortVariantFactory {
-    return new SortVariantFactory(
-      this.bundled.map((order) =>
-        LevelBuilder.fromData(SortLevelMother.theBundledLevel(order)),
-      ),
-    );
+    return new SortVariantFactory();
   }
 
   private unlockedId(): string | null {

@@ -37,6 +37,7 @@ export class RecordingFinishGame {
         reason: summary.reason,
         isNewRecord: false,
         stars: null,
+        nextLevelId: null,
         unlockedLevelId: null,
         saveFailed: next?.kind === 'save-failed',
       }),

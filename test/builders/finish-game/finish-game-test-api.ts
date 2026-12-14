@@ -48,7 +48,6 @@ const NEXT_SORT_LEVEL = 'sort-02';
 const FIT_LEVEL_REWARDS = {
   twoStars: 650,
   threeStars: 800,
-  nextLevelId: NEXT_FIT_LEVEL,
 };
 const PORT_FAILURE = new Error('unavailable');
 
@@ -70,11 +69,15 @@ export class FinishGameTestAPI {
   private change: ProgressChange = { kind: 'improves' };
   private realModel: RealModel = null;
   private score: number | undefined;
+  private previousBest: number | null = null;
   private savedHighScore: number | null = null;
   private sessionState: SessionState = 'none';
   /** What the scenario expects the result to say, recorded by the givens. */
   private expectedNewRecord = true;
+  private catalogNextLevel: string | null = null;
   private expectedNextLevel: string | null = null;
+  private expectedUnlockedLevel: string | null = null;
+  private loadingLevelsFails = false;
   private readingFails = false;
   private savingFails = false;
   private retrySave = false;
@@ -102,10 +105,20 @@ export class FinishGameTestAPI {
     return this;
   }
 
+  givenALevelWasQuit(): this {
+    this.gameKind = 'aQuit';
+    this.realModel = 'fit';
+    this.catalogNextLevel = NEXT_FIT_LEVEL;
+    this.expectedNewRecord = false;
+    return this;
+  }
+
   givenTheLevelWasWonWithStars(stars: number): this {
     this.gameKind = 'aLevelVictory';
     this.change = { kind: 'levelWithStars', stars };
+    this.catalogNextLevel = NEXT_FIT_LEVEL;
     this.expectedNextLevel = NEXT_FIT_LEVEL;
+    this.expectedUnlockedLevel = NEXT_FIT_LEVEL;
     return this;
   }
 
@@ -113,7 +126,9 @@ export class FinishGameTestAPI {
     this.gameKind = 'aLevelVictory';
     this.realModel = 'fit';
     this.score = score;
+    this.catalogNextLevel = NEXT_FIT_LEVEL;
     this.expectedNextLevel = NEXT_FIT_LEVEL;
+    this.expectedUnlockedLevel = NEXT_FIT_LEVEL;
     return this;
   }
 
@@ -132,14 +147,39 @@ export class FinishGameTestAPI {
   givenASortLevelWasWon(): this {
     this.gameKind = 'aSortVictory';
     this.realModel = 'sort';
+    this.catalogNextLevel = NEXT_SORT_LEVEL;
     this.expectedNextLevel = NEXT_SORT_LEVEL;
+    this.expectedUnlockedLevel = NEXT_SORT_LEVEL;
     return this;
   }
 
   givenASortLevelWasLost(): this {
     this.gameKind = 'aSortDefeat';
     this.realModel = 'sort';
+    this.catalogNextLevel = NEXT_SORT_LEVEL;
     this.expectedNewRecord = false;
+    return this;
+  }
+
+  givenAReplayWithBestScore(best: number, score = 500): this {
+    this.previousBest = best;
+    this.score = score;
+    this.expectedNewRecord = score > best;
+    this.expectedUnlockedLevel = null;
+    return this;
+  }
+
+  givenTheLastLevel(): this {
+    this.catalogNextLevel = null;
+    this.expectedNextLevel = null;
+    this.expectedUnlockedLevel = null;
+    return this;
+  }
+
+  givenLoadingLevelsFails(): this {
+    this.loadingLevelsFails = true;
+    this.expectedNextLevel = null;
+    this.expectedUnlockedLevel = null;
     return this;
   }
 
@@ -186,6 +226,21 @@ export class FinishGameTestAPI {
       this.score === undefined ? {} : { score: this.score },
     );
     this.finishedGame = game;
+    if (this.previousBest !== null && game.levelId !== null) {
+      this.progress.holding(
+        PlayerProgressMother.withTheLevels(
+          [
+            {
+              id: game.levelId,
+              completed: true,
+              bestScore: this.previousBest,
+              stars: 0,
+            },
+          ],
+          { gameId: game.gameId },
+        ),
+      );
+    }
     if (this.savedHighScore !== null) {
       this.progress.holding(
         PlayerProgressMother.aPlayerProgress({
@@ -204,6 +259,19 @@ export class FinishGameTestAPI {
     if (this.scoreQueueingFails) this.scoreQueue.failWith(PORT_FAILURE);
 
     const useCase = new FinishGameUseCase({
+      levels: {
+        findByGame: (gameId) => {
+          if (this.loadingLevelsFails) return Promise.reject(PORT_FAILURE);
+          if (game.levelId === null) return Promise.resolve([]);
+          if (this.catalogNextLevel !== null) {
+            return Promise.resolve([
+              { gameId, id: this.catalogNextLevel, order: 5 },
+              { gameId, id: game.levelId, order: 2 },
+            ]);
+          }
+          return Promise.resolve([{ gameId, id: game.levelId, order: 2 }]);
+        },
+      },
       factories: this.factoriesFor(game),
       progress: this.progress,
       sessions,
@@ -251,8 +319,19 @@ export class FinishGameTestAPI {
   }
 
   thenTheNextLevelIsUnlocked(): this {
+    expect(this.expectedUnlockedLevel).not.toBeNull();
+    expect(this.output().unlockedLevelId).toBe(this.expectedUnlockedLevel);
+    return this;
+  }
+
+  thenTheNextLevelIsOffered(): this {
     expect(this.expectedNextLevel).not.toBeNull();
-    expect(this.output().unlockedLevelId).toBe(this.expectedNextLevel);
+    expect(this.output().nextLevelId).toBe(this.expectedNextLevel);
+    return this;
+  }
+
+  thenNoNextLevelIsOffered(): this {
+    expect(this.output().nextLevelId).toBeNull();
     return this;
   }
 
@@ -396,6 +475,10 @@ export class FinishGameTestAPI {
     return this.expectOnlyWarning('Failed to queue score submission');
   }
 
+  thenItWarnsThatLoadingNextLevelFailed(): this {
+    return this.expectOnlyWarning('Failed to load the next level');
+  }
+
   private expectLevelCompleted(stars: number | null): this {
     const game = this.game();
     expect(this.eventBus.events()).toEqual([
@@ -435,9 +518,7 @@ export class FinishGameTestAPI {
       case 'lines':
         return new LinesVariantFactory().createProgressModel();
       case 'sort':
-        return new SortProgressModel((levelId) =>
-          levelId === game.levelId ? NEXT_SORT_LEVEL : null,
-        );
+        return new SortProgressModel();
       case null:
         return { evaluate: () => this.decide(game) };
     }
@@ -456,7 +537,7 @@ export class FinishGameTestAPI {
           progress: null,
           isNewRecord: false,
           stars: null,
-          unlockedLevelId: null,
+          firstCompletion: false,
           shouldSubmitScore: false,
         };
       case 'levelWithStars':
@@ -469,7 +550,7 @@ export class FinishGameTestAPI {
           }),
           isNewRecord: true,
           stars: this.change.stars,
-          unlockedLevelId: NEXT_FIT_LEVEL,
+          firstCompletion: true,
           shouldSubmitScore: true,
         };
       case 'improves':
@@ -480,7 +561,7 @@ export class FinishGameTestAPI {
           }),
           isNewRecord: true,
           stars: null,
-          unlockedLevelId: null,
+          firstCompletion: false,
           shouldSubmitScore: true,
         };
     }

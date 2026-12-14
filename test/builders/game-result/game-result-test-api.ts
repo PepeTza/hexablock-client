@@ -50,10 +50,10 @@ export class GameResultTestAPI {
   }
 
   givenTheUnlockedLevel(levelId: string): this {
-    return this.with({ unlockedLevelId: levelId });
+    return this.with({ unlockedLevelId: levelId, nextLevelId: levelId });
   }
 
-  givenTheNextLevel(levelId: string): this {
+  givenTheNextLevel(levelId: string | null): this {
     return this.with({ nextLevelId: levelId });
   }
 

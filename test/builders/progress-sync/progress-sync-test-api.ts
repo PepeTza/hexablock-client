@@ -164,6 +164,7 @@ abstract class ProgressSyncScenario<TReport> {
     const factories = new VariantFactoryRegistry();
     factories.register(new LinesVariantFactory());
     const finishGame = new FinishGameUseCase({
+      levels: { findByGame: () => Promise.resolve([]) },
       factories,
       progress: this.progress,
       sessions: new InMemoryAuthSessionStore(AuthSessionMother.aPlayer()),
