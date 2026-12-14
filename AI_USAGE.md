@@ -2821,8 +2821,185 @@ Gemini wrote the six D2 diagrams in `docs/diagrams/` (layers, engine extensibili
 
 ## 3. Critical evaluation
 
-To be completed at the end of the project.
+Final evaluation of the client (app and admin panel), written for issue #68
+at the end of the project (snapshot: `main` at `50a56db`, 2026-12-13; the
+footer counts include the commit of this branch that tidied §2). It
+builds on Jesus's interim evaluation of layers and extensibility (draft
+PR #183), whose method and cases are kept and credited below. The backend's
+evaluation is in the backend's `AI_USAGE.md` §3 (issue #31).
 
-- **Approximate percentage of AI-assisted code:**
-- **Cases where the AI was wrong or suboptimal, and how they were detected:**
-- **Impact on productivity and quality:**
+### 3.1 Approximate percentage of AI-assisted code
+
+**About 80 % of the client's added production lines carry an AI footer, and
+the team estimates the real share is close to 100 %** (see the gap below).
+Measured by commit footer, the method of Jesus's interim evaluation:
+
+- **Production code** (`src/`, `admin/src/`, `App.tsx` and `index.ts`,
+  excluding `test/`, `*.test.ts` and `*.test.tsx`): **257 of 260**
+  non-merge commits that add lines carry an `AI-Assisted` footer, covering
+  **36,071 of 45,169** added lines (98.8 % of commits, 79.9 % of lines).
+- **Tests** (`test/` and every `*.test.ts(x)` file under `src/` or
+  `admin/`): **326 of 327** commits, **78,876 of 79,561** added lines.
+- **The gap is mostly a traceability failure.** Three production commits
+  from 2026-12-11 have no footer. The largest, `2c0b2b6` ("apply Arcilla
+  visual fidelity redesign", 8,891 lines), is work that §2 records as
+  AI-assisted ("Arcilla · HexaHUB visual redesign": Antigravity with
+  Gemini 4 Neon, cross-reviewed by Codex). The other two, `d3e394b` (web
+  audio unlock, 119 lines) and `ed3f727` (menu dock layout, 88 lines), have
+  no §2 record, so whether they were AI-assisted is not documented. The
+  missing footers break the rule in `AGENTS.md` §5: this is the clearest
+  case where the footer alone understates AI use.
+- **Negative control:** treating one marked commit (`2959449`, 2 lines) as
+  unmarked drops the result to 256 commits and 36,069 lines, so the count
+  reacts to a missing footer.
+- **Tools, by footer line** (all 622 footers, docs included): Claude Code or
+  Claude with Opus 5.5 in 453; Antigravity with Gemini (4 Neon, 4 Argon, 4)
+  in 94; Codex (with or without GPT-6) in 43; Antigravity with Claude Opus
+  5.5 in 8; Claude Fable in 6; 8 name Claude Code without a model; the
+  other 10 combine two tools (for example Codex and Antigravity). ChatGPT
+  was also used for the soundtrack work (§2, "Original audio credits").
+
+How to read the number:
+
+- It is an **upper bound of attribution, not of authorship**: a footer marks
+  a commit the AI helped write, not how many of its lines survived the
+  human review (Jesus's interim evaluation made the same point).
+- It counts historical additions, including code later refactored or
+  removed.
+- What was **not** delegated: the generic engine design
+  (`GameEngine<TCell, TMove, TState>`, `ICoord`, `IBoardGeometry`), the
+  layer boundaries, the patterns and every business-rule decision (RN-xx,
+  D-xx). They were decided by the team at gate 1, often by rejecting the
+  AI's first proposal (§3.2).
+- Tests were also written with the AI, which departs from the statement's
+  preference (§7.3, practice 3) that the team write them. The team's
+  control was to approve each test case at gate 1 and to break each rule on
+  purpose (a mutant) to see a test fail.
+
+Command used (Git Bash, from the repository root; for tests, change the
+pathspec to `test 'src/**/*.test.ts' 'src/**/*.test.tsx'
+'admin/**/*.test.ts' 'admin/**/*.test.tsx'`):
+
+```bash
+for c in $(git rev-list --no-merges HEAD); do
+  add=$(git show --numstat --format= "$c" -- src admin/src App.tsx index.ts \
+    ':!test' ':!*.test.ts' ':!*.test.tsx' | awk '$1!="-"{s+=$1} END{print s+0}')
+  [ "$add" -gt 0 ] || continue
+  git show -s --format=%B "$c" | grep -qiE '^AI-Assisted:' \
+    && echo "marked $add" || echo "unmarked $add"
+done | awk '{n[$1]++; l[$1]+=$2} END{for (k in n) print k, n[k], l[k]}'
+```
+
+### 3.2 Cases where the AI was wrong or suboptimal, how they were detected and corrected
+
+Grouped by what caught them. Each case names its issue; the details are in
+its §2 entry.
+
+**Design review at gate 1 (team questions against SOLID and the rules)**
+
+- **3D concerns packed into 2D types (#9, #10):** the AI proposed adding
+  an ignored `_axis?: Axis` parameter to `IBoardGeometry.rotate`. The team
+  caught that it violates ISP and makes no sense in 2D (an in-plane flip is
+  forbidden by RN-03); `rotate` stayed planar. The same review renamed the
+  AI's `Coord` to `HexCoord` for symmetry with `HexGeometry`.
+- **Undo as an object instead of data (#78):** the AI proposed injecting a
+  `CommandHistory` into Hexa Merge's options; the owner chose
+  `undoAllowance?: number`, consistent with the other Merge settings.
+- **Process:** the AI first proposed squash-and-merge; the team chose
+  rebase-and-merge to keep the per-author history (pre-implementation
+  documentation, §2).
+
+**Peer and independent reviews (team PR review, gate 4 `review`, Gentle AI)**
+
+- **Layer leak in Fit scoring (#155 → #181, from Jesus's evaluation):** an
+  early Fit screen computed score thresholds in the presenter. Peer review
+  caught it; the formula moved to the domain's `FitProgressModel`.
+- **Double publication risk (#93):** an accepted level whose answer could
+  not be read was reported as "Nothing was published", which could make the
+  admin publish it twice although a published level is final. Fixed before
+  the merge.
+- **Contract mismatch (#82):** Sort progress saved `stars: 0` where the API
+  contract expects `null` for Hexa Sort and rejects any value. Not fixed in
+  that PR, since nothing synced progress yet: it was left as a rule for the
+  future sync (CU-12).
+- **Untested authorization path (#85):** swapping authorization and caching
+  in `composition-root.ts` had no logout regression test; it and four
+  untested presenter branches were added.
+- **Retry that repeats side effects (#331):** retrying `FinishGameOnce`
+  after a failed save would have queued the score and published the
+  game-end event again; an explicit `retrySave` flag now deduplicates it.
+- **Race tests that could not fail (#332):** synchronous test hooks let the
+  sync use cases save ahead of `FinishGameUseCase`, so the new race tests
+  passed even without serialization; the hooks now yield microtasks, and
+  both tests fail if the queue is removed.
+
+**Tests, type checks and mutants**
+
+- **Hidden coupling to `HexCoord` (#165, #175, #176, from Jesus's
+  evaluation):** the first Lines and Fit rules accepted only `HexCoord`
+  although they needed only `ICoord.key()` and `IBoardGeometry`. Tests with
+  a `SquareCoord` double failed type checking first; the rules were made
+  generic, and the tests proved they run without importing `engine/hex/`.
+
+- **Dead code that was not dead (#249):** after a mutant survived, the AI
+  removed a guard as dead code; a review found it protected a cell not yet
+  measured (size 0 gave `NaN`). A surviving mutant can mean a missing test.
+- **Wrong test expectations (#79):** the first Merge tests read `outcome`
+  from the wrong object, skipped `resolutionDone()` before checking the
+  state, and set up the "emit only once" test so it could not fail. All
+  fixed before committing.
+- **Lint and strict types caught AI code:** `noUncheckedIndexedAccess`
+  (#28), `require-await` on async fakes (#30) and `no-base-to-string` on a
+  coordinate (#56).
+- **Native module in Node tests (#65, PR #257, from Jesus's evaluation):**
+  importing `expo-audio` eagerly crashed Jest test discovery; running Jest
+  on the adapter caught it and led to a lazy import behind `IAudioPlayer`.
+
+**Real devices and the real deployment**
+
+- **Touch handling (#117):** testing in Expo Go on a phone caught that a
+  child `<Pressable>` took the touch before the carousel's `PanResponder`.
+- **Platform claim (#324):** the AI claimed how Android's default splash
+  behaves; the PR's APK on the owner's phone proved it wrong (stretched
+  template splash), and the splash moved to #329.
+- **Web build (#230):** testing the live web export showed scores that
+  were silently never queued. The cause was a fractional
+  `performance.now()` play time that the score store rejects; unit tests
+  missed it because the fake clock advances in whole milliseconds. The same
+  check found that opening the app did not resend pending scores. Both were
+  fixed (whole-millisecond play time, `submitPendingScores` on app open),
+  each with a test that was red first.
+
+**Agent and coordination mistakes**
+
+- The AI wrongly told the owner that PRs #247 and #248 were not Ronald's;
+  the GitHub login PepeTza is Ronald (#89).
+- A first script read the level list with the wrong shape (#89).
+- Parallel branches nearly collided on decision `D-27` (#77, #253, #258,
+  from Jesus's evaluation); hosting was recorded under `D-18` instead.
+
+### 3.3 Impact on productivity and quality
+
+**Productivity.** Time was not measured against a manual baseline, so this
+is the team's judgement. AI assistance let a team of three deliver in about
+five weeks four game variants on one generic engine, an admin panel, local
+storage with sync, Android, web and iOS (web) builds, and about 79,000
+added test lines against 45,000 production lines. Most of the gain came
+from repetitive work: variant scaffolding, ports and adapters, Skia drawing,
+Testing API builders and documentation. The cost was review time, rework
+when a first proposal broke the design (§3.2) and, with several tools in
+parallel, keeping branches, decision ids and footers consistent.
+
+**Quality.** The AI alone was not reliable: it proposed designs that broke
+ISP, wrote tests that could not fail, removed a needed guard and made wrong
+claims about platform behaviour. Quality came from the checks around it:
+gate 1 design review, review of every diff, ESLint layer boundaries and
+strict TypeScript, unit tests with a mutant per rule, independent reviews
+at gate 4, and testing on real phones and the deployed web build. Some
+limits remain: iPhone Safari was not verified on a device for every
+feature, and three commits lack their footer.
+
+**Main lesson.** The AI is fast at producing code that looks finished. What
+made it trustworthy was making every claim checkable: tests that fail
+first, mutants that must be caught, design choices questioned against
+SOLID, and behaviour checked on the real device instead of assumed.
