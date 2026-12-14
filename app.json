@@ -28,7 +28,18 @@
       "expo-sqlite",
       "expo-asset",
       "expo-audio",
-      "expo-image"
+      "expo-image",
+      [
+        "expo-splash-screen",
+        {
+          "android": {
+            "image": "./assets/android-icon-foreground.png",
+            "backgroundColor": "#FDEBD1",
+            "imageWidth": 240,
+            "resizeMode": "contain"
+          }
+        }
+      ]
     ]
   }
 }

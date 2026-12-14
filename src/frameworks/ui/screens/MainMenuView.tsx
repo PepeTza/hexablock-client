@@ -13,13 +13,8 @@ import { useIsFocused } from '@react-navigation/native';
 import { Canvas, Path, Skia } from '@shopify/react-native-skia';
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { PreviewImage } from '../components/PreviewImage';
-import {
-  Image,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import { useGameFrame } from '../layout/use-game-frame';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
@@ -120,7 +115,7 @@ export function MainMenuView({
   const insets = useSafeAreaInsets();
   const reducedMotion = usePrefersReducedMotion();
   const focused = useIsFocused();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useGameFrame();
   const [activeIndex, setActiveIndex] = useState(0);
   const [previousGame, setPreviousGame] = useState<GameId | null>(null);
   const [readyGame, setReadyGame] = useState<GameId | null>(null);
